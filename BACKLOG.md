@@ -28,4 +28,4 @@ Status (2026-11-16): answered, do not allow the rename. Renaming a live broker r
 
 Now when the user is posed a question when using hyperpowers in Zed, it looks as if it is still busy. It should show a dot indicator to indicate there's a message for the user.
 
-Status (2026-11-16): still open. Next step is a transcript diagnosis, as the 2026-11-10 Zed work did (consolidation register item 2).
+Status (2026-11-16): closed, not a hyperpowers problem. Investigated with Fable 5.2: Zed's dot does not signal a question to the user; it means something else. Next steps are outside this repo: update Zed, and file an issue with the Zed developers.

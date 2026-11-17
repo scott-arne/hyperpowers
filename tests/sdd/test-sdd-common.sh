@@ -368,6 +368,61 @@ mv "$kc_root.claiming-1" "$kc_root.reclaiming-1"
 if hp_kept_copy_exists "$kc_ref"; then pass "hp_kept_copy_exists: a kept copy under a quarantined root"; else fail "hp_kept_copy_exists: a kept copy under a quarantined root"; fi
 rm -rf "$kc_root.reclaiming-1"
 if hp_kept_copy_exists "$kc_ref"; then fail "hp_kept_copy_exists: the quarantine deleted is 1 again"; else pass "hp_kept_copy_exists: the quarantine deleted is 1 again"; fi
+# --- lookup memo ---------------------------------------------------------------
+# hp_memo_prime answers the plan repository's identity questions once, in the
+# calling shell. Every check primes inside its own bash, so no memo reaches
+# the checks after this section.
+memo_git=$(command -v git)
+memo_repo="$TEST_ROOT/memo repo"; make_repo "$memo_repo"
+memo_dir=$(cd "$memo_repo" && pwd -P)
+git -C "$memo_repo" config hyperpowers.stateBranch memo/state
+git -C "$memo_repo" config hyperpowers.stateRemote upstream
+memo_plain="$TEST_ROOT/memo-plain"; make_repo "$memo_plain"
+memo_plain=$(cd "$memo_plain" && pwd -P)
+memo_empty="$TEST_ROOT/memo-empty"; make_repo "$memo_empty"
+memo_empty=$(cd "$memo_empty" && pwd -P)
+git -C "$memo_empty" config hyperpowers.stateBranch ""
+: > "$memo_repo/plan.md"; : > "$memo_plain/plan.md"; : > "$memo_empty/plan.md"
+# shellcheck disable=SC2016
+memo_ask='d=$2; hp_common_dir "$d"; hp_key "$d"; hp_state_branch "$d"; hp_state_remote "$d"; hp_git_toplevel "$d"; hp_plan_dir "$d/plan.md"; hp_plan_rel "$d/plan.md"'
+for md in "$memo_dir" "$memo_plain" "$memo_empty"; do
+  cold=$(bash -c '. "$1"; '"$memo_ask" _ "$LIB" "$md" 2>&1)
+  warm=$(bash -c '. "$1"; hp_memo_prime "$2"; '"$memo_ask" _ "$LIB" "$md" 2>&1)
+  if [ -n "$cold" ] && [ "$cold" = "$warm" ]; then pass "primed lookups return what git returns ($(basename "$md"))"; else fail "primed lookups return what git returns ($(basename "$md")): cold '$cold' warm '$warm'"; fi
+done
+
+memo_log="$TEST_ROOT/memo-log"; mkdir -p "$memo_log"
+printf '#!/bin/sh\necho "$*" >> "%s/calls"\nexec "%s" "$@"\n' "$memo_log" "$memo_git" > "$memo_log/git"
+chmod +x "$memo_log/git"
+: > "$memo_log/calls"
+# shellcheck disable=SC2016
+memo_identity='d=$2; hp_common_dir "$d"; hp_key "$d"; hp_git_toplevel "$d"; hp_plan_dir "$d/plan.md"; hp_plan_rel "$d/plan.md"'
+cold=$(bash -c '. "$1"; '"$memo_identity" _ "$LIB" "$memo_dir" 2>&1)
+warm=$(bash -c '. "$1"; hp_memo_prime "$2"; PATH="$3:$PATH"; '"$memo_identity"'; k=$(hp_key "$d"); [ -n "$k" ] && echo sub' _ "$LIB" "$memo_dir" "$memo_log" 2>&1)
+if [ "$warm" = "$cold
+sub" ] && [ ! -s "$memo_log/calls" ]; then pass "after a prime the lookups start no git, in a subshell too"; else fail "after a prime the lookups start no git (calls: $(tr '\n' ';' < "$memo_log/calls"))"; fi
+
+memo_count() { bash -c '. "$1"; PATH="$3:$PATH" hp_memo_prime "$2"; printf "%s" "${HP_MEMO-}" | grep -c .' _ "$LIB" "$1" "$2"; }
+if [ "$(memo_count "$memo_dir" "$stub")" = 0 ]; then pass "a git that echoes --path-format records nothing"; else fail "a git that echoes --path-format records nothing"; fi
+if [ "$(memo_count "$nogit" /nonexistent)" = 0 ]; then pass "a directory outside any repository records nothing"; else fail "a directory outside any repository records nothing"; fi
+if [ "$(cd "$memo_dir" && memo_count . /nonexistent)" = 0 ]; then pass "a relative directory records nothing"; else fail "a relative directory records nothing"; fi
+if [ "$(memo_count "$memo_dir" /nonexistent)" = 4 ]; then pass "a clean prime records four answers"; else fail "a clean prime records four answers (got $(memo_count "$memo_dir" /nonexistent))"; fi
+
+# sync re-reads the state config after its fetch to catch a change made
+# meanwhile, so a prime must never freeze it.
+live=$(bash -c '. "$1"; hp_memo_prime "$2"; git -C "$2" config hyperpowers.stateBranch moved/state; git -C "$2" config hyperpowers.stateRemote moved; hp_state_branch "$2"; hp_state_remote "$2"' _ "$LIB" "$memo_dir")
+git -C "$memo_repo" config hyperpowers.stateBranch memo/state
+git -C "$memo_repo" config hyperpowers.stateRemote upstream
+if [ "$live" = "moved/state
+moved" ]; then pass "the state branch and remote stay live reads after a prime"; else fail "the state branch and remote stay live reads after a prime (got '$live')"; fi
+
+other=$(bash -c '. "$1"; hp_memo_prime "$2"; hp_key "$3"' _ "$LIB" "$memo_dir" "$repo_b")
+if [ "$other" = "$key_b" ]; then pass "a primed directory never answers for another"; else fail "a primed directory never answers for another"; fi
+
+memo_bad=$(printf '\ncommon %s\t/nowhere\nkey %s\tdeadbeef' "$memo_dir" "$memo_dir")
+poisoned=$(env HP_MEMO="$memo_bad" bash -c '. "$1"; hp_common_dir "$2"; hp_key "$2"' _ "$LIB" "$memo_dir")
+expected=$(bash -c '. "$1"; hp_common_dir "$2"; hp_key "$2"' _ "$LIB" "$memo_dir")
+if [ "$poisoned" = "$expected" ]; then pass "an HP_MEMO inherited from the environment answers nothing"; else fail "an HP_MEMO inherited from the environment answers nothing (got '$poisoned')"; fi
 echo ""
 if [ "$failures" -gt 0 ]; then echo "STATUS: FAILED ($failures failures)"; exit 1; fi
 echo "STATUS: PASSED"

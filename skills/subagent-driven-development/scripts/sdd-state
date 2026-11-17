@@ -97,11 +97,13 @@ resolve_plan_basic() {
   PLAN=$1
   if [ $# -ge 3 ]; then
     PLAN_DIR=$2; WS=$3
+    hp_memo_prime "$PLAN_DIR"
   else
+    hp_memo_prime_plan "$PLAN"
     PLAN_DIR=$(hp_plan_dir "$PLAN") || { echo "sdd-state: plan file is not inside a git repository: $PLAN" >&2; exit 2; }
     WS=$(hp_plan_ws_name "$PLAN")
   fi
-  REPO=$(hp_physical_dir "$(git -C "$PLAN_DIR" rev-parse --show-toplevel)")
+  REPO=$(hp_physical_dir "$(hp_git_toplevel "$PLAN_DIR")")
   SLUG=${WS%-*}
   BRANCH=$(hp_state_branch "$PLAN_DIR")
   REMOTE=$(hp_state_remote "$PLAN_DIR")

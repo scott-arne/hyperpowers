@@ -15,14 +15,76 @@
 # under its own name.
 HP_PROG=${HP_PROG:-${0##*/}}
 
+# The lookup memo (below) lives for one process. A value inherited from the
+# environment is not this process's and must never answer a lookup.
+unset HP_MEMO HP_MEMO_VAL
+
 hp_cache_root() { printf '%s\n' "${XDG_CACHE_HOME:-$HOME/.cache}/hyperpowers"; }
 
 # Physical absolute path of a directory (symlinks resolved).
 hp_physical_dir() { (cd "$1" 2>/dev/null && pwd -P); }
 
+# --- lookup memo ---------------------------------------------------------------
+# One sdd-state or sdd-dir call asks the same questions about the plan's
+# repository many times: its git and common directories, its top level and
+# its state key. Each answer costs a git process,
+# and most callers run in a $( ) subshell, so a cache filled there would be
+# lost. hp_memo_prime asks once, in the calling shell, for one absolute
+# directory, and records the answers in HP_MEMO, which subshells inherit.
+# Only the prime writes the memo, and only for a directory its caller names:
+# the state checkout, which a call may remove and re-create, is never primed.
+# Only answers that cannot change while one call runs are kept. The state
+# branch and remote config are not among them: sync re-reads both after its
+# fetch to refuse a stamp when either changed. A prime that cannot read every
+# answer cleanly records nothing, and each lookup asks git as before.
+# Entries are "\n<field> <dir>\t<value>"; a directory holding a newline or a
+# tab, or a value holding a newline, is never recorded.
+hp_memo_get() { # <field> <dir>: 0 and HP_MEMO_VAL set when the memo holds it
+  local nl=$'\n' tab=$'\t' p
+  p="$nl$1 $2$tab"
+  case "${HP_MEMO-}" in *"$p"*) ;; *) return 1 ;; esac
+  HP_MEMO_VAL=${HP_MEMO#*"$p"}
+  HP_MEMO_VAL=${HP_MEMO_VAL%%"$nl"*}
+}
+hp_memo_prime() { # <absolute directory>
+  local d=$1 nl=$'\n' tab=$'\t' out gd top cdir common key
+  case "$d" in /*) ;; *) return 0 ;; esac
+  case "$d" in *"$nl"*|*"$tab"*) return 0 ;; esac
+  hp_memo_get common "$d" && return 0
+  out=$(git -C "$d" rev-parse --path-format=absolute --git-dir --show-toplevel --git-common-dir 2>/dev/null) || return 0
+  # Exactly three lines. Git 2.23-2.30 echoes --path-format as a fourth.
+  case "$out" in *"$nl"*"$nl"*"$nl"*) return 0 ;; *"$nl"*"$nl"*) ;; *) return 0 ;; esac
+  gd=${out%%"$nl"*}; out=${out#*"$nl"}
+  top=${out%%"$nl"*}; cdir=${out#*"$nl"}
+  case "$gd" in /*) ;; *) return 0 ;; esac
+  case "$top" in /*) ;; *) return 0 ;; esac
+  case "$cdir" in /*) ;; *) return 0 ;; esac
+  [ -d "$cdir" ] || return 0
+  common=$(hp_physical_dir "$cdir") || return 0
+  key=$(printf '%s' "$common" | git -C "$d" hash-object --stdin 2>/dev/null) || return 0
+  [ -n "$key" ] || return 0
+  case "$top$common$key" in *"$nl"*) return 0 ;; esac
+  HP_MEMO="${HP_MEMO-}${nl}gitdir $d${tab}$gd${nl}toplevel $d${tab}$top${nl}common $d${tab}$common${nl}key $d${tab}$key"
+  return 0
+}
+# <plan file>: prime the plan's physical directory, as hp_plan_dir derives it.
+hp_memo_prime_plan() {
+  local d
+  [ -L "$1" ] && return 0
+  [ -f "$1" ] || return 0
+  d=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || return 0
+  hp_memo_prime "$d"
+}
+# <dir> -> its top level, as git -C <dir> rev-parse --show-toplevel prints it.
+hp_git_toplevel() {
+  if hp_memo_get toplevel "$1"; then printf '%s\n' "$HP_MEMO_VAL"; return 0; fi
+  git -C "$1" rev-parse --show-toplevel
+}
+
 # <repo-dir> -> physical absolute common git directory.
 hp_common_dir() {
   local d
+  if hp_memo_get common "$1"; then printf '%s\n' "$HP_MEMO_VAL"; return 0; fi
   d=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || d=""
   # Git 2.23-2.30 does not know --path-format: it echoes the flag as a second
   # line and exits 0, so only a single line naming a directory is trusted.
@@ -38,6 +100,7 @@ hp_common_dir() {
 # <repo-dir> -> the state key, hashed with the repository's own object format.
 hp_key() {
   local d
+  if hp_memo_get key "$1"; then printf '%s\n' "$HP_MEMO_VAL"; return 0; fi
   d=$(hp_common_dir "$1") || return 1
   printf '%s' "$d" | git -C "$1" hash-object --stdin
 }
@@ -246,14 +309,14 @@ hp_plan_dir() {
   [ -L "$1" ] && return 1
   [ -f "$1" ] || return 1
   d=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || return 1
-  git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || return 1
+  hp_memo_get gitdir "$d" || git -C "$d" rev-parse --git-dir >/dev/null 2>&1 || return 1
   printf '%s\n' "$d"
 }
 # <plan-file> -> repo-relative path of the plan.
 hp_plan_rel() {
   local d top abs
   d=$(hp_plan_dir "$1") || return 1
-  top=$(hp_physical_dir "$(git -C "$d" rev-parse --show-toplevel)")
+  top=$(hp_physical_dir "$(hp_git_toplevel "$d")")
   abs="$d/$(basename "$1")"
   printf '%s\n' "${abs#"$top"/}"
 }

@@ -39,7 +39,8 @@ if [ $# -ge 1 ] && [ -n "${1:-}" ]; then
     echo "sdd-dir: plan file directory does not exist: $plan" >&2
     exit 2
   }
-  git -C "$plan_dir" rev-parse --git-dir >/dev/null 2>&1 || {
+  hp_memo_prime "$plan_dir"
+  hp_memo_get gitdir "$plan_dir" || git -C "$plan_dir" rev-parse --git-dir >/dev/null 2>&1 || {
     echo "sdd-dir: plan file directory is not inside a git repository: $plan" >&2
     exit 2
   }

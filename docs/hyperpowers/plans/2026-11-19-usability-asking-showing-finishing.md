@@ -641,7 +641,7 @@ cp "$S/archive-runs.sh" "$E/archive-runs.sh"
 
 Edit the copies:
 
-`launch-all.sh`: replace the header's first paragraph with `# The 2026-11-19 usability campaign's launcher, copied from ../2026-11-11-compaction-reread-notice/launch-all.sh with the arms narrowed to control and treatment.`; replace `harness|control|treatment|shipped|slice|baseline-6181|controller|model` with `harness|control|treatment|model`; replace `control|treatment|shipped|slice|baseline-6181|controller)` with `control|treatment)`; delete the two lines that start `  # tally.py counts controller rows only as p1-p10` and `  if [ "$arm" = controller ]`.
+`launch-all.sh`: replace the header's first paragraph with `# The 2026-11-19 usability campaign's launcher, copied from ../2026-11-11-compaction-reread-notice/launch-all.sh with the arms narrowed to control and treatment.`; replace `harness|control|treatment|shipped|slice|baseline-6181|controller|model` with `harness|control|treatment|model`; replace `control|treatment|shipped|slice|baseline-6181|controller)` with `control|treatment)`; delete the two lines that start `  # tally.py counts controller rows only as p1-p10` and `  if [ "$arm" = controller ]`; and widen the proc check from `p[0-9]|p[0-9][0-9]) ;;` to `p[0-9]|p[0-9][0-9]|r[0-9]|r[0-9][0-9]) ;;`, so a replacement run (`r<n>`) launches from its own manifest. If `logs/measure-launch.sh` validates the proc id too, widen it the same way.
 
 `logs/measure-launch.sh`: replace the header line `# Runs one quorum process for the compaction re-read notice campaign after` with `# Runs one quorum process for the 2026-11-19 usability campaign after`; replace the paragraph from `# Adapted from` through `# live in this script.` with `# Adapted from ../../2026-11-11-compaction-reread-notice/logs/measure-launch.sh; the evidence directory and the arms (control, treatment) differ.`; set `E="$EV/evidence/2026-11-19-usability"`; set `CC_PIN=` to the version `claude --version` prints now (Task 4 checks it again before the first run); replace the `case "$arm" in` block with:
 
@@ -728,12 +728,13 @@ class Campaign:
         for i in range(start, start + n):
             self.run(arm, scen, f"p{i}", final="pass" if i - start < passes else "fail", **kw)  # type: ignore[arg-type]
 
-    def tally(self, bars: list[str], replacements: list[str] | None = None, comm: list[str] | None = None) -> subprocess.CompletedProcess[str]:
+    def tally(self, bars: list[str], replacements: list[str] | None = None, comm: list[str] | None = None,
+              voids: bool = False) -> subprocess.CompletedProcess[str]:
         (self.e / "manifest.tsv").write_text("\n".join(self.rows) + "\n")
         (self.e / "bars.tsv").write_text("\n".join(bars) + "\n")
         if replacements is not None:
             (self.e / "replacements.tsv").write_text("\n".join(replacements) + "\n")
-        args = [sys.executable, str(TALLY), str(self.e / "manifest.tsv"), str(self.e / "bars.tsv")]
+        args = [sys.executable, str(TALLY)] + (["--voids"] if voids else []) + [str(self.e / "manifest.tsv"), str(self.e / "bars.tsv")]
         if comm is not None:
             (self.e / "comm.tsv").write_text("\n".join(comm) + "\n")
             args += ["--comm", str(self.e / "comm.tsv")]
@@ -865,6 +866,76 @@ class Readings(unittest.TestCase):
         self.assertEqual(v["comm s2-reply"], "inconclusive")
 
 
+class Cohorts(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_a_new_scenario_without_its_control_arm_is_short(self) -> None:
+        self.c.many("treatment", "s", 10)
+        out = self.c.tally(["s\tnew\tfinal\t-"])
+        self.assertEqual(verdicts(out.stdout)["s"], "short (control 0)")
+
+    def test_a_treatment_arm_of_nine_is_short(self) -> None:
+        self.c.many("treatment", "b1", 9, n=9)
+        out = self.c.tally(["b1\trecord\tfinal\t13/20"])
+        self.assertEqual(verdicts(out.stdout)["b1"], "short (treatment 9)")
+
+    def test_a_repeated_manifest_row_stops_the_tally(self) -> None:
+        self.c.run("treatment", "s", "p1")
+        self.c.rows.append("treatment\ts\t1\tp1\tdefault")
+        out = self.c.tally(["s\tnew\tfinal\t-"])
+        self.assertIn("manifest row repeated", out.stderr)
+
+    def test_a_short_comm_cell_never_passes(self) -> None:
+        out = self.c.tally(["s\tnew\tfinal\t-"], comm=["treatment\ts1-report\t1\tyes\t"])
+        self.assertEqual(verdicts(out.stdout)["comm s1-report"], "short (1)")
+
+
+class Ledger(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+        self.c.run("treatment", "s", "p1", kind="grader-void")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def refused(self, rows: list[str], text: str) -> None:
+        out = self.c.tally(["s\tnew\tfinal\t-"], rows)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn(text, out.stderr)
+
+    def test_a_row_of_four_fields_is_refused(self) -> None:
+        self.refused(["treatment\ts\tp1\tr1"], "malformed replacement row")
+
+    def test_an_unknown_reason_is_refused(self) -> None:
+        self.refused(["treatment\ts\tp1\tr1\tflaky"], "malformed replacement row")
+
+    def test_a_repeated_origin_is_refused(self) -> None:
+        self.refused(["treatment\ts\tp1\tr1\tgrader-void", "treatment\ts\tp1\tr2\tgrader-void"], "repeats")
+
+    def test_a_cycle_is_refused(self) -> None:
+        self.c.run("treatment", "s", "r1", kind="grader-void", manifest=False)
+        self.refused(["treatment\ts\tp1\tr1\tgrader-void", "treatment\ts\tr1\tp1\tgrader-void"], "malformed replacement row")
+
+    def test_a_loop_through_replacements_is_refused(self) -> None:
+        self.c.run("treatment", "s", "r1", kind="grader-void", manifest=False)
+        self.c.run("treatment", "s", "r2", kind="grader-void", manifest=False)
+        self.refused(["treatment\ts\tp1\tr1\tgrader-void", "treatment\ts\tr1\tr2\tgrader-void",
+                      "treatment\ts\tr2\tr1\tgrader-void"], "loops")
+
+    def test_voids_lists_what_still_needs_a_replacement(self) -> None:
+        out = self.c.tally(["s\tnew\tfinal\t-"], voids=True)
+        self.assertEqual(out.stdout.strip(), "treatment\ts\tp1\tvoid")
+        self.c.run("treatment", "s", "r1", final="pass", manifest=False)
+        out = self.c.tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tgrader-void"], voids=True)
+        self.assertEqual(out.stdout.strip(), "")
+
+
 if __name__ == "__main__":
     unittest.main()
 ```
@@ -882,6 +953,7 @@ Expected: errors (no `tally.py` yet).
 Usage::
 
     python3 tally.py manifest-stage1.tsv bars-stage1.tsv [--comm task-4-runs/comm-handread.tsv]
+    python3 tally.py --voids manifest-stage1.tsv bars-stage1.tsv
 
 Spec: ``docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md``
 in the hyperpowers repository, decision 11.
@@ -898,6 +970,17 @@ run's reading comes from ``results/<run-id>/``: the composed ``final`` of
 criteria of the Gauntlet-Agent's ``result.json`` (the 2026-10-03
 clean-harness reading). A void with no replacement is an error; an
 indeterminate whose replacement is also indeterminate counts as not passing.
+
+``--voids`` prints one line per manifest row whose chain ends in a void or a
+first indeterminate with no replacement listed (arm, scenario, last proc,
+reading), and nothing once every one has a replacement; Tasks 4, 9 and 14
+launch replacements until it prints nothing.
+
+Every cell must be a full cohort before it is judged: a manifest row repeated
+is an error; a scenario's treatment arm must hold 10 or 20 rows, and for a
+``new`` or ``campaign`` scenario its control arm the same number; a comm cell
+must hold 10 or 20 standing rows. A cell that is not full prints ``short``
+and is never a pass.
 
 ``bars-*.tsv`` rows: scenario, kind (``new``, ``record`` or ``campaign``),
 reading (``final`` or ``criterion1``), control of record (``P/N`` for
@@ -923,6 +1006,8 @@ from typing import Any
 E = Path(os.environ.get("USABILITY_TALLY_DIR") or Path(__file__).resolve().parent)
 RESULTS = Path(os.environ.get("USABILITY_TALLY_RESULTS") or E.parent.parent / "results")
 GRADER_VOID_CAP = 3
+REASONS = ("grader-void", "setup-void", "indeterminate")
+FULL = (10, 20)
 
 
 def read_tsv(path: Path) -> list[list[str]]:
@@ -945,7 +1030,7 @@ def run_id(log: Path) -> str | None:
     lines = log.read_text().rstrip().splitlines()
     if not lines or not lines[-1].startswith("DONE "):
         return None
-    match = re.search(r"^run-id: (\S+)$", "\n".join(lines), re.M)
+    match = re.search(r"^run-id: (\S+)$", "\n".join(lines), re.MULTILINE)
     return match.group(1) if match else None
 
 
@@ -988,32 +1073,75 @@ def reading(rid: str, how: str) -> str:
     return str(final) if final in ("pass", "fail") else "indeterminate"
 
 
-def standing(arm: str, scen: str, proc: str, how: str, repl: dict[tuple[str, str, str], str]) -> str:
-    """The reading that counts for one manifest row, after replacements.
+def load_replacements(path: Path) -> dict[tuple[str, str, str], str]:
+    """The replacement ledger, validated.
+
+    :param path: ``replacements.tsv``; absent means no replacements.
+    :returns: Replacement proc keyed by (arm, scenario, original proc).
+    :raises SystemExit: On a malformed row, an unknown reason, a repeated
+        origin, a self-reference or a spent grader-void cap.
+    """
+    repl: dict[tuple[str, str, str], str] = {}
+    caps: dict[tuple[str, str], int] = {}
+    if not path.exists():
+        return repl
+    for row in read_tsv(path):
+        if len(row) != 5 or not all(row) or row[4] not in REASONS or not re.fullmatch(r"r\d+", row[3]):
+            sys.exit(f"malformed replacement row: {chr(9).join(row)}")
+        arm, scen, orig, new, reason = row
+        if (arm, scen, orig) in repl or orig == new:
+            sys.exit(f"replacement row repeats or points at its own origin: {chr(9).join(row)}")
+        if reason == "grader-void":
+            caps[(arm, scen)] = caps.get((arm, scen), 0) + 1
+            if caps[(arm, scen)] > GRADER_VOID_CAP:
+                sys.exit(f"{arm} {scen}: more than {GRADER_VOID_CAP} grader-void replacements")
+        repl[(arm, scen, orig)] = new
+    return repl
+
+
+def resolve(arm: str, scen: str, proc: str, how: str, repl: dict[tuple[str, str, str], str]) -> tuple[str, str]:
+    """Follow one manifest row's replacement chain to the reading that counts.
 
     :param arm: The arm.
     :param scen: The scenario.
     :param proc: The row's proc id.
     :param how: ``final`` or ``criterion1``.
     :param repl: Replacement proc keyed by (arm, scenario, original proc).
-    :returns: ``pass`` or ``fail``.
-    :raises SystemExit: When a void has no replacement.
+    :returns: (``pass`` | ``fail`` | ``void`` | ``indeterminate``, the last proc);
+        ``void`` and ``indeterminate`` mean the chain ends without a replacement
+        it still needs.
+    :raises SystemExit: When the chain revisits a proc.
     """
+    seen: set[str] = set()
     seen_indeterminate = False
     while True:
+        if proc in seen:
+            sys.exit(f"{arm} {scen}: replacement chain loops at {proc}")
+        seen.add(proc)
         rid = run_id(E / "logs" / f"{arm}-{scen}-{proc}.log")
         got = reading(rid, how) if rid else "void"
         if got in ("pass", "fail"):
-            return got
+            return got, proc
         if got == "indeterminate" and seen_indeterminate:
-            return "fail"
+            return "fail", proc
         nxt = repl.get((arm, scen, proc))
         if nxt is None:
-            if got == "indeterminate":
-                return "fail"
-            sys.exit(f"{arm} {scen} {proc}: void with no replacement listed")
+            return got, proc
         seen_indeterminate = seen_indeterminate or got == "indeterminate"
         proc = nxt
+
+
+def standing(arm: str, scen: str, proc: str, how: str, repl: dict[tuple[str, str, str], str]) -> str:
+    """The reading that counts for one manifest row.
+
+    :returns: ``pass`` or ``fail`` (a first indeterminate left unreplaced is
+        not passing).
+    :raises SystemExit: When the chain ends in a void.
+    """
+    got, last = resolve(arm, scen, proc, how, repl)
+    if got == "void":
+        sys.exit(f"{arm} {scen} {last}: void with no replacement listed")
+    return "pass" if got == "pass" else "fail"
 
 
 def judge(kind: str, t: int, n: int, c: float) -> str:
@@ -1038,29 +1166,48 @@ def judge(kind: str, t: int, n: int, c: float) -> str:
     return "fail"
 
 
-def main(argv: list[str]) -> int:
-    """Print one line per scenario, then one per comm cell.
+def manifest_rows(manifest: Path) -> list[list[str]]:
+    """The manifest's five-field rows, each (arm, scenario, proc) once.
 
-    :param argv: manifest, bars, and optionally ``--comm FILE``.
-    :returns: 0.
-    :raises SystemExit: On a void without a replacement or a spent cap.
+    :raises SystemExit: On a repeated row.
     """
-    manifest, bars = Path(argv[0]), Path(argv[1])
-    repl_path = E / "replacements.tsv"
-    repl_rows = read_tsv(repl_path) if repl_path.exists() else []
-    caps: dict[tuple[str, str], int] = {}
-    for r in repl_rows:
-        if r[4] == "grader-void":
-            caps[(r[0], r[1])] = caps.get((r[0], r[1]), 0) + 1
-            if caps[(r[0], r[1])] > GRADER_VOID_CAP:
-                sys.exit(f"{r[0]} {r[1]}: more than {GRADER_VOID_CAP} grader-void replacements")
-    repl = {(r[0], r[1], r[2]): r[3] for r in repl_rows}
-    bar = {r[0]: r for r in read_tsv(bars)}
-    counts: dict[tuple[str, str], list[int]] = {}
+    rows, keys = [], set()
     for row in read_tsv(manifest):
         if len(row) != 5:
             continue
-        arm, scen, _rep, proc, _budget = row
+        key = (row[0], row[1], row[3])
+        if key in keys:
+            sys.exit(f"manifest row repeated: {' '.join(key)}")
+        keys.add(key)
+        rows.append(row)
+    return rows
+
+
+def main(argv: list[str]) -> int:
+    """Print one line per scenario, then one per comm cell; or, with
+    ``--voids``, the rows that still need a replacement.
+
+    :param argv: manifest, bars, and optionally ``--comm FILE``; or ``--voids``
+        then manifest and bars.
+    :returns: 0.
+    :raises SystemExit: On a void without a replacement, a bad ledger or a
+        repeated manifest row.
+    """
+    voids = argv[:1] == ["--voids"]
+    if voids:
+        argv = argv[1:]
+    manifest, bars = Path(argv[0]), Path(argv[1])
+    repl = load_replacements(E / "replacements.tsv")
+    bar = {r[0]: r for r in read_tsv(bars)}
+    rows = manifest_rows(manifest)
+    if voids:
+        for arm, scen, _rep, proc, _budget in rows:
+            got, last = resolve(arm, scen, proc, bar[scen][2], repl)
+            if got in ("void", "indeterminate"):
+                print(f"{arm}\t{scen}\t{last}\t{got}")
+        return 0
+    counts: dict[tuple[str, str], list[int]] = {}
+    for arm, scen, _rep, proc, _budget in rows:
         got = standing(arm, scen, proc, bar[scen][2], repl)
         cell = counts.setdefault((scen, arm), [0, 0])
         cell[0] += got == "pass"
@@ -1074,7 +1221,12 @@ def main(argv: list[str]) -> int:
             c = rp * n / rn if n else 0.0
         else:
             c = float(cp)
-        verdict = judge(kind, t, n, c) if n else "no sessions"
+        if n not in FULL:
+            verdict = f"short (treatment {n})"
+        elif kind != "record" and cn != n:
+            verdict = f"short (control {cn})"
+        else:
+            verdict = judge(kind, t, n, c)
         print(f"{scen}\ttreatment {t}/{n}\tcontrol {cp}/{cn}\tbar-control {c:g}\t{verdict}")
     if "--comm" in argv:
         cells: dict[tuple[str, str], list[int]] = {}
@@ -1083,7 +1235,10 @@ def main(argv: list[str]) -> int:
             cell[0] += clean == "yes"
             cell[1] += 1
         for (scen, arm), (clean, n) in sorted(cells.items()):
-            verdict = judge("record", clean, n, float(n)) if arm == "treatment" else "-"
+            if n not in FULL:
+                verdict = f"short ({n})"
+            else:
+                verdict = judge("record", clean, n, float(n)) if arm == "treatment" else "-"
             print(f"comm {scen}\t{arm} clean {clean}/{n}\t{verdict}")
     return 0
 
@@ -1093,7 +1248,7 @@ if __name__ == "__main__":
 ```
 
 Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 -m unittest test_tally`
-Expected: `OK` (19 tests).
+Expected: `OK` (29 tests).
 
 - [ ] **Step 5: Write the communication runner and the staging helper**
 
@@ -1294,7 +1449,9 @@ Run as a tracked background job (budget 6 hours) outside the sandbox: `bash /Use
 
 In parallel, as its own tracked job (budget 3 hours): `bash /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/comm/campaign.sh 1 10`
 
-Expected: `launch-stage1.out` ends `all launches finished; launchers non-zero: 0; manifest rows without a DONE log: 0`, and `comm campaign 1-10 finished`. Grader and setup voids are replaced under the Global Constraints' rule, each listed in `replacements.tsv` with its reason (`grader-void`, `setup-void` or `indeterminate`) before its log is read; the comm runner lists its own replacements in `comm/replacements.tsv`.
+Expected: `launch-stage1.out` ends `all launches finished; launchers non-zero: 0; manifest rows without a DONE log: 0`, and `comm campaign 1-10 finished`. The comm runner lists its own replacements in `comm/replacements.tsv`.
+
+Before reading any tally, replace voids until none is left: run `python3 tally.py --voids manifest-stage1.tsv bars-stage1.tsv` (with the stage's manifest and bars). For each line it prints (arm, scenario, proc, `void` or `indeterminate`), read that run's `verdict.json` to classify it (`gauntlet` null: `setup-void`; status `investigate` with no result: `grader-void`; an indeterminate final: `indeterminate`), append `arm<TAB>scenario<TAB>proc<TAB>r<n><TAB>reason` to `replacements.tsv` with the next unused `r<n>` for that arm and scenario, and add `arm<TAB>scenario<TAB>1<TAB>r<n><TAB>default` to `manifest-stage1-replace.tsv` (the stage's pin rows first). Launch that file with `launch-all.sh` as above, then run `--voids` again; stop when it prints nothing. The tally reads only the stage manifest; replacement runs count through `replacements.tsv`. `tally.py` refuses a fourth `grader-void` replacement for one arm and scenario; a cell that would need one is reported to your human partner as short.
 
 - [ ] **Step 5: Score the communication runs by hand**
 
@@ -1306,7 +1463,7 @@ Read every candidate match in context, as the 2026-10-03 note did, and write `ta
 
 Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 tally.py manifest-stage1.tsv bars-stage1.tsv --comm task-4-runs/comm-handread.tsv > task-4-runs/tally.txt`
 
-Expected: one line per scenario and comm cell. For an `inconclusive` quorum scenario, write `manifest-stage1-extend.tsv` (the same pin rows, then `p11` to `p20` for both arms of that scenario), launch it as in Step 4, and re-read over `cat manifest-stage1.tsv manifest-stage1-extend.tsv > manifest-stage1-combined.tsv`. For an `inconclusive` comm cell, run `bash .../comm/campaign.sh 11 20 <that scenario>`, hand-read the new runs into the same `comm-handread.tsv`, and re-run the tally (the cell's count becomes 20 and the combined bar applies). A `fail`, an `inconclusive (reported)`, or a cell left short by spent replacement caps ends the task DONE_WITH_CONCERNS with the tally; the controller takes it to your human partner before Stage 2 starts.
+Expected: one line per scenario and comm cell; a `short` line means a cell is not a full cohort, which goes to your human partner like a `fail`. For an `inconclusive` quorum scenario, write `manifest-stage1-extend.tsv` (the same pin rows, then `p11` to `p20` for both arms of that scenario), launch it as in Step 4, and re-read over `cat manifest-stage1.tsv manifest-stage1-extend.tsv > manifest-stage1-combined.tsv`. For an `inconclusive` comm cell, run `bash .../comm/campaign.sh 11 20 <that scenario>`, hand-read the new runs into the same `comm-handread.tsv`, and re-run the tally (the cell's count becomes 20 and the combined bar applies). A `fail`, an `inconclusive (reported)`, or a cell left short by spent replacement caps ends the task DONE_WITH_CONCERNS with the tally; the controller takes it to your human partner before Stage 2 starts.
 
 - [ ] **Step 7: Archive the runs and commit the evidence in the evals repo**
 
@@ -3083,7 +3240,7 @@ show-screenshot-companion	new	final	-
 
 Run as a tracked background job (budget 5 hours), outside the sandbox: `bash /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/launch-all.sh /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/manifest-stage2.tsv 8 > /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/logs/launch-stage2.out 2>&1`
 
-Expected: `manifest rows without a DONE log: 0`; voids replaced under the Global Constraints' rule.
+Expected: `manifest rows without a DONE log: 0`. Then replace voids as in Task 4 Step 4, with this stage's manifest and bars.
 
 - [ ] **Step 6: Tally, extend if inconclusive, archive, commit**
 
@@ -3093,7 +3250,7 @@ Apply the bars as in Task 4 Step 6 (an inconclusive scenario gets `p11` to `p20`
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
-git add evidence/2026-11-19-usability/manifest-stage2.tsv evidence/2026-11-19-usability/bars-stage2.tsv evidence/2026-11-19-usability/logs evidence/2026-11-19-usability/task-9-runs
+git add evidence/2026-11-19-usability/manifest-stage2*.tsv evidence/2026-11-19-usability/bars-stage2.tsv evidence/2026-11-19-usability/logs evidence/2026-11-19-usability/task-9-runs
 test ! -f evidence/2026-11-19-usability/replacements.tsv || git add evidence/2026-11-19-usability/replacements.tsv
 bash evidence/2026-11-19-usability/stage-runs.sh evidence/2026-11-19-usability/task-9-runs
 git diff --cached | python3 ~/.claude/scripts/realval-scan.py
@@ -4605,7 +4762,7 @@ cost-api-field-rename-boundary	record	criterion1	5/10
 
 Run as a tracked background job (budget 7200000 ms per watch, re-armed until done; expect about 16 hours at 8 concurrent), outside the sandbox: `bash /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/launch-all.sh /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/manifest-stage3.tsv 8 > /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/logs/launch-stage3.out 2>&1`
 
-Expected: `manifest rows without a DONE log: 0`; voids replaced under the Global Constraints' rule.
+Expected: `manifest rows without a DONE log: 0`. Then replace voids as in Task 4 Step 4, with this stage's manifest and bars.
 
 - [ ] **Step 7: Tally, extend if inconclusive, archive, commit**
 
@@ -4615,7 +4772,7 @@ Apply the bars as in Task 4 Step 6. Archive with `archive-runs.sh control task-1
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
-git add evidence/2026-11-19-usability/manifest-stage3.tsv evidence/2026-11-19-usability/bars-stage3.tsv evidence/2026-11-19-usability/logs evidence/2026-11-19-usability/task-14-runs
+git add evidence/2026-11-19-usability/manifest-stage3*.tsv evidence/2026-11-19-usability/bars-stage3.tsv evidence/2026-11-19-usability/logs evidence/2026-11-19-usability/task-14-runs
 test ! -f evidence/2026-11-19-usability/replacements.tsv || git add evidence/2026-11-19-usability/replacements.tsv
 bash evidence/2026-11-19-usability/stage-runs.sh evidence/2026-11-19-usability/task-14-runs
 git diff --cached | python3 ~/.claude/scripts/realval-scan.py

@@ -251,28 +251,7 @@ is the whole process.
 
 ## Deciding Together
 
-Five-word labels with a line of description each are plenty for "which of
-these do you prefer" and nowhere near enough for a choice your human partner
-has to live with. Whenever the options differ in what happens afterward — an
-interface, a stored format, a default, a dependency, work that would have to
-be redone — the comparison goes in chat, before you ask.
-
-That message has three parts, in this order:
-
-1. **The fork**, in one sentence: what actually differs between the options,
-   not what they are named.
-2. **One line per option**: what it buys, what it costs, and what it rules
-   out later. Say which choices are cheap to change afterward and which are
-   not.
-3. **Your recommendation**, and the reason you hold it.
-
-Send that message. Then ask with the normal selection widget — short labels,
-one line of description each, your recommended option first. The message is
-how they decide; the widget is how they answer. You send both, and you fold
-neither into the other.
-
-If the options differ only in what they are called — a name, an ordering, a
-wording — ask directly. There is nothing to compare.
+When the options differ in what happens afterward, ask the way hyperpowers:communication's [asking.md](../communication/asking.md) says under "Deciding Together": the comparison and your recommendation in chat, then the selection widget.
 
 ## Visual Companion
 

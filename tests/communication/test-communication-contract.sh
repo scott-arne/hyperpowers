@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# The communication skill owns the asking and showing rules (spec
+# docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md,
+# decisions 2 to 6). Each rule must be present in the file that owns it, and
+# the skills that used to carry the text must point at it.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+COMM="$REPO_ROOT/skills/communication/SKILL.md"
+ASK="$REPO_ROOT/skills/communication/asking.md"
+BRAIN="$REPO_ROOT/skills/brainstorming/SKILL.md"
+
+FAILURES=0
+pass() { echo "  [PASS] $1"; }
+fail() { echo "  [FAIL] $1"; FAILURES=$((FAILURES + 1)); }
+
+assert_contains() {
+  local file="$1" needle="$2" description="$3" haystack
+  haystack="$(tr '\n\t' '  ' <"$file" | sed 's/  */ /g')"
+  if grep -Fq -- "$needle" < <(printf '%s\n' "$haystack"); then
+    pass "$description"
+  else
+    fail "$description"
+    echo "    expected to find: $needle"
+    echo "    in: $file"
+  fi
+}
+
+assert_not_contains() {
+  local file="$1" needle="$2" description="$3" haystack
+  haystack="$(tr '\n\t' '  ' <"$file" | sed 's/  */ /g')"
+  if grep -Fq -- "$needle" < <(printf '%s\n' "$haystack"); then
+    fail "$description"
+    echo "    did not expect to find: $needle"
+    echo "    in: $file"
+  else
+    pass "$description"
+  fi
+}
+
+# dt_sha FILE: sha256 of the Deciding Together section in FILE, from its
+# heading through its last line, each line with its newline; "missing" when
+# either end is absent.
+dt_sha() {
+  node -e '
+    const t = require("fs").readFileSync(process.argv[1], "utf8").split("\n");
+    const a = t.indexOf("## Deciding Together");
+    const b = a < 0 ? -1 : t.indexOf("wording — ask directly. There is nothing to compare.", a);
+    if (a < 0 || b < 0) { console.log("missing"); process.exit(0); }
+    console.log(require("crypto").createHash("sha256").update(t.slice(a, b + 1).join("\n") + "\n").digest("hex"));
+  ' "$1"
+}
+
+echo "Stage 1: asking"
+assert_contains "$COMM" "Write for one reader: give them the context they lack and nothing they already have." "the core principle gives the reader the context they lack"
+assert_not_contains "$COMM" "Write for one reader who already has the context" "the old core principle is gone"
+assert_contains "$COMM" "## Asking Your Human Partner" "communication has the asking section"
+assert_contains "$COMM" "Ask it with the harness's selection widget (AskUserQuestion in Claude Code)." "rule 1: the widget"
+assert_contains "$COMM" "Send a short context paragraph first." "rule 2: the context paragraph"
+assert_contains "$COMM" "then your recommendation and its reason" "rule 2 ends in the recommendation"
+assert_contains "$COMM" "list your recommended option first and end its label with \"(Recommended)\"" "rule 3: recommended first, labelled"
+assert_contains "$COMM" "Give every widget option its consequence in one line." "rule 4: a consequence per option"
+assert_contains "$COMM" "Notes attached to an answer are part of the answer." "notes are read as the answer"
+assert_contains "$COMM" "[asking.md](asking.md)" "communication links asking.md"
+assert_contains "$ASK" "| Claude Code (CLI, desktop, web, IDE extensions) | AskUserQuestion |" "asking.md names Claude Code's widget"
+assert_contains "$ASK" "| Kimi | AskUserQuestion |" "asking.md names Kimi's widget"
+assert_contains "$ASK" "| Antigravity | \`ask_question\` |" "asking.md names Antigravity's widget"
+assert_contains "$ASK" "| Codex | none documented: numbered list |" "Codex falls back to the numbered list"
+assert_contains "$ASK" "A harness not in the table uses the numbered list until its tool-mapping file names a widget." "an unlisted harness uses the numbered list"
+assert_contains "$ASK" "A question with no fixed options" "asking.md covers the open question"
+assert_contains "$ASK" "The notes are the answer" "asking.md covers notes"
+assert_contains "$ASK" "The widget carries four questions per call." "asking.md covers batching"
+if [ "$(dt_sha "$ASK")" = 17a104f2f23c683cb32389e2705b06fbf39205dbece620809420e0b2b908a493 ]; then pass "Deciding Together moved byte-identical"; else fail "Deciding Together moved byte-identical (got $(dt_sha "$ASK"))"; fi
+if [ "$(dt_sha "$BRAIN")" = missing ]; then pass "brainstorming no longer carries the Deciding Together text"; else fail "brainstorming no longer carries the Deciding Together text"; fi
+assert_contains "$BRAIN" "[asking.md](../communication/asking.md)" "brainstorming points at asking.md"
+assert_contains "$BRAIN" "see Deciding Together below" "brainstorming's earlier reference still has a target"
+
+echo
+[ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

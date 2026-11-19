@@ -182,8 +182,12 @@ The human partner reported six frictions in daily use, on 2026-11-19:
     new-behavior scenario passes when the branch scores at least 8 of 10
     and at least 3 above the control; a regression scenario passes when the
     branch is no more than 2 below its control of record. A result short of
-    either bar by one session is inconclusive and that scenario is re-run
-    once at 20 per arm. Void attempts follow the evals repository's rules.
+    either bar by one session is inconclusive: that scenario gets 10 more
+    sessions per arm, combined with the first 10, and the bars become at
+    least 16 of 20 and at least 6 above the control, or no more than 4 below
+    the control of record. A combined result still short is reported to the
+    human partner as inconclusive, with no further runs unless they decide
+    otherwise. Void attempts follow the evals repository's rules.
     The communication scenario and brainstorming's boundary scenarios run
     again because their tuned text changes. Rejected: 5 per arm, because three changes edit tuned text
     (communication's core principle, brainstorming's decomposition rule,
@@ -235,8 +239,12 @@ list until its mapping names a widget.
   for `--cached` or the named commit, and from the working tree only when
   the arguments compare against it. An added file's old side and a deleted
   file's new side are empty files; a rename pairs the old and new paths; a
-  binary file is not opened and is named in the summary. The directory is
-  removed when the step that called `show` ends. A viewer counts as opened
+  binary file is not opened and is named in the summary. Editors may return
+  before the human partner has read the files, so `show` never removes the
+  directory itself: it prints `cleanup=<dir>`, and the calling step runs
+  `show cleanup <dir>` once the human partner has answered. Each `show` call
+  also removes its own earlier directories older than a day, so a cleanup a
+  compaction lost does not accumulate. A viewer counts as opened
   when its launch command exits 0; a failure moves to the next viewer. It
   prints one line, `viewer=<name> [url=<url>]`, or `viewer=none` with exit
   status 3.
@@ -296,7 +304,8 @@ committed on the branch before the records commit.
 sub-project rule with decision 9. `skills/writing-plans/SKILL.md` replaces
 "suggest breaking this into separate plans" with the stage format and the
 checkpoint task format of decision 10, and says a checkpoint is written only
-where the spec calls for one.
+where the spec calls for one or the human partner asks for one while the plan
+is being written (the "initial plan" source of decision 10).
 
 `skills/subagent-driven-development/checkpoint.md` (new) is the procedure of
 decision 10; the controller's step table in `SKILL.md` names it for a
@@ -315,10 +324,13 @@ claimed checkpoint task. Its steps, in order:
 6. Write the stage's tasks into an edited copy of the plan, each depending
    on the checkpoint task, and publish them with `sdd-state amend --from
    <copy> --base <plan blob>`.
-7. Merge the task branch back and write the completion line through the
-   normal path (`merge-back`, then the `approved` and `merged` lines). There
-   is no implementer or task reviewer: the human partner approved the design
-   in step 3, and the ledger's `approved` line names that approval.
+7. Complete the task through the normal path of `review-and-complete.md`
+   §5, in its order: append `Task <N>: approved <full id>` for the spec
+   commit, naming the human partner's approval from step 3; run
+   `merge-back`, which records `merged`; detach and delete the task branch;
+   run `sdd-state complete` until it prints `status=complete`. There is no
+   implementer or task reviewer, because the human partner approved the
+   design in step 3.
 
 The completion line releases the dependent tasks, and the controller claims
 the next one in the same turn.
@@ -354,7 +366,9 @@ Offline, in the existing suites (`docs/testing.md` lists the set):
   the correct sides, with HTML escaped.
 - `show` materialization: for added, deleted, renamed, modified and binary
   paths, the files handed to the editor match `git show` of the expected
-  objects, and the temporary directory is removed.
+  objects; with a stub editor that returns at once the files survive until
+  `show cleanup`, which removes them; directories older than a day are
+  removed by the next call.
 - `hp_plan_graph`: stage headings, a checkpoint task, tasks depending on it,
   and an amendment adding a stage's tasks.
 - Contract checks that each new rule is present in the file that owns it,

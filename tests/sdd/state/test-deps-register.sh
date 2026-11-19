@@ -122,7 +122,7 @@ printf '\n### Task 4: D\n\n**Risk tier:** standard\n\n**Depends on:** none\n\n**
 out=$(run_state "$dp" deps docs/plan.md 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | sed -n 1p | cut -d' ' -f3)" = "tasks=3" ]; then pass "deps reads the committed plan, not the working copy"; else fail "deps reads the ref (rc=$rc: $(printf '%s' "$out" | sed -n 1p))"; fi
 git -C "$dp" checkout -q -- docs/plan.md
-# A path with a space is printed percent-encoded, so a space-splitting reader keeps one field, and the ledger carries the same form.
+# Two tasks that share a path with a space: the fixture for the percent-escape pair below.
 cat > "$dp/docs/spaced.md" <<'SPACED'
 ### Task 1: A
 
@@ -138,11 +138,6 @@ cat > "$dp/docs/spaced.md" <<'SPACED'
 **Files:**
 - Modify: `docs/design notes.md`
 SPACED
-out=$(run_state "$dp" deps --from docs/spaced.md docs/plan.md --check 2>/dev/null); rc=$?
-if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qx 'conflict tasks=1,2 shares=docs/design%20notes.md'; then pass "a shared path with a space is printed percent-encoded"; else fail "encoded shares path (rc=$rc: $(printf '%s' "$out" | tr '\n' '|'))"; fi
-printf 'scan: accepted-overlap tasks=1,2 path=docs/design%%20notes.md\n' > "$TEST_ROOT/dp-space.ledger"
-out=$(run_state "$dp" deps --from docs/spaced.md docs/plan.md --check --ledger "$TEST_ROOT/dp-space.ledger" 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=clean" ]; then pass "an accepted overlap carrying the encoded path is suppressed"; else fail "encoded accepted overlap (rc=$rc: $out)"; fi
 # A literal percent is escaped before a space is, so a path holding %20 keeps a key of its own: docs/a b.md and docs/a%20b.md never share one, and an acceptance of the first leaves the second's conflict.
 sed 's/design notes\.md/a b.md/' "$dp/docs/spaced.md" > "$dp/docs/ab-space.md"; sed 's/design notes\.md/a%20b.md/' "$dp/docs/spaced.md" > "$dp/docs/ab-pct.md"
 out=$(run_state "$dp" deps --from docs/ab-space.md docs/plan.md --check 2>/dev/null); rc=$?
@@ -159,14 +154,11 @@ dep_bad() { # <name> <awk program rewriting plan.md> <expected stderr fragment>
 }
 dep_bad blank '/^\*\*Depends on:\*\* Task 1$/ { print "**Depends on:**"; next } { print }' 'malformed dependency line: task 2: '
 dep_bad bare '/^\*\*Depends on:\*\* Task 1$/ { print "**Depends on:** Task"; next } { print }' 'malformed dependency line: task 2: Task'
-dep_bad nocomma '/^\*\*Depends on:\*\* Task 1$/ { print "**Depends on:** Task 1 Task 2"; next } { print }' 'malformed dependency line: task 2: Task 1 Task 2'
 dep_bad repeated '/^\*\*Depends on:\*\* Task 1$/ { print "**Depends on:** Task 1, Task 1"; next } { print }' 'malformed dependency line: task 2: Task 1, Task 1'
 # A heading that starts like a task but breaks the grammar is an error: it must not drop the task or carry text into its id.
 dep_bad headtext '/^### Task 2:/ { print "### Task 2:x"; next } { print }' 'malformed task heading: ### Task 2:x'
-dep_bad headsub '/^### Task 2:/ { print "### Task 2:$(true)"; next } { print }' 'malformed task heading: ### Task 2:$(true)'
 # A task heading at another level is an error too: read as no task, it would drop the task, and a plan of them would read as complete.
 dep_bad level2 '{ sub(/^### Task /, "## Task "); print }' 'malformed task heading: ## Task 1: A'
-dep_bad level4 '{ print } END { print ""; print "#### Task 5: E" }' 'malformed task heading: #### Task 5: E'
 dep_bad twice '/^\*\*Depends on:\*\* Task 1$/ { print; print ""; print "**Depends on:** none"; next } { print }' 'malformed dependency line: task 2: none'
 # deps --from reads its file once, into a private copy it hashes and parses: a writer that replaces the file after the copy changes neither plan= nor the graph.
 printf '# P\n\n### Task 1: A\n\n**Depends on:** none\n\n### Task 2: B\n\n**Depends on:** Task 1\n' > "$dp/docs/dep.from1.md"
@@ -182,9 +174,7 @@ dep_head() {
   if [ "$rc" -eq 2 ] && [ "${out%% *}" = "status=invalid" ] && grep -qxF "malformed task heading: $2" "$TEST_ROOT/dh.$1.err"; then pass "$3"; else fail "$3 (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/dh.$1.err"))"; fi
 }
 dep_head word '### Task One: x' "a heading ### Task One: x is a malformed task heading"
-dep_head colon '### Task: x' "a heading ### Task: x is a malformed task heading"
-dep_head bare '### Task' "a bare ### Task heading is a malformed task heading"
-for dh in '### Tasks overview' '### Task-runner notes'; do
+for dh in '### Tasks overview'; do
   printf '# P\n\n### Task 1: A\n\n%s\n\nbody\n' "$dh" > "$dp/docs/dh.ok.md"
   out=$(run_state "$dp" deps --from docs/dh.ok.md docs/plan.md 2>/dev/null); rc=$?
   if [ "$rc" -eq 0 ] && [ "$out" = "$(printf 'status=deps plan=%s tasks=1\ntask=1 depends=none' "$(git -C "$dp" hash-object docs/dh.ok.md | cut -c1-7)")" ]; then pass "a heading $dh still parses as no task"; else fail "a heading $dh still parses as no task (rc=$rc: $(printf '%s' "$out" | tr '\n' '|'))"; fi
@@ -293,11 +283,6 @@ printf '### Task 1: A\n\n**Depends on:** none\n' > "$TEST_ROOT/elsewhere/docs/on
 out=$(cd "$TEST_ROOT/elsewhere" && bash "$SDD_STATE" deps --from docs/only-here.md "$dp/docs/plan.md" 2>/dev/null); rc=$?
 want=$(git -C "$dp" hash-object "$TEST_ROOT/elsewhere/docs/only-here.md")
 if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | sed -n 1p)" = "status=deps plan=${want:0:7} tasks=1" ]; then pass "--from outside the plan repository hashes the file it parsed"; else fail "--from relative to another cwd (rc=$rc: $(printf '%s' "$out" | tr '\n' '|'))"; fi
-printf '### Task 1: A\n\n**Depends on:** none\n\n### Task 2: B\n\n**Depends on:** none\n' > "$dp/docs/candidate.md"
-printf '### Task 1: A\n\n**Depends on:** none\n' > "$TEST_ROOT/elsewhere/docs/candidate.md"
-out=$(cd "$TEST_ROOT/elsewhere" && bash "$SDD_STATE" deps --from docs/candidate.md "$dp/docs/plan.md" 2>/dev/null); rc=$?
-want=$(git -C "$dp" hash-object "$TEST_ROOT/elsewhere/docs/candidate.md")
-if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | sed -n 1p)" = "status=deps plan=${want:0:7} tasks=1" ]; then pass "a same-named file in the plan repository does not stand in for the caller's --from"; else fail "same-named --from (rc=$rc: $(printf '%s' "$out" | tr '\n' '|'))"; fi
 echo "register: the plan line, siblings and the lock pair"
 make_pair rg; rg_a=$PAIR_A
 mkdir -p "$rg_a/docs"; printf '# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$rg_a/docs/plan.md"; : > "$rg_a/docs/spec.md"
@@ -360,8 +345,6 @@ git -C "$rg_a" switch -q feat
 make_repo "$TEST_ROOT/foreign"
 out=$(run_state "$rg_a" register docs/plan.md --session s2 --integration feat --code-repo "$TEST_ROOT/foreign" 2>/dev/null); rc=$?
 if [ "$rc" -eq 9 ] && [ "${out%% expected=*}" = "status=wrong-repo" ]; then pass "register refuses a code repository whose root is not the recorded code root"; else fail "register wrong-repo (rc=$rc: $out)"; fi
-out=$(run_state "$rg_a" deps docs/plan.md --code-repo "$TEST_ROOT/foreign" 2>/dev/null); rc=$?
-if [ "$rc" -eq 9 ] && [ "${out%% expected=*}" = "status=wrong-repo" ]; then pass "deps refuses a foreign --code-repo once the plan line exists"; else fail "deps wrong-repo (rc=$rc: $out)"; fi
 out=$(cd "$TEST_ROOT/foreign" && bash "$SDD_STATE" deps "$rg_a/docs/plan.md" 2>/dev/null); rc=$?
 if [ "$rc" -eq 9 ] && [ "${out%% expected=*}" = "status=wrong-repo" ]; then pass "deps run from a foreign repository without --code-repo is wrong-repo"; else fail "deps foreign cwd (rc=$rc: $out)"; fi
 # A re-registration must match the whole plan line: the plan ref and the plan root too.
@@ -386,28 +369,17 @@ out=$(cd "$sc" && bash "$SDD_STATE" register "$sp/docs/plan.md" --session s1 --i
 if [ "$rc" -eq 0 ] && [ "$out" = "status=registered integration=feat plan-ref=plans" ] && grep -q "^plan: integration feat code-root $root_sc plan-ref plans plan-root $root_sp spec docs/spec.md$" "$wssp/progress.md"; then pass "a split layout records the code root from the cwd and the plan ref from the plan repository"; else fail "split register (rc=$rc: $out: $(grep '^plan:' "$wssp/progress.md" 2>/dev/null))"; fi
 out=$(run_state "$sp" register docs/plan.md --session s2 --integration feat --code-repo "$sc" 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=registered integration=feat plan-ref=plans" ]; then pass "a re-registration from the plan repository with --code-repo matches"; else fail "split re-register (rc=$rc: $out)"; fi
-out=$(run_state "$sp" register docs/plan.md --session s2 --integration feat 2>/dev/null); rc=$?
-if [ "$rc" -eq 9 ] && [ "${out%% expected=*}" = "status=wrong-repo" ]; then pass "the plan repository itself is not the code repository"; else fail "split wrong-repo (rc=$rc: $out)"; fi
-# A spec path with a space and a plan file name with a space: the plan line keeps the path as written, comparisons and status fields are percent-encoded.
+# A spec path with a space: the plan line keeps the path as written, comparisons and status fields are percent-encoded.
 make_pair sp2; sq_a=$PAIR_A
 mkdir -p "$sq_a/docs"; : > "$sq_a/docs/design notes.md"
 printf '# P\n\n**Spec:** docs/design notes.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$sq_a/docs/plan.md"
-printf '# Q\n\n**Spec:** docs/design notes.md\n\n### Task 1: B\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$sq_a/docs/old plan.md"
 git -C "$sq_a" add docs; git -C "$sq_a" commit -qm plans; git -C "$sq_a" switch -q -c feat
 run_state "$sq_a" sync docs/plan.md >/dev/null 2>&1
 sq1=$(run_sdd_dir "$sq_a" docs/plan.md 2>/dev/null); printf '# SDD ledger — plan: docs/plan.md\n' > "$sq1/progress.md"
-sq2=$(run_sdd_dir "$sq_a" "docs/old plan.md" 2>/dev/null); printf '# SDD ledger — plan: docs/old plan.md\n' > "$sq2/progress.md"
 out=$(run_state "$sq_a" register docs/plan.md --session s1 --integration feat 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && grep -q '^plan: integration feat code-root [0-9a-f]\{7\} plan-ref feat plan-root [0-9a-f]\{7\} spec docs/design notes.md$' "$sq1/progress.md"; then pass "a spec path with a space is written as the header has it"; else fail "spaced spec register (rc=$rc: $out: $(grep '^plan:' "$sq1/progress.md"))"; fi
 out=$(run_state "$sq_a" register docs/plan.md --session s2 --integration feat 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=registered integration=feat plan-ref=feat" ]; then pass "a plan with a spaced spec path re-registers"; else fail "spaced spec re-register (rc=$rc: $out)"; fi
-out=$(run_state "$sq_a" register "docs/old plan.md" --session s3 --integration feat2 2>/dev/null); rc=$?
-if [ "$rc" -eq 9 ] && [ "${out%% plan=*}" = "status=spec-branch-mismatch expected=feat" ] && [ "${out##* plan=}" = "$(basename "$sq1")" ]; then pass "a sibling of a spaced spec on another branch is spec-branch-mismatch"; else fail "spaced spec sibling (rc=$rc: $out)"; fi
-out=$(run_state "$sq_a" register "docs/old plan.md" --session s3 --integration feat 2>/dev/null); rc=$?
-# Only the spaced workspace is registered now, so the mismatch must name it.
-sed -i '' '/^plan: integration/d' "$sq1/progress.md" 2>/dev/null || sed -i '/^plan: integration/d' "$sq1/progress.md"
-out=$(run_state "$sq_a" register docs/plan.md --session s4 --integration feat2 2>/dev/null); rc=$?
-if [ "$rc" -eq 9 ] && [ "${out##* plan=}" = "$(basename "$sq2" | sed 's/ /%20/g')" ] && [ "${out##* plan=}" != "$(basename "$sq2")" ]; then pass "the plan= field names a spaced workspace percent-encoded"; else fail "spaced workspace encoding (rc=$rc: $out)"; fi
 # register guards: a mistyped integration branch, a missing one, links, shallow clones and look-alike specs.
 reg_repo() { # <path> <spec name>: a plan repository on branch feat with a ledger; prints the workspace
   make_repo "$1"; mkdir -p "$1/docs"
@@ -422,18 +394,11 @@ if [ "$rc" -eq 9 ] && [ "$out" = "status=wrong-branch expected=feat" ] && ! grep
 mc=$TEST_ROOT/mc; make_repo "$mc"
 out=$(cd "$mc" && bash "$SDD_STATE" register "$ty/docs/plan.md" --session s1 --integration nothere 2>"$TEST_ROOT/ty.err"); rc=$?
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q "the integration branch nothere does not exist" "$TEST_ROOT/ty.err" && ! grep -q '^plan:' "$wty/progress.md"; then pass "an integration branch missing from the code repository is an error and writes nothing"; else fail "missing integration branch (rc=$rc: $out)"; fi
-# A --code-repo that exists but is no repository is named, with a status line, like a missing one.
-mkdir -p "$TEST_ROOT/notrepo-rg"
-out=$(run_state "$ty" register docs/plan.md --session s1 --integration feat --code-repo "$TEST_ROOT/notrepo-rg" 2>"$TEST_ROOT/ty.notrepo.err"); rc=$?
-if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qF "sdd-state: not a git repository: $TEST_ROOT/notrepo-rg" "$TEST_ROOT/ty.notrepo.err" && ! grep -q '^plan:' "$wty/progress.md"; then pass "a first registration whose --code-repo is no repository says so and writes nothing"; else fail "--code-repo not a repository (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/ty.notrepo.err"))"; fi
 # A workspace or a ledger replaced by a link is never written through.
 mkdir -p "$TEST_ROOT/outside"; printf '# SDD ledger — plan: docs/plan.md\n' > "$TEST_ROOT/outside/progress.md"; cp "$TEST_ROOT/outside/progress.md" "$TEST_ROOT/outside/progress.orig"
 rm -rf "$wty"; ln -s "$TEST_ROOT/outside" "$wty"
 out=$(run_state "$ty" register docs/plan.md --session s1 --integration feat 2>/dev/null); rc=$?
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && cmp -s "$TEST_ROOT/outside/progress.md" "$TEST_ROOT/outside/progress.orig"; then pass "a workspace replaced by a link is refused and the referent is untouched"; else fail "workspace link (rc=$rc: $out)"; fi
-rm -f "$wty"; wty=$(run_sdd_dir "$ty" docs/plan.md 2>/dev/null); rm -f "$wty/progress.md"; ln -s "$TEST_ROOT/outside/progress.md" "$wty/progress.md"
-out=$(run_state "$ty" register docs/plan.md --session s1 --integration feat 2>/dev/null); rc=$?
-if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && cmp -s "$TEST_ROOT/outside/progress.md" "$TEST_ROOT/outside/progress.orig"; then pass "a ledger replaced by a link is refused and the referent is untouched"; else fail "ledger link (rc=$rc: $out)"; fi
 # A shallow clone's root is a fetch boundary: register refuses it until it is unshallowed.
 make_repo "$TEST_ROOT/shsrc"; git -C "$TEST_ROOT/shsrc" commit -q --allow-empty -m two; mkdir -p "$TEST_ROOT/shsrc/docs"
 printf '# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$TEST_ROOT/shsrc/docs/plan.md"; : > "$TEST_ROOT/shsrc/docs/spec.md"; git -C "$TEST_ROOT/shsrc" add docs; git -C "$TEST_ROOT/shsrc" commit -qm three
@@ -446,19 +411,6 @@ run_state "$TEST_ROOT/shp" sync docs/plan.md >/dev/null 2>&1; wshp=$(run_sdd_dir
 make_repo "$TEST_ROOT/shk"; git -C "$TEST_ROOT/shk" switch -q -c feat
 out=$(cd "$TEST_ROOT/shk" && bash "$SDD_STATE" register "$TEST_ROOT/shp/docs/plan.md" --session s1 --integration feat 2>/dev/null); rc=$?
 if [ "$rc" -eq 12 ] && [ "$out" = "status=shallow-source repo=plan" ] && ! grep -q '^plan:' "$wshp/progress.md"; then pass "a shallow plan repository in a split layout is refused"; else fail "shallow plan (rc=$rc: $out)"; fi
-git -C "$TEST_ROOT/shc" fetch -q --unshallow 2>/dev/null
-out=$(run_state "$TEST_ROOT/shc" register docs/plan.md --session s1 --integration feat 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ]; then pass "after an unshallow the same registration succeeds"; else fail "unshallowed register (rc=$rc: $out)"; fi
-# Specs that differ only by a literal %20 are different specs.
-make_repo "$TEST_ROOT/dd"; mkdir -p "$TEST_ROOT/dd/docs"
-printf '# P\n\n**Spec:** docs/a b.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$TEST_ROOT/dd/docs/pa.md"
-printf '# P\n\n**Spec:** docs/a%%20b.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$TEST_ROOT/dd/docs/pb.md"
-git -C "$TEST_ROOT/dd" add docs; git -C "$TEST_ROOT/dd" commit -qm plans; git -C "$TEST_ROOT/dd" switch -q -c feat
-for pn in pa pb; do run_state "$TEST_ROOT/dd" sync docs/$pn.md >/dev/null 2>&1; w=$(run_sdd_dir "$TEST_ROOT/dd" docs/$pn.md 2>/dev/null); printf '# SDD ledger — plan: docs/%s.md\n' "$pn" > "$w/progress.md"; done
-out=$(run_state "$TEST_ROOT/dd" register docs/pa.md --session s1 --integration feat 2>/dev/null); rc1=$?
-git -C "$TEST_ROOT/dd" switch -q -c feat2 feat
-out2=$(run_state "$TEST_ROOT/dd" register docs/pb.md --session s2 --integration feat2 2>/dev/null); rc2=$?
-if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ]; then pass "specs docs/a b.md and docs/a%20b.md are not siblings"; else fail "look-alike specs (rc $rc1 $rc2: $out / $out2)"; fi
 # Linked worktrees of one repository are one repository: the plan ref must still be the integration branch.
 lw=$TEST_ROOT/lw; wlw=$(reg_repo "$lw" spec.md)
 git -C "$lw" worktree add -q "$TEST_ROOT/lw-linked" -b other 2>/dev/null

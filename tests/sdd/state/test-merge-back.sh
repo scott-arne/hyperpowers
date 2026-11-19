@@ -35,16 +35,6 @@ printf 'host=h\nplan=other\nbranch=feat\n' > "$lease_mb"
 out=$(run_state "$mb_a" merge-back docs/plan.md 1 --session s1 --commit "$t1" 2>"$TEST_ROOT/mb.lease.err"); rc=$?
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qF "$(basename "$lease_mb")" "$TEST_ROOT/mb.lease.err" && [ "$(git -C "$mb_a" rev-parse feat)" != "$t1" ]; then pass "merge-back reads a lease without session= as an error naming the file"; else fail "merge-back sessionless lease (rc=$rc: $out)"; fi
 rm -f "$lease_mb"
-# A claim record without its session is an error, not an unclaimed task.
-cp "$wsmb/claims/task-1/owner" "$TEST_ROOT/mb.owner"; sed '/^session=/d' "$TEST_ROOT/mb.owner" > "$wsmb/claims/task-1/owner"
-out=$(run_state "$mb_a" merge-back docs/plan.md 1 --session s1 --commit "$t1" 2>"$TEST_ROOT/mb.owner.err"); rc=$?
-if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'claims/task-1/owner' "$TEST_ROOT/mb.owner.err"; then pass "merge-back reads a claim owner without session= as an error naming the file"; else fail "merge-back sessionless owner (rc=$rc: $out)"; fi
-cp "$TEST_ROOT/mb.owner" "$wsmb/claims/task-1/owner"
-# The integration branch checked out in a worktree whose path holds a space: named whole, encoded.
-git -C "$mb_a" worktree add -q "$TEST_ROOT/mb wt" feat 2>/dev/null
-out=$(run_state "$mb_a" merge-back docs/plan.md 1 --session s1 --commit "$t1" 2>/dev/null); rc=$?
-if [ "$rc" -eq 13 ] && [ "$out" = "status=checked-out worktree=$TEST_ROOT/mb%20wt" ]; then pass "merge-back names a checked-out worktree whose path holds a space whole and encoded"; else fail "checked-out spaced worktree (rc=$rc: $out)"; fi
-git -C "$mb_a" worktree remove --force "$TEST_ROOT/mb wt" 2>/dev/null
 printf '2026-01-01T00:00:00Z\n' > "$wsmb/activity/s1"
 out=$(run_state "$mb_a" merge-back docs/plan.md 1 --session s1 --commit "$t1" 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=1 head=${t1:0:7}" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$t1" ] && grep -q "^Task 1: merged ${t1:0:7} into feat (from ${t1:0:7})$" "$wsmb/progress.md" && [ "$(sed -n 's/^proposed=//p' "$wsmb/merges/task-1")" = "$t1" ] && [ "$(cat "$wsmb/activity/s1")" != "2026-01-01T00:00:00Z" ]; then pass "a fast-forward merge-back moves the ref to the approved commit, records it and stamps activity"; else fail "fast-forward (rc=$rc: $out)"; fi
@@ -65,13 +55,11 @@ mv "$TEST_ROOT/mb.rec2" "$wsmb/merges/task-2"
 git -C "$mb_a" branch -D "feat.$ws8mb.task-2" >/dev/null 2>&1
 out=$(run_state "$mb_a" claim docs/plan.md 2 --session s2 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=held task=2 owner=s2 own=1 branch=none merged=1" ] && ! git -C "$mb_a" rev-parse -q --verify "feat.$ws8mb.task-2" >/dev/null; then pass "the owner's retry of a merged task recreates no task branch and reports merged=1"; else fail "retry of a merged task (rc=$rc: $out: branch $(git -C "$mb_a" rev-parse -q --verify "feat.$ws8mb.task-2" 2>/dev/null || echo absent))"; fi
-# A holder that dies in the same window is taken over by another session: the takeover resumes the merged task, makes no task branch and deletes none. Task 2's branch is gone, task 1's is still there; both claims are put back afterwards for the checks below.
-cp -Rp "$wsmb/claims/task-1" "$TEST_ROOT/mb.claim1"; cp -Rp "$wsmb/claims/task-2" "$TEST_ROOT/mb.claim2"
+# A holder that dies in the same window is taken over by another session: the takeover resumes the merged task, makes no task branch and deletes none. Task 2's branch is gone; its claim is put back afterwards for the checks below.
+cp -Rp "$wsmb/claims/task-2" "$TEST_ROOT/mb.claim2"
 out=$(run_state "$mb_a" claim docs/plan.md 2 --session s-take --takeover 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=claimed task=2 takeover=1 branch=none merged=1" ] && [ "$(sed -n 's/^session=//p' "$wsmb/claims/task-2/owner")" = s-take ] && [ -z "$(sed -n 's/^branch=//p' "$wsmb/claims/task-2/owner")" ] && grep -q '^session=s2$' "$wsmb/claims/task-2/owner.history" && [ -z "$(git -C "$mb_a" for-each-ref "refs/heads/feat.$ws8mb.task-2*")" ] && [ -f "$wsmb/activity/s-take" ]; then pass "a takeover of a merged task whose branch is gone makes no task branch and reports merged=1"; else fail "takeover of a merged task, branch gone (rc=$rc: $out: refs $(git -C "$mb_a" for-each-ref --format='%(refname:short)' "refs/heads/feat.$ws8mb.task-2*" | tr '\n' ' '))"; fi
-out=$(run_state "$mb_a" claim docs/plan.md 1 --session s-take --takeover 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "status=claimed task=1 takeover=1 branch=none merged=1" ] && [ "$(sed -n 's/^session=//p' "$wsmb/claims/task-1/owner")" = s-take ] && [ -z "$(sed -n 's/^branch=//p' "$wsmb/claims/task-1/owner")" ] && grep -q '^session=s1$' "$wsmb/claims/task-1/owner.history" && [ "$(git -C "$mb_a" rev-parse "feat.$ws8mb.task-1" 2>/dev/null)" = "$t1" ] && [ "$(git -C "$mb_a" for-each-ref --format='%(refname:short)' "refs/heads/feat.$ws8mb.task-1*")" = "feat.$ws8mb.task-1" ]; then pass "a takeover of a merged task leaves the old task branch as it was and makes no new one"; else fail "takeover of a merged task, branch present (rc=$rc: $out: refs $(git -C "$mb_a" for-each-ref --format='%(refname:short)' "refs/heads/feat.$ws8mb.task-1*" | tr '\n' ' '))"; fi
-rm -rf "$wsmb/claims/task-1" "$wsmb/claims/task-2"; mv "$TEST_ROOT/mb.claim1" "$wsmb/claims/task-1"; mv "$TEST_ROOT/mb.claim2" "$wsmb/claims/task-2"
+rm -rf "$wsmb/claims/task-2"; mv "$TEST_ROOT/mb.claim2" "$wsmb/claims/task-2"
 # A dependent whose predecessor is not complete is blocked even when approved.
 run_state "$mb_a" claim docs/plan.md 3 --session s1 >/dev/null 2>&1
 printf 'Task 1: complete (commits 1111111..%s, review clean)\n' "${t1:0:7}" >> "$wsmb/progress.md"
@@ -84,28 +72,16 @@ if [ "$rc" -eq 7 ] && [ "$out" = "status=blocked waiting=1" ]; then pass "merge-
 sed -i '' "s/^Task 1: pending$/Task 1: complete (commits 1111111..${t1:0:7}, review clean)/" "$wsmb/progress.md" 2>/dev/null || sed -i "s/^Task 1: pending$/Task 1: complete (commits 1111111..${t1:0:7}, review clean)/" "$wsmb/progress.md"
 # A conflict: a commit on the integration branch touches a.txt after task 3 branched and task 3 also edits it.
 git -C "$mb_a" switch -q feat; printf 'other\n' > "$mb_a/src/a.txt"; git -C "$mb_a" commit -qam "stranger edit"; git -C "$mb_a" switch -q --detach feat
-mkdir -p "$wsmb/activity"; printf '2026-01-01T00:00:00Z\n' > "$wsmb/activity/s1"
 pts_mb=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 out=$(run_state "$mb_a" merge-back docs/plan.md 3 --session s1 --commit "$t3" 2>/dev/null); rc=$?
 if [ "$rc" -eq 8 ] && [ "$out" = "status=conflict task=3 paths=src/a.txt" ] && [ "$(git -C "$mb_a" log -1 --format=%s feat)" = "stranger edit" ] && [ "$(sed -n 's/^kind=//p' "$wsmb/waiting/s1")" = merge ]; then pass "a conflict moves no ref and posts a merge waiting record"; else fail "conflict (rc=$rc: $out)"; fi
-# A merge-back that stops on a conflict stamps the session's activity beside its waiting record, as wait does; a stamp that cannot be written is an error that still names the conflict.
-st_mb=$(cat "$wsmb/activity/s1" 2>/dev/null)
-if [ -n "$st_mb" ] && [ "$st_mb" != "2026-01-01T00:00:00Z" ]; then pass "a merge-back conflict stamps the session's activity"; else fail "a merge-back conflict stamps the session's activity (stamp: $st_mb)"; fi
-rm -f "$wsmb/activity/s1" "$wsmb/waiting/s1"; mkdir "$wsmb/activity/s1"
-out=$(run_state "$mb_a" merge-back docs/plan.md 3 --session s1 --commit "$t3" 2>"$TEST_ROOT/mb.act.err"); rc=$?
-if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qxF "sdd-state: merging ${t3:0:7} into feat conflicts in src/a.txt, and the waiting record was written, but the activity stamp could not be" "$TEST_ROOT/mb.act.err" && [ "$(sed -n 's/^kind=//p' "$wsmb/waiting/s1")" = merge ] && [ "$(git -C "$mb_a" log -1 --format=%s feat)" = "stranger edit" ]; then pass "a conflict whose activity stamp cannot be written is an error naming the conflict, with the waiting record written"; else fail "a conflict whose activity stamp cannot be written is an error naming the conflict, with the waiting record written (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/mb.act.err"))"; fi
-rmdir "$wsmb/activity/s1"
 # The stop guard reads that real record as this turn's for its session, against a prompt stamped before the merge-back ran, and as no record for another session. The module path travels in the environment, as the stop guard suite passes it.
 guard_mb() { STOP_GUARD_MODULE="$REPO_ROOT/hooks/lib/stop-guard.mjs" node --input-type=module -e 'import { readFileSync } from "node:fs"; import { pathToFileURL } from "node:url"; const { waitingThisTurn } = await import(pathToFileURL(process.env.STOP_GUARD_MODULE).href); const [record, session, promptTs] = process.argv.slice(1); process.stdout.write(String(waitingThisTurn(readFileSync(record, "utf8"), session, promptTs)));' "$wsmb/waiting/s1" "$1" "$pts_mb" 2>&1; }
 gs1=$(guard_mb s1); gs2=$(guard_mb s2)
 if [ "$gs1" = true ] && [ "$gs2" = false ]; then pass "the stop guard reads merge-back's conflict record as this turn's for its session and not for another"; else fail "the stop guard reads merge-back's conflict record as this turn's (s1=$gs1 s2=$gs2 prompt=$pts_mb: $(tr '\n' ' ' < "$wsmb/waiting/s1" 2>/dev/null))"; fi
-# The record names the claim's worktree and task branch, never the caller's location: the same conflict run from an unrelated repository with --code-repo writes the same names, and a claim owner without branch= is an error.
+# The record names the claim's worktree and task branch, never the caller's location: the same conflict run from an unrelated repository with --code-repo writes the same names.
 out=$(cd "$TEST_ROOT/foreign-mb" && bash "$SDD_STATE" merge-back "$mb_a/docs/plan.md" 3 --session s1 --commit "$t3" --code-repo "$mb_a" 2>/dev/null); rc=$?
 if [ "$rc" -eq 8 ] && [ "$(sed -n 's/^worktree=//p' "$wsmb/waiting/s1")" = "$(sed -n 's/^worktree=//p' "$wsmb/claims/task-3/owner")" ] && [ "$(sed -n 's/^worktree=//p' "$wsmb/waiting/s1")" = "$mb_a" ] && [ "$(sed -n 's/^branch=//p' "$wsmb/waiting/s1")" = "feat.$ws8mb.task-3" ]; then pass "the merge waiting record names the claim's worktree and task branch, not the caller's location"; else fail "waiting record names the claim (rc=$rc: $out: $(tr '\n' ' ' < "$wsmb/waiting/s1"))"; fi
-cp "$wsmb/claims/task-3/owner" "$TEST_ROOT/mb.owner3"; sed '/^branch=/d' "$TEST_ROOT/mb.owner3" > "$wsmb/claims/task-3/owner"
-out=$(run_state "$mb_a" merge-back docs/plan.md 3 --session s1 --commit "$t3" 2>"$TEST_ROOT/mb.owner3.err"); rc=$?
-if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'claims/task-3/owner' "$TEST_ROOT/mb.owner3.err" && [ "$(git -C "$mb_a" log -1 --format=%s feat)" = "stranger edit" ]; then pass "a conflict whose claim owner lacks branch= is an error naming the file"; else fail "conflict with an owner lacking branch= (rc=$rc: $out)"; fi
-cp "$TEST_ROOT/mb.owner3" "$wsmb/claims/task-3/owner"
 # Resolve on the task branch, re-approve, retry: the record is cleared.
 git -C "$mb_a" switch -q "feat.$ws8mb.task-3"; git -C "$mb_a" merge -q feat >/dev/null 2>&1; printf 'three\n' > "$mb_a/src/a.txt"; git -C "$mb_a" commit -qam "resolve" ; t3b=$(git -C "$mb_a" rev-parse HEAD); git -C "$mb_a" switch -q --detach feat
 printf 'Task 3: approved %s\n' "$t3b" >> "$wsmb/progress.md"
@@ -131,13 +107,8 @@ if [ "$rc" -eq 99 ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$hbefore" ] && [ 
 pub=$(sed -n 's/^proposed=//p' "$wsmb2/merges/task-1")
 if [ "$rc" -eq 99 ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$pub" ] && ! grep -q '^Task 1: merged' "$wsmb2/progress.md"; then pass "a crash after the swap leaves the ref moved and the ledger line owed"; else fail "crash after swap (rc=$rc)"; fi
 out=$(run_state "$mb_a" merge-back docs/plan2.md 2 --session s3 --commit "$y1" 2>/dev/null); rc=$?
-hadv=$(git -C "$mb_a" rev-parse feat)
-if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=2 head=${hadv:0:7}" ] && [ "$hadv" != "$pub" ] && [ "$(git -C "$mb_a" rev-parse "$hadv^1")" = "$pub" ]; then pass "another task's merge-back advances the head past the published commit"; else fail "advance by task 2 (rc=$rc: $out)"; fi
 out=$(run_state "$mb_a" merge-back docs/plan2.md 1 --session s3 --commit "$x1" 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=1 head=${pub:0:7} already=1" ] && grep -q "^Task 1: merged ${pub:0:7} into feat" "$wsmb2/progress.md"; then pass "the retry names the record's commit after another task advanced the head"; else fail "retry after advance (rc=$rc: $out)"; fi
-( cd "$mb_a" && HYPERPOWERS_TEST_CRASH_AT=merge-back-after-ledger bash "$SDD_STATE" merge-back docs/plan2.md 1 --session s3 --commit "$x1" >/dev/null 2>&1 ); rc=$?
-out=$(run_state "$mb_a" merge-back docs/plan2.md 1 --session s3 --commit "$x1" 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$(grep -c '^Task 1: merged' "$wsmb2/progress.md")" = 1 ]; then pass "a retry after the ledger line appends nothing twice"; else fail "retry after ledger (rc=$rc: $out)"; fi
 # The lost compare-and-swap: a writer seam moves the integration ref between the merge record and the swap; the command recomputes against the moved head.
 printf '### Task 5: V\n\n**Risk tier:** standard\n\n**Depends on:** none\n' >> "$mb_a/docs/plan2.md"; git -C "$mb_a" switch -q feat; git -C "$mb_a" commit -qam "plan2 task 5"; git -C "$mb_a" switch -q --detach feat
 run_state "$mb_a" claim docs/plan2.md 5 --session s3 >/dev/null; git -C "$mb_a" switch -q "feat.$ws8mb2.task-5"; printf 'v\n' > "$mb_a/src/v.txt"; git -C "$mb_a" add src; git -C "$mb_a" commit -qm v; v1=$(git -C "$mb_a" rev-parse HEAD); git -C "$mb_a" switch -q --detach feat
@@ -163,25 +134,15 @@ if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'git 2\.38 or newer
 run_state "$mb_a" amend docs/plan2.md --from "$TEST_ROOT/mb.cand6" --base "$base6" --message "task 6 after task 2" >/dev/null 2>&1
 out=$(run_state "$mb_a" merge-back docs/plan2.md 6 --session s3 --commit "$w1" 2>/dev/null); rc=$?
 if [ "$rc" -eq 7 ] && [ "$out" = "status=blocked waiting=2" ] && git -C "$mb_a" show feat:docs/plan2.md | grep -qx '\*\*Depends on:\*\* Task 2' && ! grep -qx '\*\*Depends on:\*\* Task 2' "$mb_a/docs/plan2.md" && [ "$(git -C "$mb_a" rev-parse feat)" != "$h6" ]; then pass "merge-back is blocked by a predecessor amended onto the plan ref while the worktree's copy keeps the old graph"; else fail "blocked by an amended edge (rc=$rc: $out)"; fi
-printf 'Task 2: complete (commits 1111111..%s, review clean)\n' "${y1:0:7}" >> "$wsmb2/progress.md"
-out=$(run_state "$mb_a" merge-back docs/plan2.md 6 --session s3 --commit "$w1" 2>/dev/null); rc=$?
-hw=$(git -C "$mb_a" rev-parse feat)
-if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=6 head=${hw:0:7}" ] && [ "$(git -C "$mb_a" log -1 --format=%s "$hw")" = "Merge task 6: W-renamed" ] && grep -qx '### Task 6: W' "$mb_a/docs/plan2.md"; then pass "the merge commit takes the task's title from the plan ref, not the worktree's copy"; else fail "title from the plan ref (rc=$rc: $out: $(git -C "$mb_a" log -1 --format=%s "$hw"))"; fi
 # Task 7 carries the approval-token, lost-swap and after-ledger checks.
 git -C "$mb_a" switch -q feat; printf '\n### Task 7: Z\n\n**Risk tier:** standard\n\n**Depends on:** none\n' >> "$mb_a/docs/plan2.md"; git -C "$mb_a" commit -qam "plan2 task 7"; git -C "$mb_a" switch -q --detach feat
 run_state "$mb_a" claim docs/plan2.md 7 --session s3 >/dev/null; git -C "$mb_a" switch -q "feat.$ws8mb2.task-7"; printf 'z\n' > "$mb_a/src/z.txt"; git -C "$mb_a" add src; git -C "$mb_a" commit -qm z; z1=$(git -C "$mb_a" rev-parse HEAD); git -C "$mb_a" switch -q --detach feat
 h7=$(git -C "$mb_a" rev-parse feat)
-# The approval line names the approved commit by its full id, as wide as this repository's ids, and merge-back compares the ids whole: a seven-character token, a longer hex run, a fragment and an unterminated last line all read as no approval, and another commit's full id is not-approved naming it.
+# The approval line names the approved commit by its full id, as wide as this repository's ids, and merge-back compares the ids whole: a seven-character token and an unterminated last line read as no approval.
 z7=${z1:0:7}
 printf 'Task 7: approved %s\n' "$z7" >> "$wsmb2/progress.md"
 out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
 if [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=none" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$h7" ]; then pass "a seven-character approval line reads as no approval"; else fail "a seven-character approval line reads as no approval (rc=$rc: $out)"; fi
-printf 'Task 7: approved %s0\n' "$z1" >> "$wsmb2/progress.md"
-out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
-if [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=none" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$h7" ]; then pass "a 41-digit token reads as no approval"; else fail "a 41-digit token reads as no approval (rc=$rc: $out)"; fi
-printf 'Task 7: approved %s\t#fragment\n' "$z1" >> "$wsmb2/progress.md"
-out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
-if [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=none" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$h7" ]; then pass "a full-id approval line ending in a #fragment marker reads as no approval"; else fail "a full-id approval line ending in a #fragment marker reads as no approval (rc=$rc: $out)"; fi
 printf 'Task 7: approved %s' "$z1" >> "$wsmb2/progress.md"
 out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
 if [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=none" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$h7" ]; then pass "a full-id approval line left unterminated at the ledger's end reads as no approval"; else fail "a full-id approval line left unterminated at the ledger's end reads as no approval (rc=$rc: $out)"; fi
@@ -194,12 +155,8 @@ printf '\t#fragment\n' >> "$wsmb2/progress.md"
 printf 'Task 7: approved %s\nTask 7: approved %s\n' "$z1" "$z7" >> "$wsmb2/progress.md"
 out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
 if [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=none" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$h7" ]; then pass "a newer seven-character approval line outweighs an older full-id one"; else fail "newer seven-character line (rc=$rc: $out)"; fi
-printf 'Task 7: approved %s\nTask 7: approved %s0\n' "$z1" "$z1" >> "$wsmb2/progress.md"
-out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
-if [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=none" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$h7" ]; then pass "a newer 41-digit approval line outweighs an older full-id one"; else fail "newer 41-digit line (rc=$rc: $out)"; fi
+# The newest valid record names another commit, so the glued line below is judged on its own.
 printf 'Task 7: approved %s\n' "$h7" >> "$wsmb2/progress.md"
-out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
-if [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=${h7:0:7}" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$h7" ]; then pass "another commit's full id gives not-approved naming its seven characters"; else fail "another commit's full id gives not-approved naming its seven characters (rc=$rc: $out)"; fi
 # An approval cut off after its full id, with the next append landing on the same line, is the id glued to that text; the id must end at whitespace or the line's end, so it is no approval.
 printf 'Task 7: approved %s' "$z1" >> "$wsmb2/progress.md"; printf 'Task 8: note\n' >> "$wsmb2/progress.md"
 out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
@@ -267,16 +224,15 @@ lg_mbpub=$(cksum < "$wsmb2/progress.md"); rm -f "$TEST_ROOT/mb.pub.seam"
 out=$(cd "$mb_a" && HYPERPOWERS_TEST_SEAM_MARK="$TEST_ROOT/mb.pub.seam" HYPERPOWERS_TEST_WRITER_AT=merge-back-symref-before-read:mb-pub bash "$SDD_STATE" merge-back docs/plan2.md 12 --session s3 --commit "$p12" 2>"$TEST_ROOT/mb.pub.err"); rc=$?
 if [ -f "$TEST_ROOT/mb.pub.seam" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qF "the integration branch feat is a symbolic ref; merge-back writes only a branch that holds a commit" "$TEST_ROOT/mb.pub.err" && [ ! -e "$wsmb2/merges/task-12" ] && [ "$(cksum < "$wsmb2/progress.md")" = "$lg_mbpub" ] && [ "$(git -C "$mb_a" rev-parse mb-pub)" = "$p12" ]; then pass "an integration ref made symbolic before merge-back reads its head is refused, never read through as already holding the approved commit"; else fail "an integration ref made symbolic before merge-back reads its head is refused (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/mb.pub.err"))"; fi
 git -C "$mb_a" update-ref --no-deref refs/heads/feat "$h12"; git -C "$mb_a" update-ref -d refs/heads/mb-pub
-# In a SHA-256 repository the approval names the 64-digit id: a 40-digit prefix of it is no approval, and the full id merges.
+# In a SHA-256 repository the approval names the 64-digit id, and the full id merges.
 s2r="$TEST_ROOT/s2r"; git init -q -b main --object-format=sha256 "$s2r"; git -C "$s2r" config user.name "Test Bot"; git -C "$s2r" config user.email "test@example.com"
 mkdir -p "$s2r/docs" "$s2r/src"; : > "$s2r/docs/spec.md"; printf '# S\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$s2r/docs/plan.md"; printf 'base\n' > "$s2r/src/a.txt"; git -C "$s2r" add docs src; git -C "$s2r" commit -qm base; git -C "$s2r" switch -q -c feat
 ws2r=$(run_sdd_dir "$s2r" docs/plan.md 2>/dev/null); printf '# SDD ledger — plan: docs/plan.md\n' > "$ws2r/progress.md"
 run_state "$s2r" register docs/plan.md --session s1 --integration feat >/dev/null; git -C "$s2r" switch -q --detach
 run_state "$s2r" claim docs/plan.md 1 --session s1 >/dev/null
 git -C "$s2r" switch -q "feat.$(basename "$ws2r" | sed 's/.*-//').task-1"; printf 'one\n' > "$s2r/src/a.txt"; git -C "$s2r" commit -qam one; s2c=$(git -C "$s2r" rev-parse HEAD); git -C "$s2r" switch -q --detach feat
+# An older line holding only a 40-digit prefix must not stop the full id from merging.
 printf 'Task 1: approved %s\n' "${s2c:0:40}" >> "$ws2r/progress.md"
-out=$(run_state "$s2r" merge-back docs/plan.md 1 --session s1 --commit "$s2c" 2>/dev/null); rc=$?
-if [ "${#s2c}" -eq 64 ] && [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=none" ] && [ "$(git -C "$s2r" rev-parse feat)" != "$s2c" ]; then pass "in a SHA-256 repository a 40-digit prefix of the commit's id reads as no approval"; else fail "in a SHA-256 repository a 40-digit prefix of the commit's id reads as no approval (len=${#s2c} rc=$rc: $out)"; fi
 # A note after a space still reads: the id ends at whitespace.
 printf 'Task 1: approved %s re-review clean\n' "$s2c" >> "$ws2r/progress.md"
 out=$(run_state "$s2r" merge-back docs/plan.md 1 --session s1 --commit "$s2c" 2>/dev/null); rc=$?

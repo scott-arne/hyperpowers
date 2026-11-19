@@ -247,9 +247,9 @@ only then the menu below. Your human partner answers through the selection
 widget, in one call when the questions fit its four: one question per
 proposal (add it to the spec, or dismiss it), one question for the records
 (commit them, or skip them for this branch), and the menu as the last
-question; with more, the proposals go in a first call and the records
-question and the menu in a second. On a harness without a widget they answer
-once, in text. An answer that names an option but leaves any proposal without a
+question; with more, ask in calls of at most four questions: the proposals
+first, and the records question and the menu in the final call. On a harness
+without a widget they answer once, in text. An answer that names an option but leaves any proposal without a
 disposition is incomplete: ask for the missing dispositions and wait; nothing
 is written or committed until every proposal has one. A skip is settled
 before any accepted proposal is written: an answer that both accepts a
@@ -351,8 +351,7 @@ integration decision stays theirs: wait for their answer. On a harness
 without a widget, present the menu exactly as written. Every option comes
 from the list above. Discarding the work happens only in response to your
 human partner explicitly asking for it (see "If your human partner asks to
-discard the work" below). Wait for their answer; the integration decision
-is theirs.
+discard the work" below).
 
 ## Step 5: Execute Choice
 

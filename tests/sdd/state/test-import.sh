@@ -63,6 +63,7 @@ if [ "$(head -n 1 "$wsi5/progress.md")" = "# SDD ledger — plan: /home/someone/
 j1="$TEST_ROOT/j1"; make_repo "$j1"; j2="$TEST_ROOT/j2"; make_repo "$j2"
 for r in "$j1" "$j2"; do mkdir -p "$r/docs"; : > "$r/docs/plan.md"; git -C "$r" add docs; git -C "$r" commit -qm plan; done
 wsj1=$(ws_path "$j1" "$j1/docs/plan.md"); wsj2=$(ws_path "$j2" "$j2/docs/plan.md")
+[ "$(basename "$wsj1")" = "$(basename "$wsj2")" ] || fail "precondition: both repositories name the workspace the same"
 foreign_real="$XDG_CACHE_HOME/hyperpowers/sdd/foreignkey000000/plans/$(basename "$wsj1")"
 foreign_ptr="$XDG_CACHE_HOME/hyperpowers/sdd/somecwdkey00000/plans/$(basename "$wsj1")+$(state_key "$j2" | cut -c1-8)"
 mkdir -p "$foreign_real" "$(dirname "$foreign_ptr")"; printf '# SDD ledger — plan: docs/plan.md\nforeign\n' > "$foreign_real/progress.md"; ln -s "$foreign_real" "$foreign_ptr"
@@ -244,6 +245,7 @@ mkdir -p "$legacy_i26"; printf '# SDD ledger — plan: docs/plan.md\nTask 1: com
 find "$root_i26" -depth -exec touch -t 202601010000 {} +
 # Another repository's call claims the idle root; it never touches this one.
 run_sdd_dir "$i26b" >/dev/null 2>&1
+[ "$rc" -eq 99 ] && [ ! -e "$root_i26" ] && ls -d "$root_i26".reclaiming-*/plans/"$(basename "$wsi26")".imported-* >/dev/null 2>&1 || fail "precondition: the other repository's call reclaimed the idle root and set the workspace aside"
 out=$(run_state "$i26" import docs/plan.md 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=moved from=$legacy_i26" ] && [ -L "$legacy_i26" ] && [ "$(cd "$legacy_i26" && pwd -P)" = "$(cd "$wsi26" && pwd -P)" ]; then pass "the import recreates the legacy root's plans directory and completes the relink"; else fail "the import recreates the legacy root's plans directory and completes the relink (rc=$rc: $out)"; fi
 # A legacy workspace the plain-cache reclaim has already set aside is not

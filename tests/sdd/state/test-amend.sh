@@ -162,8 +162,9 @@ out=$(run_state "$ad_a" amend docs/plan.md --from "$TEST_ROOT/ad.c2" --base "$b_
 git -C "$ad_a" update-ref refs/heads/feat "$h_ad"
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'does not carry docs/plan.md' "$TEST_ROOT/ad.carry.err" && [ -z "$(ls -A "$wsad/amends" 2>/dev/null)" ]; then pass "a plan ref without the plan file is an error"; else fail "plan ref without the plan (rc=$rc: $out)"; fi
 # A crash between the swap and the worktree refresh is finished by the same amend run again.
-( cd "$ad_a" && HYPERPOWERS_TEST_CRASH_AT=amend-after-swap bash "$SDD_STATE" amend docs/plan.md --from "$TEST_ROOT/ad.c2" --base "$b_ad" --message c2 >/dev/null 2>&1 )
+( cd "$ad_a" && HYPERPOWERS_TEST_CRASH_AT=amend-after-swap bash "$SDD_STATE" amend docs/plan.md --from "$TEST_ROOT/ad.c2" --base "$b_ad" --message c2 >/dev/null 2>&1 ); rc=$?
 n_ad=$(git -C "$ad_a" hash-object "$TEST_ROOT/ad.c2")
+[ "$rc" -eq 99 ] && [ "$(git -C "$ad_a" rev-parse feat:docs/plan.md)" = "$n_ad" ] && [ "$(git -C "$ad_a" rev-parse :docs/plan.md)" = "$b_ad" ] || fail "precondition: the amend crash seam fired after the swap and before the worktree refresh"
 out=$(run_state "$ad_a" amend docs/plan.md --from "$TEST_ROOT/ad.c2" --base "$b_ad" --message c2 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out##* }" = "already=1" ] && [ -z "$(git -C "$ad_a" status --porcelain)" ] && [ "$(git -C "$ad_a" rev-parse :docs/plan.md)" = "$n_ad" ] && [ "$(git -C "$ad_a" hash-object docs/plan.md)" = "$n_ad" ] && [ -z "$(ls -A "$wsad/amends")" ]; then pass "the retry refreshes the worktree and finishes the record"; else fail "retry refreshes (rc=$rc: $out: $(git -C "$ad_a" status --porcelain | tr '\n' '|'))"; fi
 # A refresh that fails after the swap keeps the record, so the same amend run again finishes it.

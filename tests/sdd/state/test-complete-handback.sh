@@ -62,6 +62,7 @@ if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'appended=1' && grep -q 'a co
 base30=$(git -C "$repo30" rev-parse --short=7 HEAD~1); head30=$(git -C "$repo30" rev-parse --short=7 HEAD)
 reset30
 HYPERPOWERS_TEST_FAIL_APPEND=20 run_state "$repo30" complete docs/plan.md 2 --commits "$base30..$head30" --session s30 >/dev/null
+grep -q "^Task 2: complete (commits $base30\.\." "$ws30/progress.md" && ! grep -q "$base30\.\.$head30" "$ws30/progress.md" || fail "precondition: the short append left a marked partial range, not the full line"
 run_state "$repo30" complete docs/plan.md 2 --commits "$base30..$head30" --session s30 >/dev/null
 out=$(run_state "$repo30" verify docs/plan.md); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=ok tasks=1" ]; then pass "verify ignores the marked partial range"; else fail "verify ignores the marked partial range (rc=$rc: $out)"; fi

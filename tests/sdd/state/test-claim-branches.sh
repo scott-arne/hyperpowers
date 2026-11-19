@@ -168,7 +168,8 @@ if [ "$rc" -eq 0 ] && [ "$out" = "status=claimed task=2 takeover=1 branch=none m
 # The owner's retry is a successful claim too: a first attempt that published the claim and then stopped (the crash seam after the rename) leaves the session's waiting record, and the retry that answers held own=1 removes it.
 mkreg clr; clr=$MR_REPO; wsclr=$MR_WS
 run_state "$clr" wait docs/plan.md --session s1 --kind tasks --note "held: 2@s2" >/dev/null 2>&1
-( cd "$clr" && HYPERPOWERS_TEST_CRASH_AT=claim-after-rename bash "$SDD_STATE" claim docs/plan.md 2 --session s1 >/dev/null 2>&1 )
+( cd "$clr" && HYPERPOWERS_TEST_CRASH_AT=claim-after-rename bash "$SDD_STATE" claim docs/plan.md 2 --session s1 >/dev/null 2>&1 ); rc=$?
+[ "$rc" -eq 99 ] && [ -f "$wsclr/claims/task-2/owner" ] && [ "$(sed -n 's/^kind=//p' "$wsclr/waiting/s1" 2>/dev/null)" = tasks ] || fail "precondition: the claim crashed after the rename with the claim published and the waiting record left"
 out=$(run_state "$clr" claim docs/plan.md 2 --session s1 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% branch=*}" = "status=held task=2 owner=s1 own=1" ] && [ ! -e "$wsclr/waiting/s1" ]; then pass "the owner's retry removes its session's tasks waiting record"; else fail "the owner's retry removes its session's tasks waiting record (rc=$rc: $out: $(tr '\n' ' ' < "$wsclr/waiting/s1" 2>/dev/null))"; fi
 # The branch line goes through hp_ledger_append like every machine-written line: a fragment at the ledger's tail, here one carrying the very text the claim owes, is ended with its marker and kept in fragments.log, and cannot pass for the record.

@@ -27,6 +27,7 @@ printf 'Task %s: complete (commits 1111111..2222222, review clean)\n' 1 2 3 >> "
 run_state "$clrf" wait docs/plan.md --session s1 --kind tasks --note "final waits on the last review" >/dev/null 2>&1
 rm -f "$wsclrf/activity/s1"; mkdir "$wsclrf/activity/s1"
 run_state "$clrf" claim docs/plan.md final --session s1 >/dev/null 2>&1
+[ -d "$wsclrf/claims/final" ] && [ "$(sed -n 's/^kind=//p' "$wsclrf/waiting/s1" 2>/dev/null)" = tasks ] || fail "precondition: the first final claim published the claim and left the waiting record"
 rmdir "$wsclrf/activity/s1"
 out=$(run_state "$clrf" claim docs/plan.md final --session s1 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% lease=*}" = "status=held task=final owner=s1 own=1" ] && [ ! -e "$wsclrf/waiting/s1" ] && [ -f "$wsclrf/activity/s1" ]; then pass "the holder's repeated final claim removes its session's tasks waiting record"; else fail "the holder's repeated final claim removes its session's tasks waiting record (rc=$rc: $out: $(tr '\n' ' ' < "$wsclrf/waiting/s1" 2>/dev/null))"; fi
@@ -139,6 +140,7 @@ out=$(run_state "$fsp" lease docs/plan.md --closing --session s1 --code-repo "$f
 if [ "$rc" -eq 15 ] && [ "$out" = "status=sibling-open plan=$(basename "$wsfs2")" ]; then pass "closing counts a sibling's interrupted-removal copy as open"; else fail "tomb sibling (rc=$rc: $out)"; fi
 rm -rf "$tomb_fs"
 run_state "$fsp" finish docs/plan.md --session s1 --code-repo "$fsc" >/dev/null 2>&1
+[ ! -d "$wsfs" ] || fail "precondition: finish removed the workspace from disk"
 out=$(run_state "$fsp" lease docs/plan.md --release --session s1 --code-repo "$fsc" 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=released" ] && ! ls "$STATE_ROOT/$(state_key "$fsp").final-"* >/dev/null 2>&1; then pass "the release after finish works across repositories with no workspace on disk"; else fail "split release (rc=$rc: $out)"; fi
 # A holder that dies after finish and before releasing the lease: only an explicit takeover, found by the plan's workspace alone, moves the lease on.
@@ -199,7 +201,7 @@ out=$(run_state "$fc" claim docs/plan.md final --session s2 --takeover 2>/dev/nu
 tomb_fc=""; for fc_f in "$(dirname "$wsfc")/.removing-$(basename "$wsfc")-"*; do [ -d "$fc_f" ] && tomb_fc=$fc_f; done
 co_fc=$(dirname "$(dirname "$wsfc")")
 if [ "$rcf" -eq 99 ] && [ "$rc" -eq 0 ] && [ "$out" = "status=claimed task=final lease=$(basename "$lease_fc") takeover=1" ] && [ ! -e "$wsfc" ] && [ -f "$tomb_fc/progress.md" ] && ! git -C "$co_fc" cat-file -e "refs/heads/hyperpowers/state:plans/$(basename "$wsfc")" 2>/dev/null && [ "$(sed -n 's/^session=//p' "$lease_fc")" = s2 ]; then pass "a takeover leaves a killed finish's copy alone once the removal is committed and takes the orphan path"; else fail "a takeover leaves a killed finish's copy alone once the removal is committed and takes the orphan path (finish rc=$rcf rc=$rc: $out: tomb=$tomb_fc)"; fi
-# A takeover reads a missing or malformed closing= in the replaced lease as closing, at both takeover sites: an open plan's, and the orphan path after finish removed the workspace. A sibling's register on the branch then answers branch-closing.
+# A takeover reads a missing closing= in the replaced lease as closing, at both takeover sites: an open plan's, and the orphan path after finish removed the workspace. A sibling's register on the branch then answers branch-closing.
 dc="$TEST_ROOT/dc"; make_repo "$dc"; git -C "$dc" switch -q -c feat
 mkdir -p "$dc/docs"; : > "$dc/docs/spec.md"
 printf '# T\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$dc/docs/plan.md"; cp "$dc/docs/plan.md" "$dc/docs/plan2.md"; git -C "$dc" add docs; git -C "$dc" commit -qm plans

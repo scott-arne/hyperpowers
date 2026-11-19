@@ -192,6 +192,8 @@ ws13b="$co13_b/plans/$(basename "$ws13")"
 printf 'Task 1: complete (commits 1111111..2222222, review clean)\n' >> "$ws13/progress.md"
 run_state "$p13_a" snapshot docs/plan.md >/dev/null; git -C "$p13_a" push -q origin hyperpowers/state 2>/dev/null
 ( cd "$p13_b" && HYPERPOWERS_TEST_CRASH_AT=sync-after-update-ref bash "$SDD_STATE" sync docs/plan.md >/dev/null 2>&1 ); rc=$?
+read -r m13_s m13_t < "$co13_b/.sync-applying" 2>/dev/null
+[ "$rc" -eq 99 ] && [ "${#m13_s}" -eq 64 ] && [ "${#m13_t}" -eq 64 ] || fail "precondition: the sha256 sync crashed after update-ref and left a marker of two 64-character ids"
 run_state "$p13_b" sync docs/plan.md > "$TEST_ROOT/p13.out" 2> "$TEST_ROOT/p13.err"; rc=$?
 out=$(cat "$TEST_ROOT/p13.out")
 case "${out%% *}" in status=up-to-date|status=fast-forwarded) ff13=1 ;; *) ff13=0 ;; esac
@@ -325,7 +327,6 @@ echo "=== the new-ledger litter sweep is confined to its own name ==="
 # publishing call would take it off the branch.
 make_pair p21
 mkdir -p "$PAIR_A/docs"; : > "$PAIR_A/docs/plan.md"; git -C "$PAIR_A" add docs; git -C "$PAIR_A" commit -qm plan; git -C "$PAIR_A" push -q origin main 2>/dev/null
-co_a21="$STATE_ROOT/$(state_key "$PAIR_A")"
 run_state "$PAIR_A" sync docs/plan.md >/dev/null
 wsa21=$(run_sdd_dir "$PAIR_A" docs/plan.md)
 printf '# SDD ledger — plan: docs/plan.md\n' > "$wsa21/progress.md"

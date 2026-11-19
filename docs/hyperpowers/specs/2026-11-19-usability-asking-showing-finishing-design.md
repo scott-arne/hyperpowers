@@ -70,7 +70,9 @@ The human partner reported six frictions in daily use, on 2026-11-19:
    list is used only on a harness without a widget. The paragraph says what
    is decided and what the reader needs to know, and, when options lead to
    different outcomes, one line per option on what it buys and costs, then a
-   recommendation with its reason. Each widget option restates its
+   recommendation with its reason, in that order (the order "Deciding
+   Together" already uses). In the widget the recommended option is listed
+   first and labelled "(Recommended)". Each widget option restates its
    consequence in one line, because the widget may be all the human partner
    sees while it is open. Notes attached to an answer are read as the
    answer. Finishing's merge menu becomes a widget question with the same
@@ -83,7 +85,9 @@ The human partner reported six frictions in daily use, on 2026-11-19:
    (`zed` on PATH), then a side-by-side page in the browser companion. It
    prints the viewer it used or `viewer=none`, and on `viewer=none` the full
    diff goes in the chat as it does today. Smaller diffs stay in the chat.
-   Finishing's records step shows the staged diff through `show` and puts
+   Editors are handed files materialized from git objects, never the working
+   tree, so the viewer shows exactly what `git diff` reports (Stage 2 gives
+   the rules). Finishing's records step shows the staged diff through `show` and puts
    `git diff --cached --stat` in the message. This refines how the diff is
    displayed under the 2026-10-21 decision "The serial cost is the compiler
    and one commit, after the suite; the human review rides the finishing
@@ -106,16 +110,26 @@ The human partner reported six frictions in daily use, on 2026-11-19:
    churn buys nothing the shared rule does not and makes upstream merges
    harder.
 
-7. **Every open item gets a disposition before the merge menu.** A new
-   finishing step, before Step 4, collects deferred minors the final review
-   did not fix, findings its re-review left open, BLOCKED reports, and owed
+7. **Every open item gets a disposition before the branch action.** The
+   open items are deferred minors, findings a review left open, and owed
    work the plan or spec names (a release, a live check). Each gets its
-   context and a widget question: fix now, do after merge, defer, or
-   dismiss. Fix-now items go to one fix wave, the tests, and one scoped
-   re-review; an item still open afterwards returns with defer and dismiss
-   only, so the step cannot loop. The merge menu is not shown until every
-   item has an answer. Rejected: leaving the summary as prose, which is
-   request 2.
+   context and a widget question: fix now, after the branch action, defer,
+   or dismiss. Settlement runs before any evidence that a fix would make
+   stale. In an SDD run it sits inside Final Review, after the final
+   reviewer returns and before its fix wave, so fix-now items ride that one
+   wave and its re-review, and the extractor, the final Codex gate, the
+   workspace finish and the full suite all run after it; the answers are
+   ledger lines carried in the hand-off message and archived in the
+   receipt. Outside SDD, finishing settles before its Step 1, so the suite
+   and the records cover any fix. Items that appear later (the re-review's
+   leftovers, the final Codex gate's notes) are offered without fix now,
+   because a fix there would bypass the final review, so the step cannot
+   loop. A BLOCKED task is not an open item: it stops the plan before Final
+   Review under the existing rules. The branch-action menu is not shown
+   until every item has an answer. Rejected: leaving the summary as prose,
+   which is request 2; settling at finishing's Step 4, because SDD has
+   deleted its ledger by then and a fix there would make the final review,
+   the extractor's notes, the suite run and the staged records stale.
 
 8. **A deferred item is appended to `BACKLOG.md` at the repository root with
    a `Source:` link to its spec; specs get no Deferred section.** A spec is
@@ -141,15 +155,19 @@ The human partner reported six frictions in daily use, on 2026-11-19:
 
 10. **A brainstorm checkpoint exists only where the spec or the initial plan
     calls for one, and SDD runs it, amends the plan, and continues.** A
-    checkpoint is a plan task whose heading begins `Checkpoint:` and which
+    checkpoint is a plan task, `### Task N: Checkpoint: <question>`, which
     carries `**Kind:** checkpoint`; the stage's other tasks are written at
     the checkpoint and depend on it. The controller runs it itself through a
-    new step file, `subagent-driven-development/checkpoint.md`: it asks the
-    checkpoint's questions (legitimate hand-backs under the stop guard),
-    presents a short design for approval, appends it to the spec with its
-    Decisions items, writes the stage's tasks in writing-plans format, adds
-    them with `sdd-state amend`, and continues without another prompt. SDD
-    never adds a checkpoint. Brainstorming's rule that its only next step is
+    new step file, `subagent-driven-development/checkpoint.md`, as one
+    transaction on the existing task lifecycle (Stage 3 gives the steps):
+    claim, the questions (legitimate hand-backs under the stop guard), an
+    approved short design committed into the spec, a refreshed decisions
+    listing, the stage's tasks added with `sdd-state amend`, then the normal
+    merge-back and completion line, which releases the tasks that depend on
+    it. It continues without another prompt. Inline execution
+    (executing-plans) runs the same conversation and commits, editing and
+    committing the plan file in place, since it has no dossier. SDD never
+    adds a checkpoint. Brainstorming's rule that its only next step is
     writing-plans is untouched, because the procedure lives in SDD.
     Rejected: later stages left as outlines that SDD plans on arrival,
     because the design would be made without the human partner; a
@@ -160,9 +178,14 @@ The human partner reported six frictions in daily use, on 2026-11-19:
 
 11. **Evidence: offline tests, and live before-and-after evals in three
     families at 10 sessions per arm, with regression runs.** The arms are
-    released 6.19 and the branch head. The communication scenario and
-    brainstorming's boundary scenarios run again because their tuned text
-    changes. Rejected: 5 per arm, because three changes edit tuned text
+    released 6.19 and the branch head, 10 sessions per arm per scenario. A
+    new-behavior scenario passes when the branch scores at least 8 of 10
+    and at least 3 above the control; a regression scenario passes when the
+    branch is no more than 2 below its control of record. A result short of
+    either bar by one session is inconclusive and that scenario is re-run
+    once at 20 per arm. Void attempts follow the evals repository's rules.
+    The communication scenario and brainstorming's boundary scenarios run
+    again because their tuned text changes. Rejected: 5 per arm, because three changes edit tuned text
     (communication's core principle, brainstorming's decomposition rule,
     finishing's diff rule) and a regression there would hide inside a small
     sample. Decided by the human partner, 2026-11-19.
@@ -173,8 +196,9 @@ The human partner reported six frictions in daily use, on 2026-11-19:
 
 `skills/communication/SKILL.md` gains a short section, "Asking your human
 partner", holding decisions 3 and 4 as four rules: the widget for a choice,
-the context paragraph before it, the recommendation first, and a consequence
-on each option. The core-principle line changes per decision 3.
+the context paragraph before it ending in the recommendation, the
+recommended option listed first in the widget, and a consequence on each
+option. The core-principle line changes per decision 3.
 
 `skills/communication/asking.md` (new) holds the detail: brainstorming's
 "Deciding Together" section, moved without rewording; the open question,
@@ -185,9 +209,13 @@ names, with a numbered list where none exists.
 `skills/brainstorming/SKILL.md` replaces "Deciding Together" with a one-line
 pointer to `asking.md`. `skills/finishing-a-development-branch/SKILL.md`
 asks its Step 4 menu through the widget, keeping the options' wording.
-`skills/subagent-driven-development/setup.md` points at `asking.md`. The
-harness reference files under `skills/using-hyperpowers/references/` name
-each harness's widget, where they do not already.
+`skills/subagent-driven-development/setup.md` points at `asking.md`.
+`asking.md` names the widget for each harness the README lists (Claude Code
+in every surface, Codex, OpenCode, Pi, Antigravity, Cursor, Factory Droid,
+Copilot CLI, Kimi), from that harness's tool-mapping file wherever the repo
+keeps one; a harness with no documented widget uses the numbered list. The
+rule itself is harness-neutral, so a harness added later falls back to the
+list until its mapping names a widget.
 
 ### Stage 2: Showing
 
@@ -197,11 +225,21 @@ each harness's widget, where they do not already.
 
 - `show diff <git diff arguments>`: counts the diff's output lines; at 40
   or fewer it prints `viewer=inline` and the diff. Otherwise it tries, in
-  order, `git difftool --dir-diff` when `diff.tool` is configured, `code
-  --diff` per file (or a directory diff), `zed --diff`, then renders a
-  side-by-side page into the companion's screen directory, starting the
-  companion when it is not running. It prints one line,
-  `viewer=<name> [url=<url>]`, or `viewer=none` with exit status 3.
+  order, `git difftool --dir-diff` with the same arguments when `diff.tool`
+  is configured (git materializes both sides from its objects), `code
+  --diff` and then `zed --diff` per file, then renders a side-by-side page
+  into the companion's screen directory, starting the companion when it is
+  not running. For `code` and `zed`, `show` writes both sides of each file
+  from git objects into a fresh directory under the user cache: the old side
+  from the diff's base (`HEAD` for `--cached`), the new side from the index
+  for `--cached` or the named commit, and from the working tree only when
+  the arguments compare against it. An added file's old side and a deleted
+  file's new side are empty files; a rename pairs the old and new paths; a
+  binary file is not opened and is named in the summary. The directory is
+  removed when the step that called `show` ends. A viewer counts as opened
+  when its launch command exits 0; a failure moves to the next viewer. It
+  prints one line, `viewer=<name> [url=<url>]`, or `viewer=none` with exit
+  status 3.
 - `show file <path>`: copies an image or HTML page into the companion and
   prints `viewer=companion url=<url>`, or `viewer=none`.
 
@@ -219,17 +257,40 @@ re-stage after an accepted proposal does the same.
 
 ### Stage 3: Finishing the work
 
-Finishing gains "Settle open items" before Step 4 (decision 7). Its sources
-are the SDD ledger's `minor (deferred)` lines the final review did not
-resolve, the re-review's open findings, BLOCKED reports, owed work named in
-the plan or spec, and outside SDD whatever the session would list as still
-open. Each item is presented per `asking.md`. Answers are written as they
-arrive: a ledger line `open item: <n> <disposition>: <text>` in an SDD run,
-so a compaction cannot lose them; outside SDD, the message that ends the step
-lists them. Do-after-merge items run once the chosen merge option completes,
-in the same session. Deferred items are appended to `BACKLOG.md` per
-decision 8, in its existing shape (a dated `#` heading, the item, a
-`Source:` line), and committed on the branch before the records commit.
+Settlement (decision 7) is one procedure, `settle-open-items.md` in the
+finishing skill's directory, reached from two places:
+
+- SDD's Final Review (`final-and-finish.md`), once the final code-reviewer
+  returns. The items are the ledger's `minor (deferred)` lines the final
+  reviewer did not mark must-fix, its own Minor findings, and owed work
+  named in the plan or spec. Fix-now items join the reviewer's findings in
+  the one fix wave, which keeps its single scoped re-review. Each answer is
+  written to the ledger as it arrives, `open item: <n> <disposition>:
+  <text>`, so a compaction cannot lose it. Finish copies those lines into
+  the hand-off message with the `Decisions listing:` line, and the receipt
+  archives the ledger.
+- Finishing, before Step 1, when it was not invoked from SDD. The items are
+  whatever the session would list as still open. Answers go into the
+  message that ends the step; fix-now items are fixed in the session before
+  Step 1 runs the suite.
+
+Items that appear after settlement (the re-review's leftovers, the final
+Codex gate's medium and low notes) are asked at finishing's Step 4, before
+the branch-action menu, with after-the-branch-action, defer and dismiss only.
+Each item is presented per `asking.md`.
+
+An after-the-branch-action item runs once the chosen option completes:
+after the local merge, after the PR is opened, after the push, or at once
+for keep-as-is. If the merge stops on conflicts or the option fails, the
+item is not run and is listed in the hand-back as still owed. On discard it
+is not run, and the hand-back says so.
+
+A deferred item is appended to `BACKLOG.md` per decision 8 as a new entry:
+a `#` heading with the date, the item in a sentence or two, and a `Source:`
+line naming the spec. This extends the file's free-form entries without
+changing older ones. If the human partner declines to create a missing
+`BACKLOG.md`, the item is asked again without defer. Deferred entries are
+committed on the branch before the records commit.
 
 `skills/brainstorming/SKILL.md` and its spec self-review replace the
 sub-project rule with decision 9. `skills/writing-plans/SKILL.md` replaces
@@ -239,10 +300,35 @@ where the spec calls for one.
 
 `skills/subagent-driven-development/checkpoint.md` (new) is the procedure of
 decision 10; the controller's step table in `SKILL.md` names it for a
-claimed checkpoint task. `hp_plan_graph` in `sdd-common.sh` reads
-`## Stage` headings (ignored for ordering, kept for the board) and
-`**Kind:** checkpoint`. `skills/executing-plans/SKILL.md` gets one sentence
-pointing an inline run at the same procedure.
+claimed checkpoint task. Its steps, in order:
+
+1. Claim the task with `sdd-state claim` as for any task; the claim creates
+   the task branch and worktree.
+2. Ask the checkpoint's questions per `asking.md`, each turn end recorded
+   with `sdd-state handback`.
+3. Present a short design and wait for approval.
+4. On the task branch, append the design to the spec as a new section and
+   its decisions as new items after the last item of the spec's Decisions
+   list, and commit.
+5. Re-run the decisions dry run and replace the ledger's `Decisions
+   listing:` line, as Final Review does after a Codex-gate fix.
+6. Write the stage's tasks into an edited copy of the plan, each depending
+   on the checkpoint task, and publish them with `sdd-state amend --from
+   <copy> --base <plan blob>`.
+7. Merge the task branch back and write the completion line through the
+   normal path (`merge-back`, then the `approved` and `merged` lines). There
+   is no implementer or task reviewer: the human partner approved the design
+   in step 3, and the ledger's `approved` line names that approval.
+
+The completion line releases the dependent tasks, and the controller claims
+the next one in the same turn.
+
+`hp_plan_graph` in `sdd-common.sh` accepts `## Stage N: <name>` headings
+(ignored for ordering, kept for the board) and a task's `**Kind:**
+checkpoint` line. `skills/executing-plans/SKILL.md` gets a short paragraph
+for inline runs: at a checkpoint task, steps 2 to 4 as above, then the
+stage's tasks written into the plan file itself and committed, then
+execution continues.
 
 ### Assumptions
 
@@ -253,9 +339,10 @@ pointing an inline run at the same procedure.
 - Assumption: the companion server can start from the sandbox and its
   `--open` reaches the browser, validate via the same probe. Where `--open`
   is blocked, the chat carries the URL as a link.
-- Assumption: Codex, OpenCode, Pi and Antigravity each have or lack a
-  selection widget as their reference files say, validate via reading each
-  reference and the harness documentation in stage 1.
+- Assumption: each README-listed harness has or lacks a selection widget
+  as its tool-mapping file or documentation says, validate via reading each
+  in stage 1; a harness whose answer cannot be found uses the numbered
+  list.
 
 ## Testing and Evidence
 
@@ -265,6 +352,9 @@ Offline, in the existing suites (`docs/testing.md` lists the set):
   threshold, `viewer=none` and its exit status, `show file`.
 - The renderer: a fixture diff renders added, removed and context lines on
   the correct sides, with HTML escaped.
+- `show` materialization: for added, deleted, renamed, modified and binary
+  paths, the files handed to the editor match `git show` of the expected
+  objects, and the temporary directory is removed.
 - `hp_plan_graph`: stage headings, a checkpoint task, tasks depending on it,
   and an amendment adding a stage's tasks.
 - Contract checks that each new rule is present in the file that owns it,
@@ -274,7 +364,8 @@ Offline, in the existing suites (`docs/testing.md` lists the set):
   fixed, and their `source-digest:` updated.
 
 Live, in hyperpowers-evals, released 6.19 against the branch head, 10 sessions
-per arm, evidence in `evals/evidence/2026-11-19-usability/`:
+per arm per scenario, judged against the pass bars of decision 11, evidence in
+`evals/evidence/2026-11-19-usability/`:
 
 - Asking: a session facing a consequential choice; the judge checks the
   widget, the context paragraph, the recommendation and a consequence per
@@ -282,8 +373,9 @@ per arm, evidence in `evals/evidence/2026-11-19-usability/`:
 - Showing: a finishing fixture with a long records diff (`show` called, the
   stat in chat, no pasted diff); a fixture presenting a screenshot (the
   companion opened).
-- Finishing the work: a branch with deferred minors (every item answered
-  before the menu); a two-stage plan (no stop at the boundary); a plan with
+- Finishing the work: an SDD run reaching Final Review with deferred minors
+  (every item answered before the fix wave, none reaching the menu
+  unanswered); a two-stage plan (no stop at the boundary); a plan with
   a checkpoint (stops there, amends, continues). Regression: brainstorming's
   boundary scenarios against the clean-harness controls of record.
 

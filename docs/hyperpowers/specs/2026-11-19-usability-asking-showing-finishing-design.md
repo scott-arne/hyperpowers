@@ -254,7 +254,15 @@ list until its mapping names a widget.
   prints one line, `viewer=<name> [url=<url>]`, or `viewer=none` with exit
   status 3.
 - `show file <path>`: copies an image or HTML page into the companion and
-  prints `viewer=companion url=<url>`, or `viewer=none`.
+  prints `viewer=companion url=<url>`, or `viewer=none`. It writes a fresh
+  companion screen that wraps the file, because the server selects only
+  HTML screens: an image goes in an `<img>`; an HTML page goes in an
+  `<iframe sandbox srcdoc="...">` with neither `allow-scripts` nor
+  `allow-same-origin`, so the page runs no script and has an opaque origin
+  and cannot reach the companion's WebSocket to forge a choice event. The
+  page's text goes in `srcdoc`, because the server refuses to be framed
+  (`frame-ancestors 'none'`). A shown page is never served as a top-level
+  companion screen.
 
 The diff page renderer is a small Node script with no dependencies beside
 `show`, writing a companion content fragment. `skills/communication/showing.md`
@@ -369,6 +377,9 @@ Offline, in the existing suites (`docs/testing.md` lists the set):
   threshold, `viewer=none` and its exit status, `show file`.
 - The renderer: a fixture diff renders added, removed and context lines on
   the correct sides, with HTML escaped.
+- `show file`: an image and an HTML page each produce a wrapper screen; a
+  page whose inline script opens the companion WebSocket and sends a
+  `choice` leaves the events file unchanged.
 - `show` materialization: for added, deleted, renamed, modified and binary
   paths, the files handed to the editor match `git show` of the expected
   objects; with a stub editor that returns at once the files survive until

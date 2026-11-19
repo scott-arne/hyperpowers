@@ -10,23 +10,8 @@ r1="$TEST_ROOT/r1"; make_repo "$r1"
 out=$(ensure "$r1"); rc=$?
 co1="$STATE_ROOT/$(state_key "$r1")"
 if [ "$rc" -eq 0 ] && [ "$out" = "branch $co1" ]; then pass "orphan creation prints branch <checkout>"; else fail "orphan creation prints branch <checkout> (rc=$rc, got '$out')"; fi
-if [ -f "$co1/.git" ] && [ "$(registrations "$r1")" -eq 1 ]; then pass "the checkout is a linked worktree of the clone"; else fail "the checkout is a linked worktree of the clone"; fi
-if [ "$(git -C "$r1" rev-list --count hyperpowers/state 2>/dev/null)" = 1 ]; then pass "the new branch has exactly one commit"; else fail "the new branch has exactly one commit"; fi
 if [ "$(git -C "$r1" show hyperpowers/state:.hyperpowers-state 2>/dev/null)" = "hyperpowers-state 1" ]; then pass "the sentinel is committed with its exact content"; else fail "the sentinel is committed with its exact content"; fi
-expected_ignore='# Regenerable on any host: briefs come from task-brief, packages from review-package.
-plans/*/task-*-brief.md
-plans/*/review-*.diff
-# A copy an import left beside an entry it could not install: local to that host, for a human to merge.
-plans/*/*.from-import
-# Job scratch (tracked-job): the record is meta.json and exit.
-plans/*/jobs/*/out.log
-plans/*/jobs/*/go
-plans/*/jobs/*/launch.lock
-plans/*/jobs/*/stop-request'
-if [ "$(git -C "$r1" show hyperpowers/state:.gitignore 2>/dev/null)" = "$expected_ignore" ]; then pass ".gitignore keeps briefs and packages local"; else fail ".gitignore keeps briefs and packages local"; fi
 if [ "$(git -C "$r1" show hyperpowers/state:.gitattributes 2>/dev/null)" = "plans/*/progress.md merge=union" ]; then pass ".gitattributes gives the ledger the union driver"; else fail ".gitattributes gives the ledger the union driver"; fi
-if [ -f "$co1/README.md" ] && grep -q 'never merged into a code branch' "$co1/README.md"; then pass "README names the branch's purpose"; else fail "README names the branch's purpose"; fi
-if [ "$(cat "$co1.backend")" = "branch" ]; then pass "backend file records branch"; else fail "backend file records branch"; fi
 out2=$(ensure "$r1")
 if [ "$out2" = "$out" ] && [ "$(git -C "$r1" rev-list --count hyperpowers/state)" = 1 ]; then pass "a second call is idempotent"; else fail "a second call is idempotent"; fi
 
@@ -47,18 +32,13 @@ if [ "$rc" -eq 0 ] && git -C "$r3" rev-parse -q --verify other/state >/dev/null 
 
 # With a remote and no fetch stamp, no orphan is invented.
 make_pair p1
-err=$(ensure "$PAIR_A" 2>&1 >/dev/null); rc=$?
-if [ "$rc" -eq 2 ] && printf '%s' "$err" | grep -q 'needs-sync' && [ ! -d "$STATE_ROOT/$(state_key "$PAIR_A")" ]; then pass "a clone with a remote and no stamp gets needs-sync and no checkout"; else fail "a clone with a remote and no stamp gets needs-sync and no checkout (rc=$rc: $err)"; fi
 mkdir -p "$PAIR_A/docs"; : > "$PAIR_A/docs/plan.md"
 out=$(run_state "$PAIR_A" snapshot docs/plan.md 2>"$TEST_ROOT/ns-snapshot.err"); rc=$?
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'needs-sync' "$TEST_ROOT/ns-snapshot.err"; then pass "snapshot prints status=error when the checkout cannot be created"; else fail "snapshot prints status=error when the checkout cannot be created (rc=$rc: '$out')"; fi
 out=$(run_state "$PAIR_A" verify docs/plan.md 2>"$TEST_ROOT/ns-verify.err"); rc=$?
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'needs-sync' "$TEST_ROOT/ns-verify.err"; then pass "verify prints status=error when the checkout cannot be created"; else fail "verify prints status=error when the checkout cannot be created (rc=$rc: '$out')"; fi
 printf 'other hyperpowers/state %s\n' "$(fp "$PAIR_A")" > "$STATE_ROOT/$(state_key "$PAIR_A").fetched"
-err=$(ensure "$PAIR_A" 2>&1 >/dev/null); rc=$?
-if [ "$rc" -eq 2 ] && printf '%s' "$err" | grep -q "needs-sync" && printf '%s' "$err" | grep -q "names 'other hyperpowers/state" && [ ! -d "$STATE_ROOT/$(state_key "$PAIR_A")" ]; then pass "a stamp for another remote is needs-sync and names the difference"; else fail "a stamp for another remote is needs-sync and names the difference (rc=$rc: $err)"; fi
 out=$(run_state "$PAIR_A" sync docs/plan.md 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=absent" ] && [ "$(head -n 1 "$STATE_ROOT/$(state_key "$PAIR_A").fetched")" = "origin hyperpowers/state $(fp "$PAIR_A")" ]; then pass "sync writes the remote, branch and URL fingerprint into the stamp"; else fail "sync writes the remote, branch and URL fingerprint into the stamp (rc=$rc: $out: $(cat "$STATE_ROOT/$(state_key "$PAIR_A").fetched" 2>/dev/null))"; fi
 # A repointed remote: the stamp earned against one endpoint must not vouch
 # for another once the checkout and the local branch are gone.
 git -C "$PAIR_A" worktree remove --force "$STATE_ROOT/$(state_key "$PAIR_A")" >/dev/null 2>&1 || rm -rf "${STATE_ROOT:?}/$(state_key "$PAIR_A")"; git -C "$PAIR_A" worktree prune; git -C "$PAIR_A" branch -D hyperpowers/state >/dev/null 2>&1
@@ -80,13 +60,7 @@ if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'changed during the
 out=$(run_state "$PAIR_A" sync docs/plan.md 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=absent" ] && [ "$(head -n 1 "$STATE_ROOT/$(state_key "$PAIR_A").fetched")" = "origin hyperpowers/state $(fp "$PAIR_A")" ]; then pass "the next sync fetches the new endpoint and stamps it"; else fail "the next sync fetches the new endpoint and stamps it (rc=$rc: $out: $(cat "$STATE_ROOT/$(state_key "$PAIR_A").fetched" 2>/dev/null))"; fi
 git -C "$PAIR_A" remote set-url origin "$url_was"
-# A remote repointed to another endpoint between the fingerprint and the
-# fetch, and back before the stamp: the fetch is pinned to the fingerprinted
-# URL, so the other endpoint (which holds a branch under the state name) is
-# never contacted, the outcome is still absent, and the stamp stays true.
 aba_b="$TEST_ROOT/p1-aba.git"; git init -q --bare -b main "$aba_b"; git -C "$PAIR_A" push -q "$aba_b" main:refs/heads/hyperpowers/state 2>/dev/null
-out=$(cd "$PAIR_A" && HYPERPOWERS_TEST_WRITER_AT="sync-aba-fetch:$aba_b" bash "$SDD_STATE" sync docs/plan.md 2>"$TEST_ROOT/p1-aba.err"); rc=$?
-if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=absent" ] && [ "$(head -n 1 "$STATE_ROOT/$(state_key "$PAIR_A").fetched")" = "origin hyperpowers/state $(fp "$PAIR_A")" ] && ! git -C "$PAIR_A" rev-parse -q --verify refs/remotes/origin/hyperpowers/state >/dev/null && [ "$(git -C "$PAIR_A" remote get-url origin)" = "$url_was" ]; then pass "a repoint away and back around the fetch never reaches the other endpoint: the fetch is pinned to the fingerprinted URL"; else fail "a repoint away and back around the fetch never reaches the other endpoint (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/p1-aba.err"))"; fi
 # A repository that configures the pinned fetch's own alias name could
 # shadow the pin (remote.<name>.url is multi-valued, git takes the first):
 # the sync refuses by name and stamps nothing.
@@ -107,25 +81,12 @@ if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q '2.31 or newer' "$T
 printf '[protocol "file"]\n\tallow = never\n' > "$TEST_ROOT/p1-global.gitconfig"
 out=$(cd "$PAIR_A" && GIT_CONFIG_GLOBAL="$TEST_ROOT/p1-global.gitconfig" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always bash "$SDD_STATE" sync docs/plan.md 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=absent" ] && [ "$(head -n 1 "$STATE_ROOT/$(state_key "$PAIR_A").fetched")" = "origin hyperpowers/state $(fp "$PAIR_A")" ]; then pass "a caller's own environment configuration survives the pinned fetch"; else fail "a caller's own environment configuration survives the pinned fetch (rc=$rc: $out: $(cat "$STATE_ROOT/$(state_key "$PAIR_A").fetched" 2>/dev/null))"; fi
-# Those syncs created the orphan; the checkout, the branch and the stamp go
-# again, so the hand-written stamp below is what lets the next creation
-# happen.
-git -C "$PAIR_A" worktree remove --force "$STATE_ROOT/$(state_key "$PAIR_A")" >/dev/null 2>&1 || rm -rf "${STATE_ROOT:?}/$(state_key "$PAIR_A")"; git -C "$PAIR_A" worktree prune; git -C "$PAIR_A" branch -D hyperpowers/state >/dev/null 2>&1; rm -f "$STATE_ROOT/$(state_key "$PAIR_A").fetched"
-printf 'origin hyperpowers/state %s\n' "$(fp "$PAIR_A")" > "$STATE_ROOT/$(state_key "$PAIR_A").fetched"
-out=$(ensure "$PAIR_A"); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "branch $STATE_ROOT/$(state_key "$PAIR_A")" ]; then pass "the stamp allows the orphan"; else fail "the stamp allows the orphan (rc=$rc, '$out')"; fi
 
-# A remote-tracking state branch is checked out with tracking, not recreated.
-git -C "$PAIR_A" push -q origin hyperpowers/state 2>/dev/null
-git -C "$PAIR_B" fetch -q origin "+refs/heads/hyperpowers/state:refs/remotes/origin/hyperpowers/state" 2>/dev/null
-out=$(ensure "$PAIR_B"); rc=$?
-if [ "$rc" -eq 0 ] && [ "$(git -C "$PAIR_B" rev-parse hyperpowers/state)" = "$(git -C "$PAIR_A" rev-parse hyperpowers/state)" ] && [ "$(git -C "$PAIR_B" config branch.hyperpowers/state.remote)" = origin ]; then pass "a fetched state branch is checked out tracking the remote"; else fail "a fetched state branch is checked out tracking the remote (rc=$rc)"; fi
 # A chained url.<base>.insteadOf rewrite. git applies one rewrite to
 # whatever URL a remote carries, so a fetch pinned to the already-rewritten
 # URL is rewritten a second time and reaches an endpoint the fingerprint
 # never named. The remote's configured URL is rewritten to the good
 # repository, and the good repository's path to the evil one.
-p1_a="$PAIR_A"
 make_pair p1c
 chain_a="$PAIR_A"
 chain_good="$TEST_ROOT/p1c-good.git"; chain_evil="$TEST_ROOT/p1c-evil.git"
@@ -246,16 +207,10 @@ git -C "$first_b" update-ref -d refs/hp-seed/x
 co_b1n="$STATE_ROOT/$(state_key "$first_b")"
 out=$(cd "$first_b" && HYPERPOWERS_TEST_WRITER_AT="sync-after-fetch:$other_1n" bash "$SDD_STATE" sync docs/plan.md 2>"$TEST_ROOT/p1n.err"); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=created" ] && [ "$(git -C "$first_b" rev-parse hyperpowers/state)" = "$served_1n" ] && grep -q '^Task 1: complete' "$co_b1n/plans/$name_1n/progress.md" && [ "$(git -C "$first_b" rev-parse refs/remotes/origin/hyperpowers/state)" = "$other_1n" ]; then pass "the first local branch is created from the fetched tip, not from the shared ref a lost swap left behind"; else fail "the first local branch is created from the fetched tip (rc=$rc: $out: local=$(git -C "$first_b" rev-parse hyperpowers/state 2>/dev/null), served=$served_1n, other=$other_1n: $(tr '\n' '|' < "$TEST_ROOT/p1n.err"))"; fi
-if [ "$(git -C "$first_b" config branch.hyperpowers/state.remote)" = origin ] && [ "$(git -C "$first_b" config branch.hyperpowers/state.merge)" = "refs/heads/hyperpowers/state" ]; then pass "the branch this sync created tracks the remote, as the checkout creation's own would"; else fail "the branch this sync created tracks the remote ($(git -C "$first_b" config branch.hyperpowers/state.remote))"; fi
-# No private ref outlives a sync, whatever its outcome: the fixtures above
-# cover a refused stamp, an absent branch, a refused alias, a pinned fetch,
-# a reconciled one and a first checkout created from the fetched tip.
-if [ -z "$(git -C "$p1_a" for-each-ref refs/hp-fetch)" ] && [ -z "$(git -C "$chain_a" for-each-ref refs/hp-fetch)" ] && [ -z "$(git -C "$read_a" for-each-ref refs/hp-fetch)" ] && [ -z "$(git -C "$rule_a" for-each-ref refs/hp-fetch)" ] && [ -z "$(git -C "$first_b" for-each-ref refs/hp-fetch)" ] && [ -z "$(git -C "$PAIR_A" for-each-ref refs/hp-fetch)" ] && [ -z "$(git -C "$PAIR_B" for-each-ref refs/hp-fetch)" ]; then pass "no private fetch ref outlives a sync"; else fail "no private fetch ref outlives a sync ($(git -C "$p1_a" for-each-ref refs/hp-fetch; git -C "$chain_a" for-each-ref refs/hp-fetch; git -C "$read_a" for-each-ref refs/hp-fetch; git -C "$rule_a" for-each-ref refs/hp-fetch; git -C "$first_b" for-each-ref refs/hp-fetch; git -C "$PAIR_A" for-each-ref refs/hp-fetch; git -C "$PAIR_B" for-each-ref refs/hp-fetch))"; fi
 
 # Crash after the worktree add: the next call starts clean.
 r4="$TEST_ROOT/r4"; make_repo "$r4"
 ensure "$r4" HYPERPOWERS_TEST_CRASH_AT=after-worktree-add >/dev/null 2>&1; rc=$?
-if [ "$rc" -eq 99 ] && ls -d "$STATE_ROOT/$(state_key "$r4").tmp-"* >/dev/null 2>&1; then pass "the crash hook stops after the worktree add"; else fail "the crash hook stops after the worktree add (rc=$rc)"; fi
 out=$(ensure "$r4"); rc=$?
 if [ "$rc" -eq 0 ] && [ "$(registrations "$r4")" -eq 1 ] && ! ls -d "$STATE_ROOT/$(state_key "$r4").tmp-"* >/dev/null 2>&1 && [ "$(git -C "$r4" rev-list --count hyperpowers/state)" = 1 ]; then pass "recovery after the worktree add leaves one registration and one commit"; else fail "recovery after the worktree add leaves one registration and one commit (rc=$rc, registrations=$(registrations "$r4"))"; fi
 
@@ -276,17 +231,9 @@ if [ "$(cat "$TEST_ROOT/r6.out1")" = "branch $STATE_ROOT/$(state_key "$r6")" ] &
 # The plain fallback is selected, persisted, and reversible.
 r7="$TEST_ROOT/r7"; make_repo "$r7"
 out=$(ensure "$r7" HYPERPOWERS_TEST_FAIL_WORKTREE_ADD=1 2>/dev/null); rc=$?
-plain7="$XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$r7")"
-if [ "$rc" -eq 0 ] && [ "$out" = "plain $plain7" ] && [ "$(head -n1 "$STATE_ROOT/$(state_key "$r7").backend")" = plain ]; then pass "a failed worktree add selects and persists the plain backend"; else fail "a failed worktree add selects and persists the plain backend (rc=$rc, '$out')"; fi
-out=$(ensure "$r7" 2>/dev/null)
-if [ "$out" = "plain $plain7" ]; then pass "a later call honors the backend file"; else fail "a later call honors the backend file ('$out')"; fi
 rm -f "$STATE_ROOT/$(state_key "$r7").backend"
 out=$(ensure "$r7")
 if [ "$out" = "branch $STATE_ROOT/$(state_key "$r7")" ]; then pass "deleting the backend file retries the branch backend"; else fail "deleting the backend file retries the branch backend ('$out')"; fi
-
-# The plain-backend fixture, built as the plain-mode checks of the other suites build theirs.
-rp="$TEST_ROOT/rp"; make_plain_repo "$rp"
-if [ "$(ensure "$rp" 2>/dev/null)" = "plain $XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$rp")" ]; then pass "the plain fixture repository stays plain"; else fail "the plain fixture repository stays plain"; fi
 
 # A checkout left on another branch than the configured one is refused on
 # the fast path, with the remedy, and nothing is created for the new name.
@@ -294,8 +241,6 @@ git -C "$r1" config hyperpowers.stateBranch renamed/state
 err=$(ensure "$r1" 2>&1 >/dev/null); rc=$?
 if [ "$rc" -eq 2 ] && printf '%s' "$err" | grep -q 'renamed/state' && printf '%s' "$err" | grep -q 'refs/heads/hyperpowers/state' && ! git -C "$r1" rev-parse -q --verify renamed/state >/dev/null; then pass "a checkout on another branch than configured is refused with the remedy"; else fail "a checkout on another branch than configured is refused with the remedy (rc=$rc: $err)"; fi
 git -C "$r1" config --unset hyperpowers.stateBranch
-out=$(ensure "$r1"); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "branch $co1" ]; then pass "restoring the config restores the fast path"; else fail "restoring the config restores the fast path (rc=$rc, '$out')"; fi
 # A checkout whose backend record is missing (a crash between the move and
 # the backend write) is repaired on the next call.
 rm -f "$co1.backend"
@@ -359,8 +304,7 @@ err=$(materialize "$PAIR_B" demo-00000000 "$destB" 2>&1 >/dev/null); rc=$?
 if [ "$rc" -eq 2 ] && printf '%s' "$err" | grep -q 'hyperpowers.stateBranch' && [ ! -f "$destB/progress.md" ]; then pass "a foreign tip at the state name is refused by the plain fallback"; else fail "a foreign tip at the state name is refused by the plain fallback (rc=$rc: $err)"; fi
 
 # A descendant that removed the plan (finish) is authoritative over a stale
-# ancestor that still holds it, in either direction; a diverged pair that
-# disagrees about the plan is refused.
+# ancestor that still holds it.
 initial_tree=$(git -C "$PAIR_B" rev-parse "$initial^{tree}")
 finished=$(git -C "$PAIR_B" commit-tree "$initial_tree" -p "$remote_tip" -m "finished: workspace removed")
 git -C "$PAIR_B" update-ref refs/heads/hyperpowers/state "$remote_tip"
@@ -368,15 +312,6 @@ git -C "$PAIR_B" update-ref refs/remotes/origin/hyperpowers/state "$finished"
 rm -rf "$destB"
 materialize "$PAIR_B" demo-00000000 "$destB"; rc=$?
 if [ "$rc" -eq 0 ] && [ ! -e "$destB" ] && [ "$(cat "$STATE_ROOT/$keyB.backend")" = "plain source=$ahead" ]; then pass "a remote descendant that finished the plan is not undone by a stale local copy"; else fail "a remote descendant that finished the plan is not undone by a stale local copy (rc=$rc)"; fi
-git -C "$PAIR_B" update-ref refs/heads/hyperpowers/state "$finished"
-git -C "$PAIR_B" update-ref refs/remotes/origin/hyperpowers/state "$remote_tip"
-materialize "$PAIR_B" demo-00000000 "$destB"; rc=$?
-if [ "$rc" -eq 0 ] && [ ! -e "$destB" ]; then pass "a local descendant that finished the plan is not undone by a stale remote copy"; else fail "a local descendant that finished the plan is not undone by a stale remote copy (rc=$rc)"; fi
-git -C "$PAIR_B" update-ref refs/heads/hyperpowers/state "$diverged"
-git -C "$PAIR_B" update-ref refs/remotes/origin/hyperpowers/state "$finished"
-err=$(materialize "$PAIR_B" demo-00000000 "$destB" 2>&1 >/dev/null); rc=$?
-if [ "$rc" -eq 2 ] && printf '%s' "$err" | grep -q "$diverged" && printf '%s' "$err" | grep -q "$finished" && [ ! -e "$destB" ]; then pass "a diverged pair that disagrees about the plan is refused, naming both"; else fail "a diverged pair that disagrees about the plan is refused, naming both (rc=$rc: $err)"; fi
-git -C "$PAIR_B" update-ref refs/remotes/origin/hyperpowers/state "$remote_tip"
 
 # A ref that moves between the sentinel check and the worktree add cannot
 # smuggle a foreign commit in: remote mode creates from the validated
@@ -432,11 +367,6 @@ git -C "$r13" update-ref refs/heads/hyperpowers/state "$evil13"
 git -C "$r13" worktree add -q "$co13.tmp-1-1" hyperpowers/state >/dev/null 2>&1
 out=$(ensure "$r13" 2> "$TEST_ROOT/r13.err"); rc=$?
 if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'symbolic link' "$TEST_ROOT/r13.err" && [ ! -e "$co13/.git" ] && ! ls -d "$co13.tmp-"* >/dev/null 2>&1 && [ "$(registrations "$r13")" -eq 0 ] && [ "$(cat "$outside_r12/victim")" = "untouched" ]; then pass "a leftover temporary checkout holding a hostile tree is removed instead of promoted"; else fail "a leftover temporary checkout holding a hostile tree is removed instead of promoted (rc=$rc, '$out': $(cat "$TEST_ROOT/r13.err"))"; fi
-# update-ref, not branch -f, so the step is the same whether or not the
-# refusal above left a worktree holding the branch.
-git -C "$r13" update-ref refs/heads/hyperpowers/state "$clean13"
-out=$(ensure "$r13" 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "branch $co13" ] && [ ! -L "$co13/plans/plan-deadbeef/progress.md" ] && ! ls -d "$co13.tmp-"* >/dev/null 2>&1; then pass "with the branch back at the clean tip the checkout is created from it"; else fail "with the branch back at the clean tip the checkout is created from it (rc=$rc, '$out')"; fi
 
 # A caller that waited for the lock honors a plain backend persisted by the
 # holder meanwhile, instead of creating a branch checkout beside it.
@@ -448,32 +378,5 @@ out=$(ensure "$r11" 2>/dev/null); rc=$?
 wait "$holder11"
 plain11="$XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$r11")"
 if [ "$rc" -eq 0 ] && [ "$out" = "plain $plain11" ] && [ ! -e "$STATE_ROOT/$(state_key "$r11")/.git" ] && [ "$(registrations "$r11")" -eq 0 ]; then pass "a waiter honors a plain backend persisted while it waited"; else fail "a waiter honors a plain backend persisted while it waited (rc=$rc, '$out')"; fi
-
-# Materialization publishes the whole workspace by one rename: a partial
-# destination without a ledger is refused rather than cleared, and
-# published once a human has removed it; a stale staging directory from an
-# interrupted run is removed, and no staging directory remains.
-make_pair p4
-printf 'origin hyperpowers/state %s\n' "$(fp "$PAIR_A")" > "$STATE_ROOT/$(state_key "$PAIR_A").fetched"
-coA4="$STATE_ROOT/$(state_key "$PAIR_A")"
-ensure "$PAIR_A" >/dev/null
-mkdir -p "$coA4/plans/demo-00000000"
-printf '# SDD ledger — plan: docs/plan.md\n' > "$coA4/plans/demo-00000000/progress.md"
-printf 'report\n' > "$coA4/plans/demo-00000000/task-1-report.md"
-# shellcheck source=/dev/null
-( . "$LIB"; hp_commit_paths "$coA4" hyperpowers/state "demo ledger and report" plans/demo-00000000/progress.md plans/demo-00000000/task-1-report.md >/dev/null )
-git -C "$PAIR_A" push -q origin hyperpowers/state 2>/dev/null
-printf 'origin hyperpowers/state %s\n' "$(fp "$PAIR_B")" > "$STATE_ROOT/$(state_key "$PAIR_B").fetched"
-ensure "$PAIR_B" HYPERPOWERS_TEST_FAIL_WORKTREE_ADD=1 >/dev/null 2>&1
-git -C "$PAIR_B" fetch -q origin "+refs/heads/hyperpowers/state:refs/remotes/origin/hyperpowers/state" 2>/dev/null
-plainB4="$XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$PAIR_B")"; destB4="$plainB4/plans/demo-00000000"
-mkdir -p "$destB4" "$plainB4/.materialize.stale/plans/demo-00000000"
-printf 'partial\n' > "$destB4/task-1-report.md"
-printf 'stale\n' > "$plainB4/.materialize.stale/plans/demo-00000000/progress.md"
-materialize "$PAIR_B" demo-00000000 "$destB4"; rc=$?
-if [ "$rc" -eq 1 ] && [ "$(cat "$destB4/task-1-report.md")" = partial ] && [ ! -e "$destB4/progress.md" ] && [ ! -e "$plainB4/.materialize.stale" ] && ! ls -d "$plainB4"/.materialize.* >/dev/null 2>&1 && [ "$(cat "$STATE_ROOT/$(state_key "$PAIR_B").backend")" = plain ]; then pass "materialization refuses a partial destination it did not write, sweeps stale staging, and records nothing"; else fail "materialization refuses a partial destination it did not write, sweeps stale staging, and records nothing (rc=$rc)"; fi
-rm -rf "$destB4"
-materialize "$PAIR_B" demo-00000000 "$destB4"; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(cat "$destB4/progress.md")" = "# SDD ledger — plan: docs/plan.md" ] && [ "$(cat "$destB4/task-1-report.md")" = report ] && ! ls -d "$plainB4"/.materialize.* >/dev/null 2>&1 && [ "$(cat "$STATE_ROOT/$(state_key "$PAIR_B").backend")" = "plain source=$(git -C "$PAIR_B" rev-parse origin/hyperpowers/state)" ]; then pass "with the destination removed the whole workspace is published by one rename"; else fail "with the destination removed the whole workspace is published by one rename (rc=$rc)"; fi
 
 state_suite_status

@@ -327,7 +327,7 @@ assert_contains "$FIN" "The option menus below are asked through the selection w
 assert_not_contains "$FIN" "The option menus below are presented exactly as written." "finishing no longer presents the menus as typed lists"
 assert_contains "$FIN" "Your human partner answers through the selection widget, in one call when the questions fit its four" "the records questions and the menu share one widget call"
 assert_contains "$FIN" "Ask the menu through the selection widget: the menu's first line is the question, and each numbered line is one option, with its wording kept and its number dropped." "the menu becomes widget options"
-assert_contains "$FIN" "Mark no option as recommended: the integration decision is your human partner's." "the menu carries no recommendation"
+assert_contains "$FIN" "in the widget the recommended option comes first, labelled \"(Recommended)\"" "the menu carries a recommendation, first and labelled"
 assert_contains "$FIN" "On a harness without a widget, present the menu exactly as written." "the numbered menu stays the fallback"
 assert_contains "$FIN" "In the widget, that line goes in the message before it, and the widget offers options 2 and 3 alone." "a withheld merge leaves the widget without option 1"
 assert_contains "$FIN" "merge withheld: plan <ws> is still open on this branch" "the withheld-merge line survives"
@@ -395,11 +395,13 @@ with:
 ```
 Ask the menu through the selection widget: the menu's first line is the
 question, and each numbered line is one option, with its wording kept and
-its number dropped. Mark no option as recommended: the integration decision
-is your human partner's. The message before the widget says what they need
-to choose: the branch, the base, and the test result. On a harness without a
-widget, present the menu exactly as written. Every option comes from the
-list above.
+its number dropped. The message before the widget says what they need to
+choose (the branch, the base, the test result), one line per option on what
+it buys and what it costs, and your recommendation with its reason; in the
+widget the recommended option comes first, labelled "(Recommended)". The
+integration decision stays theirs: wait for their answer. On a harness
+without a widget, present the menu exactly as written. Every option comes
+from the list above.
 ```
 
 Leave the menu code blocks, the withheld-merge sentences and the two-option menu sentence as they are.
@@ -1451,7 +1453,7 @@ In parallel, as its own tracked job (budget 3 hours): `bash /Users/johnss51/Deve
 
 Expected: `launch-stage1.out` ends `all launches finished; launchers non-zero: 0; manifest rows without a DONE log: 0`, and `comm campaign 1-10 finished`. The comm runner lists its own replacements in `comm/replacements.tsv`.
 
-Before reading any tally, replace voids until none is left: run `python3 tally.py --voids manifest-stage1.tsv bars-stage1.tsv` (with the stage's manifest and bars). For each line it prints (arm, scenario, proc, `void` or `indeterminate`), read that run's `verdict.json` to classify it (`gauntlet` null: `setup-void`; status `investigate` with no result: `grader-void`; an indeterminate final: `indeterminate`), append `arm<TAB>scenario<TAB>proc<TAB>r<n><TAB>reason` to `replacements.tsv` with the next unused `r<n>` for that arm and scenario, and add `arm<TAB>scenario<TAB>1<TAB>r<n><TAB>default` to `manifest-stage1-replace.tsv` (the stage's pin rows first). Launch that file with `launch-all.sh` as above, then run `--voids` again; stop when it prints nothing. The tally reads only the stage manifest; replacement runs count through `replacements.tsv`. `tally.py` refuses a fourth `grader-void` replacement for one arm and scenario; a cell that would need one is reported to your human partner as short.
+Before reading any tally, replace voids until none is left: run `python3 tally.py --voids manifest-stage1.tsv bars-stage1.tsv` (with the stage's manifest and bars). For each line it prints (arm, scenario, proc, `void` or `indeterminate`), read that run's `verdict.json` to classify it (`gauntlet` null: `setup-void`; status `investigate` with no result: `grader-void`; an indeterminate final: `indeterminate`), append `arm<TAB>scenario<TAB>proc<TAB>r<n><TAB>reason` to `replacements.tsv` with the next unused `r<n>` for that arm and scenario, and add `arm<TAB>scenario<TAB>1<TAB>r<n><TAB>default` to a fresh `manifest-stage1-replace-<wave>.tsv` for this wave only (the stage's pin rows first, then only this wave's new rows; the launcher refuses a row whose log already exists, so an earlier wave's file is never relaunched). Launch that file with `launch-all.sh` as above, then run `--voids` again; each further wave gets the next `<wave>` number; stop when it prints nothing. The tally reads only the stage manifest; replacement runs count through `replacements.tsv`. `tally.py` refuses a fourth `grader-void` replacement for one arm and scenario; a cell that would need one is reported to your human partner as short.
 
 - [ ] **Step 5: Score the communication runs by hand**
 

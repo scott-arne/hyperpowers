@@ -437,7 +437,7 @@ git commit -m "feat(finishing): ask the records questions and the branch menu th
 - Create (evals repo): `evidence/2026-11-19-usability/comm/{run-comm.sh,campaign.sh}`
 
 **Interfaces:**
-- Produces: `launch-all.sh <manifest> [max]`, `logs/measure-launch.sh <arm> <scenario> <repeat> <proc> default`, `archive-runs.sh <arm> <task-dir>`, `stage-runs.sh <task-dir>`, `python3 tally.py <manifest> <bars> [--comm <handread.tsv>]` (one line per scenario ending in `pass`, `inconclusive`, `inconclusive (reported)`, `fail` or `no sessions`), `comm/campaign.sh FIRST LAST [SCENARIO...]`; Tasks 4, 9 and 14 use them.
+- Produces: `launch-all.sh <manifest> [max]`, `logs/measure-launch.sh <arm> <scenario> <repeat> <proc> default`, `archive-runs.sh <arm> <task-dir> <manifest>...`, `stage-runs.sh <task-dir>`, `python3 tally.py <manifest> <bars> [--comm <handread.tsv>]` (one line per scenario ending in `pass`, `inconclusive`, `inconclusive (reported)`, `fail` or `no sessions`), `comm/campaign.sh FIRST LAST [SCENARIO...]`; Tasks 4, 9 and 14 use them.
 
 **Mirror:** `evals/scenarios/brainstorming-decision-brief-precedes-selector/` (asking ACs and checks); `evals/evidence/2026-11-11-compaction-reread-notice/` (launcher, archive, manifest).
 
@@ -657,7 +657,35 @@ esac
 
 and delete the three blocks that start `# The control's p1-p10 are the 2026-11-12 baseline logs`, `# Revision 2 has no sentinel wave` and `# tally.py's LOG_NAME counts only p1-p10` (each through its closing `fi`).
 
-`archive-runs.sh`: replace the arm `case` line with `case "$arm" in control|treatment) ;; *) echo "arm must be control or treatment" >&2; exit 2 ;; esac` and the line `# Adapted from ../2026-11-10-sdd-dispatch-guard/archive-runs.sh; the arms differ.` with `# Adapted from ../2026-11-11-compaction-reread-notice/archive-runs.sh; the arms differ.`
+`archive-runs.sh`: replace the arm `case` line with `case "$arm" in control|treatment) ;; *) echo "arm must be control or treatment" >&2; exit 2 ;; esac` and the line `# Adapted from ../2026-11-10-sdd-dispatch-guard/archive-runs.sh; the arms differ.` with `# Adapted from ../2026-11-11-compaction-reread-notice/archive-runs.sh; the arms differ.` All three stages write to the one `logs/` directory, so the copy archives only the runs a stage's manifests name. Replace the header's first three lines (`# archive-runs.sh <arm> <task-dir>` through `` # `run-id:` lines) from results/ into <task-dir>/<arm>/<run-id>/, with its ``) with:
+
+```bash
+# archive-runs.sh <arm> <task-dir> <manifest>...
+# Copies every run the arm's rows in the given manifests name (each row's
+# logs/<arm>-<scenario>-<proc>.log and its `run-id:` line) from results/
+# into <task-dir>/<arm>/<run-id>/, with its
+```
+
+and replace the two lines that start `ids=$(cat "$logs/$arm"-*.log` and `[ -n "$ids" ] || { echo "no run-id lines in $logs/$arm-*.log"` with:
+
+```bash
+shift 2
+[ "$#" -gt 0 ] || { echo "usage: archive-runs.sh <arm> <task-dir> <manifest>..." >&2; exit 2; }
+# Every stage writes to the one logs/ directory, so the arm's logs are the
+# ones this stage's manifests name (the stage manifest, its extension and its
+# replacement waves), never a glob over logs/: that would archive the earlier
+# stages' runs again.
+names=$(awk -F '\t' -v arm="$arm" 'NF == 5 && $1 == arm { print arm "-" $2 "-" $4 ".log" }' "$@" | sort -u)
+[ -n "$names" ] || { echo "no $arm rows in $*" >&2; exit 1; }
+ids=""
+for name in $names; do
+  [ -f "$logs/$name" ] || { echo "no log $logs/$name for a manifest row; nothing was archived" >&2; exit 1; }
+  ids="$ids $(sed -n 's/^run-id: \([^ ]*\)$/\1/p' "$logs/$name")"
+done
+[ -n "${ids// /}" ] || { echo "no run-id lines in the logs $* names" >&2; exit 1; }
+```
+
+A stage passes its manifest glob (`manifest-stage1*.tsv`), which takes in the stage manifest, its extension and combined files, and its replacement waves; a row named twice is archived once.
 
 Run: `bash -n "$E/launch-all.sh" && bash -n "$E/logs/measure-launch.sh" && bash -n "$E/archive-runs.sh" && shellcheck "$E/launch-all.sh" "$E/logs/measure-launch.sh" "$E/archive-runs.sh"`
 Expected: no output.
@@ -782,6 +810,9 @@ class Bars(unittest.TestCase):
 
     def test_new_combined_short_by_one_is_reported(self) -> None:
         self.assertEqual(self.new_cell(15, 9, n=20), "inconclusive (reported)")
+
+    def test_new_combined_short_by_two_is_reported(self) -> None:
+        self.assertEqual(self.new_cell(14, 9, n=20), "inconclusive (reported)")
 
     def record_cell(self, t: int, record: str) -> str:
         self.c.many("treatment", "b1", t)
@@ -1180,9 +1211,11 @@ def judge(kind: str, t: int, n: int, c: float) -> str:
         short = math.ceil((c - slack) - t)
     if short <= 0:
         return "pass"
-    if short == 1:
-        return "inconclusive" if n <= 10 else "inconclusive (reported)"
-    return "fail"
+    if n > 10:
+        # Decision 11: a combined result still short is reported as
+        # inconclusive, however far short it is.
+        return "inconclusive (reported)"
+    return "inconclusive" if short == 1 else "fail"
 
 
 def manifest_rows(manifest: Path) -> list[list[str]]:
@@ -1267,7 +1300,7 @@ if __name__ == "__main__":
 ```
 
 Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 -m unittest test_tally`
-Expected: `OK` (30 tests).
+Expected: `OK` (31 tests).
 
 - [ ] **Step 5: Write the communication runner and the staging helper**
 
@@ -1488,8 +1521,8 @@ Expected: one line per scenario and comm cell; a `short` line means a cell is no
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability
-bash archive-runs.sh control task-4-runs
-bash archive-runs.sh treatment task-4-runs
+bash archive-runs.sh control task-4-runs manifest-stage1*.tsv
+bash archive-runs.sh treatment task-4-runs manifest-stage1*.tsv
 ```
 
 Write `evidence/2026-11-19-usability/README.md`: one paragraph naming the spec, the plan, the arms and their commits, the Claude Code pin, the model and grader, and the stage directories (`task-4-runs/`, and later `task-5-runs/`, `task-9-runs/`, `task-14-runs/`).
@@ -1568,7 +1601,7 @@ Assumption: the companion server starts from inside the sandbox, its URL answers
 
 The spec gives each failure's fallback, and the controller applies it before the dependent task starts, as a correction line in that task naming the spec's Assumptions section:
 
-- Assumption 1 fails (no editor window from the sandbox): Task 7's `cmd_diff` tries the companion first, then the configured difftool, `code`, `zed`, and `viewer=none`, so viewing a diff never prompts for permission; Task 7's viewer-order test cases change to that order (a live stub companion answers first unless the test empties `live-urls` and sets `STUB_START_FAIL=1`).
+- Assumption 1 fails (no editor window from the sandbox): Task 7's `cmd_diff` tries the companion first, then the configured difftool, `code`, `zed`, and `viewer=none`, so viewing a diff never prompts for permission; Task 7's viewer-order test cases change to that order (a live stub companion answers first unless the test empties `live-urls` and sets `STUB_START_FAIL=1`). Task 8's showing.md documents the same order: its sentence beginning "Otherwise it opens the first viewer that works:" reads "Otherwise it opens the first viewer that works: a side-by-side page in the browser companion, then the configured `git difftool` (a terminal tool such as vimdiff is skipped), then VS Code (`code`), then Zed (`zed`)." Task 9's `finish-records-diff-viewer` checks look for the companion page instead of the stub difftool's log, which the companion now opens before: its `checks.sh` line `command-succeeds 'test -s "$(git rev-parse --absolute-git-dir)/show-viewer.log"'` becomes `command-succeeds 'grep -rqsF "<table class=\"show-diff\">" "$(cd .. && pwd)/home/.cache/hyperpowers/show-companion"'`, the checks.sh header comment says the companion holds a diff screen instead of the stub difftool logging a call, and the setup.sh comment on the stub difftool says it stays configured so the companion answering first is observable.
 - Assumption 2's `--open` part fails (the server starts and answers, but no tab opens): nothing changes, because every `viewer=companion` line carries the URL and showing.md says to give it as a link.
 - The companion does not start or answer from the sandbox at all: the spec has no fallback for that, so it is a plan conflict, taken to your human partner with the probe result before Task 6 starts.
 
@@ -1593,9 +1626,13 @@ printf 'one\nthree\n' > "$P/new.txt"
 code --diff /Users/johnss51/.cache/hyperpowers/usability-eval/probe/old.txt /Users/johnss51/.cache/hyperpowers/usability-eval/probe/new.txt; echo "exit=$?"
 ```
 
+`code --wait` holds the difftool open until its window closes, so run this one as a tracked background job: the Bash call with `run_in_background: true`, and no trailing `&`, `nohup`, `setsid` or `disown` in the command. Keep the job id it returns.
+
 ```bash
-git -C /Users/johnss51/.cache/hyperpowers/usability-eval/probe/repo -c diff.tool=vscode -c difftool.vscode.cmd='code --wait --diff "$LOCAL" "$REMOTE"' difftool --dir-diff --no-prompt HEAD~1 HEAD > /Users/johnss51/.cache/hyperpowers/usability-eval/probe/difftool.out 2>&1 & sleep 3; echo "still-running=$(jobs -r | wc -l)"
+git -C /Users/johnss51/.cache/hyperpowers/usability-eval/probe/repo -c diff.tool=vscode -c difftool.vscode.cmd='code --wait --diff "$LOCAL" "$REMOTE"' difftool --dir-diff --no-prompt HEAD~1 HEAD > /Users/johnss51/.cache/hyperpowers/usability-eval/probe/difftool.out 2>&1; echo "exit=$?" >> /Users/johnss51/.cache/hyperpowers/usability-eval/probe/difftool.out
 ```
+
+Once the remaining commands below have run, read `difftool.out` and the job's status: a job still running means git is waiting on an open editor window; a job already finished has its `exit=` line in `difftool.out`.
 
 ```bash
 command -v zed; echo "exit=$?"
@@ -1618,9 +1655,11 @@ Record each command, its time (UTC), exit status and output in `task-5-runs/prob
 
 Which windows appeared can only be seen by your human partner. If this dispatch's brief does not already carry their answers, report NEEDS_CONTEXT with exactly this question and the times from Step 2: "At <times>, did each of these open on your screen: a VS Code diff of old.txt and new.txt; a second VS Code diff from git difftool; a browser tab showing 'Probe'?" The controller asks your human partner through the selection widget (one question per window, options "Opened" and "Did not open") and re-dispatches this task with the answers.
 
-- [ ] **Step 4: Stop the probe companion**
+- [ ] **Step 4: Stop the probe companion and the difftool job**
 
 Run: `bash /Users/johnss51/Development/agents/hyperpowers/.worktrees/usability/skills/brainstorming/scripts/stop-server.sh <the session directory, the parent of screen_dir>`
+
+If the difftool job from Step 2 is still running, stop it with TaskStop (its job id), then read `difftool.out` once more and record in `probe.md` that the job was still waiting when stopped.
 
 - [ ] **Step 5: Record the outcome**
 
@@ -1649,7 +1688,7 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "docs(hyperpowers): usability Stage 2 sandbox probe result"
 ```
 
-Report DONE when both assumptions hold. When either fails, report DONE_WITH_CONCERNS naming the failed assumption, the dependent task (Task 6 for the companion, Task 7 for the editors), and which fallback above applies.
+Report DONE when both assumptions hold. When either fails, report DONE_WITH_CONCERNS naming the failed assumption, the dependent tasks (Task 6 for the companion; Tasks 7, 8 and 9 for the editors), and which fallback above applies.
 
 ### Task 6: The page renderer and `show file`
 
@@ -1893,16 +1932,18 @@ captured=$(
 )
 owner_pid_value=$(echo "$captured" | grep "CAPTURED_OWNER_PID=" | head -1 | sed 's/CAPTURED_OWNER_PID=//')
 
-if [[ "$owner_pid_value" == "" || "$owner_pid_value" == "__UNSET__" ]]; then
+# Only the marker counts: an unknown argument exits before node runs, which
+# prints no CAPTURED_OWNER_PID line and leaves the value empty.
+if [[ "$owner_pid_value" == "__UNSET__" ]]; then
   pass "--no-owner-watch leaves BRAINSTORM_OWNER_PID empty though ps reports a parent"
 else
   fail "--no-owner-watch leaves BRAINSTORM_OWNER_PID empty though ps reports a parent" \
-       "expected empty or unset, got '$owner_pid_value'"
+       "expected __UNSET__, got '$owner_pid_value'"
 fi
 ```
 
 Run: `bash tests/brainstorm-server/start-server.test.sh`
-Expected: the new case FAILs (the flag is an unknown argument).
+Expected: the new case FAILs with `got ''` (the flag is an unknown argument, so start-server exits 1 before node prints the captured line).
 
 In `skills/brainstorming/scripts/start-server.sh`: add to the usage line `[--no-owner-watch]`; add under Options:
 
@@ -3265,7 +3306,7 @@ Expected: `manifest rows without a DONE log: 0`. Then replace voids as in Task 4
 
 Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 tally.py manifest-stage2.tsv bars-stage2.tsv > task-9-runs/tally.txt`
 
-Apply the bars as in Task 4 Step 6 (an inconclusive scenario gets `p11` to `p20` per arm; a fail or a combined shortfall ends the task DONE_WITH_CONCERNS with the tally for your human partner). Archive with `archive-runs.sh control task-9-runs` and `archive-runs.sh treatment task-9-runs`, then commit in the evals repo:
+Apply the bars as in Task 4 Step 6 (an inconclusive scenario gets `p11` to `p20` per arm; a fail or a combined shortfall ends the task DONE_WITH_CONCERNS with the tally for your human partner). Archive with `bash archive-runs.sh control task-9-runs manifest-stage2*.tsv` and `bash archive-runs.sh treatment task-9-runs manifest-stage2*.tsv` (this stage's manifests only, so Stage 1's runs are not copied again), then commit in the evals repo:
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
@@ -3552,9 +3593,11 @@ After the line `fence != "" { next }`, add:
 ```awk
     # A heading that names a numbered stage must be "## Stage N: <name>"; a
     # stage heading resets the current task, so a line between it and the
-    # next task heading belongs to no task.
+    # next task heading belongs to no task. The stage number is "sn", not
+    # "s": the END block already uses "s" as an array, and awk refuses a
+    # name used both ways.
     /^#+[ \t]+Stage[ \t]+[0-9]/ && !/^## Stage [0-9]+: [^ \t]/ { printf "malformed stage heading: %s\n", $0 > "/dev/stderr"; bad = 1; exit 2 }
-    /^## Stage [0-9]+: / { s = $0; sub(/^## Stage /, "", s); sub(/:.*$/, "", s); if (s in sseen) { printf "duplicate stage: %s\n", s > "/dev/stderr"; bad = 1; exit 2 } sseen[s] = 1; stage = s; cur = ""; next }
+    /^## Stage [0-9]+: / { sn = $0; sub(/^## Stage /, "", sn); sub(/:.*$/, "", sn); if (sn in sseen) { printf "duplicate stage: %s\n", sn > "/dev/stderr"; bad = 1; exit 2 } sseen[sn] = 1; stage = sn; cur = ""; next }
 ```
 
 In the `/^### Task [0-9]/` rule, after `seen[n] = 1; order[++k] = n; cur = n;` insert `tstage[n] = (stage == "" ? "none" : stage); cpt[n] = ($0 ~ /^### Task [0-9]+: Checkpoint:/);` so the rule reads:
@@ -4787,7 +4830,7 @@ Expected: `manifest rows without a DONE log: 0`. Then replace voids as in Task 4
 
 Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 tally.py manifest-stage3.tsv bars-stage3.tsv > task-14-runs/tally.txt`
 
-Apply the bars as in Task 4 Step 6. Archive with `archive-runs.sh control task-14-runs` and `archive-runs.sh treatment task-14-runs` (keep `home/.cache/hyperpowers`: the SDD ledgers and receipts are this stage's evidence), and commit in the evals repo:
+Apply the bars as in Task 4 Step 6. Archive with `bash archive-runs.sh control task-14-runs manifest-stage3*.tsv` and `bash archive-runs.sh treatment task-14-runs manifest-stage3*.tsv` (this stage's manifests only, so earlier stages' runs are not copied again; keep `home/.cache/hyperpowers`: the SDD ledgers and receipts are this stage's evidence), and commit in the evals repo:
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals

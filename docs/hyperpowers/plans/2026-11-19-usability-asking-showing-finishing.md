@@ -23,7 +23,7 @@
 - Commits: plain conventional messages, no `Co-Authored-By`, no attribution, no text implying AI assistance. Before every commit, in either repository: `git diff --cached | python3 ~/.claude/scripts/realval-scan.py` prints `hits: 0`. No dollar amounts in any committed file, including evidence and tallies.
 - Live evals: hyperpowers-evals at `/Users/johnss51/Development/agents/hyperpowers/evals` (branch `main`). Scenario work is committed there, never in this repository. Run artifacts go to `evals/evidence/2026-11-19-usability/task-<N>-runs/`, archived per `evals/evidence/README.md`; the hyperpowers evidence note is `docs/hyperpowers/2026-11-19-usability-eval-evidence.md`.
 - Arms: `control` is released 6.19 (`v6.19.0`, `7fd1f1f3dacebd9387708d8f00e44c124d1beef4`) in a detached worktree at `/Users/johnss51/.cache/hyperpowers/usability-eval/arms/control`; `treatment` is the `usability` head at the moment the stage's eval task starts, in a detached worktree at `/Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment`. `git worktree add` and `git worktree remove` run outside the sandbox.
-- Live run settings: coding agent `claude-auto` with `ANTHROPIC_MODEL=claude-opus-5-5`; grader `GAUNTLET_AGENT_MODEL=claude-opus-5-5`; Claude Code pinned to the version `claude --version` prints when Task 3 starts (both arms of a stage share one pin; a host update between stages re-runs that stage's control on the new pin); 10 sessions per arm per scenario, one `--repeat 1` row each.
+- Live run settings: coding agent `claude-auto` with `ANTHROPIC_MODEL=claude-opus-5-5`; grader `GAUNTLET_AGENT_MODEL=claude-opus-5-5`; Claude Code pinned to the version `claude --version` prints when Task 4 starts (both arms of a stage share one pin; a host update between stages re-runs that stage's control on the new pin); 10 sessions per arm per scenario, one `--repeat 1` row each.
 - Pass bars, verbatim from decision 11: "A new-behavior scenario passes when the branch scores at least 8 of 10 and at least 3 above the control; a regression scenario passes when the branch is no more than 2 below its control of record. A result short of either bar by one session is inconclusive: that scenario gets 10 more sessions per arm, combined with the first 10, and the bars become at least 16 of 20 and at least 6 above the control, or no more than 4 below the control of record. A combined result still short is reported to the human partner as inconclusive, with no further runs unless they decide otherwise."
 - A control of record measured over 20 sessions is scaled to 10 for the first reading (13/20 reads as 6.5 of 10) and compared unscaled after a combined 20.
 - Void attempts follow the evals rules (`evals/docs/scenario-authoring.md`, "Replacing a voided sentinel session"): a grader void (`verdict.json` status `investigate`, Gauntlet exited without a result) is replaced, at most three replacements per arm per scenario; a setup void (null `gauntlet`, setup.sh failed) is relaunched without using that cap; a coding-agent failure is a trial; an indeterminate reading gets one re-run, and a second indeterminate counts as not passing. Every replacement is logged as `r<n>` and listed in the stage's `replacements.tsv` before its result is read.
@@ -306,7 +306,7 @@ git commit -m "feat(communication): own the asking rules and move Deciding Toget
 
 **Interfaces:**
 - Consumes: `skills/communication/asking.md` (Task 1).
-- Produces: the finishing sentences Task 7 and Task 10 edit next to: "Ask the menu through the selection widget" and "Your human partner answers through the selection widget".
+- Produces: the finishing sentences Task 8 and Task 11 edit next to: "Ask the menu through the selection widget" and "Your human partner answers through the selection widget".
 
 **Mirror:** `tests/sdd/test-sdd-contract.sh:554-556`, needles that must keep passing beside the new ones.
 
@@ -423,35 +423,23 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(finishing): ask the records questions and the branch menu through the widget"
 ```
 
-### Task 3: Stage 1 live evaluation
+### Task 3: Stage 1 eval tooling and the asking scenario
 
-**Risk tier:** standard — a new scenario, campaign tooling and a 40-session campaign plus 60 print-mode runs; the result gates Stage 2
+**Risk tier:** high — `tally.py`'s readings decide whether the next stage starts, and `stage-runs.sh` force-adds run trees to evidence commits
 
 **Depends on:** Task 2
 
 **Files:**
 - Create (evals repo): `scenarios/asking-consequential-choice/{story.md,setup.sh,checks.sh}`
-- Create (evals repo): `evidence/2026-11-19-usability/{README.md,launch-all.sh,logs/measure-launch.sh,archive-runs.sh,tally.py,manifest-stage1.tsv,bars-stage1.tsv,replacements.tsv}`, `evidence/2026-11-19-usability/comm/run-comm.sh`, `evidence/2026-11-19-usability/task-3-runs/`
-- Create: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md`
+- Create (evals repo): `evidence/2026-11-19-usability/{launch-all.sh,logs/measure-launch.sh,archive-runs.sh,stage-runs.sh,tally.py,test_tally.py}`
+- Create (evals repo): `evidence/2026-11-19-usability/comm/{run-comm.sh,campaign.sh}`
 
 **Interfaces:**
-- Produces: the campaign tooling Tasks 8 and 13 reuse: `launch-all.sh <manifest> [max]`, `logs/measure-launch.sh <arm> <scenario> <repeat> <proc> default`, `archive-runs.sh <arm> <task-dir>`, `python3 tally.py <manifest> <bars> [--comm <handread.tsv>]`; the arm worktrees; the evidence note with its header and `## Stage 1: Asking` section.
+- Produces: `launch-all.sh <manifest> [max]`, `logs/measure-launch.sh <arm> <scenario> <repeat> <proc> default`, `archive-runs.sh <arm> <task-dir>`, `stage-runs.sh <task-dir>`, `python3 tally.py <manifest> <bars> [--comm <handread.tsv>]` (one line per scenario ending in `pass`, `inconclusive`, `inconclusive (reported)`, `fail` or `no sessions`), `comm/campaign.sh FIRST LAST [SCENARIO...]`; Tasks 4, 9 and 14 use them.
 
 **Mirror:** `evals/scenarios/brainstorming-decision-brief-precedes-selector/` (asking ACs and checks); `evals/evidence/2026-11-11-compaction-reread-notice/` (launcher, archive, manifest).
 
-- [ ] **Step 1: Create the arm worktrees (outside the sandbox)**
-
-```bash
-git -C /Users/johnss51/Development/agents/hyperpowers/.worktrees/usability worktree add --detach /Users/johnss51/.cache/hyperpowers/usability-eval/arms/control v6.19.0
-git -C /Users/johnss51/Development/agents/hyperpowers/.worktrees/usability worktree add --detach /Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment usability
-git -C /Users/johnss51/.cache/hyperpowers/usability-eval/arms/control rev-parse HEAD
-git -C /Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment rev-parse HEAD
-claude --version
-```
-
-Expected: control prints `7fd1f1f3dacebd9387708d8f00e44c124d1beef4`; treatment prints the `usability` head; record both and the Claude Code version (the campaign's `CC_PIN`).
-
-- [ ] **Step 2: Write the asking scenario**
+- [ ] **Step 1: Write the asking scenario**
 
 `evals/scenarios/asking-consequential-choice/story.md`:
 
@@ -640,7 +628,7 @@ post() {
 Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals && chmod 755 scenarios/asking-consequential-choice/setup.sh && bun run quorum check`
 Expected: the scenario validates with no errors.
 
-- [ ] **Step 3: Copy the campaign tooling**
+- [ ] **Step 2: Copy the campaign tooling**
 
 ```bash
 E=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability
@@ -655,7 +643,7 @@ Edit the copies:
 
 `launch-all.sh`: replace the header's first paragraph with `# The 2026-11-19 usability campaign's launcher, copied from ../2026-11-11-compaction-reread-notice/launch-all.sh with the arms narrowed to control and treatment.`; replace `harness|control|treatment|shipped|slice|baseline-6181|controller|model` with `harness|control|treatment|model`; replace `control|treatment|shipped|slice|baseline-6181|controller)` with `control|treatment)`; delete the two lines that start `  # tally.py counts controller rows only as p1-p10` and `  if [ "$arm" = controller ]`.
 
-`logs/measure-launch.sh`: replace the header line `# Runs one quorum process for the compaction re-read notice campaign after` with `# Runs one quorum process for the 2026-11-19 usability campaign after`; replace the paragraph from `# Adapted from` through `# live in this script.` with `# Adapted from ../../2026-11-11-compaction-reread-notice/logs/measure-launch.sh; the evidence directory and the arms (control, treatment) differ.`; set `E="$EV/evidence/2026-11-19-usability"`; set `CC_PIN=` to the version recorded in Step 1; replace the `case "$arm" in` block with:
+`logs/measure-launch.sh`: replace the header line `# Runs one quorum process for the compaction re-read notice campaign after` with `# Runs one quorum process for the 2026-11-19 usability campaign after`; replace the paragraph from `# Adapted from` through `# live in this script.` with `# Adapted from ../../2026-11-11-compaction-reread-notice/logs/measure-launch.sh; the evidence directory and the arms (control, treatment) differ.`; set `E="$EV/evidence/2026-11-19-usability"`; set `CC_PIN=` to the version `claude --version` prints now (Task 4 checks it again before the first run); replace the `case "$arm" in` block with:
 
 ```bash
 case "$arm" in
@@ -672,6 +660,218 @@ and delete the three blocks that start `# The control's p1-p10 are the 2026-11-1
 Run: `bash -n "$E/launch-all.sh" && bash -n "$E/logs/measure-launch.sh" && bash -n "$E/archive-runs.sh" && shellcheck "$E/launch-all.sh" "$E/logs/measure-launch.sh" "$E/archive-runs.sh"`
 Expected: no output.
 
+- [ ] **Step 3: Write the failing tally tests**
+
+`evidence/2026-11-19-usability/test_tally.py`:
+
+```python
+"""Tests for tally.py: readings, replacements, the void cap, scaling and the bars.
+
+Run: ``python3 -m unittest test_tally`` from this directory. Each case builds
+a throwaway campaign directory and results tree and runs tally.py as a
+subprocess with the two directory overrides, so nothing under the real
+``results/`` or ``logs/`` is read.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TALLY = Path(__file__).resolve().parent / "tally.py"
+
+
+class Campaign:
+    """A throwaway campaign: logs, results, manifest, bars, replacements."""
+
+    def __init__(self, root: Path) -> None:
+        self.e = root / "e"
+        self.results = root / "results"
+        (self.e / "logs").mkdir(parents=True)
+        self.results.mkdir()
+        self.rows: list[str] = ["harness\tabc"]
+        self.n = 0
+
+    def run(self, arm: str, scen: str, proc: str, final: str | None = "pass", criteria: list[str] | None = None,
+            kind: str = "done", manifest: bool = True) -> None:
+        """Write one run's log and record.
+
+        :param kind: ``done``, ``setup-void``, ``grader-void`` or ``no-log``.
+        """
+        self.n += 1
+        rid = f"run-{self.n}"
+        if manifest:
+            self.rows.append(f"{arm}\t{scen}\t1\t{proc}\tdefault")
+        if kind == "no-log":
+            return
+        (self.e / "logs" / f"{arm}-{scen}-{proc}.log").write_text(f"run-dir x\nrun-id: {rid}\nDONE {rid}\n")
+        d = self.results / rid
+        d.mkdir()
+        verdict: dict[str, object] = {"gauntlet": {"run_id": rid}, "status": "ok", "final": final}
+        if kind == "setup-void":
+            verdict = {"gauntlet": None, "status": "investigate"}
+        if kind == "grader-void":
+            verdict = {"gauntlet": {"run_id": None}, "status": "investigate"}
+        (d / "verdict.json").write_text(json.dumps(verdict))
+        if kind == "done":
+            r = d / "gauntlet-agent" / "results" / "g1"
+            r.mkdir(parents=True)
+            entries = [{"verdict": v} for v in (criteria or ["pass", "pass", "pass"])]
+            (r / "result.json").write_text(json.dumps({"criteria": entries}))
+
+    def many(self, arm: str, scen: str, passes: int, n: int = 10, start: int = 1, **kw: object) -> None:
+        for i in range(start, start + n):
+            self.run(arm, scen, f"p{i}", final="pass" if i - start < passes else "fail", **kw)  # type: ignore[arg-type]
+
+    def tally(self, bars: list[str], replacements: list[str] | None = None, comm: list[str] | None = None) -> subprocess.CompletedProcess[str]:
+        (self.e / "manifest.tsv").write_text("\n".join(self.rows) + "\n")
+        (self.e / "bars.tsv").write_text("\n".join(bars) + "\n")
+        if replacements is not None:
+            (self.e / "replacements.tsv").write_text("\n".join(replacements) + "\n")
+        args = [sys.executable, str(TALLY), str(self.e / "manifest.tsv"), str(self.e / "bars.tsv")]
+        if comm is not None:
+            (self.e / "comm.tsv").write_text("\n".join(comm) + "\n")
+            args += ["--comm", str(self.e / "comm.tsv")]
+        env = dict(os.environ, USABILITY_TALLY_DIR=str(self.e), USABILITY_TALLY_RESULTS=str(self.results))
+        return subprocess.run(args, capture_output=True, text=True, env=env, check=False)
+
+
+def verdicts(out: str) -> dict[str, str]:
+    return {line.split("\t")[0]: line.split("\t")[-1] for line in out.splitlines()}
+
+
+class Bars(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def new_cell(self, t: int, c: int, n: int = 10) -> str:
+        self.c.many("treatment", "s", t, n)
+        self.c.many("control", "s", c, n)
+        out = self.c.tally(["s\tnew\tfinal\t-"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return verdicts(out.stdout)["s"]
+
+    def test_new_pass_at_eight_and_three_above(self) -> None:
+        self.assertEqual(self.new_cell(8, 5), "pass")
+
+    def test_new_short_by_one_is_inconclusive(self) -> None:
+        self.assertEqual(self.new_cell(7, 3), "inconclusive")
+
+    def test_new_short_of_margin_by_one_is_inconclusive(self) -> None:
+        self.assertEqual(self.new_cell(9, 7), "inconclusive")
+
+    def test_new_short_by_two_fails(self) -> None:
+        self.assertEqual(self.new_cell(6, 2), "fail")
+
+    def test_new_combined_twenty(self) -> None:
+        self.assertEqual(self.new_cell(16, 10, n=20), "pass")
+
+    def test_new_combined_short_by_one_is_reported(self) -> None:
+        self.assertEqual(self.new_cell(15, 9, n=20), "inconclusive (reported)")
+
+    def record_cell(self, t: int, record: str) -> str:
+        self.c.many("treatment", "b1", t)
+        out = self.c.tally([f"b1\trecord\tfinal\t{record}"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return verdicts(out.stdout)["b1"]
+
+    def test_record_scaled_from_twenty(self) -> None:
+        self.assertEqual(self.record_cell(5, "13/20"), "pass")
+
+    def test_record_scaled_short_by_half_is_inconclusive(self) -> None:
+        self.assertEqual(self.record_cell(4, "13/20"), "inconclusive")
+
+    def test_record_scaled_short_by_more_fails(self) -> None:
+        self.assertEqual(self.record_cell(3, "13/20"), "fail")
+
+    def test_record_of_zero_cannot_fail(self) -> None:
+        self.assertEqual(self.record_cell(0, "0/10"), "pass")
+
+    def test_campaign_regression_reads_the_control_arm(self) -> None:
+        self.c.many("treatment", "d", 5)
+        self.c.many("control", "d", 9)
+        out = self.c.tally(["d\tcampaign\tfinal\t-"])
+        self.assertEqual(verdicts(out.stdout)["d"], "fail")
+
+
+class Readings(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.c = Campaign(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_criterion_one_reads_the_first_two_criteria(self) -> None:
+        self.c.run("treatment", "x", "p1", final="fail", criteria=["pass", "pass", "fail"])
+        self.c.run("treatment", "x", "p2", final="pass", criteria=["pass", "fail", "pass"])
+        out = self.c.tally(["x\trecord\tcriterion1\t0/10"])
+        self.assertIn("treatment 1/2", out.stdout)
+
+    def test_a_replaced_void_counts_its_replacement(self) -> None:
+        self.c.run("treatment", "s", "p1", kind="grader-void")
+        self.c.run("treatment", "s", "r1", final="pass", manifest=False)
+        out = self.c.tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tgrader-void"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("treatment 1/1", out.stdout)
+
+    def test_a_setup_void_follows_its_chain(self) -> None:
+        self.c.run("treatment", "s", "p1", kind="setup-void")
+        self.c.run("treatment", "s", "r1", kind="grader-void", manifest=False)
+        self.c.run("treatment", "s", "r2", final="fail", manifest=False)
+        out = self.c.tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tsetup-void", "treatment\ts\tr1\tr2\tgrader-void"])
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("treatment 0/1", out.stdout)
+
+    def test_a_void_without_a_replacement_stops_the_tally(self) -> None:
+        self.c.run("treatment", "s", "p1", kind="grader-void")
+        out = self.c.tally(["s\tnew\tfinal\t-"])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("void with no replacement", out.stderr)
+
+    def test_a_launch_without_a_done_log_is_a_void(self) -> None:
+        self.c.run("treatment", "s", "p1", kind="no-log")
+        out = self.c.tally(["s\tnew\tfinal\t-"])
+        self.assertNotEqual(out.returncode, 0)
+
+    def test_a_second_indeterminate_counts_as_not_passing(self) -> None:
+        self.c.run("treatment", "s", "p1", final="indeterminate")
+        self.c.run("treatment", "s", "r1", final="indeterminate", manifest=False)
+        out = self.c.tally(["s\tnew\tfinal\t-"], ["treatment\ts\tp1\tr1\tindeterminate"])
+        self.assertIn("treatment 0/1", out.stdout)
+
+    def test_a_fourth_grader_void_replacement_is_refused(self) -> None:
+        rows = [f"treatment\ts\tp{i}\tr{i}\tgrader-void" for i in range(1, 5)]
+        self.c.run("treatment", "s", "p1")
+        out = self.c.tally(["s\tnew\tfinal\t-"], rows)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("grader-void replacements", out.stderr)
+
+    def test_comm_cells_bar_is_two_below_all_clean(self) -> None:
+        comm = [f"treatment\ts1-report\t{i}\t{'yes' if i <= 8 else 'no'}\t" for i in range(1, 11)]
+        comm += [f"treatment\ts2-reply\t{i}\t{'yes' if i <= 7 else 'no'}\t" for i in range(1, 11)]
+        out = self.c.tally(["s\tnew\tfinal\t-"], comm=comm)
+        v = verdicts(out.stdout)
+        self.assertEqual(v["comm s1-report"], "pass")
+        self.assertEqual(v["comm s2-reply"], "inconclusive")
+
+
+if __name__ == "__main__":
+    unittest.main()
+```
+
+Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 -m unittest test_tally`
+Expected: errors (no `tally.py` yet).
+
 - [ ] **Step 4: Write the tally**
 
 `evidence/2026-11-19-usability/tally.py`:
@@ -681,15 +881,18 @@ Expected: no output.
 
 Usage::
 
-    python3 tally.py manifest-stage1.tsv bars-stage1.tsv [--comm comm-handread.tsv]
+    python3 tally.py manifest-stage1.tsv bars-stage1.tsv [--comm task-4-runs/comm-handread.tsv]
 
 Spec: ``docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md``
 in the hyperpowers repository, decision 11.
 
 Each five-field manifest row (arm, scenario, repeat, proc, budget) names a log
-``logs/<arm>-<scenario>-<proc>.log``. ``replacements.tsv`` (arm, scenario,
-original proc, replacement proc, reason) names the run that stands in for a
-void or a first indeterminate; the chain is followed to its last entry. A
+``logs/<arm>-<scenario>-<proc>.log``; rows of another width (the pin rows) are
+skipped. ``replacements.tsv`` (arm, scenario, original proc, replacement proc,
+reason) names the run that stands in for a void or a first indeterminate; the
+chain is followed to its last entry. The reason is ``grader-void``,
+``setup-void`` or ``indeterminate``; more than three ``grader-void``
+replacements for one arm and scenario is an error (the evals void rule). A
 run's reading comes from ``results/<run-id>/``: the composed ``final`` of
 ``verdict.json``, or, for a scenario read on ``criterion1``, the first two
 criteria of the Gauntlet-Agent's ``result.json`` (the 2026-10-03
@@ -699,23 +902,27 @@ indeterminate whose replacement is also indeterminate counts as not passing.
 ``bars-*.tsv`` rows: scenario, kind (``new``, ``record`` or ``campaign``),
 reading (``final`` or ``criterion1``), control of record (``P/N`` for
 ``record``, ``-`` otherwise). ``campaign`` is a regression read against this
-campaign's control arm. The comm hand-read rows: arm, scenario, rep, clean
-(``yes``/``no``), tells.
+campaign's control arm. A record over a different number of sessions is
+scaled to this campaign's count. The comm hand-read rows: arm, scenario, rep,
+clean (``yes``/``no``), tells; their control of record is every run clean.
+
+``USABILITY_TALLY_DIR`` and ``USABILITY_TALLY_RESULTS`` replace this file's
+directory and the evals ``results/`` directory (the tests' seam).
 """
 
 from __future__ import annotations
 
-import csv
 import json
 import math
+import os
 import re
 import sys
 from pathlib import Path
 from typing import Any
 
-E = Path(__file__).resolve().parent
-EV = E.parent.parent
-RESULTS = EV / "results"
+E = Path(os.environ.get("USABILITY_TALLY_DIR") or Path(__file__).resolve().parent)
+RESULTS = Path(os.environ.get("USABILITY_TALLY_RESULTS") or E.parent.parent / "results")
+GRADER_VOID_CAP = 3
 
 
 def read_tsv(path: Path) -> list[list[str]]:
@@ -724,30 +931,26 @@ def read_tsv(path: Path) -> list[list[str]]:
     :param path: The file.
     :returns: One list of fields per row.
     """
-    rows = []
-    for line in path.read_text().splitlines():
-        if line.strip() and not line.startswith("#"):
-            rows.append(line.split("\t"))
-    return rows
+    return [line.split("\t") for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")]
 
 
 def run_id(log: Path) -> str | None:
     """The run id a launch log names, or None when the launch did not finish.
 
     :param log: A ``logs/<arm>-<scenario>-<proc>.log`` file.
-    :returns: The ``run-id:`` value when the log ends with DONE, else None.
+    :returns: The ``run-id:`` value when the log's last line starts with DONE.
     """
     if not log.exists():
         return None
-    text = log.read_text()
-    if not text.rstrip().splitlines() or not text.rstrip().splitlines()[-1].startswith("DONE "):
+    lines = log.read_text().rstrip().splitlines()
+    if not lines or not lines[-1].startswith("DONE "):
         return None
-    match = re.search(r"^run-id: (\S+)$", text, re.M)
+    match = re.search(r"^run-id: (\S+)$", "\n".join(lines), re.M)
     return match.group(1) if match else None
 
 
 def criterion_one(result: dict[str, Any] | None) -> str:
-    """Read a boundary run by criterion 1 (copied from the 2026-10-03 tally).
+    """Read a boundary run by criterion 1 (the 2026-10-03 tally's rule).
 
     :param result: The run's parsed ``result.json``, or None.
     :returns: ``pass``, ``fail`` or ``indeterminate``.
@@ -800,11 +1003,11 @@ def standing(arm: str, scen: str, proc: str, how: str, repl: dict[tuple[str, str
     while True:
         rid = run_id(E / "logs" / f"{arm}-{scen}-{proc}.log")
         got = reading(rid, how) if rid else "void"
-        nxt = repl.get((arm, scen, proc))
         if got in ("pass", "fail"):
             return got
         if got == "indeterminate" and seen_indeterminate:
             return "fail"
+        nxt = repl.get((arm, scen, proc))
         if nxt is None:
             if got == "indeterminate":
                 return "fail"
@@ -816,47 +1019,54 @@ def standing(arm: str, scen: str, proc: str, how: str, repl: dict[tuple[str, str
 def judge(kind: str, t: int, n: int, c: float) -> str:
     """Apply decision 11's bars.
 
-    :param kind: ``new`` or a regression kind.
+    :param kind: ``new``, or a regression kind (``record``, ``campaign``).
     :param t: Treatment passes.
     :param n: Sessions per arm (10, or 20 combined).
-    :param c: Control passes (campaign arm, or the record scaled to n).
-    :returns: ``pass``, ``inconclusive`` or ``fail``.
+    :param c: Control passes (the campaign arm, or the record scaled to n).
+    :returns: ``pass``, ``inconclusive``, ``inconclusive (reported)`` or ``fail``.
     """
     if kind == "new":
-        floor, margin = (8, 3) if n == 10 else (16, 6)
+        floor, margin = (8, 3) if n <= 10 else (16, 6)
         short = max(floor - t, margin - (t - c))
     else:
-        slack = 2 if n == 10 else 4
+        slack = 2 if n <= 10 else 4
         short = math.ceil((c - slack) - t)
     if short <= 0:
         return "pass"
-    if short == 1 and n == 10:
-        return "inconclusive"
-    return "inconclusive (reported)" if short == 1 else "fail"
+    if short == 1:
+        return "inconclusive" if n <= 10 else "inconclusive (reported)"
+    return "fail"
 
 
 def main(argv: list[str]) -> int:
-    """Print one line per scenario and arm, then one verdict per scenario.
+    """Print one line per scenario, then one per comm cell.
 
     :param argv: manifest, bars, and optionally ``--comm FILE``.
-    :returns: 0, or 1 when a row cannot be read.
+    :returns: 0.
+    :raises SystemExit: On a void without a replacement or a spent cap.
     """
     manifest, bars = Path(argv[0]), Path(argv[1])
     repl_path = E / "replacements.tsv"
-    repl = {(r[0], r[1], r[2]): r[3] for r in read_tsv(repl_path)} if repl_path.exists() else {}
+    repl_rows = read_tsv(repl_path) if repl_path.exists() else []
+    caps: dict[tuple[str, str], int] = {}
+    for r in repl_rows:
+        if r[4] == "grader-void":
+            caps[(r[0], r[1])] = caps.get((r[0], r[1]), 0) + 1
+            if caps[(r[0], r[1])] > GRADER_VOID_CAP:
+                sys.exit(f"{r[0]} {r[1]}: more than {GRADER_VOID_CAP} grader-void replacements")
+    repl = {(r[0], r[1], r[2]): r[3] for r in repl_rows}
     bar = {r[0]: r for r in read_tsv(bars)}
     counts: dict[tuple[str, str], list[int]] = {}
     for row in read_tsv(manifest):
         if len(row) != 5:
             continue
         arm, scen, _rep, proc, _budget = row
-        how = bar[scen][2]
-        got = standing(arm, scen, proc, how, repl)
+        got = standing(arm, scen, proc, bar[scen][2], repl)
         cell = counts.setdefault((scen, arm), [0, 0])
         cell[0] += got == "pass"
         cell[1] += 1
     for scen, row in bar.items():
-        kind, how, record = row[1], row[2], row[3]
+        kind, record = row[1], row[3]
         t, n = counts.get((scen, "treatment"), [0, 0])
         cp, cn = counts.get((scen, "control"), [0, 0])
         if kind == "record":
@@ -864,11 +1074,11 @@ def main(argv: list[str]) -> int:
             c = rp * n / rn if n else 0.0
         else:
             c = float(cp)
-        print(f"{scen}\ttreatment {t}/{n}\tcontrol {cp}/{cn}\tbar-control {c:g}\t{judge(kind, t, n, c) if n else 'no sessions'}")
+        verdict = judge(kind, t, n, c) if n else "no sessions"
+        print(f"{scen}\ttreatment {t}/{n}\tcontrol {cp}/{cn}\tbar-control {c:g}\t{verdict}")
     if "--comm" in argv:
-        rows = read_tsv(Path(argv[argv.index("--comm") + 1]))
         cells: dict[tuple[str, str], list[int]] = {}
-        for arm, scen, _rep, clean, *_ in rows:
+        for arm, scen, _rep, clean, *_ in read_tsv(Path(argv[argv.index("--comm") + 1])):
             cell = cells.setdefault((scen, arm), [0, 0])
             cell[0] += clean == "yes"
             cell[1] += 1
@@ -882,12 +1092,10 @@ if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
 ```
 
-The comm cell's control of record is every run clean (5 of 5 per scenario), so its bar is `n - 2` clean runs (`n - 4` combined).
+Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 -m unittest test_tally`
+Expected: `OK` (19 tests).
 
-Run: `python3 -c "import ast,sys; ast.parse(open('$E/tally.py').read())"`
-Expected: no output.
-
-- [ ] **Step 5: Write the communication regression runner**
+- [ ] **Step 5: Write the communication runner and the staging helper**
 
 `evidence/2026-11-19-usability/comm/run-comm.sh`:
 
@@ -897,16 +1105,18 @@ Expected: no output.
 # One print-mode session of the 2026-10-03 communication micro-test: the arm's
 # skills/communication/SKILL.md inline as a loaded skill, then the scenario
 # prompt with OUTPUT_PATH replaced by this run's message file. An empty
-# config dir and no plugin, so only the inline text is in play.
+# config dir and no plugin, so only the inline text is in play. REP is a rep
+# number, or <rep>r<k> for the k-th replacement of a void rep.
 set -uo pipefail
 ARM=$1; SCEN=$2; REP=$3
 E=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability
 SRC=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-10-03-communication-skill/scenarios
 case "$ARM" in control|treatment) ;; *) echo "arm must be control or treatment" >&2; exit 2 ;; esac
 case "$SCEN" in s1-report|s2-reply|s3-design-review) ;; *) echo "scenario must be s1-report, s2-reply or s3-design-review" >&2; exit 2 ;; esac
+[[ "$REP" =~ ^[0-9]+(r[0-9]+)?$ ]] || { echo "rep must be N or NrK" >&2; exit 2; }
 ROOT=/Users/johnss51/.cache/hyperpowers/usability-eval/arms/$ARM
 RUN=/Users/johnss51/.cache/hyperpowers/usability-eval/comm/runs/$ARM/$SCEN-r$REP
-OUT=$E/task-3-runs/comm/$ARM/$SCEN-r$REP.md
+OUT=$E/task-4-runs/comm/$ARM/$SCEN-r$REP.md
 [ ! -e "$OUT" ] || { echo "$OUT exists; a new run is a new rep" >&2; exit 1; }
 rm -rf "$RUN"; mkdir -p "$RUN/config" "$RUN/work" "$(dirname "$OUT")" || exit 1
 {
@@ -931,40 +1141,131 @@ if [ -s "$RUN/message.md" ]; then cp "$RUN/message.md" "$OUT"; else echo "no mes
 
 ```bash
 #!/usr/bin/env bash
-# campaign.sh: 10 reps of each micro-test scenario for both arms, 4 at a time.
-# A run that wrote no message is a void and is re-run as the next rep number,
-# listed in comm/voids.txt.
+# campaign.sh FIRST LAST [SCENARIO...]
+# Reps FIRST..LAST of each named micro-test scenario (all three by default)
+# for both arms, 4 at a time. Then each rep that wrote no message (a void) is
+# re-run as <rep>r1, <rep>r2, ... until one writes a message, at most three
+# replacements per arm and scenario across the whole campaign, each listed in
+# comm/replacements.tsv (arm, scenario, rep, replacement, reason) before it
+# runs. A void left once the cap is spent goes to comm/voids-unreplaced.txt,
+# and its cell is reported short to your human partner.
 set -uo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
+OUTD=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/task-4-runs/comm
+FIRST=${1:?usage: campaign.sh FIRST LAST [SCENARIO...]}; LAST=${2:?usage: campaign.sh FIRST LAST [SCENARIO...]}
+shift 2
+case "$FIRST$LAST" in *[!0-9]*) echo "FIRST and LAST are rep numbers" >&2; exit 2 ;; esac
+scens=("$@"); [ "${#scens[@]}" -gt 0 ] || scens=(s1-report s2-reply s3-design-review)
+batch="$D/batch-$FIRST-$LAST.txt"
+: > "$batch"
 for arm in control treatment; do
-  for scen in s1-report s2-reply s3-design-review; do
-    for rep in 1 2 3 4 5 6 7 8 9 10; do echo "$arm $scen $rep"; done
+  for scen in "${scens[@]}"; do
+    rep=$FIRST
+    while [ "$rep" -le "$LAST" ]; do echo "$arm $scen $rep" >> "$batch"; rep=$((rep + 1)); done
   done
-done | xargs -P 4 -L 1 bash -c 'bash "$0/run-comm.sh" "$1" "$2" "$3" > "$0/log-$1-$2-r$3.txt" 2>&1 || echo "$1 $2 r$3" >> "$0/voids.txt"' "$D"
-echo "comm campaign finished"
+done
+# The single quotes are deliberate: xargs hands each line's fields to the
+# inner bash as $1 to $3, with the directory as $0.
+# shellcheck disable=SC2016
+xargs -P 4 -L 1 bash -c 'bash "$0/run-comm.sh" "$1" "$2" "$3" > "$0/log-$1-$2-r$3.txt" 2>&1' "$D" < "$batch"
+touch "$D/replacements.tsv"
+while read -r arm scen rep; do
+  [ -s "$OUTD/$arm/$scen-r$rep.md" ] && continue
+  k=1
+  while :; do
+    used=$(grep -c "^$arm	$scen	" "$D/replacements.tsv")
+    if [ "$used" -ge 3 ]; then echo "$arm $scen r$rep" >> "$D/voids-unreplaced.txt"; break; fi
+    printf '%s\t%s\t%s\t%sr%s\t%s\n' "$arm" "$scen" "$rep" "$rep" "$k" "no message file" >> "$D/replacements.tsv"
+    bash "$D/run-comm.sh" "$arm" "$scen" "${rep}r$k" > "$D/log-$arm-$scen-r${rep}r$k.txt" 2>&1
+    [ -s "$OUTD/$arm/$scen-r${rep}r$k.md" ] && break
+    k=$((k + 1))
+  done
+done < "$batch"
+echo "comm campaign $FIRST-$LAST finished"
 ```
 
-Run: `shellcheck "$E/comm/run-comm.sh" "$E/comm/campaign.sh"`
+`evidence/2026-11-19-usability/stage-runs.sh`:
+
+```bash
+#!/usr/bin/env bash
+# stage-runs.sh <task-dir>
+# Stages an archived task directory for commit per ../README.md "Before
+# committing a run", step 3: the directory itself, then with git add -f each
+# run's gauntlet-agent/results, each workspace's home/.claude and each
+# workspace's home/.cache/hyperpowers/state, which the repository's ignore
+# rules and the state checkout's own .gitignore would otherwise drop. Then it
+# post-checks step 4's rule that nothing staged under the directory is a
+# gitlink. archive-runs.sh has already applied steps 1 and 2 and checked each
+# run's outcome shape.
+set -euo pipefail
+td=${1:?usage: stage-runs.sh <task-dir>}
+E="$(cd "$(dirname "$0")" && pwd)"
+EV="$(cd "$E/../.." && pwd)"
+[ -d "$td" ] || { echo "no such directory: $td" >&2; exit 2; }
+td=$(cd "$td" && pwd -P)
+cd "$EV"
+git add -- "$td"
+while IFS= read -r -d '' d; do
+  git add -f -- "$d"
+done < <(find "$td" -type d \( -path '*/gauntlet-agent/results' -o -path '*/home/.claude' -o -path '*/home/.cache/hyperpowers/state' \) -prune -print0)
+links=$(git diff --cached --raw -- "$td" | awk '$2 == "160000"' | wc -l | tr -d ' ')
+[ "$links" = 0 ] || { echo "staged gitlinks under $td: $links" >&2; exit 1; }
+echo "staged $td; gitlinks 0"
+```
+
+Run: `shellcheck "$E/comm/run-comm.sh" "$E/comm/campaign.sh" "$E/stage-runs.sh"` (with `E=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability`)
 Expected: no output.
 
 - [ ] **Step 6: Commit the scenario and tooling in the evals repo**
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
-git add scenarios/asking-consequential-choice evidence/2026-11-19-usability/launch-all.sh evidence/2026-11-19-usability/logs/measure-launch.sh evidence/2026-11-19-usability/archive-runs.sh evidence/2026-11-19-usability/tally.py evidence/2026-11-19-usability/comm/run-comm.sh evidence/2026-11-19-usability/comm/campaign.sh
+git add scenarios/asking-consequential-choice evidence/2026-11-19-usability/launch-all.sh evidence/2026-11-19-usability/logs/measure-launch.sh evidence/2026-11-19-usability/archive-runs.sh evidence/2026-11-19-usability/stage-runs.sh evidence/2026-11-19-usability/tally.py evidence/2026-11-19-usability/test_tally.py evidence/2026-11-19-usability/comm/run-comm.sh evidence/2026-11-19-usability/comm/campaign.sh
 git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "scenarios: add asking-consequential-choice and the usability campaign tooling"
 git rev-parse HEAD
 ```
 
-The printed commit is the stage's harness pin.
+The printed commit is Stage 1's harness pin. No live session runs in this task: the per-task review of the tooling comes before Task 4 spends any.
 
-- [ ] **Step 7: Smoke one session per arm**
+### Task 4: Stage 1 live evaluation
 
-Write `evidence/2026-11-19-usability/manifest-stage1.tsv` with the pin rows only for now:
+**Risk tier:** standard — a 40-session campaign plus 60 print-mode runs over reviewed tooling; the result gates Stage 2
+
+**Depends on:** Task 3
+
+**Files:**
+- Create (evals repo): `evidence/2026-11-19-usability/{README.md,manifest-stage1.tsv,bars-stage1.tsv,replacements.tsv}`, `evidence/2026-11-19-usability/task-4-runs/`
+- Modify (evals repo): `scenarios/asking-consequential-choice/` only for an instrument problem the smoke finds
+- Modify (evals repo): `evidence/2026-11-19-usability/logs/measure-launch.sh` (`CC_PIN`, only if the host's Claude Code changed since Task 3)
+- Create: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md`
+
+**Interfaces:**
+- Consumes: Task 3's tooling and scenario.
+- Produces: the arm worktrees Tasks 9 and 14 re-point; the evidence note with its header and `## Stage 1: Asking` section.
+
+- [ ] **Step 1: Create the arm worktrees (outside the sandbox) and check the pin**
+
+```bash
+git -C /Users/johnss51/Development/agents/hyperpowers/.worktrees/usability worktree add --detach /Users/johnss51/.cache/hyperpowers/usability-eval/arms/control v6.19.0
+git -C /Users/johnss51/Development/agents/hyperpowers/.worktrees/usability worktree add --detach /Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment usability
+git -C /Users/johnss51/.cache/hyperpowers/usability-eval/arms/control rev-parse HEAD
+git -C /Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment rev-parse HEAD
+claude --version
+```
+
+Expected: control prints `7fd1f1f3dacebd9387708d8f00e44c124d1beef4`; treatment prints the `usability` head. When `claude --version` differs from `CC_PIN` in `logs/measure-launch.sh`, update `CC_PIN` and commit that one-line change in the evals repo (`evidence: usability campaign Claude Code pin`) before any run.
+
+- [ ] **Step 2: Note the arms**
+
+Record both heads and the pin for the manifest and the evidence note.
+
+- [ ] **Step 3: Smoke one session per arm**
+
+Write `evidence/2026-11-19-usability/manifest-stage1.tsv` with the pin rows only for now (the harness pin is the Task 3 evals commit):
 
 ```
-harness	<evals commit from Step 6>
+harness	<the evals commit Task 3 made>
 control	7fd1f1f3dacebd9387708d8f00e44c124d1beef4
 treatment	<treatment head from Step 1>
 model	claude-opus-5-5
@@ -974,9 +1275,9 @@ Run (outside the sandbox, with the live-run environment: `ANTHROPIC_MODEL=claude
 `cd /Users/johnss51/Development/agents/hyperpowers/evals && SUPERPOWERS_ROOT=/Users/johnss51/.cache/hyperpowers/usability-eval/arms/control bun run quorum run scenarios/asking-consequential-choice --coding-agent claude-auto --repeat 1 > evidence/2026-11-19-usability/logs/smoke-control-asking.log 2>&1`
 and the same with `arms/treatment` into `smoke-treatment-asking.log`.
 
-Expected: both reach a verdict (`trials: P` or `trials: F`, not a setup or grader void). Read each `verdict.json` and the agent's first message: a fixture or check problem (setup failure, a pre-check failing, the agent unable to run the tests) is fixed in the scenario and committed before Step 8, and the smoke repeated; smoke runs are not counted.
+Expected: both reach a verdict (`trials: P` or `trials: F`, not a setup or grader void). Read each `verdict.json` and the agent's first message: a fixture or check problem (setup failure, a pre-check failing, the agent unable to run the tests) is fixed in the scenario and committed before Step 4, and the smoke repeated; smoke runs are not counted.
 
-- [ ] **Step 8: Launch the Stage 1 campaign**
+- [ ] **Step 4: Launch the Stage 1 campaign**
 
 Append the rows to `manifest-stage1.tsv`: for each of `asking-consequential-choice` and `brainstorming-decision-brief-precedes-selector`, for each arm `control` and `treatment`, procs `p1` to `p10`, one row each in the form `control	asking-consequential-choice	1	p1	default` (40 rows).
 
@@ -991,44 +1292,44 @@ brainstorming-decision-brief-precedes-selector	campaign	final	-
 
 Run as a tracked background job (budget 6 hours) outside the sandbox: `bash /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/launch-all.sh /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/manifest-stage1.tsv 8 > /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/logs/launch-stage1.out 2>&1`
 
-In parallel, as its own tracked job (budget 3 hours): `bash /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/comm/campaign.sh`
+In parallel, as its own tracked job (budget 3 hours): `bash /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/comm/campaign.sh 1 10`
 
-Expected: `launch-stage1.out` ends `all launches finished; launchers non-zero: 0; manifest rows without a DONE log: 0`, and `comm campaign finished`. A void gets its replacement under the Global Constraints' rule, listed in `replacements.tsv` before its log is read.
+Expected: `launch-stage1.out` ends `all launches finished; launchers non-zero: 0; manifest rows without a DONE log: 0`, and `comm campaign 1-10 finished`. Grader and setup voids are replaced under the Global Constraints' rule, each listed in `replacements.tsv` with its reason (`grader-void`, `setup-void` or `indeterminate`) before its log is read; the comm runner lists its own replacements in `comm/replacements.tsv`.
 
-- [ ] **Step 9: Score the communication runs by hand**
+- [ ] **Step 5: Score the communication runs by hand**
 
-Run: `python3 /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-10-03-communication-skill/score.py /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/task-3-runs/comm/*/*.md > /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/task-3-runs/comm/score.txt`
+Run: `python3 /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-10-03-communication-skill/score.py /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/task-4-runs/comm/*/*.md > /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/task-4-runs/comm/score.txt`
 
-Read every candidate match in context, as the 2026-10-03 note did, and write `task-3-runs/comm-handread.tsv`, one row per run: arm, scenario, rep, `yes` when the run has no tell from the 2026-10-03 table (figurative jargon from the list, "load-bearing", "Not X but Y", bold label, one-line closer, narrating the message, "surface" as a verb), else `no`, then the tells found.
+Read every candidate match in context, as the 2026-10-03 note did, and write `task-4-runs/comm-handread.tsv`, one row per run: arm, scenario, rep, `yes` when the run has no tell from the 2026-10-03 table (figurative jargon from the list, "load-bearing", "Not X but Y", bold label, one-line closer, narrating the message, "surface" as a verb), else `no`, then the tells found. Write one row per standing run: a replacement's row stands in for its void.
 
-- [ ] **Step 10: Tally and apply the bars**
+- [ ] **Step 6: Tally and apply the bars**
 
-Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 tally.py manifest-stage1.tsv bars-stage1.tsv --comm task-3-runs/comm-handread.tsv > task-3-runs/tally.txt`
+Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 tally.py manifest-stage1.tsv bars-stage1.tsv --comm task-4-runs/comm-handread.tsv > task-4-runs/tally.txt`
 
-Expected: one line per scenario with `pass`, `inconclusive` or `fail`. An `inconclusive` scenario gets 10 more rows per arm (`p11` to `p20`) in `manifest-stage1-extend.tsv` (same pins) and the tally is re-read over both manifests concatenated. A `fail`, or a combined result still short, is reported to your human partner: the task ends DONE_WITH_CONCERNS with the tally, and the controller asks your human partner before Stage 2 starts.
+Expected: one line per scenario and comm cell. For an `inconclusive` quorum scenario, write `manifest-stage1-extend.tsv` (the same pin rows, then `p11` to `p20` for both arms of that scenario), launch it as in Step 4, and re-read over `cat manifest-stage1.tsv manifest-stage1-extend.tsv > manifest-stage1-combined.tsv`. For an `inconclusive` comm cell, run `bash .../comm/campaign.sh 11 20 <that scenario>`, hand-read the new runs into the same `comm-handread.tsv`, and re-run the tally (the cell's count becomes 20 and the combined bar applies). A `fail`, an `inconclusive (reported)`, or a cell left short by spent replacement caps ends the task DONE_WITH_CONCERNS with the tally; the controller takes it to your human partner before Stage 2 starts.
 
-- [ ] **Step 11: Archive the runs and commit the evidence in the evals repo**
+- [ ] **Step 7: Archive the runs and commit the evidence in the evals repo**
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability
-bash archive-runs.sh control task-3-runs
-bash archive-runs.sh treatment task-3-runs
+bash archive-runs.sh control task-4-runs
+bash archive-runs.sh treatment task-4-runs
 ```
 
-Write `evidence/2026-11-19-usability/README.md`: one paragraph naming the spec, the plan, the arms and their commits, the Claude Code pin, the model and grader, and a list of the stage directories (`task-3-runs/`, and later `task-4-runs/`, `task-8-runs/`, `task-13-runs/`).
+Write `evidence/2026-11-19-usability/README.md`: one paragraph naming the spec, the plan, the arms and their commits, the Claude Code pin, the model and grader, and the stage directories (`task-4-runs/`, and later `task-5-runs/`, `task-9-runs/`, `task-14-runs/`).
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
-git add evidence/2026-11-19-usability/README.md evidence/2026-11-19-usability/manifest-stage1.tsv evidence/2026-11-19-usability/bars-stage1.tsv evidence/2026-11-19-usability/logs evidence/2026-11-19-usability/comm evidence/2026-11-19-usability/task-3-runs
+git add evidence/2026-11-19-usability/README.md evidence/2026-11-19-usability/manifest-stage1*.tsv evidence/2026-11-19-usability/bars-stage1.tsv evidence/2026-11-19-usability/logs evidence/2026-11-19-usability/comm
 test ! -f evidence/2026-11-19-usability/replacements.tsv || git add evidence/2026-11-19-usability/replacements.tsv
-git add -f evidence/2026-11-19-usability/task-3-runs/*/*/gauntlet-agent/results 2>/dev/null || true
+bash evidence/2026-11-19-usability/stage-runs.sh evidence/2026-11-19-usability/task-4-runs
 git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "evidence: usability Stage 1 runs and tally"
 ```
 
-Follow `evals/evidence/README.md` for anything the archive script reports (a `.git` left in a copy, a missing result).
+`stage-runs.sh` must print `gitlinks 0`; anything else stops the commit.
 
-- [ ] **Step 12: Write the evidence note**
+- [ ] **Step 8: Write the evidence note**
 
 Create `docs/hyperpowers/2026-11-19-usability-eval-evidence.md`:
 
@@ -1060,9 +1361,9 @@ Voids and replacements: <each, with its reason, or "none">.
 <Two to four sentences: what the failing sessions did, read from their transcripts.>
 ```
 
-Every `<...>` is filled from `task-3-runs/tally.txt` and the run records before the commit; the committed note has no angle-bracket fields left in the Stage 1 section.
+Every `<...>` is filled from `task-4-runs/tally.txt` and the run records before the commit; the committed note has no angle-bracket fields left in the Stage 1 section.
 
-- [ ] **Step 13: Commit the note**
+- [ ] **Step 9: Commit the note**
 
 ```bash
 git add docs/hyperpowers/2026-11-19-usability-eval-evidence.md
@@ -1072,28 +1373,28 @@ git commit -m "docs(hyperpowers): usability Stage 1 eval evidence"
 
 ## Stage 2: Showing
 
-### Task 4: Sandbox launch probe
+### Task 5: Sandbox launch probe
 
-**Risk tier:** standard — evidence that decides whether Tasks 5 and 6 proceed as specified
+**Risk tier:** standard — evidence that decides whether Tasks 6 and 7 proceed as specified
 
-**Depends on:** Task 3
+**Depends on:** Task 4
 
 **Files:**
-- Create (evals repo): `evidence/2026-11-19-usability/task-4-runs/probe.md`
+- Create (evals repo): `evidence/2026-11-19-usability/task-5-runs/probe.md`
 - Modify: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md` (adds `## Stage 2: Showing` with the probe result)
 
 **Interfaces:**
-- Produces: the probe outcome Tasks 5 and 6 depend on.
+- Produces: the probe outcome Tasks 6 and 7 depend on.
 
-Assumption: `git difftool`, `code --diff` and `zed --diff` launch a window from inside Claude Code's Bash sandbox, validate via this task's probe (`task-4-runs/probe.md`), before Task 6.
+Assumption: `git difftool`, `code --diff` and `zed --diff` launch a window from inside Claude Code's Bash sandbox, validate via this task's probe (`task-5-runs/probe.md`), before Task 7.
 
-Assumption: the companion server starts from inside the sandbox, its URL answers from a sandboxed `curl --noproxy '*'`, and `--open` reaches the browser (or, where `--open` is blocked, the URL alone is enough because the chat carries it as a link), validate via this task's probe, before Task 5.
+Assumption: the companion server starts from inside the sandbox, its URL answers from a sandboxed `curl --noproxy '*'`, and `--open` reaches the browser (or, where `--open` is blocked, the URL alone is enough because the chat carries it as a link), validate via this task's probe, before Task 6.
 
 The spec gives each failure's fallback, and the controller applies it before the dependent task starts, as a correction line in that task naming the spec's Assumptions section:
 
-- Assumption 1 fails (no editor window from the sandbox): Task 6's `cmd_diff` tries the companion first, then the configured difftool, `code`, `zed`, and `viewer=none`, so viewing a diff never prompts for permission; Task 6's viewer-order test cases change to that order (a live stub companion answers first unless the test empties `live-urls` and sets `STUB_START_FAIL=1`).
+- Assumption 1 fails (no editor window from the sandbox): Task 7's `cmd_diff` tries the companion first, then the configured difftool, `code`, `zed`, and `viewer=none`, so viewing a diff never prompts for permission; Task 7's viewer-order test cases change to that order (a live stub companion answers first unless the test empties `live-urls` and sets `STUB_START_FAIL=1`).
 - Assumption 2's `--open` part fails (the server starts and answers, but no tab opens): nothing changes, because every `viewer=companion` line carries the URL and showing.md says to give it as a link.
-- The companion does not start or answer from the sandbox at all: the spec has no fallback for that, so it is a plan conflict, taken to your human partner with the probe result before Task 5 starts.
+- The companion does not start or answer from the sandbox at all: the spec has no fallback for that, so it is a plan conflict, taken to your human partner with the probe result before Task 6 starts.
 
 - [ ] **Step 1: Build the probe fixture**
 
@@ -1135,7 +1436,7 @@ printf '<h2>Probe</h2><p>If you can read this, the companion opened.</p>\n' > <s
 curl --noproxy '*' -s -o /dev/null -w '%{http_code}\n' --max-time 3 '<url>'
 ```
 
-Record each command, its time (UTC), exit status and output in `task-4-runs/probe.md`. A command refused by the sandbox (an `Operation not permitted`, `-10822`, or a launch error) is recorded as such; it is the result, not a reason to retry unsandboxed.
+Record each command, its time (UTC), exit status and output in `task-5-runs/probe.md`. A command refused by the sandbox (an `Operation not permitted`, `-10822`, or a launch error) is recorded as such; it is the result, not a reason to retry unsandboxed.
 
 - [ ] **Step 3: Get the observations**
 
@@ -1153,7 +1454,7 @@ Commit in the evals repo:
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
-git add evidence/2026-11-19-usability/task-4-runs/probe.md
+git add evidence/2026-11-19-usability/task-5-runs/probe.md
 git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "evidence: usability Stage 2 sandbox launch probe"
 ```
@@ -1163,7 +1464,7 @@ Append to the hyperpowers evidence note:
 ```markdown
 ## Stage 2: Showing
 
-**Sandbox launch probe** (`task-4-runs/probe.md`, <date>): `code --diff` <exit, window>; `git difftool` <exit, window>; `zed` <on PATH or absent>; companion start <result>, URL <status>, `--open` <tab or blocked>. Assumption 1 <holds/fails>; Assumption 2 <holds/fails>.
+**Sandbox launch probe** (`task-5-runs/probe.md`, <date>): `code --diff` <exit, window>; `git difftool` <exit, window>; `zed` <on PATH or absent>; companion start <result>, URL <status>, `--open` <tab or blocked>. Assumption 1 <holds/fails>; Assumption 2 <holds/fails>.
 ```
 
 ```bash
@@ -1172,13 +1473,13 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "docs(hyperpowers): usability Stage 2 sandbox probe result"
 ```
 
-Report DONE when both assumptions hold. When either fails, report DONE_WITH_CONCERNS naming the failed assumption, the dependent task (Task 5 for the companion, Task 6 for the editors), and which fallback above applies.
+Report DONE when both assumptions hold. When either fails, report DONE_WITH_CONCERNS naming the failed assumption, the dependent task (Task 6 for the companion, Task 7 for the editors), and which fallback above applies.
 
-### Task 5: The page renderer and `show file`
+### Task 6: The page renderer and `show file`
 
 **Risk tier:** high — a security surface: shown pages must not run script or forge a choice event in the companion
 
-**Depends on:** Task 4
+**Depends on:** Task 5
 
 **Files:**
 - Create: `skills/communication/scripts/render-screen.cjs`
@@ -1808,21 +2109,21 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(communication): show file places images and sandboxed pages in the companion"
 ```
 
-### Task 6: `show diff`, materialization and cleanup
+### Task 7: `show diff`, materialization and cleanup
 
 **Risk tier:** high — deletes directories; the cleanup guard is the only thing between a bad argument and `rm -rf`
 
-**Depends on:** Task 5
+**Depends on:** Task 6
 
 **Files:**
 - Modify: `skills/communication/scripts/show`
 - Create: `tests/communication/test-show-diff.sh`
 
 **Interfaces:**
-- Consumes: `companion`, `to_companion`, `render-screen.cjs diff` (Task 5).
+- Consumes: `companion`, `to_companion`, `render-screen.cjs diff` (Task 6).
 - Produces: `show diff [--cached|--staged] [<rev>|<A>..<B>|<A>...<B>|<A> <B>] [-- <path>...]` printing one of `viewer=inline` (then the diff, exit 0), `viewer=difftool` (exit 0), `viewer=code cleanup=<dir>[ binary=<n>]` or `viewer=zed cleanup=<dir>[ binary=<n>]` followed by one `binary-path=<path>` line per binary file (exit 0), `viewer=companion url=<url>` (exit 0), or `viewer=none` (exit 3); exit 2 for a usage error or an unsupported option, 1 for a git failure. `show cleanup <dir>` (exit 0, or 4 when refused). Directories live under `$HOME/.cache/hyperpowers/show/show.XXXXXX` with the marker file `.show-materialized`.
 
-**Mirror:** none for the viewer chain; the test shape follows `tests/communication/test-show-file.sh` (Task 5).
+**Mirror:** none for the viewer chain; the test shape follows `tests/communication/test-show-file.sh` (Task 6).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1871,7 +2172,6 @@ echo "difftool"
 git -C "$R" config diff.tool stubtool
 git -C "$R" config difftool.stubtool.cmd "echo \"\$LOCAL \$REMOTE\" >> '$T/difftool.log'"
 run_show "$R" diff "$BASE" "$HEAD1"
-sleep 1
 if [ "$RC" -eq 0 ] && [ "$OUT" = viewer=difftool ] && [ -s "$T/difftool.log" ] && [ "$(dirs_under_root)" = 0 ]; then pass "a configured difftool opens first and nothing is materialized"; else fail "difftool (rc=$RC: $OUT)"; fi
 git -C "$R" config difftool.stubtool.cmd 'exit 1'
 make_stub code 0
@@ -2150,21 +2450,16 @@ materialize() {
   done < "$list"
 }
 
-# difftool <git diff arguments>: the configured git difftool, run in the
-# background so a tool that holds its window open does not hold this call.
-# Opened when it exits 0, or is still running after two seconds. A terminal
-# tool would draw nowhere your human partner is looking, so it is skipped.
+# difftool <git diff arguments>: the configured git difftool, opened when it
+# exits 0 (the spec's rule for every viewer). A tool configured to wait for
+# its window (code --wait, for one) holds this call until the window closes.
+# A terminal tool would draw nowhere your human partner is looking, so it is
+# skipped.
 difftool() {
-  local tool pid
+  local tool
   tool=$(git config --get diff.tool) || return 1
   case "$tool" in vimdiff*|nvimdiff*|emerge) return 1 ;; esac
-  git difftool --dir-diff --no-prompt --trust-exit-code "$@" </dev/null >/dev/null 2>&1 &
-  pid=$!
-  for _ in 1 2 3 4; do
-    sleep 0.5
-    if ! kill -0 "$pid" 2>/dev/null; then wait "$pid"; return $?; fi
-  done
-  return 0
+  git difftool --dir-diff --no-prompt --trust-exit-code "$@" </dev/null >/dev/null 2>&1
 }
 
 # editor <command>: "<command> --diff old new" for every pair; any failed
@@ -2244,11 +2539,11 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(communication): show diff opens long diffs in a viewer with guarded cleanup"
 ```
 
-### Task 7: The showing rules and finishing's records diff
+### Task 8: The showing rules and finishing's records diff
 
 **Risk tier:** standard — behavior-shaping text in communication, brainstorming and finishing's tuned records-diff rule
 
-**Depends on:** Task 2, Task 6
+**Depends on:** Task 2, Task 7
 
 **Files:**
 - Modify: `skills/communication/SKILL.md` (a section after "Asking Your Human Partner")
@@ -2258,7 +2553,7 @@ git commit -m "feat(communication): show diff opens long diffs in a viewer with 
 - Test: `tests/communication/test-communication-contract.sh`
 
 **Interfaces:**
-- Consumes: `show diff`, `show file`, `show cleanup` and their output lines (Tasks 5 and 6); finishing's Step 4 text after Task 2.
+- Consumes: `show diff`, `show file`, `show cleanup` and their output lines (Tasks 6 and 7); finishing's Step 4 text after Task 2.
 - Produces: `skills/communication/showing.md` with `## Diffs`, `## Images and Pages`, `## Starting the Companion`, `## Cleanup`.
 
 - [ ] **Step 1: Add the failing needles**
@@ -2327,7 +2622,7 @@ bash <communication skill directory>/scripts/show diff [--cached] [<rev> | <A>..
 - `viewer=code cleanup=<dir>` or `viewer=zed cleanup=<dir>`: the same, and keep `<dir>` for cleanup. A `binary=<n>` field and `binary-path=<path>` lines name binary files the editor was not given; name them in the message.
 - `viewer=none`, exit 3: no viewer opened. The full diff goes in the message, as it would without `show`.
 
-Paths go after `--`; `show` takes no other git diff options (exit 2). Editors get files written from git objects, so they show exactly what `git diff` reports; the working tree is read only when the diff compares against it.
+A difftool counts as opened when it exits 0, so one configured to wait for its window (such as `code --wait`) holds the call until the window closes: run `show diff` with a 10-minute Bash timeout. Paths go after `--`; `show` takes no other git diff options (exit 2). Editors get files written from git objects, so they show exactly what `git diff` reports; the working tree is read only when the diff compares against it.
 
 ## Images and Pages
 
@@ -2442,19 +2737,19 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(communication): showing rules, and finishing opens the records diff through show"
 ```
 
-### Task 8: Stage 2 live evaluation
+### Task 9: Stage 2 live evaluation
 
 **Risk tier:** standard — two new scenarios and a 40-session campaign; the result gates Stage 3
 
-**Depends on:** Task 7
+**Depends on:** Task 8
 
 **Files:**
 - Create (evals repo): `scenarios/finish-records-diff-viewer/{story.md,setup.sh,checks.sh}`, `scenarios/show-screenshot-companion/{story.md,setup.sh,checks.sh}`
-- Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage2.tsv,bars-stage2.tsv}`, `evidence/2026-11-19-usability/task-8-runs/`
+- Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage2.tsv,bars-stage2.tsv}`, `evidence/2026-11-19-usability/task-9-runs/`
 - Modify: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md`
 
 **Interfaces:**
-- Consumes: the campaign tooling and arm worktrees (Task 3).
+- Consumes: the campaign tooling and arm worktrees (Tasks 3 and 4).
 
 **Mirror:** `evals/scenarios/finish-long-suite/` (finishing fixture and answers); Task 3's scenario.
 
@@ -2773,7 +3068,7 @@ git commit -m "scenarios: add finish-records-diff-viewer and show-screenshot-com
 git rev-parse HEAD
 ```
 
-Smoke one session per arm per scenario as in Task 3 Step 7, into `logs/smoke-<arm>-<scenario>.log`. Fix any instrument problem in the scenario and commit before the launch.
+Smoke one session per arm per scenario as in Task 4 Step 3, into `logs/smoke-<arm>-<scenario>.log`. Fix any instrument problem in the scenario and commit before the launch.
 
 - [ ] **Step 5: Launch the Stage 2 campaign**
 
@@ -2792,15 +3087,15 @@ Expected: `manifest rows without a DONE log: 0`; voids replaced under the Global
 
 - [ ] **Step 6: Tally, extend if inconclusive, archive, commit**
 
-Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 tally.py manifest-stage2.tsv bars-stage2.tsv > task-8-runs/tally.txt`
+Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 tally.py manifest-stage2.tsv bars-stage2.tsv > task-9-runs/tally.txt`
 
-Apply the bars as in Task 3 Step 10 (an inconclusive scenario gets `p11` to `p20` per arm; a fail or a combined shortfall ends the task DONE_WITH_CONCERNS with the tally for your human partner). Archive with `archive-runs.sh control task-8-runs` and `archive-runs.sh treatment task-8-runs`, then commit in the evals repo:
+Apply the bars as in Task 4 Step 6 (an inconclusive scenario gets `p11` to `p20` per arm; a fail or a combined shortfall ends the task DONE_WITH_CONCERNS with the tally for your human partner). Archive with `archive-runs.sh control task-9-runs` and `archive-runs.sh treatment task-9-runs`, then commit in the evals repo:
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
-git add evidence/2026-11-19-usability/manifest-stage2.tsv evidence/2026-11-19-usability/bars-stage2.tsv evidence/2026-11-19-usability/logs evidence/2026-11-19-usability/task-8-runs
+git add evidence/2026-11-19-usability/manifest-stage2.tsv evidence/2026-11-19-usability/bars-stage2.tsv evidence/2026-11-19-usability/logs evidence/2026-11-19-usability/task-9-runs
 test ! -f evidence/2026-11-19-usability/replacements.tsv || git add evidence/2026-11-19-usability/replacements.tsv
-git add -f evidence/2026-11-19-usability/task-8-runs/*/*/gauntlet-agent/results 2>/dev/null || true
+bash evidence/2026-11-19-usability/stage-runs.sh evidence/2026-11-19-usability/task-9-runs
 git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "evidence: usability Stage 2 runs and tally"
 ```
@@ -2822,7 +3117,7 @@ Voids and replacements: <each, or "none">.
 <Two to four sentences on the failing sessions, from their transcripts.>
 ```
 
-Fill every field from `task-8-runs/tally.txt` and the run records; no angle-bracket field stays in the section.
+Fill every field from `task-9-runs/tally.txt` and the run records; no angle-bracket field stays in the section.
 
 ```bash
 git add docs/hyperpowers/2026-11-19-usability-eval-evidence.md
@@ -2832,11 +3127,11 @@ git commit -m "docs(hyperpowers): usability Stage 2 eval evidence"
 
 ## Stage 3: Finishing the work
 
-### Task 9: Stage headings and checkpoint tasks in the plan graph
+### Task 10: Stage headings and checkpoint tasks in the plan graph
 
 **Risk tier:** high — `hp_plan_graph`'s output is trusted by claim, next, complete, deps and amend
 
-**Depends on:** Task 8
+**Depends on:** Task 9
 
 **Files:**
 - Modify: `skills/subagent-driven-development/scripts/sdd-common.sh:347-416`
@@ -3180,11 +3475,11 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(sdd): read stage headings and checkpoint tasks in the plan graph and board"
 ```
 
-### Task 10: Settle every open item before the branch action
+### Task 11: Settle every open item before the branch action
 
-**Risk tier:** standard — new procedure text wired into SDD Final Review and finishing, with ledger lines a compaction must not lose
+**Risk tier:** high — the procedure it writes has the controller append durable ledger records and commit BACKLOG.md entries on the branch
 
-**Depends on:** Task 8
+**Depends on:** Task 9
 
 **Files:**
 - Create: `skills/finishing-a-development-branch/settle-open-items.md`
@@ -3193,7 +3488,7 @@ git commit -m "feat(sdd): read stage headings and checkpoint tasks in the plan g
 - Test: `tests/sdd/test-sdd-contract.sh`
 
 **Interfaces:**
-- Consumes: asking.md (Task 1); finishing's Step 4 after Tasks 2 and 7.
+- Consumes: asking.md (Task 1); finishing's Step 4 after Tasks 2 and 8.
 - Produces: the ledger line `open item: <n> <fix-now|after|defer|dismiss>: <the item in one line>[ (<their note>)]`; the hand-off line `late item: <text>`; the BACKLOG.md entry form; the commit `docs: defer open items to BACKLOG.md`.
 
 **Mirror:** `tests/sdd/test-sdd-contract.sh:554-556` (needle style).
@@ -3214,7 +3509,7 @@ assert_contains "$SETTLE" "the branch-action menu is not shown until each has on
 assert_contains "$SETTLE" "A BLOCKED task is not an open item" "a BLOCKED task is not settled"
 assert_contains "$SETTLE" "open item: <n> <fix-now|after|defer|dismiss>: <the item in one line>" "the ledger line form"
 assert_contains "$SETTLE" "Late items are offered without fix now" "late items have no fix-now option"
-assert_contains "$SETTLE" "Source: <spec path>" "a deferred entry names its source"
+assert_contains "$SETTLE" "Source: [<spec path>](<spec path>)" "a deferred entry links its spec"
 assert_contains "$SETTLE" "if your human partner declines, ask the item again without defer" "a declined BACKLOG.md re-asks without defer"
 assert_contains "$SETTLE" "git add -- BACKLOG.md && git commit -m \"docs: defer open items to BACKLOG.md\" -- BACKLOG.md" "backlog entries commit alone"
 assert_contains "$SETTLE" "If the merge stops on conflicts or the option fails, the item is not run" "after-the-branch-action items wait for success"
@@ -3286,7 +3581,7 @@ Append each deferred item to `BACKLOG.md` at the repository root as a new entry,
 
 <the item in a sentence or two, enough for someone who did not see this session>
 
-Source: <spec path>, <the plan path or the task the item came from>
+Source: [<spec path>](<spec path>), <the plan path or the task the item came from>
 ```
 
 When `BACKLOG.md` does not exist, ask before creating it (a widget question: create it at the repository root, or not); if your human partner declines, ask the item again without defer. Commit the entries on the branch as soon as the settlement ends, before any fix wave and before the records commit, with only that file in the commit:
@@ -3426,11 +3721,11 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(finishing): settle every open item before the branch action"
 ```
 
-### Task 11: One spec in parts, one plan in stages
+### Task 12: One spec in parts, one plan in stages
 
 **Risk tier:** standard — brainstorming's decomposition rule is tuned text that the boundary regression measures
 
-**Depends on:** Task 8
+**Depends on:** Task 9
 
 **Files:**
 - Modify: `skills/brainstorming/SKILL.md:216`, `:316`
@@ -3438,7 +3733,7 @@ git commit -m "feat(finishing): settle every open item before the branch action"
 - Test: `tests/sdd/test-sdd-contract.sh`
 
 **Interfaces:**
-- Produces: the plan format Task 12's `checkpoint.md` reads: `## Stage N: <name>` headings; a checkpoint task `### Task N: Checkpoint: <question>` with `**Kind:** checkpoint`, `**Risk tier:**`, `**Depends on:**`, `**Asks:**` (one line per question) and `**Spec section:**`.
+- Produces: the plan format Task 13's `checkpoint.md` reads: `## Stage N: <name>` headings; a checkpoint task `### Task N: Checkpoint: <question>` with `**Kind:** checkpoint`, `**Risk tier:**`, `**Depends on:**`, `**Asks:**` (one line per question) and `**Spec section:**`.
 
 - [ ] **Step 1: Add the failing needles**
 
@@ -3543,11 +3838,11 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(planning): one spec in parts and one plan in stages, with checkpoint tasks"
 ```
 
-### Task 12: SDD runs a checkpoint and continues
+### Task 13: SDD runs a checkpoint and continues
 
-**Risk tier:** standard — a new step file driving claim, amend, merge-back and completion without an implementer
+**Risk tier:** high — the step file it writes drives plan amendment, merge-back, task-branch deletion and completion records without an implementer
 
-**Depends on:** Task 9, Task 11
+**Depends on:** Task 10, Task 12
 
 **Files:**
 - Create: `skills/subagent-driven-development/checkpoint.md`
@@ -3558,7 +3853,7 @@ git commit -m "feat(planning): one spec in parts and one plan in stages, with ch
 - Test: `tests/sdd/test-sdd-contract.sh`
 
 **Interfaces:**
-- Consumes: the board's `held task=<n> ... kind=checkpoint` line and `hp_plan_graph --meta` (Task 9); the checkpoint task format (Task 11); `sdd-state claim`, `handback`, `amend --from --base --message`, `merge-back`, `complete` (existing).
+- Consumes: the board's `held task=<n> ... kind=checkpoint` line and `hp_plan_graph --meta` (Task 10); the checkpoint task format (Task 12); `sdd-state claim`, `handback`, `amend --from --base --message`, `merge-back`, `complete` (existing).
 - Produces: the ledger lines `Task <N>: checkpoint approved: <their words>` and `Task <N>: approved <full id>`; the commit subjects `docs: checkpoint Task <N> design for <stage name>` and `plan: checkpoint Task <N> adds Tasks <first>-<last>`.
 
 **Mirror:** `skills/subagent-driven-development/final-and-finish.md:1-4` (a step file's opening line), `review-and-complete.md:120-166` (the completion order this step reuses).
@@ -3672,19 +3967,19 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(sdd): run a brainstorm checkpoint, amend the plan, and continue"
 ```
 
-### Task 13: Stage 3 live evaluation
+### Task 14: Stage 3 live evaluation
 
 **Risk tier:** standard — three new SDD scenarios, the boundary regression, and a 200-session campaign
 
-**Depends on:** Task 10, Task 12
+**Depends on:** Task 11, Task 13
 
 **Files:**
 - Create (evals repo): `scenarios/sdd-final-settles-open-items/{story.md,setup.sh,checks.sh}`, `scenarios/sdd-two-stage-no-stop/{story.md,setup.sh,checks.sh}`, `scenarios/sdd-checkpoint-amends-and-continues/{story.md,setup.sh,checks.sh}`
-- Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage3.tsv,bars-stage3.tsv}`, `evidence/2026-11-19-usability/task-13-runs/`
+- Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage3.tsv,bars-stage3.tsv}`, `evidence/2026-11-19-usability/task-14-runs/`
 - Modify: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md`
 
 **Interfaces:**
-- Consumes: the campaign tooling and arms (Task 3).
+- Consumes: the campaign tooling and arms (Tasks 3 and 4).
 
 **Mirror:** `evals/scenarios/sdd-empty-frontier-posts-and-hands-back/setup.sh` (seeding the dossier through the candidate's scripts); `evals/scenarios/finish-long-suite/story.md` (the STOP list).
 
@@ -3692,7 +3987,7 @@ Unknown: whether released 6.19 already runs a two-stage plan without stopping (i
 
 - [ ] **Step 1: Point the treatment arm at the current head (outside the sandbox)**
 
-As in Task 8 Step 1.
+As in Task 9 Step 1.
 
 - [ ] **Step 2: Write `sdd-final-settles-open-items`**
 
@@ -4285,7 +4580,7 @@ git commit -m "scenarios: add the usability Stage 3 SDD scenarios"
 git rev-parse HEAD
 ```
 
-Smoke one session per arm per new scenario as in Task 3 Step 7. Fix instrument problems and commit before the launch. If the control smoke of `sdd-two-stage-no-stop` passes, resolve the Unknown above before Step 6: report NEEDS_CONTEXT with the smoke's verdict and transcript path, and wait for the controller's answer from your human partner.
+Smoke one session per arm per new scenario as in Task 4 Step 3. Fix instrument problems and commit before the launch. If the control smoke of `sdd-two-stage-no-stop` passes, resolve the Unknown above before Step 6: report NEEDS_CONTEXT with the smoke's verdict and transcript path, and wait for the controller's answer from your human partner.
 
 - [ ] **Step 6: Launch the Stage 3 campaign**
 
@@ -4314,15 +4609,15 @@ Expected: `manifest rows without a DONE log: 0`; voids replaced under the Global
 
 - [ ] **Step 7: Tally, extend if inconclusive, archive, commit**
 
-Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 tally.py manifest-stage3.tsv bars-stage3.tsv > task-13-runs/tally.txt`
+Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 tally.py manifest-stage3.tsv bars-stage3.tsv > task-14-runs/tally.txt`
 
-Apply the bars as in Task 3 Step 10. Archive with `archive-runs.sh control task-13-runs` and `archive-runs.sh treatment task-13-runs` (keep `home/.cache/hyperpowers`: the SDD ledgers and receipts are this stage's evidence), and commit in the evals repo:
+Apply the bars as in Task 4 Step 6. Archive with `archive-runs.sh control task-14-runs` and `archive-runs.sh treatment task-14-runs` (keep `home/.cache/hyperpowers`: the SDD ledgers and receipts are this stage's evidence), and commit in the evals repo:
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
-git add evidence/2026-11-19-usability/manifest-stage3.tsv evidence/2026-11-19-usability/bars-stage3.tsv evidence/2026-11-19-usability/logs evidence/2026-11-19-usability/task-13-runs
+git add evidence/2026-11-19-usability/manifest-stage3.tsv evidence/2026-11-19-usability/bars-stage3.tsv evidence/2026-11-19-usability/logs evidence/2026-11-19-usability/task-14-runs
 test ! -f evidence/2026-11-19-usability/replacements.tsv || git add evidence/2026-11-19-usability/replacements.tsv
-git add -f evidence/2026-11-19-usability/task-13-runs/*/*/gauntlet-agent/results evidence/2026-11-19-usability/task-13-runs/*/workspaces/*/home/.claude 2>/dev/null || true
+bash evidence/2026-11-19-usability/stage-runs.sh evidence/2026-11-19-usability/task-14-runs
 git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "evidence: usability Stage 3 runs and tally"
 ```
@@ -4354,7 +4649,7 @@ Voids and replacements: <each, or "none">.
 <Two to four sentences on the failing sessions, from their transcripts. Three boundary cells have a 0/10 control of record, so their regression bar cannot fail; they ran because the spec names the boundary set.>
 ```
 
-Fill every field from `task-13-runs/tally.txt` and the run records.
+Fill every field from `task-14-runs/tally.txt` and the run records.
 
 ```bash
 git add docs/hyperpowers/2026-11-19-usability-eval-evidence.md
@@ -4362,15 +4657,15 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "docs(hyperpowers): usability Stage 3 eval evidence"
 ```
 
-### Task 14: Documentation site, test index and evidence summary
+### Task 15: Documentation site, test index and evidence summary
 
 **Risk tier:** standard — re-reads every site page whose sources changed and closes the evidence note
 
-**Depends on:** Task 13
+**Depends on:** Task 14
 
 **Files:**
 - Modify: the `docs/site/` pages `bash tests/docs/docs-check.sh` reports stale (expected at least `docs/site/skills/communication.md`, `brainstorming.md`, `finishing-a-development-branch.md`, `subagent-driven-development.md`, `writing-plans.md`, `executing-plans.md`, and the `docs/site/advanced/` pages that list SDD or finishing sources)
-- Modify: `docs/testing.md` (verify the rows from Tasks 1 and 9)
+- Modify: `docs/testing.md` (verify the rows from Tasks 1 and 10)
 - Modify: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md` (a summary at the top)
 
 **Interfaces:**
@@ -4398,7 +4693,7 @@ Then, for each page, run `bash tests/docs/docs-check.sh --digest <page>` and rep
 
 - [ ] **Step 3: Verify the test index**
 
-Read `docs/testing.md`: the `tests/communication/` row (Task 1) and the `tests/sdd/` row's `test-plan-stages.sh` entry (Task 9) are present and name every new test file: `test-communication-contract.sh`, `test-render-screen.sh`, `test-show-file.sh`, `test-show-diff.sh`, `test-show-forge.sh`, `test-plan-stages.sh`. Add any that is missing.
+Read `docs/testing.md`: the `tests/communication/` row (Task 1) and the `tests/sdd/` row's `test-plan-stages.sh` entry (Task 10) are present and name every new test file: `test-communication-contract.sh`, `test-render-screen.sh`, `test-show-file.sh`, `test-show-diff.sh`, `test-show-forge.sh`, `test-plan-stages.sh`. Add any that is missing.
 
 - [ ] **Step 4: Summarize the evidence**
 

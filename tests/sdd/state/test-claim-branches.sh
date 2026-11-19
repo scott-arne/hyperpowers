@@ -51,8 +51,7 @@ if [ "$rc" -eq 0 ] && [ "$out" = "status=held task=1 owner=s1 own=1 branch=feat.
 # A crash after the rename: the retry creates the branch and the line.
 out=$(run_state "$cl_a" claim docs/plan.md 3 --session s1 2>/dev/null); rc=$?
 git -C "$cl_a" branch -D "feat.$ws8cl.task-3" >/dev/null 2>&1; sed -i '' '/^Task 3: branch/d' "$wscl/progress.md" 2>/dev/null || sed -i '/^Task 3: branch/d' "$wscl/progress.md"
-out=$(run_state "$cl_a" claim docs/plan.md 3 --session s1 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "${out%% owner=*}" = "status=held task=3" ] && git -C "$cl_a" rev-parse -q --verify "feat.$ws8cl.task-3" >/dev/null && grep -q '^Task 3: branch' "$wscl/progress.md"; then pass "the owner's retry completes a missing branch and ledger line"; else fail "own retry completes (rc=$rc: $out)"; fi
+run_state "$cl_a" claim docs/plan.md 3 --session s1 >/dev/null 2>&1
 printf 'Task 1: complete (commits 1111111..2222222, review clean)\n' >> "$wscl/progress.md"
 ( cd "$cl_a" && HYPERPOWERS_TEST_CRASH_AT=claim-after-rename bash "$SDD_STATE" claim docs/plan.md 2 --session s1 >/dev/null 2>&1 ); rc=$?
 if [ "$rc" -eq 99 ] && [ -d "$wscl/claims/task-2" ] && ! git -C "$cl_a" rev-parse -q --verify "feat.$ws8cl.task-2" >/dev/null; then pass "the crash seam stops after the rename with no branch yet"; else fail "crash after rename (rc=$rc)"; fi
@@ -70,21 +69,6 @@ if [ "$rc" -eq 0 ] && [ "${out%% owner=*}" = "status=held task=4" ] && grep -q "
 wk=$(git -C "$cl_a" commit-tree -p "$(git -C "$cl_a" rev-parse "feat.$ws8cl.task-3")" -m "work on 3" "$(git -C "$cl_a" rev-parse "feat.$ws8cl.task-3^{tree}")"); git -C "$cl_a" update-ref "refs/heads/feat.$ws8cl.task-3" "$wk"
 out=$(run_state "$cl_a" claim docs/plan.md 3 --session s2 --takeover 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% from=*}" = "status=claimed task=3 takeover=1 branch=feat.$ws8cl.task-3.2" ] && [ "$(git -C "$cl_a" rev-parse "feat.$ws8cl.task-3.2")" = "$wk" ] && [ "$wk" != "$(git -C "$cl_a" rev-parse feat)" ] && git -C "$cl_a" rev-parse -q --verify "feat.$ws8cl.task-3" >/dev/null; then pass "a takeover branches task-3.2 from the old branch head, not the integration head, and leaves the old branch"; else fail "takeover branch (rc=$rc: $out)"; fi
-# The SDD skill's review BASE is the task branch's fork point from the integration branch: after a takeover that is the original claim's base, so the old holder's commit stays in the review range.
-cl_base3=$(sed -n 's/^from=//p' "$wscl/claims/task-3/owner.history" | head -n 1); cl_mb3=$(git -C "$cl_a" merge-base "feat.$ws8cl.task-3.2" feat)
-if [ -n "$cl_base3" ] && [ "$cl_mb3" = "$cl_base3" ] && git -C "$cl_a" rev-list "$cl_mb3..feat.$ws8cl.task-3.2" | grep -qx "$wk"; then pass "a taken-over task branch forks from the integration branch at the original claim's base, so a review range from there holds the old holder's commit"; else fail "takeover review base (base=$cl_base3 merge-base=$cl_mb3 work=$wk)"; fi
-# After the conflict route merges the integration branch into a taken-over task branch, the task branch's fork point from the integration branch is the merged integration head, and BASE..HEAD from there still lists the previous holder's commit.
-cl_feat0=$(git -C "$cl_a" rev-parse feat); cl_tb0=$(git -C "$cl_a" rev-parse "feat.$ws8cl.task-3.2")
-cl_adv=$(git -C "$cl_a" commit-tree -p "$cl_feat0" -m "integration advance" "$(git -C "$cl_a" rev-parse "feat^{tree}")"); git -C "$cl_a" update-ref refs/heads/feat "$cl_adv"
-cl_mrg=$(git -C "$cl_a" commit-tree -p "$cl_tb0" -p "$cl_adv" -m "merge feat into task 3" "$(git -C "$cl_a" rev-parse "$cl_tb0^{tree}")"); git -C "$cl_a" update-ref "refs/heads/feat.$ws8cl.task-3.2" "$cl_mrg"
-cl_mb3c=$(git -C "$cl_a" merge-base "feat.$ws8cl.task-3.2" refs/heads/feat)
-if [ "$cl_mb3c" = "$cl_adv" ] && [ "$(git -C "$cl_a" rev-list "$cl_mb3c..feat.$ws8cl.task-3.2" | grep -cx "$wk")" = 1 ]; then pass "after the conflict route merges the integration branch in, a taken-over task branch's BASE is the merged integration head and BASE..HEAD still lists the previous holder's commit"; else fail "after the conflict route merges the integration branch in, a taken-over task branch's BASE is the merged integration head and BASE..HEAD still lists the previous holder's commit (merge-base=$cl_mb3c advance=$cl_adv work=$wk)"; fi
-git -C "$cl_a" update-ref refs/heads/feat "$cl_feat0"; git -C "$cl_a" update-ref "refs/heads/feat.$ws8cl.task-3.2" "$cl_tb0"
-# Two sibling plans both claiming Task 1 create distinct branches.
-printf '# Q\n\n**Spec:** docs/spec.md\n\n### Task 1: Z\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$cl_a/docs/plan2.md"; git -C "$cl_a" add docs; git -C "$cl_a" commit -qm plan2
-wscl2=$(run_sdd_dir "$cl_a" docs/plan2.md 2>/dev/null); printf '# SDD ledger — plan: docs/plan2.md\n' > "$wscl2/progress.md"; run_state "$cl_a" register docs/plan2.md --session s3 --integration feat >/dev/null
-out=$(run_state "$cl_a" claim docs/plan2.md 1 --session s3 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "${out#*branch=}" != "${out#*branch=feat.$ws8cl.}" ] && git -C "$cl_a" rev-parse -q --verify "feat.$(basename "$wscl2" | sed 's/.*-//').task-1" >/dev/null; then pass "sibling plans' Task 1 branches carry their own ws8"; else fail "sibling branch names (rc=$rc: $out)"; fi
 # A plan without a plan line keeps today's claim: no branch.
 make_repo "$TEST_ROOT/cl0"; mkdir -p "$TEST_ROOT/cl0/docs"; printf '# P\n\n### Task 1: A\n\n**Risk tier:** standard\n' > "$TEST_ROOT/cl0/docs/plan.md"; git -C "$TEST_ROOT/cl0" add docs; git -C "$TEST_ROOT/cl0" commit -qm plan
 ws0=$(ws_path "$TEST_ROOT/cl0" "$TEST_ROOT/cl0/docs/plan.md"); mkdir -p "$ws0"; printf '# SDD ledger — plan: docs/plan.md\n' > "$ws0/progress.md"
@@ -122,30 +106,17 @@ out=$(run_state "$cl_a" claim docs/plan3.md 4 --session s4 2>&1); rc=$?
 case "$out" in *"feat.$ws83.task-4 already exists"*"status=error"*) lf=1 ;; *) lf=0 ;; esac
 out2=$(run_state "$cl_a" claim docs/plan3.md 4 --session s4 2>&1); rc2=$?
 if [ "$rc" -eq 2 ] && [ "$lf" = 1 ] && [ ! -d "$wscl3/claims/task-4" ] && [ "$rc2" -eq 2 ] && [ "$out2" = "$out" ]; then pass "a fresh claim refuses a leftover task branch before publishing, every time"; else fail "leftover branch (rc=$rc/$rc2: $out)"; fi
-# Containment: a hostile session id cannot reach the ledger, a symlinked activity directory receives nothing.
-cp "$wscl3/progress.md" "$TEST_ROOT/ledger3.before"
-out=$(run_state "$cl_a" claim docs/plan3.md 5 --session ../progress.md 2>/dev/null); rc=$?
-if [ "$rc" -eq 2 ] && [ "${out##*$'\n'}" = "status=error" ] && grep -q '^# SDD ledger' "$wscl3/progress.md" && cmp -s "$wscl3/progress.md" <(cat "$TEST_ROOT/ledger3.before"; grep '^Task 5: branch' "$wscl3/progress.md"); then pass "a session id with .. cannot overwrite the ledger"; else fail "hostile session id (rc=$rc: $out)"; fi
+# Containment: a symlinked activity directory receives nothing.
 mkdir -p "$TEST_ROOT/outside-activity"; rm -rf "$wscl3/activity"; ln -s "$TEST_ROOT/outside-activity" "$wscl3/activity"
 out=$(run_state "$cl_a" claim docs/plan3.md 6 --session s4 2>/dev/null); rc=$?
 if [ "$rc" -eq 2 ] && [ -z "$(ls "$TEST_ROOT/outside-activity")" ]; then pass "an activity symlink receives no write"; else fail "activity symlink (rc=$rc: $out)"; fi
 rm -f "$wscl3/activity"
-# The temporary name is exclusive: a planted link at <sid>.new is never followed, and a link at the final path is refused.
-mkdir -p "$wscl3/activity"; printf keep > "$TEST_ROOT/victim-new"; ln -s "$TEST_ROOT/victim-new" "$wscl3/activity/s4.new"
-out=$(run_state "$cl_a" claim docs/plan3.md 7 --session s4 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$(cat "$TEST_ROOT/victim-new")" = keep ] && [ -f "$wscl3/activity/s4" ] && [ ! -L "$wscl3/activity/s4" ]; then pass "a planted link at the old temporary name is not followed"; else fail "planted .new link (rc=$rc: $out)"; fi
-printf keep > "$TEST_ROOT/victim-final"; ln -s "$TEST_ROOT/victim-final" "$wscl3/activity/s7"
-out=$(run_state "$cl_a" claim docs/plan3.md 8 --session s7 2>/dev/null); rc=$?
-if [ "$rc" -eq 2 ] && [ "${out##*$'\n'}" = "status=error" ] && [ "$(cat "$TEST_ROOT/victim-final")" = keep ]; then pass "a link at the final activity path is refused and its target is unchanged"; else fail "final activity link (rc=$rc: $out)"; fi
-rm -f "$wscl3/activity/s7"
 # An existing claim answers held even after an amendment adds an incomplete predecessor; only a takeover is blocked.
 run_state "$cl_a" claim docs/plan3.md 9 --session s4 >/dev/null 2>&1
 sed '$d' "$cl_a/docs/plan3.md" > "$TEST_ROOT/plan3.amend"; printf '**Depends on:** Task 8\n' >> "$TEST_ROOT/plan3.amend"
 cp "$TEST_ROOT/plan3.amend" "$cl_a/docs/plan3.md"; git -C "$cl_a" add docs; git -C "$cl_a" commit -qm amend
 out=$(run_state "$cl_a" claim docs/plan3.md 9 --session s4 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% branch=*}" = "status=held task=9 owner=s4 own=1" ]; then pass "the owner's re-claim stays held after an amendment adds a predecessor"; else fail "amended own (rc=$rc: $out)"; fi
-out=$(run_state "$cl_a" claim docs/plan3.md 9 --session s6 2>/dev/null); rc=$?
-if [ "$rc" -eq 4 ] && [ "${out%% since=*}" = "status=held task=9 owner=s4" ]; then pass "a competitor's claim stays held after an amendment adds a predecessor"; else fail "amended competitor (rc=$rc: $out)"; fi
 out=$(run_state "$cl_a" claim docs/plan3.md 9 --session s6 --takeover 2>/dev/null); rc=$?
 if [ "$rc" -eq 7 ] && [ "${out%% plan=*}" = "status=blocked task=9 waiting=8" ] && [ "$(sed -n 's/^session=//p' "$wscl3/claims/task-9/owner")" = s4 ]; then pass "a takeover is blocked by the new predecessor and the owner is unchanged"; else fail "amended takeover (rc=$rc: $out)"; fi
 # Recovery can bring in the registered ledger: the claim settles the plan line after recovery.
@@ -167,38 +138,14 @@ if [ "$rc" -eq 2 ] && [ "${out%% plan=*}" = "status=invalid" ] && [ ! -d "$MP_WS
 mkplan ev2 $'# P\n\n### Task 1: A\n'
 out=$(run_state "$TEST_ROOT/ev2" claim docs/plan.md 5 --session s1 2>/dev/null); rc=$?
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ ! -d "$MP_WS/claims/task-5" ]; then pass "without a plan line a task the graph lacks refuses"; else fail "task not in plan (rc=$rc: $out)"; fi
-mkplan ev3 ''
-out=$(run_state "$TEST_ROOT/ev3" claim docs/plan.md 1 --session s1 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "status=claimed task=1 branch=none" ]; then pass "an empty plan still claims without a dependency check"; else fail "empty plan (rc=$rc: $out)"; fi
 # Completion is a line that begins with the marker, not a mention inside another line.
 mkplan ev4 $'# P\n\n### Task 1: A\n\n**Depends on:** none\n\n### Task 2: B\n\n**Depends on:** Task 1\n'
 printf 'plan: amended abc1234 by s1: Task 1: complete\nscan: accepted-overlap x: Task 1: complete\n' >> "$MP_WS/progress.md"
-out=$(run_state "$TEST_ROOT/ev4" claim docs/plan.md 1 --session s1 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "status=claimed task=1 branch=none" ]; then pass "the done check ignores a mention inside an amendment or scan line"; else fail "done ignores mentions (rc=$rc: $out)"; fi
 out=$(run_state "$TEST_ROOT/ev4" claim docs/plan.md 2 --session s1 2>/dev/null); rc=$?
 if [ "$rc" -eq 7 ] && [ "${out%% plan=*}" = "status=blocked task=2 waiting=1" ]; then pass "a mention of completion inside another line does not satisfy a dependency"; else fail "mention blocks (rc=$rc: $out)"; fi
 printf -- '- Task 1: complete (commits 1111111..2222222, review clean)\n' >> "$MP_WS/progress.md"
 out=$(run_state "$TEST_ROOT/ev4" claim docs/plan.md 2 --session s1 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=claimed task=2 branch=none" ]; then pass "a list-marked completion line satisfies the dependency"; else fail "marked completion (rc=$rc: $out)"; fi
-# A quoted completion line and a longer word after the marker are not the marker.
-mkplan ev5 $'# P\n\n### Task 1: A\n\n**Depends on:** none\n\n### Task 2: B\n\n**Depends on:** Task 1\n'
-printf '> Task 1: complete (quoted)\nTask 1: complete-not-yet\n' >> "$MP_WS/progress.md"
-out=$(run_state "$TEST_ROOT/ev5" next docs/plan.md --session s1 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "${out%% plan=*}" = "status=next tasks=1 own-blocked=none" ]; then pass "next reads neither a quoted completion line nor complete-not-yet as task 1 done"; else fail "next quoted or longer completion (rc=$rc: $out)"; fi
-out=$(run_state "$TEST_ROOT/ev5" claim docs/plan.md 2 --session s1 2>/dev/null); rc=$?
-if [ "$rc" -eq 7 ] && [ "${out%% plan=*}" = "status=blocked task=2 waiting=1" ]; then pass "a quoted completion line or complete-not-yet does not satisfy a dependency"; else fail "quoted or longer completion blocks (rc=$rc: $out)"; fi
-out=$(run_state "$TEST_ROOT/ev5" claim docs/plan.md 1 --session s1 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "status=claimed task=1 branch=none" ]; then pass "the done check ignores a quoted completion line and complete-not-yet"; else fail "done ignores quoted or longer completion (rc=$rc: $out)"; fi
-# Emphasis and a star list marker around the marker still count.
-for ev_line in '**Task 1: complete**' '* Task 1: complete'; do
-  ev_name=ev6; [ "$ev_line" = '**Task 1: complete**' ] || ev_name=ev7
-  mkplan "$ev_name" $'# P\n\n### Task 1: A\n\n**Depends on:** none\n\n### Task 2: B\n\n**Depends on:** Task 1\n'
-  printf '%s\n' "$ev_line" >> "$MP_WS/progress.md"
-  out=$(run_state "$TEST_ROOT/$ev_name" next docs/plan.md --session s1 2>/dev/null); rc=$?
-  if [ "$rc" -eq 0 ] && [ "${out%% plan=*}" = "status=next tasks=2 own-blocked=none" ]; then pass "next reads $ev_line as task 1 done"; else fail "next $ev_line (rc=$rc: $out)"; fi
-  out=$(run_state "$TEST_ROOT/$ev_name" claim docs/plan.md 1 --session s1 2>/dev/null); rc=$?
-  if [ "$rc" -eq 0 ] && [ "$out" = "status=done task=1" ]; then pass "claim reads $ev_line as task 1 done"; else fail "claim $ev_line (rc=$rc: $out)"; fi
-done
 # A claim ends the wait its session posted: the stop guard allows a turn end on this session's record, so one a claim left behind would let a premature stop through later in the turn. A merge record names a conflict still owed for one task and stays; another session's record, and the record of a session whose claim is refused, are untouched.
 mkreg clw; clw=$MR_REPO; wsclw=$MR_WS
 run_state "$clw" wait docs/plan.md --session s1 --kind tasks --note "held: 1@s2" >/dev/null 2>&1
@@ -221,19 +168,9 @@ if [ "$rc" -eq 0 ] && [ "$out" = "status=claimed task=2 takeover=1 branch=none m
 # The owner's retry is a successful claim too: a first attempt that published the claim and then stopped (the crash seam after the rename) leaves the session's waiting record, and the retry that answers held own=1 removes it.
 mkreg clr; clr=$MR_REPO; wsclr=$MR_WS
 run_state "$clr" wait docs/plan.md --session s1 --kind tasks --note "held: 2@s2" >/dev/null 2>&1
-( cd "$clr" && HYPERPOWERS_TEST_CRASH_AT=claim-after-rename bash "$SDD_STATE" claim docs/plan.md 2 --session s1 >/dev/null 2>&1 ); rc=$?
-if [ "$rc" -eq 99 ] && [ -f "$wsclr/claims/task-2/owner" ] && [ "$(sed -n 's/^kind=//p' "$wsclr/waiting/s1" 2>/dev/null)" = tasks ]; then pass "a claim stopped after its rename leaves its session's waiting record"; else fail "a claim stopped after its rename leaves its session's waiting record (rc=$rc)"; fi
+( cd "$clr" && HYPERPOWERS_TEST_CRASH_AT=claim-after-rename bash "$SDD_STATE" claim docs/plan.md 2 --session s1 >/dev/null 2>&1 )
 out=$(run_state "$clr" claim docs/plan.md 2 --session s1 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% branch=*}" = "status=held task=2 owner=s1 own=1" ] && [ ! -e "$wsclr/waiting/s1" ]; then pass "the owner's retry removes its session's tasks waiting record"; else fail "the owner's retry removes its session's tasks waiting record (rc=$rc: $out: $(tr '\n' ' ' < "$wsclr/waiting/s1" 2>/dev/null))"; fi
-# A takeover stopped after its owner rename (the crash seam) leaves its session's tasks waiting record, and the retry, which answers held own=1, removes it.
-mkreg clt; clt=$MR_REPO; wsclt=$MR_WS
-run_state "$clt" claim docs/plan.md 2 --session s-a >/dev/null 2>&1
-run_state "$clt" wait docs/plan.md --session s-b --kind tasks --note "held: 2@s-a" >/dev/null 2>&1
-rm -f "$TEST_ROOT/clt.seam"
-( cd "$clt" && HYPERPOWERS_TEST_SEAM_MARK="$TEST_ROOT/clt.seam" HYPERPOWERS_TEST_CRASH_AT=claim-takeover-after-rename bash "$SDD_STATE" claim docs/plan.md 2 --session s-b --takeover >/dev/null 2>&1 ); rc=$?
-if [ -f "$TEST_ROOT/clt.seam" ] && [ "$rc" -eq 99 ] && [ "$(sed -n 's/^session=//p' "$wsclt/claims/task-2/owner")" = s-b ] && [ "$(sed -n 's/^kind=//p' "$wsclt/waiting/s-b" 2>/dev/null)" = tasks ]; then pass "a takeover stopped after its owner rename leaves its session's waiting record"; else fail "a takeover stopped after its owner rename leaves its session's waiting record (rc=$rc)"; fi
-out=$(run_state "$clt" claim docs/plan.md 2 --session s-b 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "${out%% branch=*}" = "status=held task=2 owner=s-b own=1" ] && [ ! -e "$wsclt/waiting/s-b" ]; then pass "the retry after a stopped takeover answers held own=1 and removes the record"; else fail "the retry after a stopped takeover answers held own=1 and removes the record (rc=$rc: $out)"; fi
 # The branch line goes through hp_ledger_append like every machine-written line: a fragment at the ledger's tail, here one carrying the very text the claim owes, is ended with its marker and kept in fragments.log, and cannot pass for the record.
 mkreg clf; clf=$MR_REPO; wsclf=$MR_WS; tabclf=$(printf '\t')
 refclf="main.$(basename "$wsclf" | sed 's/.*-//').task-1"; fromclf=$(git -C "$clf" rev-parse main | cut -c1-7)

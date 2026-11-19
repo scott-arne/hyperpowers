@@ -313,7 +313,7 @@ j13=$(newjob stubborn); ( tj run "$j13" -- bash -c 'trap "" TERM; sleep 60' >/de
 if ! wait_launched "$j13"; then fail "stop ends a TERM-resistant command through the supervisor, records 137 and the line once (the launch did not open within 10s)"
 else
   t0=$(date +%s); out=$(TRACKED_JOB_GRACE_S=1 tj stop "$j13"); rc=$?; t1=$(date +%s)
-  if [ "$rc" -eq 0 ] && [ "$out" = "status=stopped" ] && [ "$(cat "$j13/exit" 2>/dev/null)" = 137 ] && [ "$(meta "$j13" state)" = stopped ] && [ $((t1 - t0)) -le 15 ] && [ "$(grep -c "^job s1 .*: stubborn stopped jobdir=$j13\$" "$ws/progress.md")" = 1 ]; then pass "stop ends a TERM-resistant command through the supervisor, records 137 and the line once"; else fail "stop ends a TERM-resistant command through the supervisor (rc=$rc: $out, exit=$(cat "$j13/exit" 2>/dev/null))"; fi
+  if [ "$rc" -eq 0 ] && [ "$out" = "status=stopped" ] && [ "$(cat "$j13/exit" 2>/dev/null)" = 137 ] && [ "$(meta "$j13" state)" = stopped ] && [ $((t1 - t0)) -le 15 ] && [ "$(grep -c "^job s1 .*: stubborn stopped jobdir=$j13\$" "$ws/progress.md")" = 1 ]; then pass "stop ends a TERM-resistant command through the supervisor, records 137 and the line once"; else fail "stop ends a TERM-resistant command through the supervisor (rc=$rc: $out, exit=$(cat "$j13/exit" 2>/dev/null), state=$(meta "$j13" state), elapsed=$((t1 - t0))s, ledger lines=$(grep -c "^job s1 .*: stubborn stopped jobdir=$j13\$" "$ws/progress.md"))"; fi
 fi
 j14=$(newjob parent); ( tj run "$j14" -- bash -c 'sleep 60 & echo $! > child.pid; wait' >/dev/null 2>&1 ) &
 if ! wait_launched "$j14"; then fail "stop ends the command's children with it (the launch did not open within 10s)"

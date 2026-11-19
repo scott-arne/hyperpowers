@@ -124,21 +124,38 @@ DEAD_A=$(dead_pid); DEAD_B=$(dead_pid)
 while [ "$DEAD_B" = "$DEAD_A" ]; do DEAD_B=$(dead_pid); done
 lock_repo="$TEST_ROOT/lock"; make_repo "$lock_repo"
 lock_dir="$(hp_checkout_path "$lock_repo").lock"
-bash -c '. "$1"; hp_lock "$2"; sleep 1.5; hp_unlock' _ "$LIB" "$lock_repo" &
+bash -c '. "$1"; hp_lock "$2" && : > "$3.ready"; sleep 1; : > "$3"; hp_unlock' _ "$LIB" "$lock_repo" "$TEST_ROOT/lock.released" &
 holder=$!
-sleep 0.3
-start=$(date +%s)
-hp_lock "$lock_repo"; rc=$?
-end=$(date +%s)
-wait "$holder"
-if [ "$rc" -eq 0 ] && [ $((end - start)) -ge 1 ]; then pass "a second caller waits for a fresh lock and then takes it"; else fail "a second caller waits for a fresh lock and then takes it (rc=$rc, waited $((end - start))s)"; fi
+# Start only once the holder owns the lock, however slowly it started, so
+# this caller cannot take the lock first.
+n=0; while [ ! -e "$TEST_ROOT/lock.released.ready" ] && [ "$n" -lt 200 ]; do sleep 0.05; n=$((n + 1)); done
+if [ ! -e "$TEST_ROOT/lock.released.ready" ]; then
+    wait "$holder"
+    fail "a second caller waits for a fresh lock and then takes it (the holder did not take the lock within 10s)"
+else
+    hp_lock "$lock_repo"; rc=$?
+    # The holder writes the marker before it unlocks, so the marker exists
+    # here only if this call waited for the release.
+    if [ -e "$TEST_ROOT/lock.released" ]; then after_release=1; else after_release=0; fi
+    wait "$holder"
+    if [ "$rc" -eq 0 ] && [ "$after_release" = 1 ]; then pass "a second caller waits for a fresh lock and then takes it"; else fail "a second caller waits for a fresh lock and then takes it (rc=$rc, after release=$after_release)"; fi
+fi
 if grep -q "^pid=$$\$" "$lock_dir/owner" 2>/dev/null; then pass "the lock records this pid as its owner"; else fail "the lock records this pid as its owner"; fi
 hp_unlock
 if [ ! -d "$lock_dir" ]; then pass "hp_unlock removes the lock"; else fail "hp_unlock removes the lock"; fi
+# Zero wait steps cannot take a lock by waiting: an old lock whose owner is
+# alive (this shell) is refused at once and left in place. This is what makes
+# the zero-step takeover checks below mean "taken over without waiting".
+mkdir -p "$lock_dir"; printf 'session=live\npid=%s\nhost=x\ntime=t\n' "$$" > "$lock_dir/owner"; touch -t 202601010000 "$lock_dir"
+HYPERPOWERS_LOCK_WAIT_STEPS=0 hp_lock "$lock_repo" 2>/dev/null; rc=$?
+if [ "$rc" -eq 2 ] && grep -q '^session=live$' "$lock_dir/owner"; then pass "with zero wait steps an old lock whose owner lives is refused at once and kept"; else fail "with zero wait steps an old lock whose owner lives is refused at once and kept (rc=$rc)"; fi
+rm -rf "$lock_dir"
 mkdir -p "$lock_dir"; printf 'session=old\npid=%s\nhost=x\ntime=t\n' "$DEAD_A" > "$lock_dir/owner"
 touch -t 202601010000 "$lock_dir"
-start=$(date +%s); hp_lock "$lock_repo"; rc=$?; end=$(date +%s)
-if [ "$rc" -eq 0 ] && [ $((end - start)) -le 2 ] && grep -q 'takeover' "$lock_dir-history" && [ ! -d "$lock_dir.takeover" ]; then pass "a stale lock with a dead pid is taken over, recorded, and the guard released"; else fail "a stale lock with a dead pid is taken over, recorded, and the guard released (rc=$rc)"; fi
+# Zero wait steps: the takeover must succeed on its first pass, however slowly
+# the host runs; a wall-clock bound here failed under load.
+HYPERPOWERS_LOCK_WAIT_STEPS=0 hp_lock "$lock_repo"; rc=$?
+if [ "$rc" -eq 0 ] && grep -q 'takeover' "$lock_dir-history" && [ ! -d "$lock_dir.takeover" ]; then pass "a stale lock with a dead pid is taken over, recorded, and the guard released"; else fail "a stale lock with a dead pid is taken over, recorded, and the guard released (rc=$rc)"; fi
 hp_unlock
 # Two contenders meeting one stale lock: exactly one takes over, the other
 # waits for it, and the lock that remains belongs to the second one.
@@ -150,8 +167,8 @@ if [ -f "$TEST_ROOT/race1" ] && [ -f "$TEST_ROOT/race2" ] && [ "$(grep -c takeov
 # A stale lock plus a stranded, backdated takeover guard is recovered.
 mkdir -p "$lock_dir" "$lock_dir.takeover"; printf 'session=old\npid=%s\nhost=x\ntime=t\n' "$DEAD_A" > "$lock_dir/owner"
 touch -t 202601010000 "$lock_dir" "$lock_dir.takeover"
-start=$(date +%s); hp_lock "$lock_repo"; rc=$?; end=$(date +%s)
-if [ "$rc" -eq 0 ] && [ $((end - start)) -le 5 ] && [ ! -d "$lock_dir.takeover" ]; then pass "a stranded takeover guard is cleared and the lock taken"; else fail "a stranded takeover guard is cleared and the lock taken (rc=$rc)"; fi
+HYPERPOWERS_LOCK_WAIT_STEPS=0 hp_lock "$lock_repo"; rc=$?
+if [ "$rc" -eq 0 ] && [ ! -d "$lock_dir.takeover" ]; then pass "a stranded takeover guard is cleared and the lock taken"; else fail "a stranded takeover guard is cleared and the lock taken (rc=$rc)"; fi
 hp_unlock
 # A contender that paused after validating a stale lock cannot take the lock
 # from the faster contender that replaced that owner meanwhile: its claim

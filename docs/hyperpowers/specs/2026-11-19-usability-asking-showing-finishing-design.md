@@ -244,7 +244,12 @@ list until its mapping names a widget.
   directory itself: it prints `cleanup=<dir>`, and the calling step runs
   `show cleanup <dir>` once the human partner has answered. Each `show` call
   also removes its own earlier directories older than a day, so a cleanup a
-  compaction lost does not accumulate. A viewer counts as opened
+  compaction lost does not accumulate. Every directory `show` creates sits
+  under one root, `~/.cache/hyperpowers/show/`, and holds a marker file
+  `show` writes. Cleanup and the age sweep remove a directory only when its
+  canonical path is a direct child of that root, it is not a symbolic link,
+  and the marker is present; anything else is refused with a non-zero exit
+  and nothing is deleted. A viewer counts as opened
   when its launch command exits 0; a failure moves to the next viewer. It
   prints one line, `viewer=<name> [url=<url>]`, or `viewer=none` with exit
   status 3.
@@ -368,7 +373,9 @@ Offline, in the existing suites (`docs/testing.md` lists the set):
   paths, the files handed to the editor match `git show` of the expected
   objects; with a stub editor that returns at once the files survive until
   `show cleanup`, which removes them; directories older than a day are
-  removed by the next call.
+  removed by the next call; cleanup refuses, and deletes nothing, for a
+  path outside the root, the root itself, a parent path, a symbolic link,
+  and a directory without the marker.
 - `hp_plan_graph`: stage headings, a checkpoint task, tasks depending on it,
   and an amendment adding a stage's tasks.
 - Contract checks that each new rule is present in the file that owns it,

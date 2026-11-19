@@ -11,7 +11,7 @@ description: Use when implementation is complete, all tests pass, and you need t
 
 **Announce at start:** "I'm using the finishing-a-development-branch skill to complete this work."
 
-**REQUIRED SUB-SKILL:** Use hyperpowers:communication for the test-failure report and the PR description. The option menus below are presented exactly as written.
+**REQUIRED SUB-SKILL:** Use hyperpowers:communication for the test-failure report and the PR description. The option menus below are asked through the selection widget, as hyperpowers:communication's asking.md describes, with each option's wording kept.
 
 ## Step 1: Record Decisions and Verify Tests
 
@@ -243,8 +243,13 @@ it needs: an undocumented decision (add it to the spec's `## Decisions`
 list, or dismiss it); a proposed supersession (add a
 `Supersedes: <record path>` line to the item that reverses that record, or
 dismiss it); then one line offering to skip the records for this branch; and
-only then the menu text exactly as written below. Your human partner answers
-once. An answer that names an option but leaves any proposal without a
+only then the menu below. Your human partner answers through the selection
+widget, in one call when the questions fit its four: one question per
+proposal (add it to the spec, or dismiss it), one question for the records
+(commit them, or skip them for this branch), and the menu as the last
+question; with more, the proposals go in a first call and the records
+question and the menu in a second. On a harness without a widget they answer
+once, in text. An answer that names an option but leaves any proposal without a
 disposition is incomplete: ask for the missing dispositions and wait; nothing
 is written or committed until every proposal has one. A skip is settled
 before any accepted proposal is written: an answer that both accepts a
@@ -297,7 +302,7 @@ another open plan whose `integration=` is this branch, the merge option is
 withheld. The withheld-merge line replaces option 1 only in a menu that
 offers a merge: present the three-option menu with option 1 replaced by the
 line `1. (merge withheld: plan <ws> is still open on this branch)` and
-accept only options 2 and 3. The two-option menus (mode `current-branch` on
+accept only options 2 and 3. In the widget, that line goes in the message before it, and the widget offers options 2 and 3 alone. The two-option menus (mode `current-branch` on
 the default branch, and a detached HEAD) have no merge option and are shown
 unchanged. In every menu, say which plan is open, and a pull request's
 description states that another plan is still open on the branch.
@@ -336,7 +341,14 @@ Implementation complete. You're on a detached HEAD (externally managed workspace
 Which option?
 ```
 
-Present the menu exactly as written — concise, with every option coming
+Ask the menu through the selection widget: the menu's first line is the
+question, and each numbered line is one option, with its wording kept and
+its number dropped. The message before the widget says what they need to
+choose (the branch, the base, the test result), one line per option on what
+it buys and what it costs, and your recommendation with its reason; in the
+widget the recommended option comes first, labelled "(Recommended)". The
+integration decision stays theirs: wait for their answer. On a harness
+without a widget, present the menu exactly as written. Every option comes
 from the list above. Discarding the work happens only in response to your
 human partner explicitly asking for it (see "If your human partner asks to
 discard the work" below). Wait for their answer; the integration decision

@@ -9,6 +9,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 COMM="$REPO_ROOT/skills/communication/SKILL.md"
 ASK="$REPO_ROOT/skills/communication/asking.md"
 BRAIN="$REPO_ROOT/skills/brainstorming/SKILL.md"
+FIN="$REPO_ROOT/skills/finishing-a-development-branch/SKILL.md"
+SETUP="$REPO_ROOT/skills/subagent-driven-development/setup.md"
 
 FAILURES=0
 pass() { echo "  [PASS] $1"; }
@@ -74,6 +76,18 @@ if [ "$(dt_sha "$ASK")" = 17a104f2f23c683cb32389e2705b06fbf39205dbece620809420e0
 if [ "$(dt_sha "$BRAIN")" = missing ]; then pass "brainstorming no longer carries the Deciding Together text"; else fail "brainstorming no longer carries the Deciding Together text"; fi
 assert_contains "$BRAIN" "[asking.md](../communication/asking.md)" "brainstorming points at asking.md"
 assert_contains "$BRAIN" "see Deciding Together below" "brainstorming's earlier reference still has a target"
+
+echo "Stage 1: finishing and SDD setup"
+assert_contains "$FIN" "The option menus below are asked through the selection widget, as hyperpowers:communication's asking.md describes, with each option's wording kept." "finishing asks its menus through the widget"
+assert_not_contains "$FIN" "The option menus below are presented exactly as written." "finishing no longer presents the menus as typed lists"
+assert_contains "$FIN" "Your human partner answers through the selection widget, in one call when the questions fit its four" "the records questions and the menu share one widget call"
+assert_contains "$FIN" "Ask the menu through the selection widget: the menu's first line is the question, and each numbered line is one option, with its wording kept and its number dropped." "the menu becomes widget options"
+assert_contains "$FIN" "in the widget the recommended option comes first, labelled \"(Recommended)\"" "the menu carries a recommendation, first and labelled"
+assert_contains "$FIN" "On a harness without a widget, present the menu exactly as written." "the numbered menu stays the fallback"
+assert_contains "$FIN" "In the widget, that line goes in the message before it, and the widget offers options 2 and 3 alone." "a withheld merge leaves the widget without option 1"
+assert_contains "$FIN" "merge withheld: plan <ws> is still open on this branch" "the withheld-merge line survives"
+assert_contains "$SETUP" "communication's asking.md (Deciding Together) describes" "SDD setup points at asking.md"
+assert_not_contains "$SETUP" "the brainstorming skill's Deciding Together section" "SDD setup no longer points at brainstorming"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

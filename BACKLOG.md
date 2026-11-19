@@ -29,3 +29,7 @@ Status (2026-11-16): answered, do not allow the rename. Renaming a live broker r
 Now when the user is posed a question when using hyperpowers in Zed, it looks as if it is still busy. It should show a dot indicator to indicate there's a message for the user.
 
 Status (2026-11-16): closed, not a hyperpowers problem. Investigated with Fable 5.2: Zed's dot does not signal a question to the user; it means something else. Next steps are outside this repo: update Zed, and file an issue with the Zed developers.
+
+# Decision records say "by a subagent" (2026-11-19)
+
+Every record that `decisions-compile` writes ends its Recorded line with "notes from the branch diff by a subagent at finish" (`skills/finishing-a-development-branch/scripts/decisions-compile`, line 424). I don't allow committed files to say or imply that AI wrote them, so on every finish I strip "by a subagent" from each record by hand before the records commit. Please change the phrase to something neutral, such as "notes from the branch diff at finish", or make the provenance phrase configurable so a project can leave it out. `tests/claude-code/test-decisions-compile.sh` checks the current wording and would change with it.

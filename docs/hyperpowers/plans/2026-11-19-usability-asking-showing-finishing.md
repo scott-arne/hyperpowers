@@ -714,11 +714,13 @@ class Campaign:
         (self.e / "logs" / f"{arm}-{scen}-{proc}.log").write_text(f"run-dir x\nrun-id: {rid}\nDONE {rid}\n")
         d = self.results / rid
         d.mkdir()
-        verdict: dict[str, object] = {"gauntlet": {"run_id": rid}, "status": "ok", "final": final}
+        # The shapes quorum writes: the Gauntlet's record nests its status and
+        # run_id; a setup void has none; a grader void has a null run_id.
+        verdict: dict[str, object] = {"schema": 1, "gauntlet": {"status": "pass", "run_id": rid}, "final": final}
         if kind == "setup-void":
-            verdict = {"gauntlet": None, "status": "investigate"}
+            verdict = {"schema": 1, "gauntlet": None, "error": {"stage": "setup"}}
         if kind == "grader-void":
-            verdict = {"gauntlet": {"run_id": None}, "status": "investigate"}
+            verdict = {"schema": 1, "gauntlet": {"status": "investigate", "run_id": None}, "final": "indeterminate"}
         (d / "verdict.json").write_text(json.dumps(verdict))
         if kind == "done":
             r = d / "gauntlet-agent" / "results" / "g1"
@@ -930,6 +932,18 @@ class Ledger(unittest.TestCase):
         self.refused(["treatment\ts\tp1\tr1\tgrader-void", "treatment\ts\tr1\tr2\tgrader-void",
                       "treatment\ts\tr2\tr1\tgrader-void"], "loops")
 
+    def test_two_grader_voids_then_a_pass_are_followed_to_the_pass(self) -> None:
+        self.c.run("treatment", "s", "r1", kind="grader-void", manifest=False)
+        rows = ["treatment\ts\tp1\tr1\tgrader-void"]
+        out = self.c.tally(["s\tnew\tfinal\t-"], rows, voids=True)
+        self.assertEqual(out.stdout.strip(), "treatment\ts\tr1\tvoid")
+        self.c.run("treatment", "s", "r2", final="pass", manifest=False)
+        rows.append("treatment\ts\tr1\tr2\tgrader-void")
+        out = self.c.tally(["s\tnew\tfinal\t-"], rows, voids=True)
+        self.assertEqual(out.stdout.strip(), "")
+        out = self.c.tally(["s\tnew\tfinal\t-"], rows)
+        self.assertIn("treatment 1/1", out.stdout)
+
     def test_voids_lists_what_still_needs_a_replacement(self) -> None:
         out = self.c.tally(["s\tnew\tfinal\t-"], voids=True)
         self.assertEqual(out.stdout.strip(), "treatment\ts\tp1\tvoid")
@@ -1064,10 +1078,13 @@ def reading(rid: str, how: str) -> str:
     if not verdict_path.exists():
         return "void"
     verdict = json.loads(verdict_path.read_text())
-    if verdict.get("gauntlet") is None:
+    gauntlet = verdict.get("gauntlet")
+    if gauntlet is None:
         return "void"
     results = sorted((RESULTS / rid / "gauntlet-agent" / "results").glob("*/result.json"))
-    if verdict.get("status") == "investigate" and not results:
+    # A grader (transport) void: the Gauntlet ran but wrote no result, so its
+    # nested record has a null run_id (and status "investigate").
+    if gauntlet.get("run_id") is None and not results:
         return "void"
     if how == "criterion1":
         return criterion_one(json.loads(results[0].read_text()) if results else None)
@@ -1250,7 +1267,7 @@ if __name__ == "__main__":
 ```
 
 Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 -m unittest test_tally`
-Expected: `OK` (29 tests).
+Expected: `OK` (30 tests).
 
 - [ ] **Step 5: Write the communication runner and the staging helper**
 
@@ -1453,7 +1470,7 @@ In parallel, as its own tracked job (budget 3 hours): `bash /Users/johnss51/Deve
 
 Expected: `launch-stage1.out` ends `all launches finished; launchers non-zero: 0; manifest rows without a DONE log: 0`, and `comm campaign 1-10 finished`. The comm runner lists its own replacements in `comm/replacements.tsv`.
 
-Before reading any tally, replace voids until none is left: run `python3 tally.py --voids manifest-stage1.tsv bars-stage1.tsv` (with the stage's manifest and bars). For each line it prints (arm, scenario, proc, `void` or `indeterminate`), read that run's `verdict.json` to classify it (`gauntlet` null: `setup-void`; status `investigate` with no result: `grader-void`; an indeterminate final: `indeterminate`), append `arm<TAB>scenario<TAB>proc<TAB>r<n><TAB>reason` to `replacements.tsv` with the next unused `r<n>` for that arm and scenario, and add `arm<TAB>scenario<TAB>1<TAB>r<n><TAB>default` to a fresh `manifest-stage1-replace-<wave>.tsv` for this wave only (the stage's pin rows first, then only this wave's new rows; the launcher refuses a row whose log already exists, so an earlier wave's file is never relaunched). Launch that file with `launch-all.sh` as above, then run `--voids` again; each further wave gets the next `<wave>` number; stop when it prints nothing. The tally reads only the stage manifest; replacement runs count through `replacements.tsv`. `tally.py` refuses a fourth `grader-void` replacement for one arm and scenario; a cell that would need one is reported to your human partner as short.
+Before reading any tally, replace voids until none is left: run `python3 tally.py --voids manifest-stage1.tsv bars-stage1.tsv` (with the stage's manifest and bars). For each line it prints (arm, scenario, proc, `void` or `indeterminate`), read that run's `verdict.json` to classify it (`gauntlet` null: `setup-void`; `gauntlet.run_id` null with no result: `grader-void`; an indeterminate final: `indeterminate`), append `arm<TAB>scenario<TAB>proc<TAB>r<n><TAB>reason` to `replacements.tsv` with the next unused `r<n>` for that arm and scenario, and add `arm<TAB>scenario<TAB>1<TAB>r<n><TAB>default` to a fresh `manifest-stage1-replace-<wave>.tsv` for this wave only (the stage's pin rows first, then only this wave's new rows; the launcher refuses a row whose log already exists, so an earlier wave's file is never relaunched). Launch that file with `launch-all.sh` as above, then run `--voids` again; each further wave gets the next `<wave>` number; stop when it prints nothing. The tally reads only the stage manifest; replacement runs count through `replacements.tsv`. `tally.py` refuses a fourth `grader-void` replacement for one arm and scenario; a cell that would need one is reported to your human partner as short.
 
 - [ ] **Step 5: Score the communication runs by hand**
 

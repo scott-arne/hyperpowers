@@ -45,6 +45,9 @@ wait_file() { local end=$((SECONDS + WAIT_CEILING_S)); until [ -e "$1" ]; do [ "
 # zombie, so a process killed a moment ago reads as alive, to this suite and
 # to tracked-job's own liveness test, until its parent reaps it.
 wait_gone() { local end=$((SECONDS + WAIT_CEILING_S)); while kill -0 "$1" 2>/dev/null; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 0.1; done; }
+# Command text that holds a job's command until the file named by its first
+# argument exists, bounded at 120 s so a run that never releases it still ends.
+release_wait='end=$((SECONDS + 120)); while [ ! -e "$0" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.1; done'
 # A case that kills the supervisor, suspends it or signals the command needs
 # the launch barrier open first: until it is, the child is blocked in open(2)
 # on the FIFO, and a supervisor killed before it writes leaves that child
@@ -198,7 +201,7 @@ fi
 envshim="$TEST_ROOT/envshim"; mkdir -p "$envshim"
 cat > "$envshim/env" <<'SHIM'
 #!/usr/bin/env bash
-case "$1" in TRACKED_JOB_DIR=*) case "${TJ_TEST_ENV_MODE:-}" in late) /bin/sleep 7 ;; die) [ -z "${TJ_TEST_CHILD_DIED:-}" ] || : > "$TJ_TEST_CHILD_DIED"; exit 1 ;; hang) /bin/sleep 60 ;; esac ;; esac
+case "$1" in TRACKED_JOB_DIR=*) case "${TJ_TEST_ENV_MODE:-}" in late) /bin/sleep 7 ;; die) [ -z "${TJ_TEST_CHILD_DIED:-}" ] || : > "$TJ_TEST_CHILD_DIED"; exit 1 ;; hang) /bin/sleep 120 ;; esac ;; esac
 exec /usr/bin/env "$@"
 SHIM
 chmod +x "$envshim/env"
@@ -276,6 +279,8 @@ mkdir -p "$lockdir"; printf 'pid=1\n' > "$lockdir/owner"
 ( PATH="$find_shim:$PATH" HYPERPOWERS_LOCK_WAIT_STEPS=2 tj run "$jf" -- bash -c 'exit 7' >/dev/null 2>&1 ) &
 if ! wait_file "$TEST_ROOT/finish-at-lock"; then fail "a TERM during a lock-held finish does not cost the record (the finish did not reach the lock within ${WAIT_CEILING_S}s: $(launch_why "$jf"))"; rm -rf "$lockdir"
 else
+  # The sleep stays: the TERM is ignored, so no state follows it to poll, and the
+  # sleep holds the lock across the window under test.
   kill -TERM "$(meta "$jf" run_pid)" 2>/dev/null; sleep 1; rm -rf "$lockdir"; wait_file "$jf/exit"
   if [ "$(cat "$jf/exit" 2>/dev/null)" = 7 ] && [ "$(meta "$jf" state)" = exited ]; then pass "a TERM during a lock-held finish does not cost the record"; else fail "a TERM during a lock-held finish does not cost the record (exit=$(cat "$jf/exit" 2>/dev/null), state=$(meta "$jf" state))"; fi
 fi
@@ -359,7 +364,7 @@ if [ "$rc" -eq 5 ] && [ "$out" = "status=not-started" ]; then pass "wait on an a
 # could not return before the release. The command's own 120 s ceiling ends a
 # run in which the wait never returns, and the 30 s term below is loose enough
 # that only a wait ignoring --max-ms for some larger bound trips it.
-j10=$(newjob slow); ( tj run "$j10" -- bash -c 'end=$((SECONDS + 120)); while [ ! -e "$0" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.1; done; exit 0' "$TEST_ROOT/slow.release" >/dev/null 2>&1 ) &
+j10=$(newjob slow); ( tj run "$j10" -- bash -c "$release_wait; exit 0" "$TEST_ROOT/slow.release" >/dev/null 2>&1 ) &
 if ! wait_launched "$j10"; then
   fail "wait returns running within its bound while the command runs (the launch did not open: $(launch_why "$j10"))"
   fail "the same job is exited once the command ends (the launch did not open: $(launch_why "$j10"))"
@@ -372,7 +377,9 @@ else
   # the total smaller, never larger, so the ceiling holds under load where a
   # short wall-clock limit would not. The supervisor is alive and no lock is
   # held, so neither the dead-supervisor `sleep 2` nor the lock helper's sleep
-  # runs on this path.
+  # runs on this path. The check detects a longer-sleep regression only when the
+  # first wait pass beats the 1 s deadline, and it cannot false-fail; `ended=0`
+  # and the 30 s bound still enforce the limit.
   mkdir -p "$TEST_ROOT/sleepshim"; : > "$TEST_ROOT/sleep.log"
   printf '#!/usr/bin/env bash\necho "$*" >> "%s/sleep.log"\nexec /bin/sleep "$@"\n' "$TEST_ROOT" > "$TEST_ROOT/sleepshim/sleep"
   chmod +x "$TEST_ROOT/sleepshim/sleep"
@@ -390,6 +397,8 @@ if ! wait_launched "$j11"; then
   fail "a stopped supervisor keeps the job running (the launch did not open: $(launch_why "$j11"))"
   fail "a supervisor that does not answer yields stop-timeout and the job stays running (the launch did not open: $(launch_why "$j11"))"
 else
+  # The 3 s is a hold duration (how long the process stays stopped), not a wait
+  # for a state.
   rp=$(meta "$j11" run_pid); kill -STOP "$rp"; sleep 3
   out=$(tj wait "$j11" --max-ms 1000); rc=$?
   if [ "$rc" -eq 3 ] && [ "$out" = "status=running" ]; then pass "a stopped supervisor keeps the job running"; else fail "a stopped supervisor keeps the job running (rc=$rc: $out)"; fi
@@ -419,7 +428,7 @@ if [ "$HAVE_PS" -eq 1 ]; then
     if [ "$rc" -eq 4 ] && [ "$out" = "status=lost" ] && [ "$(meta "$j18" state)" = lost ]; then pass "a supervisor pid now owned by another process reads as lost"; else fail "a supervisor pid now owned by another process reads as lost (rc=$rc: $out)"; fi
     out=$(TRACKED_JOB_STOP_WAIT_S=2 TRACKED_JOB_GRACE_S=1 tj stop "$j18"); rc=$?
     if [ "$rc" -ne 6 ]; then pass "stop on the reused pid does not wait on the stranger"; else fail "stop on the reused pid does not wait on the stranger (rc=$rc: $out)"; fi
-    kill -TERM "$realrun" 2>/dev/null; sleep 3
+    kill -TERM "$realrun" 2>/dev/null; wait_gone "$realrun"
   fi
 else
   skip "a supervisor pid now owned by another process reads as lost (ps unavailable)"
@@ -439,7 +448,7 @@ else
   t0=$(date +%s); out=$(TRACKED_JOB_STOP_WAIT_S=$WAIT_CEILING_S tj stop "$j13"); rc=$?; t1=$(date +%s)
   if [ "$rc" -eq 0 ] && [ "$out" = "status=stopped" ] && [ "$(cat "$j13/exit" 2>/dev/null)" = 137 ] && [ "$(meta "$j13" state)" = stopped ] && [ "$(grep -c "^job s1 .*: stubborn stopped jobdir=$j13\$" "$ws/progress.md")" = 1 ]; then pass "stop ends a TERM-resistant command through the supervisor, records 137 and the line once"; else fail "stop ends a TERM-resistant command through the supervisor (rc=$rc: $out, exit=$(cat "$j13/exit" 2>/dev/null), state=$(meta "$j13" state), elapsed=$((t1 - t0))s, ledger lines=$(grep -c "^job s1 .*: stubborn stopped jobdir=$j13\$" "$ws/progress.md"))"; fi
 fi
-j14=$(newjob parent); ( tj run "$j14" -- bash -c 'sleep 60 & echo $! > child.pid; wait' >/dev/null 2>&1 ) &
+j14=$(newjob parent); ( tj run "$j14" -- bash -c 'sleep 300 & echo $! > child.pid; wait' >/dev/null 2>&1 ) &
 if ! wait_launched "$j14"; then fail "stop ends the command's children with it (the launch did not open: $(launch_why "$j14"))"
 else
   wait_file "$repo/child.pid"; childpid=$(cat "$repo/child.pid" 2>/dev/null)
@@ -447,7 +456,7 @@ else
   if [ "$rc" -eq 0 ] && [ -n "$childpid" ] && ! kill -0 "$childpid" 2>/dev/null; then pass "stop ends the command's children with it"; else fail "stop ends the command's children with it (rc=$rc: $out, child=$childpid)"; fi
 fi
 # the leader exits on TERM while a descendant ignores it: KILL still reaches the group.
-j19=$(newjob orphaning); ( TRACKED_JOB_GRACE_S=1 tj run "$j19" -- bash -c '(trap "" TERM; exec sleep 60) & echo $! > inner.pid; trap "exit 0" TERM; wait' >/dev/null 2>&1 ) &
+j19=$(newjob orphaning); ( TRACKED_JOB_GRACE_S=1 tj run "$j19" -- bash -c '(trap "" TERM; exec sleep 300) & echo $! > inner.pid; trap "exit 0" TERM; wait' >/dev/null 2>&1 ) &
 if ! wait_launched "$j19"; then fail "stop ends a TERM-ignoring descendant after its leader exits on TERM (the launch did not open: $(launch_why "$j19"))"
 else
   wait_file "$repo/inner.pid"; inner=$(cat "$repo/inner.pid" 2>/dev/null)
@@ -517,7 +526,7 @@ chmod 755 "$psfail/ps"
 out=$(PATH="$psfail:$PATH" HYPERPOWERS_TEST_LIB_ONLY=1 bash -c '. "$0"; m=$(group_pids 1); echo "rc=$? out=$m"' "$TJ" 2>/dev/null)
 if [ "$out" = "rc=1 out=" ]; then pass "a process table that cannot be read is a failed listing, not an empty group"; else fail "a process table that cannot be read is a failed listing, not an empty group (got: $out)"; fi
 # lost-job sweep: fenced survivors ended one by one; a fenceless process in the group left alone (ps only).
-j15=$(newjob survivors); ( tj run "$j15" -- bash -c 'sleep 60 & env -u TRACKED_JOB_DIR sleep 60 >/dev/null 2>&1 & echo $! > stranger.pid; wait' >/dev/null 2>&1 ) &
+j15=$(newjob survivors); ( tj run "$j15" -- bash -c 'sleep 60 & env -u TRACKED_JOB_DIR sleep 300 >/dev/null 2>&1 & echo $! > stranger.pid; wait' >/dev/null 2>&1 ) &
 stranger=""; out=""; rc=99
 if ! wait_launched "$j15"; then fail "the lost job's sweep has no launch to sweep (the launch did not open: $(launch_why "$j15"))"
 else
@@ -533,7 +542,7 @@ if [ "$HAVE_PS" -eq 1 ]; then
   out=$(tj wait "$j15" --max-ms 1000); rc=$?
   if [ "$rc" -eq 4 ] && [ "$out" = "status=lost" ]; then pass "wait on a swept lost job reports lost"; else fail "wait on a swept lost job reports lost (rc=$rc: $out)"; fi
   # the fence through a supplied proc tree: only the processes one of whose halves carries it are signalled.
-  j21=$(newjob procfence); ( tj run "$j21" -- bash -c 'sleep 60 & echo $! > a.pid; sleep 60 & echo $! > b.pid; env -u TRACKED_JOB_DIR sleep 60 & echo $! > c.pid; wait' >/dev/null 2>&1 ) &
+  j21=$(newjob procfence); ( tj run "$j21" -- bash -c 'sleep 60 & echo $! > a.pid; sleep 300 & echo $! > b.pid; env -u TRACKED_JOB_DIR sleep 300 & echo $! > c.pid; wait' >/dev/null 2>&1 ) &
   if ! wait_launched "$j21"; then fail "the supplied proc tree signals only the fenced processes (the launch did not open: $(launch_why "$j21"))"
   else
     wait_file "$repo/c.pid"
@@ -565,7 +574,7 @@ if [ "$HAVE_PS" -eq 1 ]; then
   # sweep must proceed rather than refuse.
   # The leader exits when the suite releases it, after its supervisor is dead,
   # so the supervisor cannot conclude the job first.
-  j27=$(newjob deadleader); ( tj run "$j27" -- bash -c 'sleep 60 & echo $! > e.pid; end=$((SECONDS + 120)); while [ ! -e "$0" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.1; done; exit 0' "$TEST_ROOT/deadleader.release" >/dev/null 2>&1 ) &
+  j27=$(newjob deadleader); ( tj run "$j27" -- bash -c 'sleep 60 & echo $! > e.pid; '"$release_wait"'; exit 0' "$TEST_ROOT/deadleader.release" >/dev/null 2>&1 ) &
   if ! wait_launched "$j27"; then fail "a lost job whose leader has exited is swept through its live members (the launch did not open: $(launch_why "$j27"))"
   else
     wait_file "$repo/e.pid"; child27=$(cat "$repo/e.pid" 2>/dev/null)
@@ -704,7 +713,7 @@ fi
 if [ "$HAVE_PS" -eq 1 ]; then
   # The command ends once the suite releases it after killing the supervisor,
   # and stop runs once the whole group is gone.
-  j16=$(newjob stale); ( tj run "$j16" -- bash -c 'end=$((SECONDS + 120)); while [ ! -e "$0" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.1; done' "$TEST_ROOT/stale.release" >/dev/null 2>&1 ) &
+  j16=$(newjob stale); ( tj run "$j16" -- bash -c "$release_wait" "$TEST_ROOT/stale.release" >/dev/null 2>&1 ) &
   if ! wait_launched "$j16"; then fail "a lost job whose group is already gone is not-running (the launch did not open: $(launch_why "$j16"))"
   else
     pg16=$(meta "$j16" pgid); kill_supervisor "$j16"; : > "$TEST_ROOT/stale.release"

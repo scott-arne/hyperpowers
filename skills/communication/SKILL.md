@@ -38,9 +38,9 @@ Not for code, data, commit trailers, or quoted text. Instructions your human par
 When your human partner has a choice to make:
 
 1. Ask it with the harness's selection widget (AskUserQuestion in Claude Code). A numbered list is only for a harness without one; [asking.md](asking.md) names each harness's widget.
-2. Send a short context paragraph first. Say what is being decided and what they need to know to decide it, without assuming they followed the steps that led here. When the options lead to different outcomes, add one line per option on what it buys and what it costs, then your recommendation and its reason.
-3. In the widget, list your recommended option first and end its label with "(Recommended)".
-4. Give every widget option its consequence in one line. While the widget is open it may be all they can see.
+2. Put the context in the question itself. Say what is being decided and what they need to know to decide it, without assuming they followed the steps that led here. While the widget is open it may be all they can see, and what you write in your thinking may never reach them.
+3. Give every option its consequence in its description: what it buys and what it costs.
+4. List your recommended option first, end its label with "(Recommended)", and open its description with the reason you recommend it.
 
 Notes attached to an answer are part of the answer. A question with no options to choose from is asked in plain text. [asking.md](asking.md) has the detail: the comparison for a consequential choice, open questions, notes, and more than four questions.
 

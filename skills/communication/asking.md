@@ -43,6 +43,8 @@ neither into the other.
 If the options differ only in what they are called — a name, an ordering, a
 wording — ask directly. There is nothing to compare.
 
+Rules 2 to 4 of the asking section in [SKILL.md](SKILL.md) still hold for the widget that follows this message: its question and option descriptions carry the decision, each option's cost and your recommendation in short form, because while it is open it may be all your human partner can see.
+
 ## Open Questions
 
 A question with no fixed options (a name, a number, what they want a screen to show) is asked in plain text with no widget. Say in the same sentence what the answer will be used for.
@@ -53,4 +55,4 @@ The widget lets your human partner attach notes to the option they pick. The not
 
 ## More Than Four Questions
 
-The widget carries four questions per call. With more, ask first the questions whose answers the others depend on, then the rest in a second call, each call after its own context paragraph. Short independent questions can share a call; a question whose options depend on another's answer waits for that answer.
+The widget carries four questions per call. With more, ask first the questions whose answers the others depend on, then the rest in a second call, each call's questions standing on their own. Short independent questions can share a call; a question whose options depend on another's answer waits for that answer.

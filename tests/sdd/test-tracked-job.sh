@@ -199,8 +199,8 @@ fi
 # child must open first. An env shim on the supervisor's PATH stands in for a
 # slow process start (the child is `exec env TRACKED_JOB_DIR=... bash -c ...`).
 # Its cancel mode stands in for the command's own test before exec: it takes
-# the barrier, then exits 97 once the job's stop-request exists, as that test
-# does on finding one.
+# the barrier, then exits 97 once the job's stop-request exists, writing the
+# cancelled acknowledgement first, as that test does on finding one.
 envshim="$TEST_ROOT/envshim"; mkdir -p "$envshim"
 cat > "$envshim/env" <<'SHIM'
 #!/usr/bin/env bash
@@ -214,7 +214,7 @@ case "$1" in
         d=${1#TRACKED_JOB_DIR=}
         exec 3< "$d/go"; read -r _ <&3; : > "$TJ_TEST_CHILD_READ"
         end=$((SECONDS + 120)); while [ "$SECONDS" -lt "$end" ] && [ ! -e "$d/stop-request" ]; do /bin/sleep 0.1; done
-        exit 97 ;;
+        : > "$d/cancelled"; exit 97 ;;
     esac ;;
 esac
 exec /usr/bin/env "$@"
@@ -302,6 +302,21 @@ else
   touch "$TEST_ROOT/release-z"; wait_file "$TEST_ROOT/jz.rc"
   out=$(cat "$TEST_ROOT/jz.out" 2>/dev/null); rc=$(cat "$TEST_ROOT/jz.rc" 2>/dev/null)
   if [ "$rc" = 0 ] && [ "$out" = "status=stopped" ] && [ "$(meta "$jz" state)" = stopped ] && [ "$(cat "$jz/exit" 2>/dev/null)" = 97 ] && [ "$(grep -c "^job s1 .*: stop-after-barrier stopped jobdir=$jz\$" "$ws/progress.md")" = 1 ] && [ ! -e "$repo/stopz-ran.txt" ]; then pass "a stop the command catches after the barrier ends the job stopped and the command never runs"; else fail "a stop the command catches after the barrier ends the job stopped and the command never runs (rc=$rc: $out, $(launch_why "$jz"), exit=$(cat "$jz/exit" 2>/dev/null), ledger=$(grep -c "jobdir=$jz\$" "$ws/progress.md"), ran=$([ -e "$repo/stopz-ran.txt" ] && echo yes || echo no))"; fi
+fi
+# A command's own 97 is not a cancellation even when a stop-request lands after
+# the supervision loop's last look: only the pre-exec test's acknowledgement
+# marks a cancellation. No env shim here, so the real command runs and exits 97
+# by itself while the post-barrier hold keeps the supervisor out of the loop.
+j97s=$(newjob own-97-late-stop)
+( HYPERPOWERS_TEST_HOLD_AFTER_BARRIER="$TEST_ROOT/release-97s" tj run "$j97s" -- bash -c 'exit 97' >/dev/null 2>&1 ) &
+if ! wait_meta "$j97s" run_pid; then fail "a command's own 97 stays an exit when a stop-request lands after the supervisor's last look (no run_pid: $(launch_why "$j97s"))"
+else
+  wait_gone "$(meta "$j97s" pid)" || fail "precondition: the command exited on its own while the supervisor was held"
+  [ ! -e "$j97s/exit" ] || fail "precondition: the supervisor was still held when the command had gone"
+  : > "$j97s/stop-request"
+  touch "$TEST_ROOT/release-97s"
+  out=$(tj wait "$j97s" --max-ms 120000)
+  if [ "$out" = "status=exited code=97" ] && [ "$(meta "$j97s" state)" = exited ] && [ ! -e "$j97s/cancelled" ] && [ "$(grep -c "^job s1 .*: own-97-late-stop exited code=97 jobdir=$j97s\$" "$ws/progress.md")" = 1 ]; then pass "a command's own 97 stays an exit when a stop-request lands after the supervisor's last look"; else fail "a command's own 97 stays an exit when a stop-request lands after the supervisor's last look ($out, state=$(meta "$j97s" state), cancelled=$([ -e "$j97s/cancelled" ] && echo yes || echo no), ledger=$(grep -c "jobdir=$j97s\$" "$ws/progress.md"))"; fi
 fi
 # Exit 97 alone is not a stop: with no stop-request, a command's own 97 is
 # recorded as the exit it is.

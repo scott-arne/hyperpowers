@@ -284,7 +284,7 @@ abort_launch() { # <reason>
   # metadata goes first and the launch lock last, so a retry that races this
   # abort never finds a directory that is only half cleaned.
   meta_set "$RUN_DIR" "state=allocated" "launch_error=$1 at $(utc_ms)" >/dev/null 2>&1
-  rm -f "$RUN_DIR/go" "$RUN_DIR/stop-request" 2>/dev/null
+  rm -f "$RUN_DIR/go" "$RUN_DIR/stop-request" "$RUN_DIR/cancelled" 2>/dev/null
   rmdir "$RUN_DIR/launch.lock" 2>/dev/null
   echo "status=error"; exit 2
 }
@@ -326,7 +326,7 @@ cmd_run() {
   # was aborted earlier, not a cancellation of this one. This launch's own
   # cancellation arrives through the trap below, which writes a fresh marker;
   # a signal that landed before it is still held in the flag.
-  rm -f "$dir/stop-request" 2>/dev/null
+  rm -f "$dir/stop-request" "$dir/cancelled" 2>/dev/null
   trap 'RUN_PENDING_STOP=1; { : > "$RUN_DIR/stop-request"; } 2>/dev/null' TERM INT HUP
   rm -f "$dir/go" 2>/dev/null
   mkfifo "$dir/go" 2>/dev/null || abort_launch "the launch barrier could not be created"
@@ -336,7 +336,7 @@ cmd_run() {
   # stop that arrives while the barrier is opening still catches it. The gap
   # left is the one between that test and exec, which the group sweep covers:
   # by then the command is running and a stop is a stop, not a cancellation.
-  ( exec env "TRACKED_JOB_DIR=$dir" bash -c 'read -r _ < "$0/go" || exit 97; if [ -e "$0/stop-request" ]; then exit 97; fi; exec "$@"' "$dir" "$@" ) >> "$dir/out.log" 2>&1 &
+  ( exec env "TRACKED_JOB_DIR=$dir" bash -c 'read -r _ < "$0/go" || exit 97; if [ -e "$0/stop-request" ]; then : > "$0/cancelled"; exit 97; fi; exec "$@"' "$dir" "$@" ) >> "$dir/out.log" 2>&1 &
   RUN_PID=$!; RUN_PGID=$RUN_PID
   set +m
   cmd_json=$(node -e 'process.stdout.write(JSON.stringify(process.argv.slice(1)))' "$@")
@@ -414,12 +414,12 @@ cmd_run() {
   # after. (conclude keeps them ignored under hp_lock's own traps.)
   trap '' TERM INT HUP
   # The command's last test before exec exits 97 on a standing stop-request,
-  # without running. The stop subcommand writes that file with no signal, and
-  # one that lands after the barrier loop's last test, or between the
-  # supervision loop's test and its next look, can reach the command first:
-  # the command is gone before the supervisor sweeps, and nothing above marked
-  # the job stopped. A 97 with the request standing is that stop.
-  if [ "$code" -eq 97 ] && [ "$RUN_STOPPED" -eq 0 ] && [ -e "$dir/stop-request" ]; then RUN_STOPPED=1; fi
+  # without running, and records that in cancelled first. A stop can land after
+  # the barrier loop's last test, or between the supervision loop's test and
+  # its next look, and reach the command before the supervisor sweeps, so
+  # nothing above marked the job stopped. The acknowledgement decides, not the
+  # request: a request can land after the command ran and exited 97 itself.
+  if [ "$code" -eq 97 ] && [ "$RUN_STOPPED" -eq 0 ] && [ -e "$dir/cancelled" ]; then RUN_STOPPED=1; fi
   finish_run "$code"
 }
 

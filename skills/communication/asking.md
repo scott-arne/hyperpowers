@@ -35,10 +35,12 @@ That message has three parts, in this order:
    not.
 3. **Your recommendation**, and the reason you hold it.
 
-Send that message. Then ask with the normal selection widget — short labels,
-one line of description each, your recommended option first. The message is
-how they decide; the widget is how they answer. You send both, and you fold
-neither into the other.
+Send that message. Then ask with the normal selection widget, and make it
+stand on its own as the asking rules in [SKILL.md](SKILL.md) say: its
+question names the decision, each option's description says in a line what
+it buys and what it costs, and your recommended option comes first with its
+reason. The message is where they compare; the widget is where they answer,
+and while it is open it may be all they can see. You send both.
 
 If the options differ only in what they are called — a name, an ordering, a
 wording — ask directly. There is nothing to compare.
@@ -53,4 +55,4 @@ The widget lets your human partner attach notes to the option they pick. The not
 
 ## More Than Four Questions
 
-The widget carries four questions per call. With more, ask first the questions whose answers the others depend on, then the rest in a second call, each call after its own context paragraph. Short independent questions can share a call; a question whose options depend on another's answer waits for that answer.
+The widget carries four questions per call. With more, ask first the questions whose answers the others depend on, then the rest in a second call, each call's questions standing on their own. Short independent questions can share a call; a question whose options depend on another's answer waits for that answer.

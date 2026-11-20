@@ -241,9 +241,9 @@ Write the table to the ledger. Then present everything it surfaced to your
 human partner as ONE batched question — each finding beside the plan text
 that mandates it, asking which governs — before execution begins, not one
 interrupt per discovery mid-plan. Each finding is a decision with
-consequences downstream, so it gets the shape communication's asking.md
+consequences downstream, so ask it as communication's asking.md
 (Deciding Together) describes: the conflict and what each resolution
-costs in chat, then the selection widget to collect the answers. If the scan
+costs in chat, then the selection widget, each question naming its finding. If the scan
 is clean, proceed without comment. The review loop remains the net for
 conflicts that only emerge from implementation.
 

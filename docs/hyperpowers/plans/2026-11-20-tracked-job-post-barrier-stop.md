@@ -4,6 +4,8 @@
 
 **Spec:** none
 
+Correction (2026-11-20): Task 1's reclassification keys on a `cancelled` acknowledgement that the command's pre-exec test writes, not on the standing `stop-request` described below. The Codex task-gate round 1 found that the stop-request key misclassifies a natural 97 that has a concurrent stop; the fix is 12f95a2e. Task 2 Step 4 runs each spelling mutant up to 3 times rather than once, which is the human partner's decision, because a one-second wait requests no sleep in about 20% of runs.
+
 **Goal:** A stop that the launching command catches in its own pre-exec test is recorded as a stop, whenever it lands (Task 1). The bounded-wait check fails on every way of spelling a sleep that its sum cannot read (Task 2).
 
 **Architecture:** `tracked-job run` releases the command through a FIFO barrier. The command's last act before `exec` is `if [ -e "$0/stop-request" ]; then exit 97; fi` (`tracked-job:339`). `tracked-job stop` writes `stop-request` and sends no signal (`tracked-job:595`).

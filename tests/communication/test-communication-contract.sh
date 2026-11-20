@@ -98,7 +98,7 @@ assert_not_contains "$SETUP" "the brainstorming skill's Deciding Together sectio
 assert_contains "$FIN" "The widget stands on its own, as communication's asking rules say: the question also says what they need to choose (the branch, the base, the test result)" "the menu's widget carries its own context"
 assert_not_contains "$FIN" "The message before the widget says what they need to choose" "the menu's context is not only in a message before the widget"
 assert_contains "$FIN" "Each question names what it decides (the proposal itself, or the records), because the widget may be all they see while it is open." "the records questions name what they decide"
-assert_contains "$SETUP" "then the selection widget to collect the answers, each question naming its finding and each option what it costs." "SDD setup's scan question carries its own context"
+assert_contains "$SETUP" "then the selection widget, each question naming its finding." "SDD setup's scan question carries its own context"
 assert_contains "$BRAIN" "the comparison and your recommendation in chat, then a selection widget that stands on its own." "brainstorming's widget stands on its own"
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

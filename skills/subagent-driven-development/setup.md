@@ -242,8 +242,8 @@ human partner as ONE batched question — each finding beside the plan text
 that mandates it, asking which governs — before execution begins, not one
 interrupt per discovery mid-plan. Each finding is a decision with
 consequences downstream, so ask it as communication's asking.md
-(Deciding Together) describes: the conflict and what each resolution
-costs in chat, then the selection widget, each question naming its finding. If the scan
+(Deciding Together) describes: each question names its finding, and each
+option says what that resolution costs. If the scan
 is clean, proceed without comment. The review loop remains the net for
 conflicts that only emerge from implementation.
 

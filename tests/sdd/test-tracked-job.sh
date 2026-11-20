@@ -198,10 +198,25 @@ fi
 # The launch barrier: the supervisor releases the command through a FIFO the
 # child must open first. An env shim on the supervisor's PATH stands in for a
 # slow process start (the child is `exec env TRACKED_JOB_DIR=... bash -c ...`).
+# Its cancel mode stands in for the command's own test before exec: it takes
+# the barrier, then exits 97 once the job's stop-request exists, as that test
+# does on finding one.
 envshim="$TEST_ROOT/envshim"; mkdir -p "$envshim"
 cat > "$envshim/env" <<'SHIM'
 #!/usr/bin/env bash
-case "$1" in TRACKED_JOB_DIR=*) case "${TJ_TEST_ENV_MODE:-}" in late) /bin/sleep 7 ;; die) [ -z "${TJ_TEST_CHILD_DIED:-}" ] || : > "$TJ_TEST_CHILD_DIED"; exit 1 ;; hang) /bin/sleep 120 ;; esac ;; esac
+case "$1" in
+  TRACKED_JOB_DIR=*)
+    case "${TJ_TEST_ENV_MODE:-}" in
+      late) /bin/sleep 7 ;;
+      die) [ -z "${TJ_TEST_CHILD_DIED:-}" ] || : > "$TJ_TEST_CHILD_DIED"; exit 1 ;;
+      hang) /bin/sleep 120 ;;
+      cancel)
+        d=${1#TRACKED_JOB_DIR=}
+        exec 3< "$d/go"; read -r _ <&3; : > "$TJ_TEST_CHILD_READ"
+        end=$((SECONDS + 120)); while [ "$SECONDS" -lt "$end" ] && [ ! -e "$d/stop-request" ]; do /bin/sleep 0.1; done
+        exit 97 ;;
+    esac ;;
+esac
 exec /usr/bin/env "$@"
 SHIM
 chmod +x "$envshim/env"
@@ -266,6 +281,34 @@ else
     if [ "$rc" -eq 0 ] && [ "$out" = "status=stopped" ] && [ "$(meta "$jy" state)" = stopped ] && [ ! -e "$repo/stopy-ran.txt" ]; then pass "a stop after the child died at the barrier ends the job stopped and the command never runs"; else fail "a stop after the child died at the barrier ends the job stopped and the command never runs (rc=$rc: $out, $(launch_why "$jy"), ran=$([ -e "$repo/stopy-ran.txt" ] && echo yes || echo no))"; fi
   fi
 fi
+# A stop that lands after the barrier loop's last test reaches the command
+# first: its own test before exec finds the stop-request and exits 97, and the
+# command never runs. When that exit comes before the supervision loop's first
+# look, the supervisor has swept nothing, so it has to read the 97 and the
+# standing request as the stop they are. The cancel shim takes the barrier and
+# waits for the request; the post-barrier hold keeps the supervisor out of the
+# supervision loop until the command has gone and been reaped.
+jz=$(newjob stop-after-barrier)
+( PATH="$envshim:$PATH" TJ_TEST_ENV_MODE=cancel TJ_TEST_CHILD_READ="$TEST_ROOT/read-z" HYPERPOWERS_TEST_HOLD_AFTER_BARRIER="$TEST_ROOT/release-z" tj run "$jz" -- bash -c 'echo ran > stopz-ran.txt' >/dev/null 2>&1 ) &
+if ! wait_meta "$jz" run_pid || ! wait_file "$TEST_ROOT/read-z"; then fail "a stop the command catches after the barrier ends the job stopped and the command never runs (the shim never took the barrier: $(launch_why "$jz"))"
+else
+  # The supervisor removes the barrier FIFO just before the post-barrier hold,
+  # so the FIFO's absence means it has left the barrier loop.
+  end=$((SECONDS + WAIT_CEILING_S)); while [ -e "$jz/go" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.1; done
+  [ ! -e "$jz/go" ] || fail "precondition: the supervisor left the barrier loop before the stop"
+  ( TRACKED_JOB_STOP_WAIT_S=$WAIT_CEILING_S tj stop "$jz" > "$TEST_ROOT/jz.out" 2>&1; echo $? > "$TEST_ROOT/jz.rc.tmp"; mv "$TEST_ROOT/jz.rc.tmp" "$TEST_ROOT/jz.rc" ) &
+  wait_gone "$(meta "$jz" pid)" || fail "precondition: the command exited on the stop-request while the supervisor was held"
+  [ ! -e "$jz/exit" ] || fail "precondition: the supervisor was still held when the command had gone"
+  touch "$TEST_ROOT/release-z"; wait_file "$TEST_ROOT/jz.rc"
+  out=$(cat "$TEST_ROOT/jz.out" 2>/dev/null); rc=$(cat "$TEST_ROOT/jz.rc" 2>/dev/null)
+  if [ "$rc" = 0 ] && [ "$out" = "status=stopped" ] && [ "$(meta "$jz" state)" = stopped ] && [ "$(cat "$jz/exit" 2>/dev/null)" = 97 ] && [ "$(grep -c "^job s1 .*: stop-after-barrier stopped jobdir=$jz\$" "$ws/progress.md")" = 1 ] && [ ! -e "$repo/stopz-ran.txt" ]; then pass "a stop the command catches after the barrier ends the job stopped and the command never runs"; else fail "a stop the command catches after the barrier ends the job stopped and the command never runs (rc=$rc: $out, $(launch_why "$jz"), exit=$(cat "$jz/exit" 2>/dev/null), ledger=$(grep -c "jobdir=$jz\$" "$ws/progress.md"), ran=$([ -e "$repo/stopz-ran.txt" ] && echo yes || echo no))"; fi
+fi
+# Exit 97 alone is not a stop: with no stop-request, a command's own 97 is
+# recorded as the exit it is.
+j97=$(newjob own-97)
+tj run "$j97" -- bash -c 'exit 97' >/dev/null 2>&1
+out=$(tj wait "$j97" --max-ms 120000); rc=$?
+if [ "$rc" -eq 1 ] && [ "$out" = "status=exited code=97" ] && [ "$(meta "$j97" state)" = exited ] && [ "$(grep -c "^job s1 .*: own-97 exited code=97 jobdir=$j97\$" "$ws/progress.md")" = 1 ]; then pass "a command that exits 97 with no stop requested is recorded as an exit, not a stop"; else fail "a command that exits 97 with no stop requested is recorded as an exit, not a stop (rc=$rc: $out, state=$(meta "$j97" state))"; fi
 # the finish window: the command is already gone, so a signal must not cost the
 # record. The workspace lock is held while the supervisor tries to write it.
 # The supervisor's first look at that lock is hp_lock_stale's find on it,

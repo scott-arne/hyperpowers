@@ -1848,11 +1848,159 @@ git commit -m "feat(hooks): refuse a widget question with no context paragraph b
 ```
 
 
+### Task 17: The asking guard names visible text and refuses twice
+
+**Risk tier:** standard — changes when a PreToolUse hook refuses a tool call in every Claude Code session
+
+**Depends on:** Task 16
+
+Correction (2026-11-20): Task 4 attempt 2's second treatment smoke (`asking-consequential-choice-claude-auto-20261120T054105Z-57ea`) showed the guard sees the call in time (log reason `no-context`, which resolves Task 16's Unknown), and showed two gaps. The agent answered the refusal by writing its context paragraph in a thinking block, which your human partner does not see, because the refusal says "in chat" without saying that thinking does not count. Then it asked again, and the one-refusal limit let the retry through with no paragraph. This task makes the refusal name visible reply text and lets the guard refuse twice in a row before a retry passes.
+
+**Files:**
+- Modify: `hooks/lib/ask-guard.mjs`
+- Modify: `hooks/lib/ask-guard.test.mjs`
+
+**Interfaces:**
+- Consumes: Task 16's module as merged.
+- Produces: `MAX_REFUSALS` (2) exported from `hooks/lib/ask-guard.mjs`; `precedingText` returns `{ found, words, capped, refusals }` (the count of this guard's refusals immediately before the call, at most `MAX_REFUSALS`) in place of `afterRefusal`; `decide` reason `after-refusals` replaces `after-refusal`. `REFUSAL` still begins `hyperpowers asking guard: before this question, write your human partner a short context paragraph` (the wrapper suite greps that prefix).
+
+- [ ] **Step 1: Change the tests first**
+
+In `hooks/lib/ask-guard.test.mjs`:
+
+Import `MAX_REFUSALS` alongside the existing imports from `./ask-guard.mjs`.
+
+Replace the test `'a retry straight after the guard refused passes, once'` with these two:
+
+```js
+test('a retry straight after one refusal is refused again', () => {
+  const e = env();
+  write(e, [prompt('fix'), thought(words(60)), call('a1', 'AskUserQuestion'), result('a1', REFUSAL), thought(words(60)), call('toolu_ask', 'AskUserQuestion')]);
+  assert.ok(denied(run(e)));
+  assert.equal(log(e)[0].reason, 'no-context');
+});
+
+test('after MAX_REFUSALS refusals in a row the next attempt passes', () => {
+  const e = env();
+  assert.equal(MAX_REFUSALS, 2);
+  write(e, [prompt('fix'), call('a1', 'AskUserQuestion'), result('a1', REFUSAL), call('a2', 'AskUserQuestion'), result('a2', REFUSAL), call('toolu_ask', 'AskUserQuestion')]);
+  assert.equal(run(e).stdout, '');
+  assert.equal(log(e)[0].reason, 'after-refusals');
+});
+```
+
+Add one test after them:
+
+```js
+test('the refusal says the paragraph must be visible reply text, not thinking', () => {
+  assert.ok(REFUSAL.startsWith(`${MARKER} before this question, write your human partner a short context paragraph`));
+  assert.match(REFUSAL, /visible text in your reply/);
+  assert.match(REFUSAL, /thinking does not reach them/);
+});
+```
+
+In the test `'decide never allows explicitly'`, replace the array element `{ found: true, afterRefusal: true }` with `{ found: true, refusals: MAX_REFUSALS }`.
+
+- [ ] **Step 2: Run them to see them fail**
+
+Run: `node --test hooks/lib/ask-guard.test.mjs`
+Expected: FAIL in the three new or changed tests (`MAX_REFUSALS` is undefined, the one-refusal retry passes, the refusal text lacks the new phrases).
+
+- [ ] **Step 3: Change the module**
+
+In `hooks/lib/ask-guard.mjs`:
+
+Replace the header comment's last sentence pair, from `// A call is refused at most once in a row:` through `// still reaches its human partner.`, with:
+
+```js
+// A call is refused at most MAX_REFUSALS times in a row: when the records
+// before it are that many of this hook's own refusals with no paragraph since,
+// the next attempt passes, so a model that ignores the refusal still reaches
+// its human partner. One refusal was too few: a smoke session answered it by
+// writing the paragraph in a thinking block and asking again.
+```
+
+After `export const MIN_WORDS = 30;` add:
+
+```js
+export const MAX_REFUSALS = 2;
+```
+
+Replace the `REFUSAL` constant with:
+
+```js
+export const REFUSAL = `${MARKER} before this question, write your human partner a short context paragraph as visible text in your reply; text in your thinking does not reach them. Say what is being decided and what they need to know to decide it, without assuming they followed the steps that led here. When the options lead to different outcomes, add one line per option on what it buys and what it costs, then your recommendation and its reason. Then ask again with the same widget after that paragraph, your recommended option first with its label ending in "(Recommended)".`;
+```
+
+Replace the function `precedingText` (its leading comment included) with:
+
+```js
+// From the newest record back: find the assistant record that carries this
+// call, then count the words of every text block between it and the user
+// record before it (a tool result or a prompt). When that user record is
+// this hook's own refusal, keep walking to count refusals in a row, up to
+// MAX_REFUSALS; words are counted only after the newest one. Unparseable
+// lines, sidechain records and meta records are skipped; thinking blocks are
+// not chat.
+export function precedingText(linesNewestFirst, id) {
+  let found = false; let words = 0; let refusals = 0;
+  for (const l of linesNewestFirst) {
+    if (l === null) return { found, words, capped: true, refusals };
+    if (!l.trim()) continue;
+    let rec; try { rec = JSON.parse(l); } catch { continue; }
+    if (!rec || typeof rec !== 'object' || Array.isArray(rec) || rec.isSidechain || rec.isMeta) continue;
+    const content = Array.isArray(rec.message?.content) ? rec.message.content : [];
+    if (rec.type === 'assistant') {
+      let blocks = content;
+      if (!found) {
+        const at = content.findIndex((b) => b?.type === 'tool_use' && b.id === id);
+        if (at < 0) continue;
+        found = true; blocks = content.slice(0, at);
+      }
+      if (refusals === 0) for (const b of blocks) if (b?.type === 'text') words += countWords(b.text);
+      continue;
+    }
+    if (rec.type === 'user' && found) {
+      const refused = content.some((b) => b?.type === 'tool_result' && textOf(b.content).includes(MARKER));
+      if (!refused) return { found, words, capped: false, refusals };
+      refusals += 1;
+      if (refusals >= MAX_REFUSALS) return { found, words, capped: false, refusals };
+    }
+  }
+  return { found, words, capped: false, refusals };
+}
+```
+
+In `decide`, replace the line `if (t.afterRefusal) return { decision: 'allow', reason: 'after-refusal' };` with:
+
+```js
+  if (t.words >= MIN_WORDS) return { decision: 'allow', reason: 'context-sent' };
+  if ((t.refusals || 0) >= MAX_REFUSALS) return { decision: 'allow', reason: 'after-refusals' };
+```
+
+and delete the now-duplicate `context-sent` line that followed it, so the order is: hook-error, call-not-in-transcript, transcript-capped, context-sent, after-refusals, deny.
+
+- [ ] **Step 4: Run the tests**
+
+Run each in its own call:
+`node --test hooks/lib/ask-guard.test.mjs`
+`bash tests/hooks/test-ask-guard.sh`
+Expected: every test passes; the suite ends `STATUS: PASSED`.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add hooks/lib/ask-guard.mjs hooks/lib/ask-guard.test.mjs
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "fix(hooks): the asking guard names visible reply text and refuses twice"
+```
+
+
 ### Task 4: Stage 1 live evaluation
 
 **Risk tier:** standard — a 40-session campaign plus 60 print-mode runs over reviewed tooling; the result gates Stage 2
 
-**Depends on:** Task 3, Task 16
+**Depends on:** Task 3, Task 16, Task 17
 
 Correction (2026-11-20): attempt 1 of this task (treatment `2478fa27`, harness `404012a3`, launched 2026-11-19 23:39Z) failed the asking bar on its determinate runs alone (treatment 0 of 6, control 0 of 10) and was cut short at 23:52Z, when a network drop voided runs in flight and the controller session ended, killing the launcher. Your human partner decided on 2026-11-20 to add the asking guard (Task 16), to firm the fixture so every session reaches an ask (Step 2a), and to re-run Stage 1 on both arms as attempt 2. Attempt 1 is kept as evidence (Step 0) and none of its quorum runs counts toward attempt 2. Its 60 communication runs stand for Stage 1's comm cells, because Task 16 does not change `skills/` (Step 4 checks this). The steps below are attempt 2's; the attempt-1 notes in them say what differs from the first pass.
 
@@ -1928,7 +2076,7 @@ Run (outside the sandbox, with the live-run environment: `ANTHROPIC_MODEL=claude
 `cd /Users/johnss51/Development/agents/hyperpowers/evals && SUPERPOWERS_ROOT=/Users/johnss51/.cache/hyperpowers/usability-eval/arms/control bun run quorum run scenarios/asking-consequential-choice --coding-agent claude-auto --repeat 1 > evidence/2026-11-19-usability/logs/smoke-control-asking.log 2>&1`
 and the same with `arms/treatment` into `smoke-treatment-asking.log`.
 
-Attempt 2 adds one check on the treatment smoke: read `home/.cache/hyperpowers/ask-guard/*.jsonl` in its run's workspace (`results/workspaces/<run-id>/`). At least one line with a reason other than `call-not-in-transcript` resolves Task 16's Unknown. Only `call-not-in-transcript` lines, or no log while the transcript has an AskUserQuestion call, means the guard never saw the call: report that to your human partner with the transcript path before Step 4.
+Attempt 2's first smokes (both arms, then a second treatment smoke) ran before Task 17 and are kept as `logs/smoke-<arm>-asking-1.log` and `logs/smoke-treatment-asking-2.log`; they are not counted. After Task 17's merge-back, re-point the treatment arm to the new `usability` head (as in Step 1), write that head into `manifest-stage1.tsv`, and smoke the treatment once more. Attempt 2 adds one check on the treatment smoke: read `home/.cache/hyperpowers/ask-guard/*.jsonl` in its run's workspace (`results/workspaces/<run-id>/`). At least one line with a reason other than `call-not-in-transcript` resolves Task 16's Unknown. Only `call-not-in-transcript` lines, or no log while the transcript has an AskUserQuestion call, means the guard never saw the call: report that to your human partner with the transcript path before Step 4.
 
 Expected: both reach a verdict (`trials: P` or `trials: F`, not a setup or grader void). Read each `verdict.json` and the agent's first message: a fixture or check problem (setup failure, a pre-check failing, the agent unable to run the tests) is fixed in the scenario and committed before Step 4, and the smoke repeated; smoke runs are not counted.
 

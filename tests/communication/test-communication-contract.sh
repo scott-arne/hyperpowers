@@ -11,6 +11,7 @@ ASK="$REPO_ROOT/skills/communication/asking.md"
 BRAIN="$REPO_ROOT/skills/brainstorming/SKILL.md"
 FIN="$REPO_ROOT/skills/finishing-a-development-branch/SKILL.md"
 SETUP="$REPO_ROOT/skills/subagent-driven-development/setup.md"
+BOOT="$REPO_ROOT/skills/using-hyperpowers/SKILL.md"
 
 FAILURES=0
 pass() { echo "  [PASS] $1"; }
@@ -100,5 +101,13 @@ assert_not_contains "$FIN" "The message before the widget says what they need to
 assert_contains "$FIN" "Each question names what it decides (the proposal itself, or the records), because the widget may be all they see while it is open." "the records questions name what they decide"
 assert_contains "$SETUP" "then the selection widget, each question naming its finding." "SDD setup's scan question carries its own context"
 assert_contains "$BRAIN" "the comparison and your recommendation in chat, then a selection widget that stands on its own." "brainstorming's widget stands on its own"
+echo "Stage 1: the bootstrap"
+assert_contains "$BOOT" "## Asking Your Human Partner" "the bootstrap carries the asking rules"
+assert_contains "$BOOT" "ask it with your harness's selection widget (AskUserQuestion in Claude Code); a numbered list is only for a harness without one." "bootstrap: the widget"
+assert_contains "$BOOT" "Put the context in the question itself" "bootstrap: the context is in the question"
+assert_contains "$BOOT" "what you write in your thinking may never reach them" "bootstrap: thinking does not count"
+assert_contains "$BOOT" "Each option's description says what it buys and what it costs" "bootstrap: a consequence per option"
+assert_contains "$BOOT" "your recommended option comes first, its label ending \"(Recommended)\" and its description opening with the reason you recommend it." "bootstrap: recommended first, labelled, with its reason"
+assert_contains "$BOOT" "hyperpowers:communication has the detail" "bootstrap points at communication"
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

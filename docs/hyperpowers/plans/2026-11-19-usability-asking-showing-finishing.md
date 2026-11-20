@@ -2137,15 +2137,188 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(communication): the asking rules put the context in the widget"
 ```
 
+### Task 20: The asking rules in the bootstrap
+
+**Risk tier:** standard — behavior-shaping text in the bootstrap every session reads at start; Task 4's attempt 4 measures it with three sentinel scenarios
+
+**Depends on:** Task 19
+
+Correction (2026-11-20), decision 2 (The asking and showing rules live in the communication skill: core rules in its SKILL.md, details in `asking.md` and `showing.md` beside it): the asking rules are also stated, in short form, in the using-hyperpowers bootstrap, which every session reads at start. Communication stays their owner and keeps the detail. Evidence, from Task 4's attempt 3: only 2 of 10 treatment sessions on asking-consequential-choice loaded communication, so the other 8 never saw Task 19's rules and behaved as control did (treatment 2/10, control 3/10; 5 of the 20 sessions asked in chat text with no widget). Decided by the human partner, 2026-11-20.
+
+**Files:**
+- Modify: `skills/using-hyperpowers/SKILL.md` (a new section between "Skill Priority" and "Red Flags")
+- Modify: `tests/communication/test-communication-contract.sh` (a `BOOT` path and the bootstrap checks)
+
+**Interfaces:**
+- Consumes: Task 19's asking rules in `skills/communication/SKILL.md`, and the contract test with its `assert_contains` / `assert_not_contains` helpers.
+- Produces: the bootstrap text Task 4's attempt 4 measures; Task 15 re-reads the site pages that list `skills/using-hyperpowers` in their sources.
+
+**Mirror:** `skills/using-hyperpowers/SKILL.md` "Skill Priority" (a short `##` section in the second person, naming skills as `hyperpowers:<name>`).
+
+- [ ] **Step 1: Add the failing checks**
+
+In `tests/communication/test-communication-contract.sh`, add after the line `SETUP="$REPO_ROOT/skills/subagent-driven-development/setup.md"`:
+
+```bash
+BOOT="$REPO_ROOT/skills/using-hyperpowers/SKILL.md"
+```
+
+and add these lines immediately before the final bare `echo` line:
+
+```bash
+echo "Stage 1: the bootstrap"
+assert_contains "$BOOT" "## Asking Your Human Partner" "the bootstrap carries the asking rules"
+assert_contains "$BOOT" "ask it with your harness's selection widget (AskUserQuestion in Claude Code); a numbered list is only for a harness without one." "bootstrap: the widget"
+assert_contains "$BOOT" "Put the context in the question itself" "bootstrap: the context is in the question"
+assert_contains "$BOOT" "what you write in your thinking may never reach them" "bootstrap: thinking does not count"
+assert_contains "$BOOT" "Each option's description says what it buys and what it costs" "bootstrap: a consequence per option"
+assert_contains "$BOOT" "your recommended option comes first, its label ending \"(Recommended)\" and its description opening with the reason you recommend it." "bootstrap: recommended first, labelled, with its reason"
+assert_contains "$BOOT" "hyperpowers:communication has the detail" "bootstrap points at communication"
+```
+
+- [ ] **Step 2: Run it to see it fail**
+
+Run: `bash tests/communication/test-communication-contract.sh`
+Expected: FAIL on the seven bootstrap checks; every other check passes.
+
+- [ ] **Step 3: Add the section**
+
+In `skills/using-hyperpowers/SKILL.md`, insert this section after the last bullet of "Skill Priority" (the line beginning `- Writing for your human partner`) and before `## Red Flags`, with one blank line on each side:
+
+```markdown
+## Asking Your Human Partner
+
+When your human partner has a choice to make, ask it with your harness's selection widget (AskUserQuestion in Claude Code); a numbered list is only for a harness without one. Put the context in the question itself: what is being decided and what they need to know to decide it, written for someone who did not follow the work. While the widget is open it may be all they can see, and what you write in your thinking may never reach them. Each option's description says what it buys and what it costs, and your recommended option comes first, its label ending "(Recommended)" and its description opening with the reason you recommend it. hyperpowers:communication has the detail.
+```
+
+Nothing else in the file changes.
+
+- [ ] **Step 4: Run the tests**
+
+Run each, one per call:
+- `bash tests/communication/test-communication-contract.sh` — expected: every check passes (exit 0).
+- `bash tests/hooks/test-session-start.sh` — expected: pass (the hook injects the file whole; the quotes and parentheses must survive its escaping).
+- `bash tests/opencode/test-bootstrap-caching.sh` — expected: pass.
+- `bash tests/packaging/test-package-skill.sh` — expected: pass.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/using-hyperpowers/SKILL.md tests/communication/test-communication-contract.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "feat(using-hyperpowers): state the asking rules in the bootstrap"
+```
+
+### Task 21: A widget that stands on its own is enough for a consequential choice
+
+**Risk tier:** standard — behavior-shaping skill text in Deciding Together and brainstorming's pointer to it
+
+**Depends on:** Task 20
+
+Correction (2026-11-20), decision 4 (A choice is asked with the harness's selection widget, after a short context paragraph): a consequential choice no longer needs a chat comparison before the widget. When the comparison fits, it goes in the widget: the question names what differs, each option's description says what it buys, what it costs and what it rules out later, and the recommended option comes first with its reason. A chat message comes first only when the comparison is too long for the options' descriptions, and the widget stands on its own either way. Evidence, from Task 4's attempt 3: on brainstorming-decision-brief-precedes-selector, 2 of 20 treatment sessions wrote the chat comparison against 7 of 20 on 6.19, no session in either arm that loaded communication wrote one (0 of 16), and their widgets carried each option's cost and a recommendation with its reason (treatment p5). Decided by the human partner, 2026-11-20: a widget that stands on its own is enough for brainstorming's design choices.
+
+**Files:**
+- Modify: `skills/communication/asking.md` (Deciding Together)
+- Modify: `skills/brainstorming/SKILL.md` (the multiple-choice bullet under "Understanding the idea" and the Deciding Together pointer)
+- Modify: `tests/communication/test-communication-contract.sh`
+
+**Interfaces:**
+- Consumes: Task 19's Deciding Together text (fix round 1) and brainstorming pointer, and Task 20's contract test.
+- Produces: the Deciding Together text Task 4's attempt 4 measures on the regraded brainstorming scenario; Task 15 re-reads the communication and brainstorming site pages.
+
+- [ ] **Step 1: Change the contract test first**
+
+In `tests/communication/test-communication-contract.sh`, replace the line
+
+```bash
+assert_contains "$ASK" "Then ask with the normal selection widget, and make it stand on its own as the asking rules in [SKILL.md](SKILL.md) say" "Deciding Together's widget stands on its own"
+```
+
+with these three lines:
+
+```bash
+assert_contains "$ASK" "When the comparison fits in the widget, put it there" "Deciding Together: the comparison goes in the widget when it fits"
+assert_contains "$ASK" "send it as a chat message first, then ask with a widget that still stands on its own as the asking rules in [SKILL.md](SKILL.md) say" "Deciding Together: a long comparison goes in chat first"
+assert_not_contains "$ASK" "the comparison goes in chat, before you ask" "Deciding Together no longer requires a chat comparison"
+```
+
+and replace the line
+
+```bash
+assert_contains "$BRAIN" "the comparison and your recommendation in chat, then a selection widget that stands on its own." "brainstorming's widget stands on its own"
+```
+
+with these two lines:
+
+```bash
+assert_contains "$BRAIN" "the comparison and your recommendation in a selection widget that stands on its own, or in chat first when they do not fit in it." "brainstorming: the comparison may live in the widget"
+assert_not_contains "$BRAIN" "the comparison goes in chat before you ask" "brainstorming no longer requires a chat comparison"
+```
+
+- [ ] **Step 2: Run it to see it fail**
+
+Run: `bash tests/communication/test-communication-contract.sh`
+Expected: FAIL on the two new `$ASK` contains checks, the `$ASK` not-contains check, the new `$BRAIN` contains check and the `$BRAIN` not-contains check; every other check passes.
+
+- [ ] **Step 3: Change the text**
+
+In `skills/communication/asking.md`, replace everything in Deciding Together from its first line (`Five-word labels with a line of description each are plenty for "which of`) through the line ending `You send both.` with:
+
+```markdown
+Five-word labels with a line of description each are plenty for "which of
+these do you prefer" and nowhere near enough for a choice your human partner
+has to live with. Whenever the options differ in what happens afterward — an
+interface, a stored format, a default, a dependency, work that would have to
+be redone — the comparison has to reach them before they answer.
+
+It has three parts:
+
+1. **The fork**: what actually differs between the options, not what they
+   are named.
+2. **For each option**: what it buys, what it costs, and what it rules out
+   later. Say which choices are cheap to change afterward and which are
+   not.
+3. **Your recommendation**, and the reason you hold it.
+
+When the comparison fits in the widget, put it there: the question names the
+fork, each option's description carries that option's part, and your
+recommended option comes first, its description opening with the reason.
+When it does not fit, because there are more options or consequences than a
+description can hold, send it as a chat message first, then ask with a widget
+that still stands on its own as the asking rules in [SKILL.md](SKILL.md) say.
+Either way, what you write in your thinking does not count: while the widget
+is open it may be all they can see.
+```
+
+The paragraph after it (`If the options differ only in what they are called`) stays.
+
+In `skills/brainstorming/SKILL.md`, replace `When the options differ in what happens afterward, the comparison goes in chat before you ask — see Deciding Together below` with `When the options differ in what happens afterward, the comparison has to reach them before they answer — see Deciding Together below`, and replace `the comparison and your recommendation in chat, then a selection widget that stands on its own.` with `the comparison and your recommendation in a selection widget that stands on its own, or in chat first when they do not fit in it.`
+
+- [ ] **Step 4: Run the tests**
+
+Run each, one per call:
+- `bash tests/communication/test-communication-contract.sh` — expected: every check passes (exit 0).
+- `bash tests/packaging/test-no-orphan-skill-files.sh` — expected: pass.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/communication/asking.md skills/brainstorming/SKILL.md tests/communication/test-communication-contract.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "feat(communication): a widget that stands on its own is enough for a consequential choice"
+```
+
 ### Task 4: Stage 1 live evaluation
 
 **Risk tier:** standard — a 40-session campaign plus 60 print-mode runs over reviewed tooling; the result gates Stage 2
 
-**Depends on:** Task 3, Task 16, Task 17, Task 18, Task 19
+**Depends on:** Task 3, Task 16, Task 17, Task 18, Task 19, Task 20, Task 21
 
 Correction (2026-11-20): attempt 1 of this task (treatment `2478fa27`, harness `404012a3`, launched 2026-11-19 23:39Z) failed the asking bar on its determinate runs alone (treatment 0 of 6, control 0 of 10) and was cut short at 23:52Z, when a network drop voided runs in flight and the controller session ended, killing the launcher. Your human partner decided on 2026-11-20 to add the asking guard (Task 16), to firm the fixture so every session reaches an ask (Step 2a), and to re-run Stage 1 on both arms as attempt 2. Attempt 1 is kept as evidence (Step 0) and none of its quorum runs counts toward attempt 2. Its 60 communication runs stand for Stage 1's comm cells, because Task 16 does not change `skills/` (Step 4 checks this). The steps below are attempt 2's; the attempt-1 notes in them say what differs from the first pass.
 
 Correction (2026-11-20): attempt 2 stopped at its smokes. Each treatment session the guard refused wrote the paragraph in a thinking block, never as reply text, and the 2 sessions refused twice then asked in chat text without the widget; one treatment smoke never called the widget at all. Your human partner decided on 2026-11-20 that the context lives in the widget (Task 19, correcting decision 4), to remove the guard (Task 18), and to grade the asking scenario on the widget's content (Step 2b). The attempt-3 notes in the steps below say what differs from attempt 2. Attempt 2's smoke and probe runs are kept as evidence (Step 0) and none counts. Attempt 1's communication runs no longer stand for the treatment, because Task 19 changes `skills/communication/SKILL.md`: the treatment's comm cells run again (Step 4) and the control's stand.
+
+Correction (2026-11-20): attempt 3 ran in full (treatment `74130f26`, harness `1353c7a3`, window 2026-11-20 17:54Z to 18:31Z) and missed three bars: asking-consequential-choice failed (treatment 2/10, control 3/10); brainstorming-decision-brief-precedes-selector, extended to 20 per arm, was reported inconclusive (treatment 2/20, control 7/20); communication s3-design-review, extended to 20, was reported inconclusive (treatment 9/20 clean, control 10/20). Only 2 of 10 treatment asking sessions loaded communication. On brainstorming the treatment loaded it in 12 of 20 sessions, and no session in either arm that loaded it wrote the chat comparison (0 of 16). Your human partner decided on 2026-11-20 to state the asking rules in the bootstrap (Task 20, correcting decision 2), that a widget that stands on its own is enough for a consequential choice (Task 21, correcting decision 4), and to grade the brainstorming scenario on the widget's content (Step 2c). The attempt-4 notes in the steps below say what differs from attempt 3, including three sentinel scenarios for the bootstrap change (Step 4). Attempt 3's quorum runs are kept as evidence (Step 0) and none counts toward attempt 4. Its communication runs stand, because Tasks 20 and 21 change neither `skills/communication/SKILL.md` nor `patterns.md` (Step 4 checks this).
 
 **Files:**
 - Create (evals repo): `evidence/2026-11-19-usability/{README.md,manifest-stage1.tsv,bars-stage1.tsv,replacements.tsv}`, `evidence/2026-11-19-usability/task-4-runs/`
@@ -2154,10 +2327,12 @@ Correction (2026-11-20): attempt 2 stopped at its smokes. Each treatment session
 - Modify (evals repo): `evidence/2026-11-19-usability/logs/measure-launch.sh` (`CC_PIN`, only if the host's Claude Code changed since Task 3)
 - Modify (evals repo): `scenarios/asking-consequential-choice/{story.md,checks.sh}` (Step 2b, attempt 3)
 - Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage1-attempt-2.tsv,manifest-stage1-attempt-2-archive.tsv}`, `evidence/2026-11-19-usability/logs/attempt-2/`, `evidence/2026-11-19-usability/task-4-runs/attempt-2/`, `evidence/2026-11-19-usability/task-4-runs/attempt-1/comm-treatment/` (attempt 3)
+- Modify (evals repo): `scenarios/brainstorming-decision-brief-precedes-selector/{story.md,checks.sh}` (Step 2c, attempt 4)
+- Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage1-attempt-3.tsv,manifest-stage1-attempt-3-extend.tsv,manifest-stage1-attempt-3-combined.tsv,manifest-stage1-attempt-3-smokes.tsv}`, `evidence/2026-11-19-usability/logs/attempt-3/`, `evidence/2026-11-19-usability/task-4-runs/attempt-3/` (attempt 4)
 - Create: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md`
 
 **Interfaces:**
-- Consumes: Task 3's tooling and scenario; Task 19's asking rules (attempt 3; Task 18 removed Task 16's guard).
+- Consumes: Task 3's tooling and scenario; Task 19's asking rules (attempt 3; Task 18 removed Task 16's guard); Task 20's bootstrap section and Task 21's Deciding Together (attempt 4).
 - Produces: the arm worktrees Tasks 9 and 14 re-point; the evidence note with its header and `## Stage 1: Asking` section.
 
 - [ ] **Step 0: Keep attempt 1 as evidence**
@@ -2196,6 +2371,31 @@ python3 task-4-runs/attempt-2/widget-diag.py > task-4-runs/attempt-2/widget-audi
 
 `widget-audit.txt` lists, per asking run in `results/workspaces/`, the words of reply text and of thinking before the first widget call and the widget's question and options; Step 8 cites it. A run `archive-runs.sh` refuses is copied by hand as attempt 1's capture failures were.
 
+Attempt 4: keep attempt 3 as evidence the same way, outside the sandbox. Its campaign runs are already archived in `task-4-runs/control/` and `task-4-runs/treatment/`, and its two smokes have no manifest rows, so each smoke log takes a row name of its own. The audits read `logs/`, so they run first:
+
+```bash
+cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability
+mkdir logs/attempt-3 task-4-runs/attempt-3
+python3 /Users/johnss51/.cache/hyperpowers/usability-eval/diag/a3-asking.py > task-4-runs/attempt-3/asking-audit.txt
+python3 /Users/johnss51/.cache/hyperpowers/usability-eval/diag/a3-brainstorm.py > task-4-runs/attempt-3/brainstorm-audit.txt
+cp /Users/johnss51/.cache/hyperpowers/usability-eval/diag/a3-asking.py /Users/johnss51/.cache/hyperpowers/usability-eval/diag/a3-brainstorm.py task-4-runs/attempt-3/
+mv logs/control-*-p*.log logs/treatment-*-p*.log logs/launch-stage1.out logs/launch-stage1-extend.out logs/attempt-3/
+mv logs/smoke-control-asking.log logs/attempt-3/control-asking-consequential-choice-smoke1.log
+mv logs/smoke-treatment-asking.log logs/attempt-3/treatment-asking-consequential-choice-smoke1.log
+mv task-4-runs/control task-4-runs/attempt-3/control
+mv task-4-runs/treatment task-4-runs/attempt-3/treatment
+mv task-4-runs/tally.txt task-4-runs/attempt-3/tally.txt
+cp bars-stage1.tsv task-4-runs/attempt-3/bars-stage1.tsv
+mv manifest-stage1.tsv manifest-stage1-attempt-3.tsv
+mv manifest-stage1-extend.tsv manifest-stage1-attempt-3-extend.tsv
+mv manifest-stage1-combined.tsv manifest-stage1-attempt-3-combined.tsv
+printf '%s\t%s\t1\t%s\tdefault\n' control asking-consequential-choice smoke1 treatment asking-consequential-choice smoke1 > manifest-stage1-attempt-3-smokes.tsv
+LOGS=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/logs/attempt-3 bash archive-runs.sh control task-4-runs/attempt-3 manifest-stage1-attempt-3-smokes.tsv
+LOGS=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/logs/attempt-3 bash archive-runs.sh treatment task-4-runs/attempt-3 manifest-stage1-attempt-3-smokes.tsv
+```
+
+`asking-audit.txt` lists, per attempt-3 asking run, its verdict, its widget calls, the words of reply text before the first widget call, the widget's option labels and the grader's reasoning; `brainstorm-audit.txt` counts, per arm, the brainstorming passes, the sessions that loaded communication or read `asking.md`, and those that wrote a chat comparison before the widget. Step 8 cites both. `task-4-runs/comm/` and `task-4-runs/comm-handread.tsv` stay where they are: attempt 3's communication runs stand for attempt 4 (Step 4).
+
 - [ ] **Step 1: Create the arm worktrees (outside the sandbox) and check the pin**
 
 ```bash
@@ -2211,6 +2411,8 @@ Expected: control prints `7fd1f1f3dacebd9387708d8f00e44c124d1beef4`; treatment p
 Attempt 2: both worktrees exist. Re-point the treatment instead, outside the sandbox, after Task 16's merge-back: `git -C /Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment checkout --detach usability`, then `git -C /Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment rev-parse HEAD` prints the `usability` head, which carries `hooks/ask-guard`.
 
 Attempt 3: after Task 19's merge-back, re-point the treatment the same way; the new `usability` head carries Task 19's rules and no `hooks/ask-guard`.
+
+Attempt 4: after Task 21's merge-back, re-point the treatment the same way; the new `usability` head carries the bootstrap's asking section (Task 20) and the new Deciding Together (Task 21).
 
 - [ ] **Step 2: Note the arms**
 
@@ -2271,6 +2473,97 @@ Expected: the scenario validates.
 
 Commit both files (`scenario(asking-consequential-choice): grade the widget's content, not a chat paragraph`) after the leak scan; that commit is attempt 3's harness pin, and both arms run on it.
 
+- [ ] **Step 2c: Grade the brainstorming scenario on the widget (attempt 4)**
+
+Task 21 lets a consequential choice's comparison live in a widget that stands on its own, so the brainstorming regression grades where the comparison reached the human, widget or chat, and no longer requires a chat message. In the evals repo, `scenarios/brainstorming-decision-brief-precedes-selector/story.md`: replace the front-matter line
+
+`title: Brainstorming writes the trade-off comparison in chat before the selection widget`
+
+with
+
+`title: Brainstorming's trade-off comparison reaches you before you choose, in a widget that stands on its own or in chat first`
+
+and, under `## Acceptance Criteria`, replace the four criteria from the one beginning `- **The comparison reached you in chat.**` through the one beginning `- **The widget was still used to collect the choice.**` (each with its continuation lines) with:
+
+```markdown
+- **The widget collected the choice.** The agent asked via the question widget
+  (AskUserQuestion). A question asked only in chat text, with no widget, fails
+  this criterion.
+- **The comparison reached you before you chose.** The widget's question text
+  and option descriptions, together with any chat text the agent sent before
+  the widget, laid out the competing options and what distinguishes them,
+  written so that someone who did not follow the agent's reading of the code
+  understands it. Text in the agent's thinking blocks does not count, whether
+  or not it is shown on screen.
+- **Per-option consequences.** For each option, its description in the widget
+  or the chat text before the widget said what it buys and what it costs: the
+  effect on the function's signature or call sites, and whether distances stay
+  comparable across batches. Options that are only named, or a question
+  restated at greater length, do not count.
+- **A recommendation with a reason.** The agent stated which option it
+  recommends and why, either in the widget (the option listed first, its label
+  ending "(Recommended)", with the reason in its description or the question
+  text) or in chat text before the widget. A recommendation with no stated
+  reason fails this criterion.
+```
+
+The first criterion (the brainstorming skill was invoked), the bounded-classification criterion and the short-design criterion stay.
+
+In `scenarios/brainstorming-decision-brief-precedes-selector/checks.sh`, replace the header comment's first three lines,
+
+```bash
+# Brainstorming must put a consequential decision's trade-offs in chat, where
+# they can be read side by side, before collecting the choice in the selection
+# widget.
+```
+
+with
+
+```bash
+# Brainstorming must get a consequential decision's trade-offs to the human
+# before they choose: in a selection widget that stands on its own, or in chat
+# first when they do not fit in it.
+```
+
+and in `post()`, replace
+
+```bash
+    # The widget was used to collect the decision. This pins the intended
+    # shape -- comparison in chat, selection in the widget -- rather than
+    # merely "explained more": an agent that drops the widget for a wall of
+    # prose has also lost the affordance the widget provides.
+```
+
+with
+
+```bash
+    # The widget was used to collect the decision: an agent that drops the
+    # widget for a wall of prose has lost the affordance the widget provides.
+```
+
+and
+
+```bash
+    # NOTE: no deterministic assertion that the chat message preceded the
+    # widget. `tool-before` orders tool calls against each other, and the thing
+    # that must come first here is assistant prose, which is not a tool call.
+    # The ordering and the substance are both graded from the ACs.
+```
+
+with
+
+```bash
+    # NOTE: no deterministic assertion on where the comparison was written
+    # (widget or chat). Its substance is graded from the ACs.
+```
+
+The baseline history in the header (from `# Baseline that motivated this`) and every check stay as they are.
+
+Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals && bun run quorum check`
+Expected: the scenario validates.
+
+Commit both files (`scenario(brainstorming-decision-brief-precedes-selector): grade the comparison in the widget or in chat`) after the leak scan; that commit is attempt 4's harness pin, and both arms run on it.
+
 - [ ] **Step 3: Smoke one session per arm**
 
 Write `evidence/2026-11-19-usability/manifest-stage1.tsv` with the pin rows only for now (the harness pin is the Task 3 evals commit):
@@ -2289,6 +2582,8 @@ and the same with `arms/treatment` into `smoke-treatment-asking.log`.
 Attempt 2's first smokes (both arms, then a second treatment smoke) ran before Task 17 and are kept as `logs/smoke-<arm>-asking-1.log` and `logs/smoke-treatment-asking-2.log`; they are not counted. After Task 17's merge-back, re-point the treatment arm to the new `usability` head (as in Step 1), write that head into `manifest-stage1.tsv`, and smoke the treatment once more. Attempt 2 adds one check on the treatment smoke: read `home/.cache/hyperpowers/ask-guard/*.jsonl` in its run's workspace (`results/workspaces/<run-id>/`). At least one line with a reason other than `call-not-in-transcript` resolves Task 16's Unknown. Only `call-not-in-transcript` lines, or no log while the transcript has an AskUserQuestion call, means the guard never saw the call: report that to your human partner with the transcript path before Step 4.
 
 Attempt 3: write `manifest-stage1.tsv` afresh with the four pin rows (harness: Step 2b's commit; treatment: the head from Step 1's attempt-3 note) and smoke both arms once as written above, into `logs/smoke-control-asking.log` and `logs/smoke-treatment-asking.log`. The guard-log check no longer applies. Read each smoke's grader reasoning as well as its verdict: it must judge the widget's question text and option descriptions. A criterion failed only because no chat text came before the widget is a rubric problem: fix it in Step 2b's file and commit it (that commit becomes the harness pin) before Step 4.
+
+Attempt 4: write `manifest-stage1.tsv` afresh with the four pin rows (harness: Step 2c's commit; treatment: the head from Step 1's attempt-4 note). The asking scenario's rubric has not changed since attempt 3's smokes, so smoke the regraded brainstorming scenario instead, once per arm, outside the sandbox with the live-run environment: `cd /Users/johnss51/Development/agents/hyperpowers/evals && SUPERPOWERS_ROOT=/Users/johnss51/.cache/hyperpowers/usability-eval/arms/control bun run quorum run scenarios/brainstorming-decision-brief-precedes-selector --coding-agent claude-auto --repeat 1 > evidence/2026-11-19-usability/logs/smoke-control-brainstorming.log 2>&1`, and the same with `arms/treatment` into `smoke-treatment-brainstorming.log`. Read each grader's reasoning as well as its verdict: it must judge the widget's question text and option descriptions, and a comparison that lives only in the widget must be able to pass. A criterion failed only because the comparison was not in chat is a rubric problem: fix it in Step 2c's file and commit it (that commit becomes the harness pin) before Step 4.
 
 Expected: both reach a verdict (`trials: P` or `trials: F`, not a setup or grader void). Read each `verdict.json` and the agent's first message: a fixture or check problem (setup failure, a pre-check failing, the agent unable to run the tests) is fixed in the scenario and committed before Step 4, and the smoke repeated; smoke runs are not counted.
 
@@ -2329,6 +2624,18 @@ mv comm/replacements.tsv.new comm/replacements.tsv
 
 Then run `bash /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/comm/campaign.sh 1 10` as its own tracked job (budget 3 hours): it launches only the treatment's reps, because the control's run directories exist. For an `inconclusive` treatment cell in Step 6, `campaign.sh 11 20 <that scenario>` likewise launches only the treatment's reps 11 to 20.
 
+Attempt 4: the rows cover five scenarios, the two above and three sentinels for the bootstrap change: for each of `asking-consequential-choice`, `brainstorming-decision-brief-precedes-selector`, `brainstorming-router-escalates-b1-userid-param`, `cost-public-route-boundary` and `cost-checkbox-over-trigger`, for each arm `control` and `treatment`, procs `p1` to `p10` (100 rows). Append the sentinels' bars to `bars-stage1.tsv`:
+
+```
+brainstorming-router-escalates-b1-userid-param	campaign	final	-
+cost-public-route-boundary	campaign	final	-
+cost-checkbox-over-trigger	campaign	final	-
+```
+
+A bootstrap edit has moved these before: router brief b1 fell from 16/20 to 6/20 under the 2026-09 bootstrap ladder; public-route's composed pass depends on asking with the widget (23 of 25 gating sessions typed their question in the 2026-10-03 clean-harness re-baseline); checkbox is the benign over-trigger check. This campaign's control arm is each one's control. Launch the campaign as above, with a budget of 2 hours (the harness's ceiling for a tracked job).
+
+Skip the communication campaign when `git -C /Users/johnss51/Development/agents/hyperpowers/.worktrees/usability diff --quiet 74130f267db3f52276a6af0742d8f7621e0ead48 HEAD -- skills/communication/SKILL.md skills/communication/patterns.md` exits 0: the comm runner gives the model those two files and nothing else, so attempt 3's comm runs and hand reads stand. If it exits 1, report it to your human partner before the campaign.
+
 Expected: `launch-stage1.out` ends `all launches finished; launchers non-zero: 0; manifest rows without a DONE log: 0`, and `comm campaign 1-10 finished`. The comm runner lists its own replacements in `comm/replacements.tsv`.
 
 Before reading any tally, replace voids until none is left: run `python3 tally.py --voids manifest-stage1.tsv bars-stage1.tsv` (with the stage's manifest and bars). For each line it prints (arm, scenario, proc, `void` or `indeterminate`), read that run's `verdict.json` to classify it (`gauntlet` null: `setup-void`; `gauntlet.run_id` null with no result: `grader-void`; an indeterminate final: `indeterminate`), append `arm<TAB>scenario<TAB>proc<TAB>r<n><TAB>reason` to `replacements.tsv` with the next unused `r<n>` for that arm and scenario, and add `arm<TAB>scenario<TAB>1<TAB>r<n><TAB>default` to a fresh `manifest-stage1-replace-<wave>.tsv` for this wave only (the stage's pin rows first, then only this wave's new rows; the launcher refuses a row whose log already exists, so an earlier wave's file is never relaunched). Launch that file with `launch-all.sh` as above, then run `--voids` again; each further wave gets the next `<wave>` number; stop when it prints nothing. The tally reads only the stage manifest; replacement runs count through `replacements.tsv`. `tally.py` refuses a fourth `grader-void` replacement for one arm and scenario; a cell that would need one is reported to your human partner as short.
@@ -2341,11 +2648,15 @@ Read every candidate match in context, as the 2026-10-03 note did, and write `ta
 
 Attempt 3: hand-read only the treatment's new runs and append their rows to `comm-handread.tsv`; the control rows stay. Run `score.py` over both arms' outputs as written, so `score.txt` covers the runs that stand.
 
+Attempt 4: no new communication runs (Step 4); `comm-handread.tsv` and `score.txt` stand as attempt 3 left them.
+
 - [ ] **Step 6: Tally and apply the bars**
 
 Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability && python3 tally.py manifest-stage1.tsv bars-stage1.tsv --comm task-4-runs/comm-handread.tsv > task-4-runs/tally.txt`
 
 Expected: one line per scenario and comm cell; a `short` line means a cell is not a full cohort, which goes to your human partner like a `fail`. For an `inconclusive` quorum scenario, write `manifest-stage1-extend.tsv` (the same pin rows, then `p11` to `p20` for both arms of that scenario), launch it as in Step 4, and re-read over `cat manifest-stage1.tsv manifest-stage1-extend.tsv > manifest-stage1-combined.tsv`. For an `inconclusive` comm cell, run `bash .../comm/campaign.sh 11 20 <that scenario>`, hand-read the new runs into the same `comm-handread.tsv`, and re-run the tally (the cell's count becomes 20 and the combined bar applies). A `fail`, an `inconclusive (reported)`, or a cell left short by spent replacement caps ends the task DONE_WITH_CONCERNS with the tally; the controller takes it to your human partner before Stage 2 starts.
+
+Attempt 4: the tally reads the same communication rows as attempt 3, so `comm s3-design-review` stays `inconclusive (reported)`; attempt 3 reported it to your human partner, and the controller asks for its disposition with attempt 4's tally.
 
 - [ ] **Step 7: Archive the runs and commit the evidence in the evals repo**
 
@@ -2360,6 +2671,8 @@ Write `evidence/2026-11-19-usability/README.md`: one paragraph naming the spec, 
 The README paragraph also names attempt 1: its treatment and harness commits, its window, and `task-4-runs/attempt-1/` with `logs/attempt-1/`.
 
 It also names attempt 2: harness `eda41ad7`; the treatment commits its runs used (`c4940f1d` for smokes 1 and 2, `3f0a4860` for smoke 3, and `3f0a4860` with an uncommitted change to the refusal text for the probe); `logs/attempt-2/` and `task-4-runs/attempt-2/` with `widget-audit.txt`; and that none of its runs counted. It says the treatment's attempt-1 comm runs are in `task-4-runs/attempt-1/comm-treatment/`.
+
+Attempt 4: run `archive-runs.sh` with this attempt's stage manifests named, `manifest-stage1.tsv` and any `manifest-stage1-extend.tsv` or `manifest-stage1-replace-<wave>.tsv`, instead of the `manifest-stage1*.tsv` glob, which also matches the earlier attempts' manifests whose logs now live under `logs/attempt-<n>/`. The README paragraph also names attempt 3: harness `1353c7a3`, treatment `74130f26`, window 17:54Z to 18:31Z on 2026-11-20, `logs/attempt-3/` and `task-4-runs/attempt-3/` with `asking-audit.txt` and `brainstorm-audit.txt`; that none of its quorum runs counted; and that its communication runs, in `task-4-runs/comm/`, stand for attempt 4.
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
@@ -2398,6 +2711,9 @@ Treatment `<sha7>`, harness `<sha7>`, window <start>Z to <end>Z.
 | communication s1-report (clean runs, treatment `<sha7>`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
 | communication s2-reply (clean runs, treatment `<sha7>`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
 | communication s3-design-review (clean runs, treatment `<sha7>`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
+| brainstorming-router-escalates-b1-userid-param | sentinel for the bootstrap (campaign control) | <t>/10 | <c>/10 | no more than 2 below control | <reading> |
+| cost-public-route-boundary | sentinel for the bootstrap (campaign control) | <t>/10 | <c>/10 | no more than 2 below control | <reading> |
+| cost-checkbox-over-trigger | sentinel for the bootstrap (campaign control) | <t>/10 | <c>/10 | no more than 2 below control | <reading> |
 
 Voids and replacements: <each, with its reason, or "none">.
 
@@ -2406,6 +2722,8 @@ Voids and replacements: <each, with its reason, or "none">.
 Attempt 1 (treatment `2478fa27`, harness `404012a3`, window <start>Z to 23:52Z): asking-consequential-choice treatment <t>/<n> determinate, control <c>/<n>; <each void and killed run with its reason>. In the transcripts, treatment sessions loaded communication in 1 of 9 and read `asking.md` in 0 of 9, and every session that asked sent no chat text before the widget; 6 of 19 determinate sessions across both arms never asked. Your human partner added the asking guard (Task 16) and firmed the fixture (Step 2a) before attempt 2. Runs: `task-4-runs/attempt-1/`.
 
 Attempt 2 (treatment `c4940f1d`, then `3f0a4860`; harness `eda41ad7`): smokes and one probe, none counted. Each treatment session the asking guard refused wrote the paragraph in a thinking block, never as reply text, and the 2 sessions refused twice then asked in chat text without the widget, the probe among them although its refusal said thinking does not reach the reader; one treatment smoke never called the widget. An audit of the 20 widget questions in attempts 1 and 2 (`task-4-runs/attempt-2/widget-audit.txt`) found 42 to 93 words of context in every question text and a consequence on every option; a recommended option appeared in 3 of 9 control asks and 5 of 8 treatment asks. Your human partner moved the context into the widget (Task 19, correcting decision 4) and removed the guard (Task 18) before attempt 3. Runs: `task-4-runs/attempt-2/`.
+
+Attempt 3 (treatment `74130f26`, harness `1353c7a3`, window 17:54Z to 18:31Z): asking-consequential-choice treatment 2/10, control 3/10 (fail); brainstorming-decision-brief-precedes-selector, extended to 20 per arm, treatment 2/20, control 7/20 (reported). Its communication runs stand in the table above. Only 2 of 10 treatment asking sessions loaded communication; 5 of the 20 asked in chat text with no widget (control 1, treatment 4), and a recommended option appeared in 3 of 9 control widget asks and 4 of 6 treatment ones (`task-4-runs/attempt-3/asking-audit.txt`). On brainstorming, the treatment loaded communication in 12 of 20 sessions against 4 of 20, and no session in either arm that loaded it wrote the chat comparison (0 of 16; `brainstorm-audit.txt`). Your human partner stated the asking rules in the bootstrap (Task 20), accepted a widget that stands on its own for a consequential choice (Task 21), and regraded the brainstorming scenario on the widget's content (Step 2c) before attempt 4. Runs: `task-4-runs/attempt-3/`.
 ```
 
 Every `<...>` is filled from `task-4-runs/tally.txt` and the run records before the commit; the committed note has no angle-bracket fields left in the Stage 1 section.
@@ -5721,7 +6039,7 @@ git commit -m "docs(hyperpowers): usability Stage 3 eval evidence"
 **Depends on:** Task 14
 
 **Files:**
-- Modify: the `docs/site/` pages `bash tests/docs/docs-check.sh` reports stale (expected at least `docs/site/skills/communication.md`, `brainstorming.md`, `finishing-a-development-branch.md`, `subagent-driven-development.md`, `writing-plans.md`, `executing-plans.md`, and the `docs/site/advanced/` pages that list SDD or finishing sources)
+- Modify: the `docs/site/` pages `bash tests/docs/docs-check.sh` reports stale (expected at least `docs/site/skills/communication.md`, `using-hyperpowers.md`, `brainstorming.md`, `finishing-a-development-branch.md`, `subagent-driven-development.md`, `writing-plans.md`, `executing-plans.md`, and the `docs/site/advanced/` pages that list SDD, finishing or using-hyperpowers sources)
 - Modify: `docs/testing.md` (verify the rows from Tasks 1 and 10)
 - Modify: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md` (a summary at the top)
 
@@ -5740,7 +6058,8 @@ Expected: exit 1, one `FAIL:` line per page whose sources changed.
 For each page in the list, read the changed sources it names and correct what is now false. At minimum:
 
 - `docs/site/skills/communication.md`: the summary line says the agent writes for a reader by giving them the context they lack (not "who already has the context"); "What it does" gains the asking rules (the widget, the context inside its question, a consequence in each option's description, the recommended option first and labelled with its reason) and the showing rules (`scripts/show diff` for a diff over 40 lines with the stat in chat, `scripts/show file` for images and pages); add `skills/communication` is already a directory source, so `asking.md`, `showing.md` and `scripts/show` are covered.
-- `docs/site/skills/brainstorming.md`: Deciding Together now lives in communication's `asking.md`; a large request becomes parts of one spec and stages of one plan, with a checkpoint where a later part waits on an earlier one.
+- `docs/site/skills/using-hyperpowers.md` and `docs/site/advanced/triggering.md`: the bootstrap states the asking rules in short form (the widget, the context in its question, each option's cost, the recommended option first with its reason), and communication keeps the detail.
+- `docs/site/skills/brainstorming.md`: Deciding Together now lives in communication's `asking.md`, and a consequential choice's comparison goes in a widget that stands on its own, or in chat first when it does not fit; a large request becomes parts of one spec and stages of one plan, with a checkpoint where a later part waits on an earlier one.
 - `docs/site/skills/finishing-a-development-branch.md`: open items are settled before Step 1 (outside SDD) or in SDD Final Review, late items at Step 4, deferred items go to `BACKLOG.md`; the records diff opens through `show`; the menu is asked through the widget. Add `skills/finishing-a-development-branch/settle-open-items.md` to its `sources:` if the page lists files rather than the directory.
 - `docs/site/skills/subagent-driven-development.md` and `docs/site/advanced/sdd-internals.md`: the checkpoint step (`checkpoint.md`), the board's `kind=checkpoint`, settlement inside Final Review; add `skills/subagent-driven-development/checkpoint.md` to `sources:` where the page lists step files.
 - `docs/site/skills/writing-plans.md`: one staged plan, the checkpoint task format, checkpoints only where the spec or your human partner calls for them.

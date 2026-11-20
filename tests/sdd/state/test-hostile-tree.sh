@@ -190,4 +190,52 @@ run_state "$PAIR_B" sync docs/plan.md > "$TEST_ROOT/p28.out" 2> "$TEST_ROOT/p28.
 out=$(cat "$TEST_ROOT/p28.out")
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'recovery sidecar at \.restore' "$TEST_ROOT/p28.err" && [ ! -e "$co_b28/.git" ] && [ ! -e "$co_b28/.restore" ]; then pass "a root blob at .restore is refused when the checkout would be created"; else fail "a root blob at .restore is refused when the checkout would be created (rc=$rc: $out: $(cat "$TEST_ROOT/p28.err"))"; fi
 
+echo "=== a link planted between the recovery and the apply ==="
+# recover_apply refuses a link at the checkout root before the apply starts, so
+# the apply's own guards fire only for a link that appears after it: the
+# sync-before-apply pause is the window, and the link goes in while it holds.
+make_pair p29
+mkdir -p "$PAIR_A/docs"; : > "$PAIR_A/docs/plan.md"; git -C "$PAIR_A" add docs; git -C "$PAIR_A" commit -qm plan; git -C "$PAIR_A" push -q origin main 2>/dev/null
+git -C "$PAIR_B" pull -q origin main 2>/dev/null
+co_a29="$STATE_ROOT/$(state_key "$PAIR_A")"; co_b29="$STATE_ROOT/$(state_key "$PAIR_B")"
+run_state "$PAIR_A" sync docs/plan.md >/dev/null
+wsa29=$(run_sdd_dir "$PAIR_A" docs/plan.md); ws29=$(basename "$wsa29"); wsb29="$co_b29/plans/$ws29"
+printf '# SDD ledger — plan: docs/plan.md\nTask 1: complete (commits 1111111..2222222, review clean)\n' > "$wsa29/progress.md"
+run_state "$PAIR_A" snapshot docs/plan.md >/dev/null; git -C "$PAIR_A" push -q origin hyperpowers/state 2>/dev/null
+run_state "$PAIR_B" sync docs/plan.md >/dev/null
+# a. The sync marker: a link planted at .sync-applying while the apply is paused must not be written through.
+printf 'Task 29a: complete (commits 3333333..4444444, review clean)\n' >> "$wsa29/progress.md"; run_state "$PAIR_A" snapshot docs/plan.md >/dev/null; git -C "$PAIR_A" push -q origin hyperpowers/state 2>/dev/null
+victim29="$TEST_ROOT/victim-p29"; printf 'untouched\n' > "$victim29"
+tip29=$(git -C "$co_b29" rev-parse hyperpowers/state)
+: > "$co_b29/.sync-pause"
+( cd "$PAIR_B" && HYPERPOWERS_TEST_PAUSE_AT=sync-before-apply bash "$SDD_STATE" sync docs/plan.md > "$TEST_ROOT/p29a.out" 2> "$TEST_ROOT/p29a.err"; echo $? > "$TEST_ROOT/p29a.rc" ) &
+end=$((SECONDS + 120)); while [ ! -e "$co_b29/.sync-paused" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.1; done
+p29a_paused=0; [ -e "$co_b29/.sync-paused" ] && p29a_paused=1
+[ "$p29a_paused" -eq 1 ] || fail "precondition: the sync paused before its apply, so the link went in inside the window"
+ln -s "$victim29" "$co_b29/.sync-applying"
+rm -f "$co_b29/.sync-pause"; wait
+rc=$(cat "$TEST_ROOT/p29a.rc"); out=$(cat "$TEST_ROOT/p29a.out")
+if [ "$p29a_paused" -eq 1 ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q '\.sync-applying is a symbolic link' "$TEST_ROOT/p29a.err"; then pass "apply_target refuses a sync marker that became a link after the recovery"; else fail "apply_target refuses a sync marker that became a link after the recovery (paused=$p29a_paused rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/p29a.err"))"; fi
+if [ "$(cat "$victim29")" = "untouched" ] && [ "$(git -C "$co_b29" rev-parse hyperpowers/state)" = "$tip29" ] && ! grep -q '^Task 29a:' "$wsb29/progress.md"; then pass "the link's target is untouched and neither the branch nor the ledger moved"; else fail "the link's target is untouched and neither the branch nor the ledger moved (victim: $(cat "$victim29" | tr '\n' '|'))"; fi
+rm -f "$co_b29/.sync-applying"
+out=$(run_state "$PAIR_B" sync docs/plan.md 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=fast-forwarded" ] && grep -q '^Task 29a:' "$wsb29/progress.md" && [ ! -e "$co_b29/.sync-applying" ]; then pass "the sync that follows the removal of the link completes the apply"; else fail "the sync that follows the removal of the link completes the apply (rc=$rc: $out)"; fi
+# b. The rewrite journal: a diverged ledger takes the journaled rewrite, and a link planted at .rewrite while the apply is paused must not be journaled through.
+printf 'walk29 A\n' >> "$wsa29/progress.md"; run_state "$PAIR_A" snapshot docs/plan.md >/dev/null
+printf 'walk29 B\n' >> "$wsb29/progress.md"; run_state "$PAIR_B" snapshot docs/plan.md >/dev/null
+git -C "$PAIR_A" push -q origin hyperpowers/state 2>/dev/null
+run_state "$PAIR_B" sync docs/plan.md >/dev/null; git -C "$PAIR_B" push -q origin hyperpowers/state 2>/dev/null
+outside29="$TEST_ROOT/outside-p29"; mkdir -p "$outside29"
+before29=$(git -C "$co_a29" hash-object "$wsa29/progress.md")
+: > "$co_a29/.sync-pause"
+( cd "$PAIR_A" && HYPERPOWERS_TEST_PAUSE_AT=sync-before-apply bash "$SDD_STATE" sync docs/plan.md > "$TEST_ROOT/p29b.out" 2> "$TEST_ROOT/p29b.err"; echo $? > "$TEST_ROOT/p29b.rc" ) &
+end=$((SECONDS + 120)); while [ ! -e "$co_a29/.sync-paused" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.1; done
+p29b_paused=0; [ -e "$co_a29/.sync-paused" ] && p29b_paused=1
+[ "$p29b_paused" -eq 1 ] || fail "precondition: the sync paused before its apply, so the link went in inside the window"
+ln -s "$outside29" "$co_a29/.rewrite"
+rm -f "$co_a29/.sync-pause"; wait
+rc=$(cat "$TEST_ROOT/p29b.rc"); out=$(cat "$TEST_ROOT/p29b.out")
+if [ "$p29b_paused" -eq 1 ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q '\.rewrite is a symbolic link' "$TEST_ROOT/p29b.err"; then pass "ledger_apply refuses a rewrite journal directory that became a link after the recovery"; else fail "ledger_apply refuses a rewrite journal directory that became a link after the recovery (paused=$p29b_paused rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/p29b.err"))"; fi
+if [ -z "$(ls -A "$outside29")" ] && [ "$(git -C "$co_a29" hash-object "$wsa29/progress.md")" = "$before29" ]; then pass "nothing was journaled through the link and the ledger is unchanged"; else fail "nothing was journaled through the link and the ledger is unchanged (outside: $(ls -A "$outside29" | tr '\n' ' '))"; fi
+rm -f "$co_a29/.rewrite" "$co_a29/.sync-applying"
 state_suite_status

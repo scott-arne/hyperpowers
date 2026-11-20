@@ -31,6 +31,18 @@ run_state "$clrf" claim docs/plan.md final --session s1 >/dev/null 2>&1
 rmdir "$wsclrf/activity/s1"
 out=$(run_state "$clrf" claim docs/plan.md final --session s1 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% lease=*}" = "status=held task=final owner=s1 own=1" ] && [ ! -e "$wsclrf/waiting/s1" ] && [ -f "$wsclrf/activity/s1" ]; then pass "the holder's repeated final claim removes its session's tasks waiting record"; else fail "the holder's repeated final claim removes its session's tasks waiting record (rc=$rc: $out: $(tr '\n' ' ' < "$wsclrf/waiting/s1" 2>/dev/null))"; fi
+# A release gives up the caller's own final claim and its branch lease and nothing of another session's: one that removed a foreign claim would let a second final train start under the holder, and one that left its own would hold every sibling plan off the branch.
+mkreg relf; relf=$MR_REPO; wsrelf=$MR_WS
+printf 'Task %s: complete (commits 1111111..2222222, review clean)\n' 1 2 3 >> "$wsrelf/progress.md"
+run_state "$relf" claim docs/plan.md final --session s1 >/dev/null 2>&1
+lease_relf=$(ls "$STATE_ROOT/$(state_key "$relf").final-"* 2>/dev/null | head -n 1)
+[ -d "$wsrelf/claims/final" ] && [ -n "$lease_relf" ] && [ "$(sed -n 's/^session=//p' "$lease_relf")" = s1 ] || fail "precondition: s1 published the final claim and took the lease"
+out=$(run_state "$relf" claim docs/plan.md final --session s3 --release 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=released" ] && [ "$(sed -n 's/^session=//p' "$wsrelf/claims/final/owner")" = s1 ] && [ "$(sed -n 's/^session=//p' "$lease_relf")" = s1 ]; then pass "a final release by another session leaves the holder's claim and lease in place"; else fail "a final release by another session leaves the holder's claim and lease in place (rc=$rc: $out)"; fi
+out=$(run_state "$relf" claim docs/plan.md final --session s1 --release 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=released" ] && [ ! -e "$wsrelf/claims/final" ] && [ ! -e "$lease_relf" ]; then pass "the holder's final release removes its claim and its lease"; else fail "the holder's final release removes its claim and its lease (rc=$rc: $out; claim: $([ -e "$wsrelf/claims/final" ] && echo present || echo gone); lease: $([ -e "$lease_relf" ] && echo present || echo gone))"; fi
+out=$(run_state "$relf" claim docs/plan.md final --session s1 --release 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=released" ]; then pass "a second final release is quiet"; else fail "a second final release is quiet (rc=$rc: $out)"; fi
 out=$(run_state "$fn_a" claim docs/plan.md final --session s3 2>/dev/null); rc=$?
 if [ "$rc" -eq 4 ] && [ "${out%% since=*}" = "status=held task=final owner=s1" ]; then pass "a second session of the same plan sees final held"; else fail "final held (rc=$rc: $out)"; fi
 printf 'Task 1: complete (commits 3333333..4444444, review clean)\n' >> "$wsfn2/progress.md"

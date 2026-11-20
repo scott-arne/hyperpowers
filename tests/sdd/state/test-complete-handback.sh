@@ -111,14 +111,14 @@ mkdir -p "$ws31/jobs/x-0001"
 printf '{"name":"x","state":"exited"}\n' > "$ws31/jobs/x-0001/meta.json"
 printf '0\n' > "$ws31/jobs/x-0001/exit"
 printf 'noise\n' > "$ws31/jobs/x-0001/out.log"
-: > "$ws31/jobs/x-0001/stop-request"
+: > "$ws31/jobs/x-0001/stop-request"; : > "$ws31/jobs/x-0001/cancelled"
 # the launch barrier is a FIFO git cannot index at all: an unignored one fails the commit
 mkfifo "$ws31/jobs/x-0001/go"; mkdir "$ws31/jobs/x-0001/launch.lock"
 out=$(run_state "$PAIR_A" snapshot docs/plan.md); rc=$?
 names31=$(git -C "$co31" show --name-only --format= HEAD)
-if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=snapshot" ] && grep -q "jobs/x-0001/meta.json\$" < <(printf '%s\n' "$names31") && grep -q "jobs/x-0001/exit\$" < <(printf '%s\n' "$names31") && ! grep -qE 'jobs/x-0001/(out\.log|stop-request|go|launch\.lock)$' < <(printf '%s\n' "$names31"); then pass "snapshot commits a job's meta.json and exit and leaves its scratch behind"; else fail "snapshot commits a job's meta.json and exit and leaves its scratch behind (rc=$rc: $out; $(printf '%s' "$names31" | tr '\n' ' '))"; fi
+if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=snapshot" ] && grep -q "jobs/x-0001/meta.json\$" < <(printf '%s\n' "$names31") && grep -q "jobs/x-0001/exit\$" < <(printf '%s\n' "$names31") && ! grep -qE 'jobs/x-0001/(out\.log|stop-request|cancelled|go|launch\.lock)$' < <(printf '%s\n' "$names31"); then pass "snapshot commits a job's meta.json and exit and leaves its scratch behind"; else fail "snapshot commits a job's meta.json and exit and leaves its scratch behind (rc=$rc: $out; $(printf '%s' "$names31" | tr '\n' ' '))"; fi
 # A checkout an older plugin created has no job lines; the next ensure adds them.
 printf '%s\n' '# Regenerable on any host: briefs come from task-brief, packages from review-package.' 'plans/*/task-*-brief.md' 'plans/*/review-*.diff' > "$co31/.gitignore"
 ensure "$PAIR_A" >/dev/null
-if grep -Fxq 'plans/*/jobs/*/out.log' "$co31/.gitignore" && grep -Fxq 'plans/*/task-*-brief.md' "$co31/.gitignore"; then pass "an older checkout's .gitignore gains the job lines on the next ensure"; else fail "an older checkout's .gitignore gains the job lines on the next ensure ($(tr '\n' ' ' < "$co31/.gitignore"))"; fi
+if grep -Fxq 'plans/*/jobs/*/out.log' "$co31/.gitignore" && grep -Fxq 'plans/*/jobs/*/cancelled' "$co31/.gitignore" && grep -Fxq 'plans/*/task-*-brief.md' "$co31/.gitignore"; then pass "an older checkout's .gitignore gains the job lines on the next ensure"; else fail "an older checkout's .gitignore gains the job lines on the next ensure ($(tr '\n' ' ' < "$co31/.gitignore"))"; fi
 state_suite_status

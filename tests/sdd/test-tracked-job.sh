@@ -198,9 +198,11 @@ fi
 # The launch barrier: the supervisor releases the command through a FIFO the
 # child must open first. An env shim on the supervisor's PATH stands in for a
 # slow process start (the child is `exec env TRACKED_JOB_DIR=... bash -c ...`).
-# Its cancel mode stands in for the command's own test before exec: it takes
-# the barrier, then exits 97 once the job's stop-request exists, writing the
-# cancelled acknowledgement first, as that test does on finding one.
+# Its cancel mode delays the real child rather than imitating it: it takes the
+# barrier, waits until the supervisor has left the barrier loop and the job's
+# stop-request exists, then puts a readable go file back and execs the real
+# `bash -c`, whose own pre-exec test finds the request, writes the cancelled
+# acknowledgement and exits 97.
 envshim="$TEST_ROOT/envshim"; mkdir -p "$envshim"
 cat > "$envshim/env" <<'SHIM'
 #!/usr/bin/env bash
@@ -213,8 +215,8 @@ case "$1" in
       cancel)
         d=${1#TRACKED_JOB_DIR=}
         exec 3< "$d/go"; read -r _ <&3; : > "$TJ_TEST_CHILD_READ"
-        end=$((SECONDS + 120)); while [ "$SECONDS" -lt "$end" ] && [ ! -e "$d/stop-request" ]; do /bin/sleep 0.1; done
-        : > "$d/cancelled"; exit 97 ;;
+        end=$((SECONDS + 120)); while [ "$SECONDS" -lt "$end" ] && { [ -e "$d/go" ] || [ ! -e "$d/stop-request" ]; }; do /bin/sleep 0.1; done
+        exec 3<&-; printf 'go\n' > "$d/go" ;;
     esac ;;
 esac
 exec /usr/bin/env "$@"
@@ -285,7 +287,7 @@ fi
 # first: its own test before exec finds the stop-request and exits 97, and the
 # command never runs. When that exit comes before the supervision loop's first
 # look, the supervisor has swept nothing, so it has to read the 97 and the
-# standing request as the stop they are. The cancel shim takes the barrier and
+# pre-exec test's acknowledgement as the stop they are. The cancel shim takes the barrier and
 # waits for the request; the post-barrier hold keeps the supervisor out of the
 # supervision loop until the command has gone and been reaped.
 jz=$(newjob stop-after-barrier)
@@ -313,6 +315,10 @@ if ! wait_meta "$j97s" run_pid; then fail "a command's own 97 stays an exit when
 else
   wait_gone "$(meta "$j97s" pid)" || fail "precondition: the command exited on its own while the supervisor was held"
   [ ! -e "$j97s/exit" ] || fail "precondition: the supervisor was still held when the command had gone"
+  # The request must land after the barrier loop's last pass, which removes the
+  # FIFO on leaving, or the loop could cancel the launch before the hold.
+  end=$((SECONDS + WAIT_CEILING_S)); while [ -e "$j97s/go" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.1; done
+  [ ! -e "$j97s/go" ] || fail "precondition: the supervisor left the barrier loop before the stop"
   : > "$j97s/stop-request"
   touch "$TEST_ROOT/release-97s"
   out=$(tj wait "$j97s" --max-ms 120000)

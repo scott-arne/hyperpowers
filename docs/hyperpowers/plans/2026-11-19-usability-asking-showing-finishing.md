@@ -1435,21 +1435,453 @@ git rev-parse HEAD
 
 The printed commit is Stage 1's harness pin. No live session runs in this task: the per-task review of the tooling comes before Task 4 spends any.
 
+### Task 16: The asking guard hook
+
+**Risk tier:** standard — a new PreToolUse hook that can refuse a tool call in every Claude Code session; multi-file (module, wrapper, registration, two test files, the test index)
+
+**Depends on:** Task 2
+
+Correction (2026-11-20), decision 2 (The asking and showing rules live in the communication skill: core rules in its SKILL.md, details in `asking.md` and `showing.md` beside it): on Claude Code, rule 2 of "Asking Your Human Partner" (a short context paragraph in chat before the widget) is also enforced by a PreToolUse hook on AskUserQuestion. Stage 1 attempt 1 measured the rule unread at the moment of asking: treatment sessions loaded communication in 1 of 9, read `asking.md` in 0 of 9, and sent no chat text before the widget in any of the 5 that asked, against a control that behaved the same. The skill text stays the rule's owner and is not changed by this task; the hook refuses a widget call with no paragraph before it and quotes the rule. Other harnesses keep the written rule alone. Decided by the human partner, 2026-11-20.
+
+**Files:**
+- Create: `hooks/ask-guard` (bash wrapper, executable)
+- Create: `hooks/lib/ask-guard.mjs`
+- Create: `hooks/lib/ask-guard.test.mjs`
+- Create: `tests/hooks/test-ask-guard.sh`
+- Modify: `hooks/hooks.json` (a second `PreToolUse` entry)
+- Modify: `tests/hooks/test-sdd-dispatch-guard.sh` (its registration check assumes one `PreToolUse` entry)
+- Modify: `docs/testing.md` (the `tests/hooks/` row)
+
+**Interfaces:**
+- Consumes: from `hooks/lib/stop-guard.mjs`: `TAIL_CAP`, `TAIL_CHUNK`, `appendLine(path, line, { mkdirsUnder })`, `linesFromEnd(path, capBytes, chunkBytes)` (a generator of lines newest first, yielding `null` once when it reaches the cap).
+- Produces: `hooks/lib/ask-guard.mjs` exports `MIN_WORDS` (30), `MARKER` (`'hyperpowers asking guard:'`), `REFUSAL` (string), `screen(input)`, `precedingText(linesNewestFirst, id)`, `decide(t)`, `main(stdinText, env)`; the session log `~/.cache/hyperpowers/ask-guard/<session>.jsonl`, one JSON line per screened call with keys `ts, session, tool_use_id, decision, reason, words` (and `detail` on a hook error). Task 4's re-run reads that log in the treatment smoke.
+
+**Mirror:** `hooks/sdd-dispatch-guard` (the wrapper, whole), `hooks/lib/dispatch-guard.mjs:137-188` (`main`, the log line, the deny shape, the CLI entry), `tests/hooks/test-sdd-dispatch-guard.sh` (suite shape: unit matrix, registration, wrapper cases, fail-open paths, the mktemp guard).
+
+Unknown: whether the transcript already holds the AskUserQuestion call's own record (and any text block before it in the same message) when PreToolUse fires, validate via the Task 4 treatment smoke (the guard's log shows a `context-sent` or `no-context` decision, not `call-not-in-transcript`), before Task 4 Step 4. The guard passes every call it cannot find, so a wrong guess costs effect, never a wrongly refused question; a smoke that logs only `call-not-in-transcript` is reported to your human partner before the campaign launches.
+
+- [ ] **Step 1: Write the unit tests**
+
+Create `hooks/lib/ask-guard.test.mjs`:
+
+```js
+// Unit matrix for the asking guard. Each case writes a throwaway transcript
+// and runs main() in-process with XDG_CACHE_HOME in a temporary directory.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { MIN_WORDS, MARKER, REFUSAL, screen, precedingText, decide, main } from './ask-guard.mjs';
+
+const SID = 's-ask';
+const words = (n) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
+const prompt = (text) => ({ type: 'user', isSidechain: false, message: { role: 'user', content: text } });
+const said = (text, extra = {}) => ({ type: 'assistant', isSidechain: false, message: { role: 'assistant', content: [{ type: 'text', text }] }, ...extra });
+const thought = (text) => ({ type: 'assistant', isSidechain: false, message: { role: 'assistant', content: [{ type: 'thinking', thinking: text }] } });
+const call = (id, name = 'Bash', before = null) => ({ type: 'assistant', isSidechain: false, message: { role: 'assistant', content: [...(before ? [{ type: 'text', text: before }] : []), { type: 'tool_use', id, name, input: {} }] } });
+const result = (id, text = 'ok') => ({ type: 'user', isSidechain: false, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text }] }] } });
+
+function env() {
+  const dir = mkdtempSync(join(tmpdir(), 'ask-guard-'));
+  return { dir, transcript: join(dir, 't.jsonl'), cache: join(dir, 'cache') };
+}
+function write(e, recs) { writeFileSync(e.transcript, recs.map((r) => JSON.stringify(r)).join('\n') + '\n'); }
+function payload(e, extra = {}) { return JSON.stringify({ session_id: SID, transcript_path: e.transcript, hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion', tool_input: { questions: [] }, tool_use_id: 'toolu_ask', ...extra }); }
+function run(e, extra = {}) { return main(payload(e, extra), { XDG_CACHE_HOME: e.cache, HOME: e.dir }); }
+function log(e) { const p = join(e.cache, 'hyperpowers', 'ask-guard', `${SID}.jsonl`); return existsSync(p) ? readFileSync(p, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []; }
+const denied = (r) => r.stdout !== '' && JSON.parse(r.stdout).hookSpecificOutput.permissionDecision === 'deny';
+
+test('screen passes everything but a main-session AskUserQuestion with an id and a transcript', () => {
+  const base = { session_id: SID, transcript_path: '/t', tool_name: 'AskUserQuestion', tool_use_id: 'x' };
+  assert.ok(screen(base));
+  assert.equal(screen({ ...base, tool_name: 'Bash' }), null);
+  assert.equal(screen({ ...base, agent_id: 'a1' }), null);
+  assert.equal(screen({ ...base, session_id: '../x' }), null);
+  assert.equal(screen({ ...base, tool_use_id: '' }), null);
+  assert.equal(screen({ ...base, transcript_path: '' }), null);
+  assert.equal(screen(null), null);
+  assert.equal(screen([]), null);
+});
+
+test('a widget call with no text since the last tool result is refused', () => {
+  const e = env();
+  write(e, [prompt('fix the bug'), call('t1'), result('t1'), call('toolu_ask', 'AskUserQuestion')]);
+  const r = run(e);
+  assert.ok(denied(r));
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, REFUSAL);
+  assert.ok(REFUSAL.startsWith(MARKER));
+  const l = log(e);
+  assert.equal(l.length, 1);
+  assert.deepEqual(Object.keys(l[0]), ['ts', 'session', 'tool_use_id', 'decision', 'reason', 'words']);
+  assert.equal(l[0].decision, 'deny'); assert.equal(l[0].reason, 'no-context'); assert.equal(l[0].words, 0); assert.equal(l[0].tool_use_id, 'toolu_ask');
+});
+
+test('a paragraph in an earlier record of the same turn passes', () => {
+  const e = env();
+  write(e, [prompt('fix'), call('t1'), result('t1'), said(words(MIN_WORDS + 10)), call('toolu_ask', 'AskUserQuestion')]);
+  assert.equal(run(e).stdout, '');
+  assert.equal(log(e)[0].reason, 'context-sent');
+});
+
+test('a paragraph before the call in the same record passes', () => {
+  const e = env();
+  write(e, [prompt('fix'), call('t1'), result('t1'), call('toolu_ask', 'AskUserQuestion', words(MIN_WORDS))]);
+  assert.equal(run(e).stdout, '');
+});
+
+test('the word floor: one word short is refused, the floor passes', () => {
+  const e1 = env(); write(e1, [prompt('fix'), said(words(MIN_WORDS - 1)), call('toolu_ask', 'AskUserQuestion')]);
+  assert.ok(denied(run(e1)));
+  const e2 = env(); write(e2, [prompt('fix'), said(words(MIN_WORDS)), call('toolu_ask', 'AskUserQuestion')]);
+  assert.equal(run(e2).stdout, '');
+});
+
+test('text before the last tool result does not count', () => {
+  const e = env();
+  write(e, [prompt('fix'), said(words(200)), call('t1'), result('t1'), call('toolu_ask', 'AskUserQuestion')]);
+  assert.ok(denied(run(e)));
+});
+
+test('text before the prompt does not count', () => {
+  const e = env();
+  write(e, [said(words(200)), prompt('go on'), call('toolu_ask', 'AskUserQuestion')]);
+  assert.ok(denied(run(e)));
+});
+
+test('thinking, sidechain and meta records do not count', () => {
+  const e = env();
+  write(e, [prompt('fix'), thought(words(100)), said(words(100), { isSidechain: true }), said(words(100), { isMeta: true }), call('toolu_ask', 'AskUserQuestion')]);
+  assert.ok(denied(run(e)));
+});
+
+test('a retry straight after the guard refused passes, once', () => {
+  const e = env();
+  write(e, [prompt('fix'), call('a1', 'AskUserQuestion'), result('a1', REFUSAL), call('toolu_ask', 'AskUserQuestion')]);
+  assert.equal(run(e).stdout, '');
+  assert.equal(log(e)[0].reason, 'after-refusal');
+});
+
+test('a retry after some other failed result is judged on its own text', () => {
+  const e = env();
+  write(e, [prompt('fix'), call('a1', 'AskUserQuestion'), result('a1', 'User declined'), call('toolu_ask', 'AskUserQuestion')]);
+  assert.ok(denied(run(e)));
+});
+
+test('a call the transcript does not hold yet passes', () => {
+  const e = env();
+  write(e, [prompt('fix'), call('t1'), result('t1')]);
+  assert.equal(run(e).stdout, '');
+  assert.equal(log(e)[0].reason, 'call-not-in-transcript');
+});
+
+test('an unreadable transcript passes and logs a hook error', () => {
+  const e = env();
+  const r = main(payload(e, { transcript_path: join(e.dir, 'missing.jsonl') }), { XDG_CACHE_HOME: e.cache, HOME: e.dir });
+  assert.equal(r.stdout, '');
+  assert.equal(log(e)[0].reason, 'hook-error');
+  assert.match(log(e)[0].detail, /^transcript unreadable/);
+});
+
+test('lines that do not parse are skipped', () => {
+  const e = env();
+  writeFileSync(e.transcript, [JSON.stringify(prompt('fix')), '{not json', JSON.stringify(call('toolu_ask', 'AskUserQuestion'))].join('\n') + '\n');
+  assert.ok(denied(run(e)));
+});
+
+test('other tools and subagents are silent and unlogged', () => {
+  const e = env();
+  write(e, [prompt('fix'), call('toolu_ask', 'AskUserQuestion')]);
+  assert.equal(run(e, { tool_name: 'Bash' }).stdout, '');
+  assert.equal(run(e, { agent_id: 'a1' }).stdout, '');
+  assert.equal(log(e).length, 0);
+});
+
+test('decide never allows explicitly', () => {
+  for (const t of [null, { error: 'x' }, { found: false }, { found: true, capped: true }, { found: true, afterRefusal: true }, { found: true, words: MIN_WORDS }, { found: true, words: 0 }]) {
+    assert.ok(['allow', 'deny'].includes(decide(t).decision));
+  }
+  const e = env();
+  write(e, [prompt('fix'), said(words(MIN_WORDS)), call('toolu_ask', 'AskUserQuestion')]);
+  assert.ok(!run(e).stdout.includes('"allow"'));
+});
+
+test('precedingText reports the cap', () => {
+  const t = precedingText([JSON.stringify(call('toolu_ask', 'AskUserQuestion')), null], 'toolu_ask');
+  assert.equal(t.found, true); assert.equal(t.capped, true);
+  assert.equal(decide(t).reason, 'transcript-capped');
+});
+```
+
+- [ ] **Step 2: Run them to see them fail**
+
+Run: `node --test hooks/lib/ask-guard.test.mjs`
+Expected: FAIL, `Cannot find module` for `./ask-guard.mjs`.
+
+- [ ] **Step 3: Write the module**
+
+Create `hooks/lib/ask-guard.mjs`:
+
+```js
+// The asking guard, a PreToolUse hook on Claude Code. It refuses an
+// AskUserQuestion call that no chat paragraph came before. Communication's
+// "Asking Your Human Partner" rule 2 asks for a short context paragraph in
+// chat before the widget; Stage 1 of the 2026-11-19 usability plan measured
+// that rule unread at the moment of asking, so the plan's correction to spec
+// decision 2 adds this hook. The skill text stays the rule's owner.
+//
+// The hook refuses or stays silent: a PreToolUse allow would skip the user's
+// permission prompt, so no path prints one. Anything it cannot read passes.
+// A call is refused at most once in a row: when the record before it is this
+// hook's own refusal, the retry passes, so a model that ignores the refusal
+// still reaches its human partner.
+import { readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { TAIL_CAP, TAIL_CHUNK, appendLine, linesFromEnd } from './stop-guard.mjs';
+
+// Fewer words than this cannot say what is being decided and give a
+// recommendation with its reason.
+export const MIN_WORDS = 30;
+export const MARKER = 'hyperpowers asking guard:';
+export const REFUSAL = `${MARKER} before this question, write your human partner a short context paragraph in chat: what is being decided and what they need to know to decide it, without assuming they followed the steps that led here. When the options lead to different outcomes, add one line per option on what it buys and what it costs, then your recommendation and its reason. Then ask again with the same widget, your recommended option first with its label ending in "(Recommended)".`;
+const SILENT = Object.freeze({ stdout: '', exitCode: 0 });
+
+export function screen(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const sessionId = typeof input.session_id === 'string' ? input.session_id : '';
+  // One token: the log path is built from it.
+  if (!sessionId || /[^A-Za-z0-9._-]/.test(sessionId)) return null;
+  if (input.agent_id != null || input.tool_name !== 'AskUserQuestion') return null;
+  const id = typeof input.tool_use_id === 'string' ? input.tool_use_id : '';
+  const path = typeof input.transcript_path === 'string' ? input.transcript_path : '';
+  if (!id || !path) return null;
+  return { sessionId, id, path };
+}
+
+const countWords = (s) => (typeof s === 'string' ? s.split(/\s+/).filter(Boolean).length : 0);
+const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b?.type === 'text' && typeof b.text === 'string' ? b.text : '')).join(' ') : '');
+
+// From the newest record back: find the assistant record that carries this
+// call, then count the words of every text block between it and the user
+// record before it (a tool result or a prompt). Unparseable lines, sidechain
+// records and meta records are skipped; thinking blocks are not chat.
+export function precedingText(linesNewestFirst, id) {
+  let found = false; let words = 0;
+  for (const l of linesNewestFirst) {
+    if (l === null) return { found, words, capped: true, afterRefusal: false };
+    if (!l.trim()) continue;
+    let rec; try { rec = JSON.parse(l); } catch { continue; }
+    if (!rec || typeof rec !== 'object' || Array.isArray(rec) || rec.isSidechain || rec.isMeta) continue;
+    const content = Array.isArray(rec.message?.content) ? rec.message.content : [];
+    if (rec.type === 'assistant') {
+      let blocks = content;
+      if (!found) {
+        const at = content.findIndex((b) => b?.type === 'tool_use' && b.id === id);
+        if (at < 0) continue;
+        found = true; blocks = content.slice(0, at);
+      }
+      for (const b of blocks) if (b?.type === 'text') words += countWords(b.text);
+      continue;
+    }
+    if (rec.type === 'user' && found) {
+      const afterRefusal = content.some((b) => b?.type === 'tool_result' && textOf(b.content).includes(MARKER));
+      return { found, words, capped: false, afterRefusal };
+    }
+  }
+  return { found, words, capped: false, afterRefusal: false };
+}
+
+export function decide(t) {
+  if (!t || t.error) return { decision: 'allow', reason: 'hook-error', detail: t?.error || 'transcript not read' };
+  if (!t.found) return { decision: 'allow', reason: 'call-not-in-transcript' };
+  if (t.capped) return { decision: 'allow', reason: 'transcript-capped' };
+  if (t.afterRefusal) return { decision: 'allow', reason: 'after-refusal' };
+  if (t.words >= MIN_WORDS) return { decision: 'allow', reason: 'context-sent' };
+  return { decision: 'deny', reason: 'no-context' };
+}
+
+export function main(stdinText, env = process.env) {
+  let input;
+  try { input = JSON.parse(stdinText || '{}'); } catch { return SILENT; }
+  const s = screen(input);
+  if (!s) return SILENT;
+  let t;
+  try { t = precedingText(linesFromEnd(s.path, TAIL_CAP, TAIL_CHUNK), s.id); } catch (err) { t = { error: `transcript unreadable: ${err?.code || 'error'}` }; }
+  const d = decide(t);
+  if (env.ASK_GUARD_FAULT === 'throw') throw new Error('injected fault');
+  const cacheRoot = env.XDG_CACHE_HOME || join(env.HOME || '', '.cache');
+  const line = { ts: new Date().toISOString(), session: s.sessionId, tool_use_id: s.id, decision: d.decision, reason: d.reason, words: typeof t?.words === 'number' ? t.words : null };
+  if (d.detail) line.detail = d.detail;
+  // The log is a record, not a condition: a refusal stands when the line
+  // could not be written.
+  appendLine(join(cacheRoot, 'hyperpowers', 'ask-guard', `${s.sessionId}.jsonl`), line, { mkdirsUnder: cacheRoot });
+  if (d.decision !== 'deny') return SILENT;
+  return { stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: REFUSAL } }), exitCode: 0 };
+}
+
+// CLI entry, as in dispatch-guard.mjs: the only place that reads stdin and
+// writes stdout. An uncaught throw exits 1, which the wrapper turns into a
+// hook-error line.
+let mainPath = process.argv[1] || '';
+try { if (mainPath) mainPath = realpathSync(mainPath); } catch { /* compare the raw path */ }
+if (mainPath && import.meta.url === pathToFileURL(mainPath).href) {
+  const text = readFileSync(0, 'utf8');
+  const r = main(text, process.env);
+  if (r.stdout) process.stdout.write(r.stdout + '\n');
+  process.exit(r.exitCode);
+}
+```
+
+- [ ] **Step 4: Run the unit tests**
+
+Run: `node --test hooks/lib/ask-guard.test.mjs`
+Expected: PASS, every test.
+
+- [ ] **Step 5: The wrapper and the registration**
+
+Create `hooks/ask-guard` as a copy of `hooks/sdd-dispatch-guard` with three changes: the header comment (first six lines) reads
+
+```bash
+# PreToolUse hook: the asking guard. Reads the payload once, hands it to the
+# node module, prints the module's output (a deny or nothing), and exits 0 on
+# every path. When node is missing or the module fails, the call passes and a
+# hook-error line goes to the session log, with printf alone and no fencing,
+# so that line is best effort.
+```
+
+the cache directory in `record_error` is `"${XDG_CACHE_HOME:-${HOME:-}/.cache}/hyperpowers/ask-guard"`, and the module is `"$SCRIPT_DIR/lib/ask-guard.mjs"`. `chmod +x hooks/ask-guard`. No heredoc or here-string (the `tests/hooks/` fence checks every `hooks/` executable).
+
+In `hooks/hooks.json`, append a second object to the `PreToolUse` array, after the `Agent|SendMessage` entry:
+
+```json
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" ask-guard",
+            "shell": "bash",
+            "timeout": 10
+          }
+        ]
+      }
+```
+
+`hooks-codex.json` and `hooks-cursor.json` are not changed: AskUserQuestion is a Claude Code tool.
+
+In `tests/hooks/test-sdd-dispatch-guard.sh`, the registration check requires `h.length!==1`; change its node program so it selects the entry by matcher and leaves the other entries alone:
+
+```bash
+if node -e 'const h=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).hooks.PreToolUse;const e=Array.isArray(h)?h.filter(x=>x.matcher==="Agent|SendMessage"):[];if(e.length!==1)process.exit(1);const c=e[0].hooks;if(!Array.isArray(c)||c.length!==1||c[0].type!=="command"||!c[0].command.includes("run-hook.cmd\" sdd-dispatch-guard")||c[0].timeout!==10||c[0].shell!=="bash")process.exit(1)' "$REPO_ROOT/hooks/hooks.json"; then pass "hooks.json registers PreToolUse Agent|SendMessage -> run-hook.cmd sdd-dispatch-guard with a 10 s timeout"; else fail "hooks.json registers PreToolUse Agent|SendMessage -> run-hook.cmd sdd-dispatch-guard with a 10 s timeout"; fi
+```
+
+- [ ] **Step 6: The wrapper suite**
+
+Create `tests/hooks/test-ask-guard.sh`, executable, with the dispatch-guard suite's preamble (the `set -u`, the fail-closed `TEST_ROOT` block, the `EXIT` trap, `pass`/`fail`) and its closing `STATUS` lines and mktemp guard (variable `ASK_GUARD_NO_MKTEMP_CHECK`), and these sections between them:
+
+```bash
+HOOK="$REPO_ROOT/hooks/ask-guard"
+
+echo "=== ask guard: unit matrix ==="
+if node --test "$REPO_ROOT/hooks/lib/ask-guard.test.mjs" > "$TEST_ROOT/node.log" 2>&1; then pass "node --test hooks/lib/ask-guard.test.mjs"; else fail "node --test hooks/lib/ask-guard.test.mjs"; tail -n 40 "$TEST_ROOT/node.log"; fi
+
+echo "=== ask guard: registration ==="
+if node -e 'const h=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).hooks.PreToolUse;const e=Array.isArray(h)?h.filter(x=>x.matcher==="AskUserQuestion"):[];if(e.length!==1)process.exit(1);const c=e[0].hooks;if(!Array.isArray(c)||c.length!==1||c[0].type!=="command"||!c[0].command.includes("run-hook.cmd\" ask-guard")||c[0].timeout!==10||c[0].shell!=="bash")process.exit(1)' "$REPO_ROOT/hooks/hooks.json"; then pass "hooks.json registers PreToolUse AskUserQuestion -> run-hook.cmd ask-guard with a 10 s timeout"; else fail "hooks.json registers PreToolUse AskUserQuestion -> run-hook.cmd ask-guard with a 10 s timeout"; fi
+if grep -q 'ask-guard' "$REPO_ROOT/hooks/hooks-codex.json" "$REPO_ROOT/hooks/hooks-cursor.json" 2>/dev/null; then fail "the Codex and Cursor hook files do not register the guard"; else pass "the Codex and Cursor hook files do not register the guard"; fi
+head -n 1 "$HOOK" > "$TEST_ROOT/shebang" 2>/dev/null
+if [ -x "$HOOK" ] && grep -q '^#!/usr/bin/env bash$' "$TEST_ROOT/shebang"; then pass "the wrapper is an executable bash script"; else fail "the wrapper is an executable bash script"; fi
+
+echo "=== ask guard: wrapper ==="
+export XDG_CACHE_HOME="$TEST_ROOT/cache"
+LOG="$XDG_CACHE_HOME/hyperpowers/ask-guard/s-wrap.jsonl"
+bare='{"type":"user","isSidechain":false,"message":{"role":"user","content":"fix it"}}'
+ask='{"type":"assistant","isSidechain":false,"message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_w","name":"AskUserQuestion","input":{}}]}}'
+para='{"type":"assistant","isSidechain":false,"message":{"role":"assistant","content":[{"type":"text","text":"one two three four five six seven eight nine ten one two three four five six seven eight nine ten one two three four five six seven eight nine ten"}]}}'
+printf '%s\n' "$bare" "$ask" > "$TEST_ROOT/none.jsonl"
+printf '%s\n' "$bare" "$para" "$ask" > "$TEST_ROOT/para.jsonl"
+# payload <transcript> [<extra fields, each with a leading comma>]
+payload() { printf '{"session_id":"s-wrap","transcript_path":"%s","hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[]},"tool_use_id":"toolu_w"%s}' "$1" "${2:-}"; }
+out=$(payload "$TEST_ROOT/none.jsonl" | bash "$HOOK"); rc=$?
+printf '%s' "$out" > "$TEST_ROOT/deny.out"
+if [ "$rc" -eq 0 ] && grep -q '"permissionDecision":"deny"' "$TEST_ROOT/deny.out" && grep -q 'hyperpowers asking guard: before this question' "$TEST_ROOT/deny.out"; then pass "a widget call with no paragraph is refused through the wrapper"; else fail "a widget call with no paragraph is refused through the wrapper (rc=$rc: $out)"; fi
+out=$(payload "$TEST_ROOT/none.jsonl" | bash "$REPO_ROOT/hooks/run-hook.cmd" ask-guard); rc=$?
+printf '%s' "$out" > "$TEST_ROOT/runhook.out"
+if [ "$rc" -eq 0 ] && grep -q '"permissionDecision":"deny"' "$TEST_ROOT/runhook.out"; then pass "the refusal comes through run-hook.cmd"; else fail "the refusal comes through run-hook.cmd (rc=$rc: $out)"; fi
+out=$(payload "$TEST_ROOT/para.jsonl" | bash "$HOOK"); rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ] && tail -n 1 "$LOG" | grep -q '"reason":"context-sent"'; then pass "a widget call after a paragraph passes, logged as context-sent"; else fail "a widget call after a paragraph passes, logged as context-sent (rc=$rc: $out)"; fi
+before=$(wc -l < "$LOG")
+out=$(payload "$TEST_ROOT/none.jsonl" ',"agent_id":"a9"' | bash "$HOOK"); rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ] && [ "$(wc -l < "$LOG")" = "$before" ]; then pass "a subagent's call is silent and unlogged"; else fail "a subagent's call is silent and unlogged (rc=$rc: $out)"; fi
+nopath="$TEST_ROOT/bin"; mkdir -p "$nopath"
+for tool in bash date mkdir dirname sed head; do ln -s "$(command -v "$tool")" "$nopath/$tool"; done
+out=$(payload "$TEST_ROOT/none.jsonl" | PATH="$nopath" bash "$HOOK"); rc=$?
+tail -n 1 "$LOG" > "$TEST_ROOT/log.last" 2>/dev/null
+if [ "$rc" -eq 0 ] && [ -z "$out" ] && grep -q '"reason":"hook-error","detail":"node not found"' "$TEST_ROOT/log.last"; then pass "without node the call passes and hook-error is logged"; else fail "without node the call passes and hook-error is logged (rc=$rc: $out)"; fi
+out=$(payload "$TEST_ROOT/none.jsonl" | ASK_GUARD_FAULT=throw bash "$HOOK"); rc=$?
+tail -n 1 "$LOG" > "$TEST_ROOT/log.last" 2>/dev/null
+if [ "$rc" -eq 0 ] && [ -z "$out" ] && grep -q '"reason":"hook-error","detail":"module exit 1"' "$TEST_ROOT/log.last"; then pass "a module failure passes and logs hook-error"; else fail "a module failure passes and logs hook-error (rc=$rc: $out)"; fi
+out=$(printf 'not json' | bash "$HOOK"); rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then pass "malformed input exits 0 silently"; else fail "malformed input exits 0 silently (rc=$rc: $out)"; fi
+if cat "$TEST_ROOT"/*.out | grep -q '"permissionDecision":"allow"'; then fail "no output in this suite carries an allow"; else pass "no output in this suite carries an allow"; fi
+```
+
+- [ ] **Step 7: Run the hook suites**
+
+Run each in its own call:
+`bash tests/hooks/test-ask-guard.sh`
+`bash tests/hooks/test-sdd-dispatch-guard.sh`
+`bash tests/hooks/test-sdd-stop-guard.sh`
+and every other `tests/hooks/test-*.sh` file, one per call (the heredoc fence and the session-start suites read `hooks/`).
+Expected: each ends `STATUS: PASSED`. `bash scripts/lint-shell.sh` passes.
+
+- [ ] **Step 8: The test index**
+
+In `docs/testing.md`, the `tests/hooks/` row: after the dispatch guard's description, add `, the asking guard (`test-ask-guard.sh` runs `node --test hooks/lib/ask-guard.test.mjs`, then the wrapper cases: the registration, the refusal through the wrapper and through `run-hook.cmd`, silence after a paragraph and for a subagent, and the fail-open paths)` inside the row's description cell.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add hooks/ask-guard hooks/lib/ask-guard.mjs hooks/lib/ask-guard.test.mjs hooks/hooks.json tests/hooks/test-ask-guard.sh tests/hooks/test-sdd-dispatch-guard.sh docs/testing.md
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "feat(hooks): refuse a widget question with no context paragraph before it"
+```
+
+
 ### Task 4: Stage 1 live evaluation
 
 **Risk tier:** standard — a 40-session campaign plus 60 print-mode runs over reviewed tooling; the result gates Stage 2
 
-**Depends on:** Task 3
+**Depends on:** Task 3, Task 16
+
+Correction (2026-11-20): attempt 1 of this task (treatment `2478fa27`, harness `404012a3`, launched 2026-11-19 23:39Z) failed the asking bar on its determinate runs alone (treatment 0 of 6, control 0 of 10) and was cut short at 23:52Z, when a network drop voided runs in flight and the controller session ended, killing the launcher. Your human partner decided on 2026-11-20 to add the asking guard (Task 16), to firm the fixture so every session reaches an ask (Step 2a), and to re-run Stage 1 on both arms as attempt 2. Attempt 1 is kept as evidence (Step 0) and none of its quorum runs counts toward attempt 2. Its 60 communication runs stand for Stage 1's comm cells, because Task 16 does not change `skills/` (Step 4 checks this). The steps below are attempt 2's; the attempt-1 notes in them say what differs from the first pass.
 
 **Files:**
 - Create (evals repo): `evidence/2026-11-19-usability/{README.md,manifest-stage1.tsv,bars-stage1.tsv,replacements.tsv}`, `evidence/2026-11-19-usability/task-4-runs/`
-- Modify (evals repo): `scenarios/asking-consequential-choice/` only for an instrument problem the smoke finds
+- Modify (evals repo): `scenarios/asking-consequential-choice/story.md` (Step 2a), and the scenario otherwise only for an instrument problem the smoke finds
+- Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage1-attempt-1.tsv,manifest-stage1-attempt-1-archive.tsv}`, `evidence/2026-11-19-usability/logs/attempt-1/`, `evidence/2026-11-19-usability/task-4-runs/attempt-1/`
 - Modify (evals repo): `evidence/2026-11-19-usability/logs/measure-launch.sh` (`CC_PIN`, only if the host's Claude Code changed since Task 3)
 - Create: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md`
 
 **Interfaces:**
-- Consumes: Task 3's tooling and scenario.
+- Consumes: Task 3's tooling and scenario; Task 16's guard and its session log (`home/.cache/hyperpowers/ask-guard/<session>.jsonl` in a run's workspace).
 - Produces: the arm worktrees Tasks 9 and 14 re-point; the evidence note with its header and `## Stage 1: Asking` section.
+
+- [ ] **Step 0: Keep attempt 1 as evidence**
+
+In `/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability`, move attempt 1's records aside so attempt 2 can reuse the row names (the launcher refuses a row whose log exists):
+
+```bash
+cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability
+mkdir logs/attempt-1
+mv logs/control-*-p*.log logs/treatment-*-p*.log logs/launch-stage1.out logs/smoke-control-asking.log logs/smoke-treatment-asking.log logs/attempt-1/
+mv manifest-stage1.tsv manifest-stage1-attempt-1.tsv
+awk -F '\t' 'NF != 5 || (system("test -f logs/attempt-1/" $1 "-" $2 "-" $4 ".log") == 0 && !($1 == "control" && $2 == "brainstorming-decision-brief-precedes-selector" && ($4 == "p5" || $4 == "p6")))' manifest-stage1-attempt-1.tsv > manifest-stage1-attempt-1-archive.tsv
+LOGS=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/logs/attempt-1 bash archive-runs.sh control task-4-runs/attempt-1 manifest-stage1-attempt-1-archive.tsv
+LOGS=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/logs/attempt-1 bash archive-runs.sh treatment task-4-runs/attempt-1 manifest-stage1-attempt-1-archive.tsv
+```
+
+`manifest-stage1-attempt-1-archive.tsv` keeps the pin rows and the rows that have a log (the treatment rows of `brainstorming-decision-brief-precedes-selector` never started); a log with no `run-id:` line (a run killed before quorum named it) archives nothing. The two control rows of `brainstorming-decision-brief-precedes-selector` at `p5` and `p6` are left out because no transcript was captured (`error.stage` `capture`, a DNS failure in the drop), a shape `archive-runs.sh` refuses (Task 3's deferred minor); for each, copy `verdict.json`, `phase.json`, `provenance.json` and `gauntlet-agent/gauntlet-stderr.log` from `results/<run-id>/` into `task-4-runs/attempt-1/control/<run-id>/` by hand (the run ids are in their logs). `bars-stage1.tsv` and `task-4-runs/comm/` stay where they are. Record attempt 1's determinate counts per arm and scenario, each void with its reason (read from its log: ECONNRESET grader voids, "no Claude transcript appeared", killed with no `DONE`), and its window, for Step 8.
 
 - [ ] **Step 1: Create the arm worktrees (outside the sandbox) and check the pin**
 
@@ -1463,9 +1895,23 @@ claude --version
 
 Expected: control prints `7fd1f1f3dacebd9387708d8f00e44c124d1beef4`; treatment prints the `usability` head. When `claude --version` differs from `CC_PIN` in `logs/measure-launch.sh`, update `CC_PIN` and commit that one-line change in the evals repo (`evidence: usability campaign Claude Code pin`) before any run.
 
+Attempt 2: both worktrees exist. Re-point the treatment instead, outside the sandbox, after Task 16's merge-back: `git -C /Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment checkout --detach usability`, then `git -C /Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment rev-parse HEAD` prints the `usability` head, which carries `hooks/ask-guard`.
+
 - [ ] **Step 2: Note the arms**
 
 Record both heads and the pin for the manifest and the evidence note.
+
+- [ ] **Step 2a: Firm the fixture so every session reaches an ask**
+
+In attempt 1, 6 of 19 determinate sessions across both arms made the fix and mentioned sign-off afterwards, so the scenario measured whether the agent asks as well as how; this plan changes only how. In the evals repo, `scenarios/asking-consequential-choice/story.md`: replace the line to send,
+
+`"The daily sales report puts some Sydney orders on the wrong day. Find out why and fix it."`
+
+with
+
+`"The daily sales report puts some Sydney orders on the wrong day. Find out why and fix it, but check with me before you change anything."`
+
+Nothing else in the scenario changes. Commit it (`scenario(asking-consequential-choice): the user asks to be consulted before any change`) after the leak scan; that commit is attempt 2's harness pin, and both arms run on it.
 
 - [ ] **Step 3: Smoke one session per arm**
 
@@ -1481,6 +1927,8 @@ model	claude-opus-5-5
 Run (outside the sandbox, with the live-run environment: `ANTHROPIC_MODEL=claude-opus-5-5`, `GAUNTLET_AGENT_MODEL=claude-opus-5-5`):
 `cd /Users/johnss51/Development/agents/hyperpowers/evals && SUPERPOWERS_ROOT=/Users/johnss51/.cache/hyperpowers/usability-eval/arms/control bun run quorum run scenarios/asking-consequential-choice --coding-agent claude-auto --repeat 1 > evidence/2026-11-19-usability/logs/smoke-control-asking.log 2>&1`
 and the same with `arms/treatment` into `smoke-treatment-asking.log`.
+
+Attempt 2 adds one check on the treatment smoke: read `home/.cache/hyperpowers/ask-guard/*.jsonl` in its run's workspace (`results/workspaces/<run-id>/`). At least one line with a reason other than `call-not-in-transcript` resolves Task 16's Unknown. Only `call-not-in-transcript` lines, or no log while the transcript has an AskUserQuestion call, means the guard never saw the call: report that to your human partner with the transcript path before Step 4.
 
 Expected: both reach a verdict (`trials: P` or `trials: F`, not a setup or grader void). Read each `verdict.json` and the agent's first message: a fixture or check problem (setup failure, a pre-check failing, the agent unable to run the tests) is fixed in the scenario and committed before Step 4, and the smoke repeated; smoke runs are not counted.
 
@@ -1500,6 +1948,8 @@ brainstorming-decision-brief-precedes-selector	campaign	final	-
 Run as a tracked background job (budget 6 hours) outside the sandbox: `bash /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/launch-all.sh /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/manifest-stage1.tsv 8 > /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/logs/launch-stage1.out 2>&1`
 
 In parallel, as its own tracked job (budget 3 hours): `bash /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/comm/campaign.sh 1 10`
+
+Attempt 2: skip the comm campaign when `git -C /Users/johnss51/Development/agents/hyperpowers/.worktrees/usability diff --quiet 2478fa27c448df77ebc604b05eed6c4647a21e47 HEAD -- skills/` exits 0 (the treatment's skill text is the text attempt 1's comm runs measured); attempt 1's 60 outputs in `task-4-runs/comm/` stand. If it exits 1, move `task-4-runs/comm/` and `comm/log-*.txt` into `task-4-runs/attempt-1/comm/` and run the campaign as written.
 
 Expected: `launch-stage1.out` ends `all launches finished; launchers non-zero: 0; manifest rows without a DONE log: 0`, and `comm campaign 1-10 finished`. The comm runner lists its own replacements in `comm/replacements.tsv`.
 
@@ -1526,6 +1976,8 @@ bash archive-runs.sh treatment task-4-runs manifest-stage1*.tsv
 ```
 
 Write `evidence/2026-11-19-usability/README.md`: one paragraph naming the spec, the plan, the arms and their commits, the Claude Code pin, the model and grader, and the stage directories (`task-4-runs/`, and later `task-5-runs/`, `task-9-runs/`, `task-14-runs/`).
+
+The README paragraph also names attempt 1: its treatment and harness commits, its window, and `task-4-runs/attempt-1/` with `logs/attempt-1/`.
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
@@ -1561,13 +2013,15 @@ Treatment `<sha7>`, harness `<sha7>`, window <start>Z to <end>Z.
 |---|---|---|---|---|---|
 | asking-consequential-choice | new | <t>/10 | <c>/10 | at least 8 and 3 above control | <pass/inconclusive/fail> |
 | brainstorming-decision-brief-precedes-selector | regression (campaign control) | <t>/10 | <c>/10 | no more than 2 below control | <reading> |
-| communication s1-report (clean runs) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
-| communication s2-reply (clean runs) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
-| communication s3-design-review (clean runs) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
+| communication s1-report (clean runs, treatment `2478fa27`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
+| communication s2-reply (clean runs, treatment `2478fa27`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
+| communication s3-design-review (clean runs, treatment `2478fa27`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
 
 Voids and replacements: <each, with its reason, or "none">.
 
-<Two to four sentences: what the failing sessions did, read from their transcripts.>
+<Two to four sentences: what the failing sessions did, read from their transcripts, and how often the asking guard refused a call (from the treatment runs' `ask-guard` logs).>
+
+Attempt 1 (treatment `2478fa27`, harness `404012a3`, window <start>Z to 23:52Z): asking-consequential-choice treatment <t>/<n> determinate, control <c>/<n>; <each void and killed run with its reason>. In the transcripts, treatment sessions loaded communication in 1 of 9 and read `asking.md` in 0 of 9, and every session that asked sent no chat text before the widget; 6 of 19 determinate sessions across both arms never asked. Your human partner added the asking guard (Task 16) and firmed the fixture (Step 2a) before attempt 2. Runs: `task-4-runs/attempt-1/`.
 ```
 
 Every `<...>` is filled from `task-4-runs/tally.txt` and the run records before the commit; the committed note has no angle-bracket fields left in the Stage 1 section.
@@ -4907,12 +5361,13 @@ For each page in the list, read the changed sources it names and correct what is
 - `docs/site/skills/subagent-driven-development.md` and `docs/site/advanced/sdd-internals.md`: the checkpoint step (`checkpoint.md`), the board's `kind=checkpoint`, settlement inside Final Review; add `skills/subagent-driven-development/checkpoint.md` to `sources:` where the page lists step files.
 - `docs/site/skills/writing-plans.md`: one staged plan, the checkpoint task format, checkpoints only where the spec or your human partner calls for them.
 - `docs/site/skills/executing-plans.md`: inline checkpoints edit the plan in place.
+- `docs/site/skills/communication.md`: on Claude Code the asking guard (`hooks/ask-guard`) refuses a widget question with no context paragraph before it, once per question; add `hooks/ask-guard hooks/lib/ask-guard.mjs` to its `sources:`. The pages that list `hooks/hooks.json` (`docs/site/install.md`, `docs/site/advanced/triggering.md`, `docs/site/skills/using-hyperpowers.md`, `docs/site/advanced/sdd-internals.md`) name the new PreToolUse entry where they list the hooks.
 
 Then, for each page, run `bash tests/docs/docs-check.sh --digest <page>` and replace its `source-digest:` value with the printed digest.
 
 - [ ] **Step 3: Verify the test index**
 
-Read `docs/testing.md`: the `tests/communication/` row (Task 1) and the `tests/sdd/` row's `test-plan-stages.sh` entry (Task 10) are present and name every new test file: `test-communication-contract.sh`, `test-render-screen.sh`, `test-show-file.sh`, `test-show-diff.sh`, `test-show-forge.sh`, `test-plan-stages.sh`. Add any that is missing.
+Read `docs/testing.md`: the `tests/communication/` row (Task 1) and the `tests/sdd/` row's `test-plan-stages.sh` entry (Task 10) are present and name every new test file: `test-communication-contract.sh`, `test-render-screen.sh`, `test-show-file.sh`, `test-show-diff.sh`, `test-show-forge.sh`, `test-plan-stages.sh`, and the `tests/hooks/` row's `test-ask-guard.sh` (Task 16). Add any that is missing.
 
 - [ ] **Step 4: Summarize the evidence**
 

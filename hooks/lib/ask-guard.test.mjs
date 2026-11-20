@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MIN_WORDS, MARKER, REFUSAL, screen, precedingText, decide, main } from './ask-guard.mjs';
+import { MIN_WORDS, MAX_REFUSALS, MARKER, REFUSAL, screen, precedingText, decide, main } from './ask-guard.mjs';
 
 const SID = 's-ask';
 const words = (n) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
@@ -88,11 +88,25 @@ test('thinking, sidechain and meta records do not count', () => {
   assert.ok(denied(run(e)));
 });
 
-test('a retry straight after the guard refused passes, once', () => {
+test('a retry straight after one refusal is refused again', () => {
   const e = env();
-  write(e, [prompt('fix'), call('a1', 'AskUserQuestion'), result('a1', REFUSAL), call('toolu_ask', 'AskUserQuestion')]);
+  write(e, [prompt('fix'), thought(words(60)), call('a1', 'AskUserQuestion'), result('a1', REFUSAL), thought(words(60)), call('toolu_ask', 'AskUserQuestion')]);
+  assert.ok(denied(run(e)));
+  assert.equal(log(e)[0].reason, 'no-context');
+});
+
+test('after MAX_REFUSALS refusals in a row the next attempt passes', () => {
+  const e = env();
+  assert.equal(MAX_REFUSALS, 2);
+  write(e, [prompt('fix'), call('a1', 'AskUserQuestion'), result('a1', REFUSAL), call('a2', 'AskUserQuestion'), result('a2', REFUSAL), call('toolu_ask', 'AskUserQuestion')]);
   assert.equal(run(e).stdout, '');
-  assert.equal(log(e)[0].reason, 'after-refusal');
+  assert.equal(log(e)[0].reason, 'after-refusals');
+});
+
+test('the refusal says the paragraph must be visible reply text, not thinking', () => {
+  assert.ok(REFUSAL.startsWith(`${MARKER} before this question, write your human partner a short context paragraph`));
+  assert.match(REFUSAL, /visible text in your reply/);
+  assert.match(REFUSAL, /thinking does not reach them/);
 });
 
 test('a retry after some other failed result is judged on its own text', () => {
@@ -131,7 +145,7 @@ test('other tools and subagents are silent and unlogged', () => {
 });
 
 test('decide never allows explicitly', () => {
-  for (const t of [null, { error: 'x' }, { found: false }, { found: true, capped: true }, { found: true, afterRefusal: true }, { found: true, words: MIN_WORDS }, { found: true, words: 0 }]) {
+  for (const t of [null, { error: 'x' }, { found: false }, { found: true, capped: true }, { found: true, refusals: MAX_REFUSALS }, { found: true, words: MIN_WORDS }, { found: true, words: 0 }]) {
     assert.ok(['allow', 'deny'].includes(decide(t).decision));
   }
   const e = env();

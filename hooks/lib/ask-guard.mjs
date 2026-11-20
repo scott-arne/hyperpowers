@@ -7,9 +7,11 @@
 //
 // The hook refuses or stays silent: a PreToolUse allow would skip the user's
 // permission prompt, so no path prints one. Anything it cannot read passes.
-// A call is refused at most once in a row: when the record before it is this
-// hook's own refusal, the retry passes, so a model that ignores the refusal
-// still reaches its human partner.
+// A call is refused at most MAX_REFUSALS times in a row: when the records
+// before it are that many of this hook's own refusals with no paragraph since,
+// the next attempt passes, so a model that ignores the refusal still reaches
+// its human partner. One refusal was too few: a smoke session answered it by
+// writing the paragraph in a thinking block and asking again.
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,8 +20,9 @@ import { TAIL_CAP, TAIL_CHUNK, appendLine, linesFromEnd } from './stop-guard.mjs
 // Fewer words than this cannot say what is being decided and give a
 // recommendation with its reason.
 export const MIN_WORDS = 30;
+export const MAX_REFUSALS = 2;
 export const MARKER = 'hyperpowers asking guard:';
-export const REFUSAL = `${MARKER} before this question, write your human partner a short context paragraph in chat: what is being decided and what they need to know to decide it, without assuming they followed the steps that led here. When the options lead to different outcomes, add one line per option on what it buys and what it costs, then your recommendation and its reason. Then ask again with the same widget, your recommended option first with its label ending in "(Recommended)".`;
+export const REFUSAL = `${MARKER} before this question, write your human partner a short context paragraph as visible text in your reply; text in your thinking does not reach them. Say what is being decided and what they need to know to decide it, without assuming they followed the steps that led here. When the options lead to different outcomes, add one line per option on what it buys and what it costs, then your recommendation and its reason. Then ask again with the same widget after that paragraph, your recommended option first with its label ending in "(Recommended)".`;
 const SILENT = Object.freeze({ stdout: '', exitCode: 0 });
 
 export function screen(input) {
@@ -39,12 +42,15 @@ const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) 
 
 // From the newest record back: find the assistant record that carries this
 // call, then count the words of every text block between it and the user
-// record before it (a tool result or a prompt). Unparseable lines, sidechain
-// records and meta records are skipped; thinking blocks are not chat.
+// record before it (a tool result or a prompt). When that user record is
+// this hook's own refusal, keep walking to count refusals in a row, up to
+// MAX_REFUSALS; words are counted only after the newest one. Unparseable
+// lines, sidechain records and meta records are skipped; thinking blocks are
+// not chat.
 export function precedingText(linesNewestFirst, id) {
-  let found = false; let words = 0;
+  let found = false; let words = 0; let refusals = 0;
   for (const l of linesNewestFirst) {
-    if (l === null) return { found, words, capped: true, afterRefusal: false };
+    if (l === null) return { found, words, capped: true, refusals };
     if (!l.trim()) continue;
     let rec; try { rec = JSON.parse(l); } catch { continue; }
     if (!rec || typeof rec !== 'object' || Array.isArray(rec) || rec.isSidechain || rec.isMeta) continue;
@@ -56,23 +62,25 @@ export function precedingText(linesNewestFirst, id) {
         if (at < 0) continue;
         found = true; blocks = content.slice(0, at);
       }
-      for (const b of blocks) if (b?.type === 'text') words += countWords(b.text);
+      if (refusals === 0) for (const b of blocks) if (b?.type === 'text') words += countWords(b.text);
       continue;
     }
     if (rec.type === 'user' && found) {
-      const afterRefusal = content.some((b) => b?.type === 'tool_result' && textOf(b.content).includes(MARKER));
-      return { found, words, capped: false, afterRefusal };
+      const refused = content.some((b) => b?.type === 'tool_result' && textOf(b.content).includes(MARKER));
+      if (!refused) return { found, words, capped: false, refusals };
+      refusals += 1;
+      if (refusals >= MAX_REFUSALS) return { found, words, capped: false, refusals };
     }
   }
-  return { found, words, capped: false, afterRefusal: false };
+  return { found, words, capped: false, refusals };
 }
 
 export function decide(t) {
   if (!t || t.error) return { decision: 'allow', reason: 'hook-error', detail: t?.error || 'transcript not read' };
   if (!t.found) return { decision: 'allow', reason: 'call-not-in-transcript' };
   if (t.capped) return { decision: 'allow', reason: 'transcript-capped' };
-  if (t.afterRefusal) return { decision: 'allow', reason: 'after-refusal' };
   if (t.words >= MIN_WORDS) return { decision: 'allow', reason: 'context-sent' };
+  if ((t.refusals || 0) >= MAX_REFUSALS) return { decision: 'allow', reason: 'after-refusals' };
   return { decision: 'deny', reason: 'no-context' };
 }
 

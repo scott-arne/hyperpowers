@@ -215,7 +215,7 @@ is the whole process.
 - Before asking detailed questions, assess scope: if the request describes multiple independent subsystems (e.g., "build a platform with chat, file storage, billing, and analytics"), flag this immediately. Don't spend questions refining details of a project that needs to be decomposed first.
 - If the project is too large for a single spec, help the user decompose into sub-projects: what are the independent pieces, how do they relate, what order should they be built? Then brainstorm the first sub-project through the normal design flow. Each sub-project gets its own spec → plan → implementation cycle.
 - For appropriately-scoped projects, ask questions one at a time to refine the idea
-- Prefer multiple choice questions when possible, but open-ended is fine too. When the options differ in what happens afterward, the comparison goes in chat before you ask — see Deciding Together below
+- Prefer multiple choice questions when possible, but open-ended is fine too. When the options differ in what happens afterward, the comparison has to reach them before they answer — see Deciding Together below
 - Only one question per message - if a topic needs more exploration, break it into multiple questions
 - Focus on understanding: purpose, constraints, success criteria
 
@@ -251,7 +251,7 @@ is the whole process.
 
 ## Deciding Together
 
-When the options differ in what happens afterward, ask the way hyperpowers:communication's [asking.md](../communication/asking.md) says under "Deciding Together": the comparison and your recommendation in chat, then a selection widget that stands on its own.
+When the options differ in what happens afterward, ask the way hyperpowers:communication's [asking.md](../communication/asking.md) says under "Deciding Together": the comparison and your recommendation in a selection widget that stands on its own, or in chat first when they do not fit in it.
 
 ## Visual Companion
 

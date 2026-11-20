@@ -24,23 +24,25 @@ Five-word labels with a line of description each are plenty for "which of
 these do you prefer" and nowhere near enough for a choice your human partner
 has to live with. Whenever the options differ in what happens afterward — an
 interface, a stored format, a default, a dependency, work that would have to
-be redone — the comparison goes in chat, before you ask.
+be redone — the comparison has to reach them before they answer.
 
-That message has three parts, in this order:
+It has three parts:
 
-1. **The fork**, in one sentence: what actually differs between the options,
-   not what they are named.
-2. **One line per option**: what it buys, what it costs, and what it rules
-   out later. Say which choices are cheap to change afterward and which are
+1. **The fork**: what actually differs between the options, not what they
+   are named.
+2. **For each option**: what it buys, what it costs, and what it rules out
+   later. Say which choices are cheap to change afterward and which are
    not.
 3. **Your recommendation**, and the reason you hold it.
 
-Send that message. Then ask with the normal selection widget, and make it
-stand on its own as the asking rules in [SKILL.md](SKILL.md) say: its
-question names the decision, each option's description says in a line what
-it buys and what it costs, and your recommended option comes first with its
-reason. The message is where they compare; the widget is where they answer,
-and while it is open it may be all they can see. You send both.
+When the comparison fits in the widget, put it there: the question names the
+fork, each option's description carries that option's part, and your
+recommended option comes first, its description opening with the reason.
+When it does not fit, because there are more options or consequences than a
+description can hold, send it as a chat message first, then ask with a widget
+that still stands on its own as the asking rules in [SKILL.md](SKILL.md) say.
+Either way, what you write in your thinking does not count: while the widget
+is open it may be all they can see.
 
 If the options differ only in what they are called — a name, an ordering, a
 wording — ask directly. There is nothing to compare.

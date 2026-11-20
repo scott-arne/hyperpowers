@@ -251,7 +251,7 @@ is the whole process.
 
 ## Deciding Together
 
-When the options differ in what happens afterward, ask the way hyperpowers:communication's [asking.md](../communication/asking.md) says under "Deciding Together": the comparison and your recommendation in chat, then the selection widget.
+When the options differ in what happens afterward, ask the way hyperpowers:communication's [asking.md](../communication/asking.md) says under "Deciding Together": the comparison and your recommendation in chat, then a selection widget that stands on its own.
 
 ## Visual Companion
 

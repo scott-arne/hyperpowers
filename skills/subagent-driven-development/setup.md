@@ -243,7 +243,7 @@ that mandates it, asking which governs — before execution begins, not one
 interrupt per discovery mid-plan. Each finding is a decision with
 consequences downstream, so it gets the shape communication's asking.md
 (Deciding Together) describes: the conflict and what each resolution
-costs in chat, then the selection widget to collect the answers. If the scan
+costs in chat, then the selection widget to collect the answers, each question naming its finding and each option what it costs. If the scan
 is clean, proceed without comment. The review loop remains the net for
 conflicts that only emerge from implementation.
 

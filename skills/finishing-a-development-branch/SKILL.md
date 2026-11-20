@@ -248,7 +248,7 @@ widget, in one call when the questions fit its four: one question per
 proposal (add it to the spec, or dismiss it), one question for the records
 (commit them, or skip them for this branch), and the menu as the last
 question; with more, ask in calls of at most four questions: the proposals
-first, and the records question and the menu in the final call. On a harness
+first, and the records question and the menu in the final call. Each question names what it decides (the proposal itself, or the records), because the widget may be all they see while it is open. On a harness
 without a widget they answer once, in text. An answer that names an option but leaves any proposal without a
 disposition is incomplete: ask for the missing dispositions and wait; nothing
 is written or committed until every proposal has one. A skip is settled
@@ -302,7 +302,7 @@ another open plan whose `integration=` is this branch, the merge option is
 withheld. The withheld-merge line replaces option 1 only in a menu that
 offers a merge: present the three-option menu with option 1 replaced by the
 line `1. (merge withheld: plan <ws> is still open on this branch)` and
-accept only options 2 and 3. In the widget, that line goes in the message before it, and the widget offers options 2 and 3 alone. The two-option menus (mode `current-branch` on
+accept only options 2 and 3. In the widget, that line goes in the question, and the widget offers options 2 and 3 alone. The two-option menus (mode `current-branch` on
 the default branch, and a detached HEAD) have no merge option and are shown
 unchanged. In every menu, say which plan is open, and a pull request's
 description states that another plan is still open on the branch.
@@ -343,10 +343,11 @@ Which option?
 
 Ask the menu through the selection widget: the menu's first line is the
 question, and each numbered line is one option, with its wording kept and
-its number dropped. The message before the widget says what they need to
-choose (the branch, the base, the test result), one line per option on what
-it buys and what it costs, and your recommendation with its reason; in the
-widget the recommended option comes first, labelled "(Recommended)". The
+its number dropped. The widget stands on its own, as communication's asking
+rules say: the question also says what they need to choose (the branch, the
+base, the test result), each option's description says what it buys and
+what it costs, and in the widget the recommended option comes first,
+labelled "(Recommended)", its description opening with the reason. The
 integration decision stays theirs: wait for their answer. On a harness
 without a widget, present the menu exactly as written. Every option comes
 from the list above. Discarding the work happens only in response to your

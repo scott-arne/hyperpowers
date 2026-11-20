@@ -63,7 +63,6 @@ assert_contains "$COMM" "what you write in your thinking may never reach them" "
 assert_not_contains "$COMM" "Send a short context paragraph first." "the chat-paragraph rule is gone"
 assert_contains "$COMM" "Give every option its consequence in its description: what it buys and what it costs." "rule 3: a consequence per option"
 assert_contains "$COMM" "List your recommended option first, end its label with \"(Recommended)\", and open its description with the reason you recommend it." "rule 4: recommended first, labelled, with its reason"
-assert_contains "$ASK" "Rules 2 to 4 of the asking section in [SKILL.md](SKILL.md) still hold for the widget that follows this message" "asking.md: the widget after a comparison still stands on its own"
 assert_not_contains "$ASK" "after its own context paragraph" "asking.md no longer asks for a paragraph per call"
 assert_contains "$COMM" "Notes attached to an answer are part of the answer." "notes are read as the answer"
 assert_contains "$COMM" "[asking.md](asking.md)" "communication links asking.md"
@@ -75,7 +74,9 @@ assert_contains "$ASK" "A harness not in the table uses the numbered list until 
 assert_contains "$ASK" "A question with no fixed options" "asking.md covers the open question"
 assert_contains "$ASK" "The notes are the answer" "asking.md covers notes"
 assert_contains "$ASK" "The widget carries four questions per call." "asking.md covers batching"
-if [ "$(dt_sha "$ASK")" = 17a104f2f23c683cb32389e2705b06fbf39205dbece620809420e0b2b908a493 ]; then pass "Deciding Together moved byte-identical"; else fail "Deciding Together moved byte-identical (got $(dt_sha "$ASK"))"; fi
+assert_contains "$ASK" "## Deciding Together" "asking.md carries Deciding Together"
+assert_contains "$ASK" "Then ask with the normal selection widget, and make it stand on its own as the asking rules in [SKILL.md](SKILL.md) say" "Deciding Together's widget stands on its own"
+assert_not_contains "$ASK" "you fold neither into the other" "Deciding Together no longer keeps the context out of the widget"
 if [ "$(dt_sha "$BRAIN")" = missing ]; then pass "brainstorming no longer carries the Deciding Together text"; else fail "brainstorming no longer carries the Deciding Together text"; fi
 assert_contains "$BRAIN" "[asking.md](../communication/asking.md)" "brainstorming points at asking.md"
 assert_contains "$BRAIN" "see Deciding Together below" "brainstorming's earlier reference still has a target"
@@ -89,10 +90,15 @@ assert_not_contains "$FIN" "the proposals go in a first call" "proposals are not
 assert_contains "$FIN" "Ask the menu through the selection widget: the menu's first line is the question, and each numbered line is one option, with its wording kept and its number dropped." "the menu becomes widget options"
 assert_contains "$FIN" "in the widget the recommended option comes first, labelled \"(Recommended)\"" "the menu carries a recommendation, first and labelled"
 assert_contains "$FIN" "On a harness without a widget, present the menu exactly as written." "the numbered menu stays the fallback"
-assert_contains "$FIN" "In the widget, that line goes in the message before it, and the widget offers options 2 and 3 alone." "a withheld merge leaves the widget without option 1"
+assert_contains "$FIN" "In the widget, that line goes in the question, and the widget offers options 2 and 3 alone." "a withheld merge leaves the widget without option 1"
 assert_contains "$FIN" "merge withheld: plan <ws> is still open on this branch" "the withheld-merge line survives"
 assert_contains "$SETUP" "communication's asking.md (Deciding Together) describes" "SDD setup points at asking.md"
 assert_not_contains "$SETUP" "the brainstorming skill's Deciding Together section" "SDD setup no longer points at brainstorming"
 
+assert_contains "$FIN" "The widget stands on its own, as communication's asking rules say: the question also says what they need to choose (the branch, the base, the test result)" "the menu's widget carries its own context"
+assert_not_contains "$FIN" "The message before the widget says what they need to choose" "the menu's context is not only in a message before the widget"
+assert_contains "$FIN" "Each question names what it decides (the proposal itself, or the records), because the widget may be all they see while it is open." "the records questions name what they decide"
+assert_contains "$SETUP" "then the selection widget to collect the answers, each question naming its finding and each option what it costs." "SDD setup's scan question carries its own context"
+assert_contains "$BRAIN" "the comparison and your recommendation in chat, then a selection widget that stands on its own." "brainstorming's widget stands on its own"
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

@@ -216,25 +216,33 @@ wait_file "$TEST_ROOT/jw.rc"
 if [ "$(cat "$TEST_ROOT/jw.rc")" = 2 ] && [ "$(meta "$jw" state)" = allocated ] && case "$(meta "$jw" launch_error)" in "barrier not taken"*) true ;; *) false ;; esac && [ ! -e "$repo/hung-ran.txt" ]; then pass "a live child that never opens the barrier is aborted at the barrier bound and its command never runs"; else fail "a live child that never opens the barrier is aborted at the barrier bound and its command never runs (rc=$(cat "$TEST_ROOT/jw.rc"), $(launch_why "$jw"))"; fi
 # A stop during the barrier wait has to land past the cancellation check that
 # precedes it, or it exercises the pre-barrier path instead. The hold seam
-# keeps the launch before that check until the suite releases it, and a sleep
-# shim on the supervisor's PATH marks the barrier wait. The hold loop can
-# still take one sleep after the release, so the first sleep that sees it
-# released may be the hold loop's; the second is always the barrier loop's.
-# The stop is issued only once that mark exists.
+# keeps the launch before that check, and a sleep shim on the supervisor's
+# PATH releases it: the suite asks for the release with a file, and a sleep
+# of the hold loop makes it. That loop therefore takes no sleep after the
+# release, and the first sleep that finds it made is the barrier loop's first
+# poll. That sleep marks the barrier wait, and the stop is issued only once
+# the mark exists. The marking sleep then holds the supervisor until the
+# job's stop-request exists. The loop tests for a stop before its bounds, and
+# the writer is still blocked with no reader, so its next pass cancels in the
+# loop however long the stop took: neither the barrier bound nor the grace
+# after the child's death can run out first. Every other sleep passes through.
 sleepshim="$TEST_ROOT/barrier-sleepshim"; mkdir -p "$sleepshim"
 cat > "$sleepshim/sleep" <<'SHIM'
 #!/usr/bin/env bash
-if [ -e "$TJ_TEST_HOLD_GO" ]; then
-  if [ -e "$TJ_TEST_AT_BARRIER.first" ]; then : > "$TJ_TEST_AT_BARRIER"; else : > "$TJ_TEST_AT_BARRIER.first"; fi
+if [ ! -e "$TJ_TEST_HOLD_GO" ]; then
+  [ ! -e "$TJ_TEST_RELEASE" ] || : > "$TJ_TEST_HOLD_GO"
+elif [ ! -e "$TJ_TEST_AT_BARRIER" ]; then
+  : > "$TJ_TEST_AT_BARRIER"
+  end=$((SECONDS + 120)); while [ "$SECONDS" -lt "$end" ] && [ ! -e "$TJ_TEST_STOP_FILE" ]; do /bin/sleep 0.1; done
 fi
 exec /bin/sleep "$@"
 SHIM
 chmod +x "$sleepshim/sleep"
 jxb=$(newjob stop-at-barrier)
-( PATH="$sleepshim:$envshim:$PATH" TJ_TEST_ENV_MODE=hang TRACKED_JOB_BARRIER_S=30 TJ_TEST_HOLD_GO="$TEST_ROOT/go-x" TJ_TEST_AT_BARRIER="$TEST_ROOT/at-barrier-x" HYPERPOWERS_TEST_HOLD_BEFORE_BARRIER="$TEST_ROOT/go-x" tj run "$jxb" -- bash -c 'echo ran > stopx-ran.txt' >/dev/null 2>&1 ) &
+( PATH="$sleepshim:$envshim:$PATH" TJ_TEST_ENV_MODE=hang TRACKED_JOB_BARRIER_S=30 TJ_TEST_RELEASE="$TEST_ROOT/release-x" TJ_TEST_HOLD_GO="$TEST_ROOT/go-x" TJ_TEST_AT_BARRIER="$TEST_ROOT/at-barrier-x" TJ_TEST_STOP_FILE="$jxb/stop-request" HYPERPOWERS_TEST_HOLD_BEFORE_BARRIER="$TEST_ROOT/go-x" tj run "$jxb" -- bash -c 'echo ran > stopx-ran.txt' >/dev/null 2>&1 ) &
 if ! wait_meta "$jxb" run_pid; then fail "a stop while the child is still starting cancels the launch, and the job ends stopped (no run_pid: $(launch_why "$jxb"))"
 else
-  touch "$TEST_ROOT/go-x"
+  touch "$TEST_ROOT/release-x"
   if ! wait_file "$TEST_ROOT/at-barrier-x"; then fail "a stop while the child is still starting cancels the launch, and the job ends stopped (the supervisor never reached the barrier wait: $(launch_why "$jxb"))"
   else
     out=$(TRACKED_JOB_STOP_WAIT_S=$WAIT_CEILING_S tj stop "$jxb"); rc=$?
@@ -245,10 +253,10 @@ fi
 # writer still out: the child dies before the hold is released, so the barrier
 # wait finds it dead and is in its grace (or, unreaped, in its first pass).
 jy=$(newjob stop-after-death)
-( PATH="$sleepshim:$envshim:$PATH" TJ_TEST_ENV_MODE=die TJ_TEST_CHILD_DIED="$TEST_ROOT/died-y" TJ_TEST_HOLD_GO="$TEST_ROOT/go-y" TJ_TEST_AT_BARRIER="$TEST_ROOT/at-barrier-y" HYPERPOWERS_TEST_HOLD_BEFORE_BARRIER="$TEST_ROOT/go-y" tj run "$jy" -- bash -c 'echo ran > stopy-ran.txt' >/dev/null 2>&1 ) &
+( PATH="$sleepshim:$envshim:$PATH" TJ_TEST_ENV_MODE=die TJ_TEST_CHILD_DIED="$TEST_ROOT/died-y" TJ_TEST_RELEASE="$TEST_ROOT/release-y" TJ_TEST_HOLD_GO="$TEST_ROOT/go-y" TJ_TEST_AT_BARRIER="$TEST_ROOT/at-barrier-y" TJ_TEST_STOP_FILE="$jy/stop-request" HYPERPOWERS_TEST_HOLD_BEFORE_BARRIER="$TEST_ROOT/go-y" tj run "$jy" -- bash -c 'echo ran > stopy-ran.txt' >/dev/null 2>&1 ) &
 if ! wait_meta "$jy" run_pid || ! wait_file "$TEST_ROOT/died-y"; then fail "a stop after the child died at the barrier ends the job stopped and the command never runs (the launch did not reach the hold with a dead child: $(launch_why "$jy"))"
 else
-  touch "$TEST_ROOT/go-y"
+  touch "$TEST_ROOT/release-y"
   if ! wait_file "$TEST_ROOT/at-barrier-y"; then fail "a stop after the child died at the barrier ends the job stopped and the command never runs (the supervisor never reached the barrier wait: $(launch_why "$jy"))"
   else
     out=$(TRACKED_JOB_STOP_WAIT_S=$WAIT_CEILING_S tj stop "$jy"); rc=$?

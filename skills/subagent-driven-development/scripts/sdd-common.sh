@@ -593,6 +593,9 @@ hp_lock_at() { # <lock-dir>
       echo "$HP_PROG: lock held: $(hp_lock_owner_text "$lock" | tr '\n' ' ')" >&2
       return 2
     fi
+    # Test seam: record that this call took a wait step, so a test can tell a
+    # caller that blocked from one that merely ran late. Unset, it does nothing.
+    [ -z "${HYPERPOWERS_TEST_LOCK_WAITED:-}" ] || : > "$HYPERPOWERS_TEST_LOCK_WAITED"
     sleep 0.2
     waited=$((waited + 1))
   done

@@ -85,19 +85,24 @@ out=$(run_state "$c1" claim docs/plan.md 1 --session s-four --takeover); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=claimed task=1 takeover=1 branch=none" ] && [ "$(sed -n 's/^session=//p' "$wsc/claims/task-1/owner")" = s-four ] && grep -q "^session=$winner" "$wsc/claims/task-1/owner.history"; then pass "--takeover rewrites the owner and keeps the history"; else fail "--takeover rewrites the owner and keeps the history (rc=$rc: $out)"; fi
 run_state "$c1" claim docs/plan.md 3 >/dev/null 2>&1; rc=$?
    if [ "$rc" -eq 2 ] && [ ! -d "$wsc/claims/task-3" ]; then pass "claim without --session is a usage error (exit 2, nothing created)"; else fail "claim without --session is a usage error (rc=$rc)"; fi
-bash -c '. "$1"; hp_lock "$2" && : > "$3.ready"; sleep 1; : > "$3"; hp_unlock' _ "$LIB" "$c1" "$TEST_ROOT/c1.released" &
+# The holder releases only once the claim has taken a wait step (the seam
+# HYPERPOWERS_TEST_LOCK_WAITED), so the claim blocks however the two are
+# scheduled; the holder's 120 s bound only ends a run in which it never waits.
+rm -f "$TEST_ROOT/c1.waited"
+bash -c '. "$1"; hp_lock "$2" && : > "$3.ready"; end=$((SECONDS + 120)); while [ ! -e "$4" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.05; done; : > "$3"; hp_unlock' _ "$LIB" "$c1" "$TEST_ROOT/c1.released" "$TEST_ROOT/c1.waited" &
 # The claim starts only once the holder owns the lock, however slowly it
 # started; the holder writes the marker before it unlocks, so a claim that
 # waited finds it.
-n=0; while [ ! -e "$TEST_ROOT/c1.released.ready" ] && [ "$n" -lt 200 ]; do sleep 0.05; n=$((n + 1)); done
+end=$((SECONDS + 120)); while [ ! -e "$TEST_ROOT/c1.released.ready" ] && [ "$SECONDS" -lt "$end" ]; do sleep 0.05; done
 if [ ! -e "$TEST_ROOT/c1.released.ready" ]; then
   wait
-  fail "claim waits for the repository lock (the holder did not take the lock within 10s)"
+  fail "claim waits for the repository lock (the holder did not take the lock within 120s)"
 else
-  out=$(run_state "$c1" claim docs/plan.md 4 --session s-seven)
+  out=$(HYPERPOWERS_TEST_LOCK_WAITED="$TEST_ROOT/c1.waited" run_state "$c1" claim docs/plan.md 4 --session s-seven)
   if [ -e "$TEST_ROOT/c1.released" ]; then after_release=1; else after_release=0; fi
+  if [ -e "$TEST_ROOT/c1.waited" ]; then waited=1; else waited=0; fi
   wait
-  if [ "$out" = "status=claimed task=4 branch=none" ] && [ "$after_release" = 1 ]; then pass "claim waits for the repository lock, so it serializes with finish"; else fail "claim waits for the repository lock ($out, after release=$after_release)"; fi
+  if [ "$out" = "status=claimed task=4 branch=none" ] && [ "$after_release" = 1 ] && [ "$waited" = 1 ]; then pass "claim waits for the repository lock, so it serializes with finish"; else fail "claim waits for the repository lock ($out, after release=$after_release, waited=$waited)"; fi
 fi
 printf 'Task 5: complete (commits 1111111..2222222, review clean)\n' >> "$wsc/progress.md"
 out=$(run_state "$c1" claim docs/plan.md 5 --session s-eight); rc=$?

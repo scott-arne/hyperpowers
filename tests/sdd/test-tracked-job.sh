@@ -141,8 +141,9 @@ TRACKED_JOB_GRACE_S=1 tj run "$jk" -- bash -c '(trap "" TERM; exec sleep 30) & e
 wait_file "$jk/exit"; bgpid2=$(cat "$repo/bg2.pid" 2>/dev/null)
 if [ "$(cat "$jk/exit" 2>/dev/null)" = 0 ] && [ "$(meta "$jk" state)" = exited ] && [ "$(meta "$jk" survivors)" = 0 ] && [ -n "$bgpid2" ] && ! kill -0 "$bgpid2" 2>/dev/null && ! kill -0 -- "-$(meta "$jk" pgid)" 2>/dev/null && grep -q 'outlived its leader' "$jk/out.log"; then pass "a descendant that ignores TERM is killed before the exit is published"; else fail "a descendant that ignores TERM is killed before the exit is published (exit=$(cat "$jk/exit" 2>/dev/null), state=$(meta "$jk" state), survivors=$(meta "$jk" survivors), descendant=$(kill -0 "${bgpid2:-0}" 2>/dev/null && echo alive || echo gone))"; fi
 # the supervisor's own TERM: the group is swept, the result recorded, state stopped.
-j8=$(newjob trapped); ( tj run "$j8" -- bash -c 'sleep 60' >/dev/null 2>&1 ) &
-if ! wait_meta "$j8" run_pid; then fail "a TERM to the supervisor sweeps the command and records the result (no run_pid within ${WAIT_CEILING_S}s: $(launch_why "$j8"))"
+# Wait for the command itself: run_pid precedes the barrier, and a TERM there cancels the launch (exit 97).
+j8=$(newjob trapped); ( tj run "$j8" -- bash -c ': > j8-started; sleep 60' >/dev/null 2>&1 ) &
+if ! wait_file "$repo/j8-started"; then fail "a TERM to the supervisor sweeps the command and records the result (the command did not start within ${WAIT_CEILING_S}s: $(launch_why "$j8"))"
 else
   kill -TERM "$(meta "$j8" run_pid)"; wait_file "$j8/exit"
   if [ "$(cat "$j8/exit" 2>/dev/null)" = 143 ] && [ "$(meta "$j8" state)" = stopped ] && ! kill -0 "$(meta "$j8" pid)" 2>/dev/null; then pass "a TERM to the supervisor sweeps the command and records the result"; else fail "a TERM to the supervisor sweeps the command and records the result (exit=$(cat "$j8/exit" 2>/dev/null), state=$(meta "$j8" state))"; fi

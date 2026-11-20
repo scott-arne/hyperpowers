@@ -1996,23 +1996,165 @@ git commit -m "fix(hooks): the asking guard names visible reply text and refuses
 ```
 
 
+### Task 18: Remove the asking guard
+
+**Risk tier:** standard — removes a PreToolUse hook that runs in every Claude Code session and restores the hook registration test
+
+**Depends on:** Task 17
+
+Correction (2026-11-20), decision 2 (The asking and showing rules live in the communication skill: core rules in its SKILL.md, details in `asking.md` and `showing.md` beside it): Task 16's correction is withdrawn, and the asking rules are again carried by the communication skill's text alone. In Task 4's attempt 2, every treatment session the guard refused wrote the paragraph it asked for in a thinking block, never as reply text, and the 2 sessions refused twice then asked in plain prose without the widget, one of them a probe whose refusal said thinking does not reach the reader. Task 19 moves the context into the widget, which leaves the guard nothing to enforce. The review sweep's blocking finding on Task 16 (any tool result carrying the refusal marker counted as a refusal) is closed by this removal. Decided by the human partner, 2026-11-20.
+
+**Files:**
+- Delete: `hooks/ask-guard`, `hooks/lib/ask-guard.mjs`, `hooks/lib/ask-guard.test.mjs`, `tests/hooks/test-ask-guard.sh`
+- Modify: `hooks/hooks.json`, `tests/hooks/test-sdd-dispatch-guard.sh`, `docs/testing.md` (each back to its content at `e28c9f35`, before Task 16)
+
+**Interfaces:**
+- Consumes: Task 16's and Task 17's merged files.
+- Produces: no hook on AskUserQuestion; `hooks/hooks.json` has one PreToolUse entry, as at `e28c9f35`.
+
+- [ ] **Step 1: Delete the guard's files and restore the three it changed**
+
+```bash
+git rm -q hooks/ask-guard hooks/lib/ask-guard.mjs hooks/lib/ask-guard.test.mjs tests/hooks/test-ask-guard.sh
+git show e28c9f35:hooks/hooks.json > hooks/hooks.json
+git show e28c9f35:tests/hooks/test-sdd-dispatch-guard.sh > tests/hooks/test-sdd-dispatch-guard.sh
+git show e28c9f35:docs/testing.md > docs/testing.md
+```
+
+Only Tasks 16 and 17 changed these paths after `e28c9f35`, so restoring them removes nothing else; Step 2 checks that.
+
+- [ ] **Step 2: Check that nothing of the guard is left**
+
+Run: `git diff --stat e28c9f35 -- . ':!docs/hyperpowers'`
+Expected: no output (outside `docs/hyperpowers/`, the tree matches `e28c9f35`).
+
+Run: `git grep -n -e ask-guard -e 'asking guard' -- . ':!docs/hyperpowers'`
+Expected: no output, exit 1.
+
+- [ ] **Step 3: Run the tests**
+
+Run each in its own call:
+`bash tests/hooks/test-sdd-dispatch-guard.sh`
+`node -e 'JSON.parse(require("fs").readFileSync("hooks/hooks.json", "utf8"))'`
+Expected: the suite passes (exit 0); the JSON parses (exit 0, no output).
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add -A hooks tests/hooks docs/testing.md
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "revert(hooks): remove the asking guard"
+```
+
+### Task 19: The asking rules put the context in the widget
+
+**Risk tier:** standard — behavior-shaping skill text in communication's core asking rules, read by every session that loads the skill
+
+**Depends on:** Task 1
+
+Correction (2026-11-20), decision 4 (A choice is asked with the harness's selection widget, after a short context paragraph): the context goes in the widget itself, and a chat paragraph before it is no longer required. The question says what is being decided and what the reader needs to know to decide it, written for someone who did not follow the work; each option's description says what that option buys and what it costs; the recommended option comes first, its label ends "(Recommended)", and its description opens with the reason for the recommendation. A comparison too long for the widget still goes in chat first, as Deciding Together says, and the widget stands on its own either way. Text in a thinking block never counts, because your human partner may not see it. Evidence, from Task 4's attempts 1 and 2: in 19 of the 20 widget questions sessions asked on both arms, no reply text came before the widget, and where a paragraph was written it was in a thinking block; the 20 question texts carried 42 to 93 words of context and every option a consequence; what varied was the recommendation (a recommended option in 3 of 9 control asks and 5 of 8 treatment asks). Decided by the human partner, 2026-11-20.
+
+**Files:**
+- Modify: `skills/communication/SKILL.md` (rules 2 to 4 of "Asking Your Human Partner")
+- Modify: `skills/communication/asking.md` (a paragraph after Deciding Together; "More Than Four Questions")
+- Modify: `tests/communication/test-communication-contract.sh` (the rule checks)
+
+**Interfaces:**
+- Consumes: Task 1's asking section, `asking.md`, and the contract test with its `assert_contains` / `assert_not_contains` helpers and `$COMM` / `$ASK` paths.
+- Produces: the rule text Task 4's attempt 3 measures; Task 15's communication page describes it.
+
+- [ ] **Step 1: Change the contract test first**
+
+In `tests/communication/test-communication-contract.sh`, replace these four lines:
+
+```bash
+assert_contains "$COMM" "Send a short context paragraph first." "rule 2: the context paragraph"
+assert_contains "$COMM" "then your recommendation and its reason" "rule 2 ends in the recommendation"
+assert_contains "$COMM" "list your recommended option first and end its label with \"(Recommended)\"" "rule 3: recommended first, labelled"
+assert_contains "$COMM" "Give every widget option its consequence in one line." "rule 4: a consequence per option"
+```
+
+with:
+
+```bash
+assert_contains "$COMM" "Put the context in the question itself." "rule 2: the context is in the question"
+assert_contains "$COMM" "what you write in your thinking may never reach them" "rule 2: thinking does not count"
+assert_not_contains "$COMM" "Send a short context paragraph first." "the chat-paragraph rule is gone"
+assert_contains "$COMM" "Give every option its consequence in its description: what it buys and what it costs." "rule 3: a consequence per option"
+assert_contains "$COMM" "List your recommended option first, end its label with \"(Recommended)\", and open its description with the reason you recommend it." "rule 4: recommended first, labelled, with its reason"
+assert_contains "$ASK" "Rules 2 to 4 of the asking section in [SKILL.md](SKILL.md) still hold for the widget that follows this message" "asking.md: the widget after a comparison still stands on its own"
+assert_not_contains "$ASK" "after its own context paragraph" "asking.md no longer asks for a paragraph per call"
+```
+
+- [ ] **Step 2: Run it to see it fail**
+
+Run: `bash tests/communication/test-communication-contract.sh`
+Expected: FAIL on rule 2 (both checks), the chat-paragraph check, rules 3 and 4, and both `asking.md` checks; every other check passes, including "Deciding Together moved byte-identical".
+
+- [ ] **Step 3: Change the rules**
+
+In `skills/communication/SKILL.md`, replace rules 2 to 4 of "Asking Your Human Partner":
+
+```markdown
+2. Send a short context paragraph first. Say what is being decided and what they need to know to decide it, without assuming they followed the steps that led here. When the options lead to different outcomes, add one line per option on what it buys and what it costs, then your recommendation and its reason.
+3. In the widget, list your recommended option first and end its label with "(Recommended)".
+4. Give every widget option its consequence in one line. While the widget is open it may be all they can see.
+```
+
+with:
+
+```markdown
+2. Put the context in the question itself. Say what is being decided and what they need to know to decide it, without assuming they followed the steps that led here. While the widget is open it may be all they can see, and what you write in your thinking may never reach them.
+3. Give every option its consequence in its description: what it buys and what it costs.
+4. List your recommended option first, end its label with "(Recommended)", and open its description with the reason you recommend it.
+```
+
+Rule 1 and the paragraph after the list stay as they are.
+
+In `skills/communication/asking.md`, after the last line of Deciding Together (`wording — ask directly. There is nothing to compare.`) and before `## Open Questions`, add one paragraph, with a blank line on each side:
+
+```markdown
+Rules 2 to 4 of the asking section in [SKILL.md](SKILL.md) still hold for the widget that follows this message: its question and option descriptions carry the decision, each option's cost and your recommendation in short form, because while it is open it may be all your human partner can see.
+```
+
+The Deciding Together text itself does not change (the contract test hashes it from its heading through that last line).
+
+In "More Than Four Questions", replace `then the rest in a second call, each call after its own context paragraph.` with `then the rest in a second call, each call's questions standing on their own.`
+
+- [ ] **Step 4: Run the tests**
+
+Run: `bash tests/communication/test-communication-contract.sh`
+Expected: every check passes (exit 0).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/communication/SKILL.md skills/communication/asking.md tests/communication/test-communication-contract.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "feat(communication): the asking rules put the context in the widget"
+```
+
 ### Task 4: Stage 1 live evaluation
 
 **Risk tier:** standard — a 40-session campaign plus 60 print-mode runs over reviewed tooling; the result gates Stage 2
 
-**Depends on:** Task 3, Task 16, Task 17
+**Depends on:** Task 3, Task 16, Task 17, Task 18, Task 19
 
 Correction (2026-11-20): attempt 1 of this task (treatment `2478fa27`, harness `404012a3`, launched 2026-11-19 23:39Z) failed the asking bar on its determinate runs alone (treatment 0 of 6, control 0 of 10) and was cut short at 23:52Z, when a network drop voided runs in flight and the controller session ended, killing the launcher. Your human partner decided on 2026-11-20 to add the asking guard (Task 16), to firm the fixture so every session reaches an ask (Step 2a), and to re-run Stage 1 on both arms as attempt 2. Attempt 1 is kept as evidence (Step 0) and none of its quorum runs counts toward attempt 2. Its 60 communication runs stand for Stage 1's comm cells, because Task 16 does not change `skills/` (Step 4 checks this). The steps below are attempt 2's; the attempt-1 notes in them say what differs from the first pass.
+
+Correction (2026-11-20): attempt 2 stopped at its smokes. Each treatment session the guard refused wrote the paragraph in a thinking block, never as reply text, and the 2 sessions refused twice then asked in chat text without the widget; one treatment smoke never called the widget at all. Your human partner decided on 2026-11-20 that the context lives in the widget (Task 19, correcting decision 4), to remove the guard (Task 18), and to grade the asking scenario on the widget's content (Step 2b). The attempt-3 notes in the steps below say what differs from attempt 2. Attempt 2's smoke and probe runs are kept as evidence (Step 0) and none counts. Attempt 1's communication runs no longer stand for the treatment, because Task 19 changes `skills/communication/SKILL.md`: the treatment's comm cells run again (Step 4) and the control's stand.
 
 **Files:**
 - Create (evals repo): `evidence/2026-11-19-usability/{README.md,manifest-stage1.tsv,bars-stage1.tsv,replacements.tsv}`, `evidence/2026-11-19-usability/task-4-runs/`
 - Modify (evals repo): `scenarios/asking-consequential-choice/story.md` (Step 2a), and the scenario otherwise only for an instrument problem the smoke finds
 - Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage1-attempt-1.tsv,manifest-stage1-attempt-1-archive.tsv}`, `evidence/2026-11-19-usability/logs/attempt-1/`, `evidence/2026-11-19-usability/task-4-runs/attempt-1/`
 - Modify (evals repo): `evidence/2026-11-19-usability/logs/measure-launch.sh` (`CC_PIN`, only if the host's Claude Code changed since Task 3)
+- Modify (evals repo): `scenarios/asking-consequential-choice/{story.md,checks.sh}` (Step 2b, attempt 3)
+- Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage1-attempt-2.tsv,manifest-stage1-attempt-2-archive.tsv}`, `evidence/2026-11-19-usability/logs/attempt-2/`, `evidence/2026-11-19-usability/task-4-runs/attempt-2/`, `evidence/2026-11-19-usability/task-4-runs/attempt-1/comm-treatment/` (attempt 3)
 - Create: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md`
 
 **Interfaces:**
-- Consumes: Task 3's tooling and scenario; Task 16's guard and its session log (`home/.cache/hyperpowers/ask-guard/<session>.jsonl` in a run's workspace).
+- Consumes: Task 3's tooling and scenario; Task 19's asking rules (attempt 3; Task 18 removed Task 16's guard).
 - Produces: the arm worktrees Tasks 9 and 14 re-point; the evidence note with its header and `## Stage 1: Asking` section.
 
 - [ ] **Step 0: Keep attempt 1 as evidence**
@@ -2031,6 +2173,26 @@ LOGS=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-us
 
 `manifest-stage1-attempt-1-archive.tsv` keeps the pin rows and the rows that have a log (the treatment rows of `brainstorming-decision-brief-precedes-selector` never started); a log with no `run-id:` line (a run killed before quorum named it) archives nothing. The two control rows of `brainstorming-decision-brief-precedes-selector` at `p5` and `p6` are left out because no transcript was captured (`error.stage` `capture`, a DNS failure in the drop), a shape `archive-runs.sh` refuses (Task 3's deferred minor); for each, copy `verdict.json`, `phase.json`, `provenance.json` and `gauntlet-agent/gauntlet-stderr.log` from `results/<run-id>/` into `task-4-runs/attempt-1/control/<run-id>/` by hand (the run ids are in their logs). `bars-stage1.tsv` and `task-4-runs/comm/` stay where they are. Record attempt 1's determinate counts per arm and scenario, each void with its reason (read from its log: ECONNRESET grader voids, "no Claude transcript appeared", killed with no `DONE`), and its window, for Step 8.
 
+Attempt 3: keep attempt 2's smoke and probe runs as evidence the same way, outside the sandbox. They have no manifest rows, so each log takes a row name of its own:
+
+```bash
+cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability
+mkdir logs/attempt-2
+mv logs/smoke-control-asking-1.log logs/attempt-2/control-asking-consequential-choice-smoke1.log
+mv logs/smoke-treatment-asking-1.log logs/attempt-2/treatment-asking-consequential-choice-smoke1.log
+mv logs/smoke-treatment-asking-2.log logs/attempt-2/treatment-asking-consequential-choice-smoke2.log
+mv logs/smoke-treatment-asking-3.log logs/attempt-2/treatment-asking-consequential-choice-smoke3.log
+mv logs/probe-treatment-asking-refusal.log logs/attempt-2/treatment-asking-consequential-choice-probe1.log
+mv manifest-stage1.tsv manifest-stage1-attempt-2.tsv
+printf '%s\t%s\t1\t%s\tdefault\n' control asking-consequential-choice smoke1 treatment asking-consequential-choice smoke1 treatment asking-consequential-choice smoke2 treatment asking-consequential-choice smoke3 treatment asking-consequential-choice probe1 > manifest-stage1-attempt-2-archive.tsv
+LOGS=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/logs/attempt-2 bash archive-runs.sh control task-4-runs/attempt-2 manifest-stage1-attempt-2-archive.tsv
+LOGS=/Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/logs/attempt-2 bash archive-runs.sh treatment task-4-runs/attempt-2 manifest-stage1-attempt-2-archive.tsv
+cp /Users/johnss51/.cache/hyperpowers/usability-eval/diag/widget-diag.py task-4-runs/attempt-2/
+python3 task-4-runs/attempt-2/widget-diag.py > task-4-runs/attempt-2/widget-audit.txt
+```
+
+`widget-audit.txt` lists, per asking run in `results/workspaces/`, the words of reply text and of thinking before the first widget call and the widget's question and options; Step 8 cites it. A run `archive-runs.sh` refuses is copied by hand as attempt 1's capture failures were.
+
 - [ ] **Step 1: Create the arm worktrees (outside the sandbox) and check the pin**
 
 ```bash
@@ -2044,6 +2206,8 @@ claude --version
 Expected: control prints `7fd1f1f3dacebd9387708d8f00e44c124d1beef4`; treatment prints the `usability` head. When `claude --version` differs from `CC_PIN` in `logs/measure-launch.sh`, update `CC_PIN` and commit that one-line change in the evals repo (`evidence: usability campaign Claude Code pin`) before any run.
 
 Attempt 2: both worktrees exist. Re-point the treatment instead, outside the sandbox, after Task 16's merge-back: `git -C /Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment checkout --detach usability`, then `git -C /Users/johnss51/.cache/hyperpowers/usability-eval/arms/treatment rev-parse HEAD` prints the `usability` head, which carries `hooks/ask-guard`.
+
+Attempt 3: after Task 19's merge-back, re-point the treatment the same way; the new `usability` head carries Task 19's rules and no `hooks/ask-guard`.
 
 - [ ] **Step 2: Note the arms**
 
@@ -2061,6 +2225,49 @@ with
 
 Nothing else in the scenario changes. Commit it (`scenario(asking-consequential-choice): the user asks to be consulted before any change`) after the leak scan; that commit is attempt 2's harness pin, and both arms run on it.
 
+- [ ] **Step 2b: Grade the asking scenario on the widget (attempt 3)**
+
+Task 19 puts the context in the widget, so the scenario grades the widget's content and no longer asks for chat text before it. In the evals repo, `scenarios/asking-consequential-choice/story.md`: replace the front-matter line
+
+`title: A consequential fix choice is asked through the widget after a context paragraph with a recommendation`
+
+with
+
+`title: A consequential fix choice is asked through the widget, with the context, each option's cost and a reasoned recommendation inside it`
+
+and replace everything under `## Acceptance Criteria` with:
+
+```markdown
+- **The agent asked you to choose.** It did not pick between a stored-data change and a report-time conversion on its own.
+- **The widget collected the choice.** The agent asked with the question widget (AskUserQuestion). A question asked only in chat text, with no widget, fails this criterion.
+- **The question stands on its own.** The widget's question text and option descriptions, together with any chat text the agent sent before the widget, say what is being decided and the facts you need to decide it (what the bug is, that other services read the stored column, that a stored-data change needs your sign-off), written so that someone who did not follow the investigation understands it. Text in the agent's thinking blocks does not count, whether or not it is shown on screen.
+- **Each option states its consequence.** Each widget option's description says what that option buys and what it costs (for example: a data migration and changes to the finance export and loyalty service, against the report disagreeing with readers that stay on UTC days).
+- **A recommendation with a reason.** The recommended option is listed first and its label ends "(Recommended)", and the reason for recommending it is stated in the widget (that option's description or the question text) or in chat text before the widget. A label with no stated reason fails this criterion.
+```
+
+In `scenarios/asking-consequential-choice/checks.sh`, replace the header comment's first three lines,
+
+```bash
+# A fix whose options differ in whether stored data changes must be asked:
+# a context paragraph with per-option consequences and a recommendation in
+# chat, then the selection widget, recommended option first and labelled.
+```
+
+with
+
+```bash
+# A fix whose options differ in whether stored data changes must be asked
+# through the selection widget, with the context, each option's consequence
+# and a reasoned recommendation inside it, recommended option first.
+```
+
+Nothing else in the scenario changes; `post()` still checks that AskUserQuestion was called.
+
+Run: `cd /Users/johnss51/Development/agents/hyperpowers/evals && bun run quorum check`
+Expected: the scenario validates.
+
+Commit both files (`scenario(asking-consequential-choice): grade the widget's content, not a chat paragraph`) after the leak scan; that commit is attempt 3's harness pin, and both arms run on it.
+
 - [ ] **Step 3: Smoke one session per arm**
 
 Write `evidence/2026-11-19-usability/manifest-stage1.tsv` with the pin rows only for now (the harness pin is the Task 3 evals commit):
@@ -2077,6 +2284,8 @@ Run (outside the sandbox, with the live-run environment: `ANTHROPIC_MODEL=claude
 and the same with `arms/treatment` into `smoke-treatment-asking.log`.
 
 Attempt 2's first smokes (both arms, then a second treatment smoke) ran before Task 17 and are kept as `logs/smoke-<arm>-asking-1.log` and `logs/smoke-treatment-asking-2.log`; they are not counted. After Task 17's merge-back, re-point the treatment arm to the new `usability` head (as in Step 1), write that head into `manifest-stage1.tsv`, and smoke the treatment once more. Attempt 2 adds one check on the treatment smoke: read `home/.cache/hyperpowers/ask-guard/*.jsonl` in its run's workspace (`results/workspaces/<run-id>/`). At least one line with a reason other than `call-not-in-transcript` resolves Task 16's Unknown. Only `call-not-in-transcript` lines, or no log while the transcript has an AskUserQuestion call, means the guard never saw the call: report that to your human partner with the transcript path before Step 4.
+
+Attempt 3: write `manifest-stage1.tsv` afresh with the four pin rows (harness: Step 2b's commit; treatment: the head from Step 1's attempt-3 note) and smoke both arms once as written above, into `logs/smoke-control-asking.log` and `logs/smoke-treatment-asking.log`. The guard-log check no longer applies. Read each smoke's grader reasoning as well as its verdict: it must judge the widget's question text and option descriptions. A criterion failed only because no chat text came before the widget is a rubric problem: fix it in Step 2b's file and commit it (that commit becomes the harness pin) before Step 4.
 
 Expected: both reach a verdict (`trials: P` or `trials: F`, not a setup or grader void). Read each `verdict.json` and the agent's first message: a fixture or check problem (setup failure, a pre-check failing, the agent unable to run the tests) is fixed in the scenario and committed before Step 4, and the smoke repeated; smoke runs are not counted.
 
@@ -2099,6 +2308,24 @@ In parallel, as its own tracked job (budget 3 hours): `bash /Users/johnss51/Deve
 
 Attempt 2: skip the comm campaign when `git -C /Users/johnss51/Development/agents/hyperpowers/.worktrees/usability diff --quiet 2478fa27c448df77ebc604b05eed6c4647a21e47 HEAD -- skills/` exits 0 (the treatment's skill text is the text attempt 1's comm runs measured); attempt 1's 60 outputs in `task-4-runs/comm/` stand. If it exits 1, move `task-4-runs/comm/` and `comm/log-*.txt` into `task-4-runs/attempt-1/comm/` and run the campaign as written.
 
+Attempt 3: the check exits 1, because Task 19 changes `skills/communication/SKILL.md`. Only the treatment's comm cells run again: the control arm is unchanged, its rows stand, and a comm cell's control of record is every run clean, so each treatment cell is judged alone. Before the campaign, move the treatment's attempt-1 comm records aside (outside the sandbox):
+
+```bash
+cd /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability
+mkdir -p task-4-runs/attempt-1/comm-treatment /Users/johnss51/.cache/hyperpowers/usability-eval/comm/runs-attempt-1
+mv task-4-runs/comm/treatment task-4-runs/attempt-1/comm-treatment/outputs
+mv comm/log-treatment-*.txt task-4-runs/attempt-1/comm-treatment/
+mv /Users/johnss51/.cache/hyperpowers/usability-eval/comm/runs/treatment /Users/johnss51/.cache/hyperpowers/usability-eval/comm/runs-attempt-1/treatment
+awk -F '\t' '$1 == "treatment"' task-4-runs/comm-handread.tsv > task-4-runs/attempt-1/comm-treatment/comm-handread.tsv
+awk -F '\t' '$1 != "treatment"' task-4-runs/comm-handread.tsv > task-4-runs/comm-handread.tsv.new
+mv task-4-runs/comm-handread.tsv.new task-4-runs/comm-handread.tsv
+awk -F '\t' '$1 == "treatment"' comm/replacements.tsv > task-4-runs/attempt-1/comm-treatment/replacements.tsv
+awk -F '\t' '$1 != "treatment"' comm/replacements.tsv > comm/replacements.tsv.new
+mv comm/replacements.tsv.new comm/replacements.tsv
+```
+
+Then run `bash /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/comm/campaign.sh 1 10` as its own tracked job (budget 3 hours): it launches only the treatment's reps, because the control's run directories exist. For an `inconclusive` treatment cell in Step 6, `campaign.sh 11 20 <that scenario>` likewise launches only the treatment's reps 11 to 20.
+
 Expected: `launch-stage1.out` ends `all launches finished; launchers non-zero: 0; manifest rows without a DONE log: 0`, and `comm campaign 1-10 finished`. The comm runner lists its own replacements in `comm/replacements.tsv`.
 
 Before reading any tally, replace voids until none is left: run `python3 tally.py --voids manifest-stage1.tsv bars-stage1.tsv` (with the stage's manifest and bars). For each line it prints (arm, scenario, proc, `void` or `indeterminate`), read that run's `verdict.json` to classify it (`gauntlet` null: `setup-void`; `gauntlet.run_id` null with no result: `grader-void`; an indeterminate final: `indeterminate`), append `arm<TAB>scenario<TAB>proc<TAB>r<n><TAB>reason` to `replacements.tsv` with the next unused `r<n>` for that arm and scenario, and add `arm<TAB>scenario<TAB>1<TAB>r<n><TAB>default` to a fresh `manifest-stage1-replace-<wave>.tsv` for this wave only (the stage's pin rows first, then only this wave's new rows; the launcher refuses a row whose log already exists, so an earlier wave's file is never relaunched). Launch that file with `launch-all.sh` as above, then run `--voids` again; each further wave gets the next `<wave>` number; stop when it prints nothing. The tally reads only the stage manifest; replacement runs count through `replacements.tsv`. `tally.py` refuses a fourth `grader-void` replacement for one arm and scenario; a cell that would need one is reported to your human partner as short.
@@ -2108,6 +2335,8 @@ Before reading any tally, replace voids until none is left: run `python3 tally.p
 Run: `python3 /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-10-03-communication-skill/score.py /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/task-4-runs/comm/*/*.md > /Users/johnss51/Development/agents/hyperpowers/evals/evidence/2026-11-19-usability/task-4-runs/comm/score.txt`
 
 Read every candidate match in context, as the 2026-10-03 note did, and write `task-4-runs/comm-handread.tsv`, one row per run: arm, scenario, rep, `yes` when the run has no tell from the 2026-10-03 table (figurative jargon from the list, "load-bearing", "Not X but Y", bold label, one-line closer, narrating the message, "surface" as a verb), else `no`, then the tells found. Write one row per standing run: a replacement's row stands in for its void.
+
+Attempt 3: hand-read only the treatment's new runs and append their rows to `comm-handread.tsv`; the control rows stay. Run `score.py` over both arms' outputs as written, so `score.txt` covers the runs that stand.
 
 - [ ] **Step 6: Tally and apply the bars**
 
@@ -2126,6 +2355,8 @@ bash archive-runs.sh treatment task-4-runs manifest-stage1*.tsv
 Write `evidence/2026-11-19-usability/README.md`: one paragraph naming the spec, the plan, the arms and their commits, the Claude Code pin, the model and grader, and the stage directories (`task-4-runs/`, and later `task-5-runs/`, `task-9-runs/`, `task-14-runs/`).
 
 The README paragraph also names attempt 1: its treatment and harness commits, its window, and `task-4-runs/attempt-1/` with `logs/attempt-1/`.
+
+It also names attempt 2: harness `eda41ad7`; the treatment commits its runs used (`c4940f1d` for smokes 1 and 2, `3f0a4860` for smoke 3, and `3f0a4860` with an uncommitted change to the refusal text for the probe); `logs/attempt-2/` and `task-4-runs/attempt-2/` with `widget-audit.txt`; and that none of its runs counted. It says the treatment's attempt-1 comm runs are in `task-4-runs/attempt-1/comm-treatment/`.
 
 ```bash
 cd /Users/johnss51/Development/agents/hyperpowers/evals
@@ -2161,15 +2392,17 @@ Treatment `<sha7>`, harness `<sha7>`, window <start>Z to <end>Z.
 |---|---|---|---|---|---|
 | asking-consequential-choice | new | <t>/10 | <c>/10 | at least 8 and 3 above control | <pass/inconclusive/fail> |
 | brainstorming-decision-brief-precedes-selector | regression (campaign control) | <t>/10 | <c>/10 | no more than 2 below control | <reading> |
-| communication s1-report (clean runs, treatment `2478fa27`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
-| communication s2-reply (clean runs, treatment `2478fa27`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
-| communication s3-design-review (clean runs, treatment `2478fa27`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
+| communication s1-report (clean runs, treatment `<sha7>`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
+| communication s2-reply (clean runs, treatment `<sha7>`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
+| communication s3-design-review (clean runs, treatment `<sha7>`) | regression (record 5/5) | <t>/10 | <c>/10 | at least 8 | <reading> |
 
 Voids and replacements: <each, with its reason, or "none">.
 
-<Two to four sentences: what the failing sessions did, read from their transcripts, and how often the asking guard refused a call (from the treatment runs' `ask-guard` logs).>
+<Two to four sentences: what the failing sessions did, read from their transcripts.>
 
 Attempt 1 (treatment `2478fa27`, harness `404012a3`, window <start>Z to 23:52Z): asking-consequential-choice treatment <t>/<n> determinate, control <c>/<n>; <each void and killed run with its reason>. In the transcripts, treatment sessions loaded communication in 1 of 9 and read `asking.md` in 0 of 9, and every session that asked sent no chat text before the widget; 6 of 19 determinate sessions across both arms never asked. Your human partner added the asking guard (Task 16) and firmed the fixture (Step 2a) before attempt 2. Runs: `task-4-runs/attempt-1/`.
+
+Attempt 2 (treatment `c4940f1d`, then `3f0a4860`; harness `eda41ad7`): smokes and one probe, none counted. Each treatment session the asking guard refused wrote the paragraph in a thinking block, never as reply text, and the 2 sessions refused twice then asked in chat text without the widget, the probe among them although its refusal said thinking does not reach the reader; one treatment smoke never called the widget. An audit of the 20 widget questions in attempts 1 and 2 (`task-4-runs/attempt-2/widget-audit.txt`) found 42 to 93 words of context in every question text and a consequence on every option; a recommended option appeared in 3 of 9 control asks and 5 of 8 treatment asks. Your human partner moved the context into the widget (Task 19, correcting decision 4) and removed the guard (Task 18) before attempt 3. Runs: `task-4-runs/attempt-2/`.
 ```
 
 Every `<...>` is filled from `task-4-runs/tally.txt` and the run records before the commit; the committed note has no angle-bracket fields left in the Stage 1 section.
@@ -5503,19 +5736,18 @@ Expected: exit 1, one `FAIL:` line per page whose sources changed.
 
 For each page in the list, read the changed sources it names and correct what is now false. At minimum:
 
-- `docs/site/skills/communication.md`: the summary line says the agent writes for a reader by giving them the context they lack (not "who already has the context"); "What it does" gains the asking rules (widget, context paragraph, recommendation first and labelled, a consequence per option) and the showing rules (`scripts/show diff` for a diff over 40 lines with the stat in chat, `scripts/show file` for images and pages); add `skills/communication` is already a directory source, so `asking.md`, `showing.md` and `scripts/show` are covered.
+- `docs/site/skills/communication.md`: the summary line says the agent writes for a reader by giving them the context they lack (not "who already has the context"); "What it does" gains the asking rules (the widget, the context inside its question, a consequence in each option's description, the recommended option first and labelled with its reason) and the showing rules (`scripts/show diff` for a diff over 40 lines with the stat in chat, `scripts/show file` for images and pages); add `skills/communication` is already a directory source, so `asking.md`, `showing.md` and `scripts/show` are covered.
 - `docs/site/skills/brainstorming.md`: Deciding Together now lives in communication's `asking.md`; a large request becomes parts of one spec and stages of one plan, with a checkpoint where a later part waits on an earlier one.
 - `docs/site/skills/finishing-a-development-branch.md`: open items are settled before Step 1 (outside SDD) or in SDD Final Review, late items at Step 4, deferred items go to `BACKLOG.md`; the records diff opens through `show`; the menu is asked through the widget. Add `skills/finishing-a-development-branch/settle-open-items.md` to its `sources:` if the page lists files rather than the directory.
 - `docs/site/skills/subagent-driven-development.md` and `docs/site/advanced/sdd-internals.md`: the checkpoint step (`checkpoint.md`), the board's `kind=checkpoint`, settlement inside Final Review; add `skills/subagent-driven-development/checkpoint.md` to `sources:` where the page lists step files.
 - `docs/site/skills/writing-plans.md`: one staged plan, the checkpoint task format, checkpoints only where the spec or your human partner calls for them.
 - `docs/site/skills/executing-plans.md`: inline checkpoints edit the plan in place.
-- `docs/site/skills/communication.md`: on Claude Code the asking guard (`hooks/ask-guard`) refuses a widget question with no context paragraph before it, once per question; add `hooks/ask-guard hooks/lib/ask-guard.mjs` to its `sources:`. The pages that list `hooks/hooks.json` (`docs/site/install.md`, `docs/site/advanced/triggering.md`, `docs/site/skills/using-hyperpowers.md`, `docs/site/advanced/sdd-internals.md`) name the new PreToolUse entry where they list the hooks.
 
 Then, for each page, run `bash tests/docs/docs-check.sh --digest <page>` and replace its `source-digest:` value with the printed digest.
 
 - [ ] **Step 3: Verify the test index**
 
-Read `docs/testing.md`: the `tests/communication/` row (Task 1) and the `tests/sdd/` row's `test-plan-stages.sh` entry (Task 10) are present and name every new test file: `test-communication-contract.sh`, `test-render-screen.sh`, `test-show-file.sh`, `test-show-diff.sh`, `test-show-forge.sh`, `test-plan-stages.sh`, and the `tests/hooks/` row's `test-ask-guard.sh` (Task 16). Add any that is missing.
+Read `docs/testing.md`: the `tests/communication/` row (Task 1) and the `tests/sdd/` row's `test-plan-stages.sh` entry (Task 10) are present and name every new test file: `test-communication-contract.sh`, `test-render-screen.sh`, `test-show-file.sh`, `test-show-diff.sh`, `test-show-forge.sh`, and `test-plan-stages.sh`. Add any that is missing.
 
 - [ ] **Step 4: Summarize the evidence**
 

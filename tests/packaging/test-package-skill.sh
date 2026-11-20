@@ -251,6 +251,22 @@ else
   fail "router precedence sentence not found in Environment Adaptations"
 fi
 
+# Test 17a: router carries the bootstrap's asking section
+asking_missing=""
+for needle in \
+  '## Asking Your Human Partner' \
+  "ask it with your harness's selection widget (AskUserQuestion in Claude Code); a numbered list is only for a harness without one." \
+  'your recommended option comes first, its label ending "(Recommended)" and its description opening with the reason you recommend it.'; do
+  if ! grep -qF -- "$needle" "$SKILL_MD"; then
+    asking_missing="$asking_missing [$needle]"
+  fi
+done
+if [ -z "$asking_missing" ]; then
+  pass "router carries the bootstrap's asking section"
+else
+  fail "router is missing asking-section text:$asking_missing"
+fi
+
 # Test 18: router does NOT reference skills/using-hyperpowers/SKILL.md
 if grep -q "skills/using-hyperpowers/SKILL.md" "$SKILL_MD"; then
   fail "router still references skills/using-hyperpowers/SKILL.md (should be removed)"

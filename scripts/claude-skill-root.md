@@ -61,6 +61,10 @@ When multiple skills could apply, use this order:
 "Fix this bug" → systematic-debugging first, then domain-specific skills.
 Writing for your human partner (a summary, a finding, a design, a plan, a recommendation, or any reply longer than a few sentences) → communication before you write it.
 
+## Asking Your Human Partner
+
+When your human partner has a choice to make, ask it with your harness's selection widget (AskUserQuestion in Claude Code); a numbered list is only for a harness without one. Put the context in the question itself: what is being decided and what they need to know to decide it, written for someone who did not follow the work. While the widget is open it may be all they can see, and what you write in your thinking may never reach them. Each option's description says what it buys and what it costs, and your recommended option comes first, its label ending "(Recommended)" and its description opening with the reason you recommend it. The communication skill (`skills/communication/INSTRUCTIONS.md`) has the detail.
+
 ## Environment Adaptations
 
 This bundle runs in Claude Desktop / claude.ai, where some Claude Code-specific infrastructure is unavailable:

@@ -293,18 +293,22 @@ if ! wait_launched "$j10"; then
   fail "wait returns running within its bound while the command runs (the launch did not open: $(launch_why "$j10"))"
   fail "the same job is exited once the command ends (the launch did not open: $(launch_why "$j10"))"
 else
-  # The bound itself is proved by counting, not by the clock: while the job
-  # runs, each pass of the wait loop ends in one `sleep 1` until the deadline
-  # (one second for --max-ms 1000), so a wait honouring its bound makes at most
-  # two. A slow host makes passes longer and the count smaller, never larger,
-  # so the ceiling holds under load where a short wall-clock limit would not.
+  # The bound itself is proved by the total sleep the wait requests, not by the
+  # clock: while the job runs, each pass of the wait loop ends in one `sleep 1`
+  # until the deadline (one second for --max-ms 1000), so a wait honouring its
+  # bound requests at most 2 s in all. Summing the requested durations catches
+  # a longer sleep as well as more of them. A slow host makes passes longer and
+  # the total smaller, never larger, so the ceiling holds under load where a
+  # short wall-clock limit would not. The supervisor is alive and no lock is
+  # held, so neither the dead-supervisor `sleep 2` nor the lock helper's sleep
+  # runs on this path.
   mkdir -p "$TEST_ROOT/sleepshim"; : > "$TEST_ROOT/sleep.log"
   printf '#!/usr/bin/env bash\necho "$*" >> "%s/sleep.log"\nexec /bin/sleep "$@"\n' "$TEST_ROOT" > "$TEST_ROOT/sleepshim/sleep"
   chmod +x "$TEST_ROOT/sleepshim/sleep"
   t0=$SECONDS; out=$(PATH="$TEST_ROOT/sleepshim:$PATH" tj wait "$j10" --max-ms 1000); rc=$?; t1=$SECONDS
-  nsleeps=$(grep -cx 1 "$TEST_ROOT/sleep.log")
+  sleepsum=$(awk '{ s += $1 } END { print s + 0 }' "$TEST_ROOT/sleep.log")
   if [ -e "$j10/exit" ]; then ended=1; else ended=0; fi
-  if [ "$rc" -eq 3 ] && [ "$out" = "status=running" ] && [ "$ended" = 0 ] && [ $((t1 - t0)) -le 30 ] && [ "$nsleeps" -le 2 ]; then pass "wait returns running within its bound while the command runs"; else fail "wait returns running within its bound while the command runs (rc=$rc: $out, ended before the release=$ended, $((t1 - t0))s, one-second sleeps=$nsleeps, at most 2 allowed)"; fi
+  if [ "$rc" -eq 3 ] && [ "$out" = "status=running" ] && [ "$ended" = 0 ] && [ $((t1 - t0)) -le 30 ] && [ "$(awk -v s="$sleepsum" 'BEGIN { print (s <= 2) }')" = 1 ]; then pass "wait returns running within its bound while the command runs"; else fail "wait returns running within its bound while the command runs (rc=$rc: $out, ended before the release=$ended, $((t1 - t0))s, requested sleep=${sleepsum}s, at most 2s allowed)"; fi
   : > "$TEST_ROOT/slow.release"
   out=$(tj wait "$j10" --max-ms 120000); rc=$?
   if [ "$rc" -eq 0 ] && [ "$out" = "status=exited code=0" ]; then pass "the same job is exited once the command ends"; else fail "the same job is exited once the command ends (rc=$rc: $out)"; fi

@@ -438,13 +438,24 @@ else
   # runs on this path. The check detects a longer-sleep regression only when the
   # first wait pass beats the 1 s deadline, and it cannot false-fail; `ended=0`
   # and the 30 s bound still enforce the limit.
+  # The sum can read only one plain number of seconds per call, so the shim logs
+  # any other argument list (`-- 10`, `0.1m`, two operands) as bad, and a bad
+  # line fails the check. The shim sees only the sleeps that resolve through
+  # PATH, so the precondition requires both scripts to name sleep without a path.
+  ! grep -nE '[^[:space:]"]*/sleep([[:space:]"]|$)' "$TJ" "$LIB" || fail "precondition: tracked-job and sdd-common.sh request every sleep by bare name, so the shim sees it"
   mkdir -p "$TEST_ROOT/sleepshim"; : > "$TEST_ROOT/sleep.log"
-  printf '#!/usr/bin/env bash\necho "$*" >> "%s/sleep.log"\nexec /bin/sleep "$@"\n' "$TEST_ROOT" > "$TEST_ROOT/sleepshim/sleep"
+  cat > "$TEST_ROOT/sleepshim/sleep" <<'SHIM'
+#!/usr/bin/env bash
+re='^[0-9]+([.][0-9]+)?$'
+if [ "$#" -eq 1 ] && [[ "$1" =~ $re ]]; then echo "$1"; else echo "bad $*"; fi >> "$TJ_TEST_SLEEP_LOG"
+exec /bin/sleep "$@"
+SHIM
   chmod +x "$TEST_ROOT/sleepshim/sleep"
-  t0=$SECONDS; out=$(PATH="$TEST_ROOT/sleepshim:$PATH" tj wait "$j10" --max-ms 1000); rc=$?; t1=$SECONDS
+  t0=$SECONDS; out=$(PATH="$TEST_ROOT/sleepshim:$PATH" TJ_TEST_SLEEP_LOG="$TEST_ROOT/sleep.log" tj wait "$j10" --max-ms 1000); rc=$?; t1=$SECONDS
   sleepsum=$(awk '{ s += $1 } END { print s + 0 }' "$TEST_ROOT/sleep.log")
+  badsleeps=$(grep '^bad' "$TEST_ROOT/sleep.log" | tr '\n' ';')
   if [ -e "$j10/exit" ]; then ended=1; else ended=0; fi
-  if [ "$rc" -eq 3 ] && [ "$out" = "status=running" ] && [ "$ended" = 0 ] && [ $((t1 - t0)) -le 30 ] && [ "$(awk -v s="$sleepsum" 'BEGIN { print (s <= 2) }')" = 1 ]; then pass "wait returns running within its bound while the command runs"; else fail "wait returns running within its bound while the command runs (rc=$rc: $out, ended before the release=$ended, $((t1 - t0))s, requested sleep=${sleepsum}s, at most 2s allowed)"; fi
+  if [ "$rc" -eq 3 ] && [ "$out" = "status=running" ] && [ "$ended" = 0 ] && [ $((t1 - t0)) -le 30 ] && [ -z "$badsleeps" ] && [ "$(awk -v s="$sleepsum" 'BEGIN { print (s <= 2) }')" = 1 ]; then pass "wait returns running within its bound while the command runs"; else fail "wait returns running within its bound while the command runs (rc=$rc: $out, ended before the release=$ended, $((t1 - t0))s, requested sleep=${sleepsum}s, at most 2s allowed, unreadable sleeps: ${badsleeps:-none})"; fi
   : > "$TEST_ROOT/slow.release"
   out=$(tj wait "$j10" --max-ms 120000); rc=$?
   if [ "$rc" -eq 0 ] && [ "$out" = "status=exited code=0" ]; then pass "the same job is exited once the command ends"; else fail "the same job is exited once the command ends (rc=$rc: $out)"; fi

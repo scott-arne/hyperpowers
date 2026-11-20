@@ -233,6 +233,7 @@ ws2r=$(run_sdd_dir "$s2r" docs/plan.md 2>/dev/null); printf '# SDD ledger — pl
 run_state "$s2r" register docs/plan.md --session s1 --integration feat >/dev/null; git -C "$s2r" switch -q --detach
 run_state "$s2r" claim docs/plan.md 1 --session s1 >/dev/null
 git -C "$s2r" switch -q "feat.$(basename "$ws2r" | sed 's/.*-//').task-1"; printf 'one\n' > "$s2r/src/a.txt"; git -C "$s2r" commit -qam one; s2c=$(git -C "$s2r" rev-parse HEAD); git -C "$s2r" switch -q --detach feat
+[ "${#s2c}" -eq 64 ] || fail "precondition: the SHA-256 repository gave a 64-digit commit id"
 # An older line holding only a 40-digit prefix must not stop the full id from merging.
 printf 'Task 1: approved %s\n' "${s2c:0:40}" >> "$ws2r/progress.md"
 # A note after a space still reads: the id ends at whitespace.

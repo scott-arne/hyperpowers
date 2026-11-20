@@ -234,8 +234,7 @@ out=$(cat "$TEST_ROOT/p14c.out")
 if [ "$rc" -eq 0 ] && [ -d "$co_b14/plans/.removing-$(basename "$wsx")-4242" ] && grep -q "removing-$(basename "$wsx")-4242" "$TEST_ROOT/p14c.err" && grep -q "$wsx_b" "$TEST_ROOT/p14c.err" && ! grep -q "progress.md is not part of a plan workspace" "$TEST_ROOT/p14c.err"; then pass "a copy stranded beside an occupied workspace stays, named with the workspace"; else fail "a copy stranded beside an occupied workspace stays, named with the workspace (rc=$rc: $out: $(cat "$TEST_ROOT/p14c.err"))"; fi
 
 echo "=== containment of the paths the apply writes at the checkout root ==="
-# The marker and the rewrite journal are written at the checkout root, where
-# nothing checked them.
+# The rewrite journal is written at the checkout root, where nothing checked it.
 # A link at .rewrite on disk, whatever put it there: the recovery refuses before
 # it walks the journals it would find through it.
 make_pair p20

@@ -30,7 +30,7 @@ if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'symbolic link' "$T
 if [ ! -e "$co_b22/.git" ] && ! ls -d "$co_b22".tmp-* >/dev/null 2>&1 && [ "$(cat "$outside22/victim")" = "untouched" ]; then pass "no checkout and no temporary one is left behind, and the link's target is untouched"; else fail "no checkout and no temporary one is left behind, and the link's target is untouched"; fi
 rc=0; out=$(run_sdd_dir "$PAIR_B" docs/plan.md 2>/dev/null) || rc=$?
 if [ "$rc" -eq 2 ] && [ -z "$out" ] && [ "$(cat "$outside22/victim")" = "untouched" ]; then pass "sdd-dir on that host prints no path and exits 2"; else fail "sdd-dir on that host prints no path and exits 2 (rc=$rc: $out)"; fi
-# c. The same pair of files arriving at a host that already has a checkout.
+# b. The same pair of files arriving at a host that already has a checkout.
 make_pair p24
 mkdir -p "$PAIR_A/docs"; : > "$PAIR_A/docs/plan.md"; git -C "$PAIR_A" add docs; git -C "$PAIR_A" commit -qm plan; git -C "$PAIR_A" push -q origin main 2>/dev/null
 git -C "$PAIR_B" pull -q origin main 2>/dev/null
@@ -57,7 +57,7 @@ run_state "$PAIR_B" sync docs/plan.md > "$TEST_ROOT/p24.out" 2> "$TEST_ROOT/p24.
 out=$(cat "$TEST_ROOT/p24.out")
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'recovery sidecar' "$TEST_ROOT/p24.err"; then pass "a committed recovery journal arriving by fast-forward is refused on apply"; else fail "a committed recovery journal arriving by fast-forward is refused on apply (rc=$rc: $out: $(cat "$TEST_ROOT/p24.err"))"; fi
 if [ ! -f "$co_b24/.sync-applying" ] && [ ! -e "$co_b24/.rewrite" ] && [ "$(git -C "$co_b24" hash-object "$wsb24/progress.md")" = "$before24" ]; then pass "nothing is applied: no marker, no sidecar on disk, the ledger as it was"; else fail "nothing is applied: no marker, no sidecar on disk, the ledger as it was"; fi
-# d. A checkout created before this fix, whose HEAD already tracks the pair.
+# c. A checkout created before this fix, whose HEAD already tracks the pair.
 make_pair p25
 mkdir -p "$PAIR_A/docs"; : > "$PAIR_A/docs/plan.md"; git -C "$PAIR_A" add docs; git -C "$PAIR_A" commit -qm plan; git -C "$PAIR_A" push -q origin main 2>/dev/null
 run_state "$PAIR_A" sync docs/plan.md >/dev/null
@@ -77,9 +77,10 @@ git -C "$co_a25" -c user.name=t -c user.email=t@example.com commit -qm "a sideca
 run_state "$PAIR_A" snapshot docs/plan.md > "$TEST_ROOT/p25.out" 2> "$TEST_ROOT/p25.err"; rc=$?
 out=$(cat "$TEST_ROOT/p25.out")
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'recovery sidecar' "$TEST_ROOT/p25.err"; then pass "a snapshot refuses to run recovery from files the branch tracks"; else fail "a snapshot refuses to run recovery from files the branch tracks (rc=$rc: $out: $(cat "$TEST_ROOT/p25.err"))"; fi
-run_state "$PAIR_A" sync docs/plan.md >/dev/null 2>&1
+run_state "$PAIR_A" sync docs/plan.md >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 2 ] || fail "precondition: the sync on the checkout that tracks a recovery sidecar refused (rc=$rc)"
 if [ "$(git -C "$co_a25" hash-object "$wsa25/progress.md")" = "$before25" ] && [ -f "$co_a25/.rewrite/$ws25.journal" ] && [ -f "$co_a25/.rewrite/$ws25.staged" ]; then pass "the ledger is unchanged and the tracked journal is neither run nor removed"; else fail "the ledger is unchanged and the tracked journal is neither run nor removed ($(cat "$wsa25/progress.md" | tr '\n' '|'))"; fi
-# e. A submodule entry inside a workspace.
+# d. A submodule entry inside a workspace.
 make_pair p26
 mkdir -p "$PAIR_A/docs"; : > "$PAIR_A/docs/plan.md"; git -C "$PAIR_A" add docs; git -C "$PAIR_A" commit -qm plan; git -C "$PAIR_A" push -q origin main 2>/dev/null
 git -C "$PAIR_B" pull -q origin main 2>/dev/null
@@ -97,7 +98,7 @@ git -C "$PAIR_A" push -q origin "$evil26:refs/heads/hyperpowers/state" 2>/dev/nu
 run_state "$PAIR_B" sync docs/plan.md > "$TEST_ROOT/p26.out" 2> "$TEST_ROOT/p26.err"; rc=$?
 out=$(cat "$TEST_ROOT/p26.out")
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'submodule entry' "$TEST_ROOT/p26.err" && [ ! -e "$co_b26/plans/$ws26/vendor" ]; then pass "a submodule entry inside a workspace is refused and never materialized"; else fail "a submodule entry inside a workspace is refused and never materialized (rc=$rc: $out: $(cat "$TEST_ROOT/p26.err"))"; fi
-# f. A plain-backend host, where git archive writes the tip's entries
+# e. A plain-backend host, where git archive writes the tip's entries
 # straight into the plain cache. Nothing inspected that tree, so the link
 # landed; sdd-dir then refused the workspace it had just written, and the
 # remedy it printed could not clear the tip it keeps re-extracting.
@@ -125,7 +126,8 @@ evil27=$(printf 'the ledger is a link\n' | git -C "$PAIR_A" -c user.name=t -c us
 git -C "$PAIR_A" push -q origin "$evil27:refs/heads/hyperpowers/state" 2>/dev/null
 # The host fetches for itself: sync returns on the backend file alone.
 git -C "$PAIR_B" fetch -q origin "+refs/heads/hyperpowers/state:refs/remotes/origin/hyperpowers/state" 2>/dev/null
-run_state "$PAIR_B" sync docs/plan.md >/dev/null 2>&1
+out=$(run_state "$PAIR_B" sync docs/plan.md 2>/dev/null)
+[ "${out%% *}" = status=plain ] && [ "$(head -n 1 "$STATE_ROOT/$keyb27.backend" 2>/dev/null)" = plain ] || fail "precondition: host B is on the plain backend and sync reports it"
 rc=0; out=$(run_sdd_dir "$PAIR_B" docs/plan.md 2> "$TEST_ROOT/p27.err") || rc=$?
 if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'symbolic link' "$TEST_ROOT/p27.err" && grep -q "plans/$ws27/progress.md" "$TEST_ROOT/p27.err" && grep -q 'hyperpowers/state' "$TEST_ROOT/p27.err"; then pass "the plain fallback refuses a tip whose ledger is a symbolic link, naming the branch to repair"; else fail "the plain fallback refuses a tip whose ledger is a symbolic link, naming the branch to repair (rc=$rc: $out: $(cat "$TEST_ROOT/p27.err"))"; fi
 if [ -z "$(find "$plainb27" -type l 2>/dev/null)" ] && ! ls -d "$plainb27"/.materialize.* >/dev/null 2>&1 && [ "$(cat "$outside27/victim")" = "untouched" ]; then pass "no link and no staging directory reach the plain cache, and the link's target is untouched"; else fail "no link and no staging directory reach the plain cache, and the link's target is untouched ($(find "$plainb27" -type l 2>/dev/null | tr '\n' ' '))"; fi
@@ -165,7 +167,7 @@ if [ "$rc" -eq 2 ] && [ -z "$out" ] && [ "$(cat "$plain27/plans/$ws27b/notes.txt
 rm -f "$plain27/plans/$ws27b/notes.txt"
 out=$(run_sdd_dir "$PAIR_B" docs/plan2.md 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ -f "$out/progress.md" ]; then pass "an empty pre-existing destination is replaced by the publish"; else fail "an empty pre-existing destination is replaced by the publish (rc=$rc: $out)"; fi
-# g. A root blob at a sidecar's own name. A tree at .restore/ was already
+# f. A root blob at a sidecar's own name. A tree at .restore/ was already
 # refused; a blob at exactly .restore passed, reached disk, and had the
 # next recover_apply refuse every publishing subcommand on the sidecar the
 # branch tracks. All three routes a tree takes to disk refuse it.

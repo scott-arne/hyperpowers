@@ -106,6 +106,8 @@ if [ "$rc" -eq 0 ] && [ "$out" = "status=none reason=complete" ]; then pass "a p
 mkplan nxp $'# P\n\n### Task 1: A\n\n**Depends on:** none\n\n### Task 2: B\n\n**Depends on:** none\n\n### Task 3: C\n\n**Depends on:** Task 1, Task 2\n'
 nxp_ws=$MP_WS
 # An unreadable ledger is an error, never "not complete".
+out=$(run_state "$TEST_ROOT/nxp" next docs/plan.md --session s1 2>/dev/null); rc=$?
+[ "$rc" -eq 0 ] && [ "${out%% plan=*}" = "status=next tasks=1,2 own-blocked=none" ] || fail "precondition: next answers normally on the fixture before its ledger is made unreadable"
 chmod a-r "$nxp_ws/progress.md"
 out=$(run_state "$TEST_ROOT/nxp" next docs/plan.md --session s1 2>/dev/null); rc=$?
 chmod u+r "$nxp_ws/progress.md"

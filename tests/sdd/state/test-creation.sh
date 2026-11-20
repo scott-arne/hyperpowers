@@ -233,6 +233,7 @@ if [ "$(cat "$TEST_ROOT/r6.out1")" = "branch $STATE_ROOT/$(state_key "$r6")" ] &
 # The plain fallback is selected, persisted, and reversible.
 r7="$TEST_ROOT/r7"; make_repo "$r7"
 out=$(ensure "$r7" HYPERPOWERS_TEST_FAIL_WORKTREE_ADD=1 2>/dev/null); rc=$?
+[ "$rc" -eq 0 ] && [ "$out" = "plain $XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$r7")" ] && [ "$(head -n 1 "$STATE_ROOT/$(state_key "$r7").backend" 2>/dev/null)" = plain ] || fail "precondition: the failed worktree add selected and persisted the plain backend"
 rm -f "$STATE_ROOT/$(state_key "$r7").backend"
 out=$(ensure "$r7")
 if [ "$out" = "branch $STATE_ROOT/$(state_key "$r7")" ]; then pass "deleting the backend file retries the branch backend"; else fail "deleting the backend file retries the branch backend ('$out')"; fi

@@ -447,8 +447,11 @@ else
   # The sum can read only one plain number of seconds per call, so the shim logs
   # any other argument list (`-- 10`, `0.1m`, two operands) as bad, and a bad
   # line fails the check. The shim sees only the sleeps that resolve through
-  # PATH, so the precondition requires both scripts to name sleep without a path.
-  ! grep -nE '[^[:space:]"]*/sleep([[:space:]"]|$)' "$TJ" "$LIB" || fail "precondition: tracked-job and sdd-common.sh request every sleep by bare name, so the shim sees it"
+  # PATH, so the precondition allows only the bare command word: any spelling
+  # with a path, quoted or not, bypasses the shim. Every non-comment `sleep`
+  # must be a bare word after line start, whitespace or `;` and before
+  # whitespace; any line that still names sleep once those are removed fails.
+  ! grep -nE 'sleep' "$TJ" "$LIB" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | sed -E 's/(^[^:]+:[0-9]+:|[[:space:];])sleep[[:space:]]/\1/g' | grep 'sleep' || fail "precondition: tracked-job and sdd-common.sh request every sleep by bare name, so the shim sees it"
   mkdir -p "$TEST_ROOT/sleepshim"; : > "$TEST_ROOT/sleep.log"
   cat > "$TEST_ROOT/sleepshim/sleep" <<'SHIM'
 #!/usr/bin/env bash

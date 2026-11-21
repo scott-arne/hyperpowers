@@ -2459,6 +2459,7 @@ $2"; shift 2 ;;
     # that would fail after the swap refuses before it instead. The commit
     # object left by a refusal is unreachable and harmless.
     wb=$(amend_wt_blocker "$base" "$P" "$commit") || { rm -f "$record"; hp_unlock; echo "sdd-state: the worktrees of $REPO could not be listed" >&2; echo "status=error"; return 2; }
+    wb=${wb%x}
     if [ -n "$wb" ]; then rm -f "$record"; hp_unlock; echo "status=checked-out worktree=$(enc "$wb")"; return 13; fi
     # Written beside and renamed, through an exclusively created dotted name
     # that the record readers' glob never lists.
@@ -2588,9 +2589,20 @@ amend_wt_index() {
   [ "$(printf '%s\n' "$e" | grep -c .)" -eq 1 ] || return 0
   case "$e" in *" 0	"*) printf '%s\n' "${e%% 0	*}" ;; esac
 }
+# <worktree> <gone code>: the advice for a worktree on the plan ref whose
+# directory is missing (1) or missing and locked (2). The scan before the
+# swap and the refresh after it both print it, so the same amend run again
+# meets the same advice wherever it stops.
+amend_wt_gone() {
+  case "$2" in
+    1) echo "sdd-state: the worktree $1 has the plan ref $ref checked out but its directory is missing; restore it or run git worktree prune, then run the same amend again" >&2 ;;
+    *) echo "sdd-state: the worktree $1 has the plan ref $ref checked out but its directory is missing and the worktree is locked; restore it, or run git worktree unlock $1 and then git worktree prune, then run the same amend again" >&2 ;;
+  esac
+}
 # <base blob> <old commit> <new commit> -> the first worktree on the plan ref
-# that the refresh after the swap could not bring over, or nothing. Its index
-# entry and file for the plan must be the base, and amend_refresh's own
+# that the refresh after the swap could not bring over, followed by an x so
+# that the caller's $(...) keeps a newline the path ends in, or nothing. Its
+# index entry and file for the plan must be the base, and amend_refresh's own
 # update must succeed as a dry run: git refuses that one for reasons outside
 # the plan too, such as an unmerged entry on any path (a conflicted merge,
 # cherry-pick or am) or a held index lock. The stat refresh before it, as in
@@ -2604,8 +2616,7 @@ amend_wt_blocker() {
   while [ "$i" -lt "${#AMEND_WT[@]}" ]; do
     w=${AMEND_WT[$i]}
     case "${AMEND_WT_GONE[$i]}" in
-      1) echo "sdd-state: the worktree $w has the plan ref $ref checked out but its directory is missing; restore it or run git worktree prune, then run the same amend again" >&2; printf '%s\n' "$w"; return 0 ;;
-      2) echo "sdd-state: the worktree $w has the plan ref $ref checked out but its directory is missing and the worktree is locked; restore it, or run git worktree unlock $w and then git worktree prune, then run the same amend again" >&2; printf '%s\n' "$w"; return 0 ;;
+      1|2) amend_wt_gone "$w" "${AMEND_WT_GONE[$i]}"; printf '%sx' "$w"; return 0 ;;
     esac
     i=$((i + 1))
   done
@@ -2613,9 +2624,9 @@ amend_wt_blocker() {
   while [ "$i" -lt "${#AMEND_WT[@]}" ]; do
     w=${AMEND_WT[$i]}; i=$((i + 1))
     e=$(amend_wt_index "$w")
-    if [ -z "$e" ] || [ "${e#* }" != "$1" ] || [ "$(git -C "$w" hash-object -- "$rel" 2>/dev/null)" != "$1" ]; then printf '%s\n' "$w"; return 0; fi
+    if [ -z "$e" ] || [ "${e#* }" != "$1" ] || [ "$(git -C "$w" hash-object -- "$rel" 2>/dev/null)" != "$1" ]; then printf '%sx' "$w"; return 0; fi
     git -C "$w" update-index -q --refresh >/dev/null 2>&1
-    { amend_wt_plan_clean "$w" && git -C "$w" read-tree -m -u -n "$2" "$3" >/dev/null 2>&1; } || { printf '%s\n' "$w"; return 0; }
+    { amend_wt_plan_clean "$w" && git -C "$w" read-tree -m -u -n "$2" "$3" >/dev/null 2>&1; } || { printf '%sx' "$w"; return 0; }
   done
 }
 # <worktree>: succeeds when the plan file there exists and matches its index
@@ -2626,7 +2637,7 @@ amend_wt_plan_clean() {
   { [ -e "$1/$rel" ] || [ -L "$1/$rel" ]; } && git -C "$1" diff-files --quiet -- ":(top,literal)$rel" 2>/dev/null
 }
 # <worktree>: the refresh error for a copy that is missing or differs from
-# its index entry, and for a worktree whose directory is gone.
+# its index entry.
 amend_refresh_differs() {
   echo "sdd-state: the plan ref $ref carries the amendment, but the worktree $1 could not be refreshed to it: its copy of $rel is missing or differs from its index entry; settle that copy, then run the same amend again" >&2
 }
@@ -2801,7 +2812,7 @@ amend_settle_asides() {
 # -T, and node's linkSync follows a link on macOS), so this is a known
 # limit.
 amend_refresh_one() {
-  local w=$1 p="$1/$rel" e aside why lt
+  local w=$1 p="$1/$rel" e aside why lt rerr
   e=$(amend_wt_index "$w")
   [ -n "$e" ] || { amend_refresh_differs "$w"; return 1; }
   amend_settle_asides "$w" "$2" "$3" "$e" || return 1
@@ -2822,18 +2833,20 @@ amend_refresh_one() {
   # name for the retry to find.
   amend_journal_add "$w" "$aside" || { rm -f "$aside"; echo "sdd-state: the plan ref $ref carries the amendment, but the worktree $w could not be refreshed to it: the refresh journal could not be written; run the same amend again" >&2; return 1; }
   # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:<delete|chmod|unlink>
-  # deletes the plan file, flips its executable bit, replaces a
-  # symbolic link with a regular file holding its target text, or turns
-  # the reserved aside name into an empty directory (dir), a directory
-  # holding a file named like the plan (dirfull), a link to a directory
-  # beside it (dirlink), or a link to one outside the worktree that
-  # holds such a file (linkext), right before the rename aside, once.
+  # deletes the plan file, flips its executable bit, sets the plan's
+  # user-immutable flag with BSD chflags (uchg), replaces a symbolic link
+  # with a regular file holding its target text, or turns the reserved
+  # aside name into an empty directory (dir), a directory holding a file
+  # named like the plan (dirfull), a link to a directory beside it
+  # (dirlink), or a link to one outside the worktree that holds such a
+  # file (linkext), right before the rename aside, once.
   case "${HYPERPOWERS_TEST_WRITER_AT:-}" in
     amend-refresh-before-rename:*)
       [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"
       case "${HYPERPOWERS_TEST_WRITER_AT#amend-refresh-before-rename:}" in
         delete) rm -f "$w/$rel" ;;
         chmod) if [ -x "$w/$rel" ]; then chmod -x "$w/$rel"; else chmod +x "$w/$rel"; fi ;;
+        uchg) chflags uchg "$w/$rel" ;;
         unlink) lt=$(readlink "$w/$rel"); rm -f "$w/$rel"; printf '%s' "$lt" > "$w/$rel" ;;
         dir) rm -f "$aside"; mkdir "$aside" ;;
         dirlink) rm -f "$aside"; mkdir "$(dirname "$aside")/racer"; ln -s racer "$aside" ;;
@@ -2845,13 +2858,20 @@ amend_refresh_one() {
   # One exact rename(2): it replaces a file or a link at the aside name (the
   # link itself, never what it points to) and fails on a directory, where mv
   # would move the plan inside it and could overwrite a file of that name.
-  if ! node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.exit(2);}' "$p" "$aside" 2>/dev/null; then
+  if ! rerr=$(node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.stdout.write(String(e.code));process.exit(2);}' "$p" "$aside" 2>/dev/null); then
     # Only the empty file this call created is removed, never a directory or
     # a link another process put there.
     if [ -f "$aside" ] && [ ! -L "$aside" ] && [ ! -s "$aside" ]; then rm -f "$aside"; fi
     amend_journal_drop "$w" "$aside"
+    # With the plan in place, something left at the aside name is what
+    # refused the rename; with nothing left there, the plan itself did (a
+    # flag or a permission on it), and the error is what the user needs.
     if [ -e "$p" ] || [ -L "$p" ]; then
-      echo "sdd-state: the plan ref $ref carries the amendment, but the worktree $w could not be refreshed to it: the plan could not be moved to its reserved name $aside; the plan was left in place; remove or rename $aside, then run the same amend again" >&2
+      if [ -e "$aside" ] || [ -L "$aside" ]; then
+        echo "sdd-state: the plan ref $ref carries the amendment, but the worktree $w could not be refreshed to it: the plan could not be moved to its reserved name $aside; the plan was left in place; remove or rename $aside, then run the same amend again" >&2
+      else
+        echo "sdd-state: the plan ref $ref carries the amendment, but the worktree $w could not be refreshed to it: renaming $p failed (${rerr:-unknown error}); the plan was left in place; settle what kept it from moving, then run the same amend again" >&2
+      fi
       return 1
     fi
     amend_refresh_differs "$w"; return 1
@@ -2894,16 +2914,16 @@ amend_refresh_one() {
 # old commit's plan to the new one's, one worktree at a time
 # (amend_refresh_one). A worktree that cannot be brought over is an error,
 # never skipped: its index would keep the old plan staged against the new
-# head; so is one whose directory has gone since the scan, and the record
-# stays for the same amend run again. The index's stat data is refreshed
-# first, or a file rewritten with the same content would be taken for an
-# edit.
+# head; so is one whose directory has gone since the scan, named with
+# amend_wt_gone's advice, and the record stays for the same amend run
+# again. The index's stat data is refreshed first, or a file rewritten with
+# the same content would be taken for an edit.
 amend_refresh() {
   local i=0 w
   amend_ref_worktrees || { echo "sdd-state: the plan ref $ref carries the amendment, but the worktrees of $REPO could not be listed; run the same amend again" >&2; return 1; }
   while [ "$i" -lt "${#AMEND_WT[@]}" ]; do
     w=${AMEND_WT[$i]}
-    if [ "${AMEND_WT_GONE[$i]}" != 0 ]; then amend_refresh_differs "$w"; return 1; fi
+    if [ "${AMEND_WT_GONE[$i]}" != 0 ]; then amend_wt_gone "$w" "${AMEND_WT_GONE[$i]}"; return 1; fi
     i=$((i + 1))
     git -C "$w" update-index -q --refresh >/dev/null 2>&1
     amend_refresh_one "$w" "$1" "$2" || return 1

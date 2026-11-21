@@ -268,7 +268,7 @@ aw_retry() {
 }
 mv_aw=$(git -C "$aw" commit-tree "$(git -C "$aw" rev-parse "feat^{tree}")" -p "$(git -C "$aw" rev-parse feat)" -m "moved by another writer")
 aw_amend late "HYPERPOWERS_TEST_WRITER_AT=amend-wt-before-swap:$mv_aw:$TEST_ROOT/aw-late"
-if [ -f "$seam_aw" ] && [ "$rc" -eq 13 ] && [ "$out" = "status=checked-out worktree=$TEST_ROOT/aw-late" ] && grep -qF "the plan ref feat moved during the amendment while $TEST_ROOT/aw-late has it checked out" "$TEST_ROOT/aw.err" && [ "$(git -C "$aw" rev-parse feat)" = "$mv_aw" ] && [ -z "$(ls -A "$wsaw/amends" 2>/dev/null)" ]; then pass "a worktree that checks the plan ref out after the scan, before a lost swap, refuses the amendment by name"; else fail "a worktree that checks the plan ref out after the scan, before a lost swap, refuses the amendment by name (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
+if [ -f "$seam_aw" ] && [ "$rc" -eq 13 ] && [ "$out" = "status=checked-out worktree=$TEST_ROOT/aw-late" ] && grep -qF "the plan ref feat moved during the amendment while $TEST_ROOT/aw-late has it checked out" "$TEST_ROOT/aw.err" && [ "$(git -C "$aw" rev-parse feat)" = "$mv_aw" ] && [ -z "$(ls -A "$wsaw/amends" 2>/dev/null)" ]; then pass "a worktree that checks the plan ref out after the scan, before a lost swap, refuses the amendment by name"; else fail "a worktree that checks the plan ref out after the scan, before a lost swap, refuses the amendment by name (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
 git -C "$aw" worktree remove --force "$TEST_ROOT/aw-late" >/dev/null 2>&1
 # A registered worktree on the plan ref whose directory is gone blocks the amendment until it is restored or pruned.
 git -C "$aw" worktree add -q "$TEST_ROOT/aw-gone" feat >/dev/null 2>&1; mv "$TEST_ROOT/aw-gone" "$TEST_ROOT/aw-gone.away"
@@ -277,19 +277,30 @@ aw_amend gone
 if [ "$rc" -eq 13 ] && [ "$out" = "status=checked-out worktree=$TEST_ROOT/aw-gone" ] && grep -qF "the worktree $TEST_ROOT/aw-gone has the plan ref feat checked out but its directory is missing; restore it or run git worktree prune, then run the same amend again" "$TEST_ROOT/aw.err" && [ "$(git -C "$aw" rev-parse feat)" = "$h_aw" ]; then pass "a worktree on the plan ref whose directory is missing refuses the amendment by name, the ref unmoved"; else fail "a worktree on the plan ref whose directory is missing refuses the amendment by name, the ref unmoved (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
 git -C "$aw" worktree prune
 rm -rf "$TEST_ROOT/aw-gone.away"
+# A worktree whose directory goes missing after the swap is named with the restore-or-prune advice when the same amend runs again, the record kept.
+git -C "$aw" worktree add -q "$TEST_ROOT/aw-gw" feat >/dev/null 2>&1
+aw_amend gw HYPERPOWERS_TEST_CRASH_AT=amend-after-swap
+n_gw=$(git -C "$aw" hash-object "$TEST_ROOT/aw.gw")
+[ "$rc" -eq 99 ] && [ -f "$wsaw/amends/$n_gw" ] || fail "precondition: the amend stopped after its swap with its record kept (rc=$rc)"
+mv "$TEST_ROOT/aw-gw" "$TEST_ROOT/aw-gw.away"
+aw_retry gw
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qF "the worktree $TEST_ROOT/aw-gw has the plan ref feat checked out but its directory is missing; restore it or run git worktree prune, then run the same amend again" "$TEST_ROOT/aw.err" && ! grep -qF "settle that copy" "$TEST_ROOT/aw.err" && [ -f "$wsaw/amends/$n_gw" ]; then pass "a worktree missing after the swap is named with the restore-or-prune advice, the record kept"; else fail "a worktree missing after the swap is named with the restore-or-prune advice, the record kept (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
+git -C "$aw" worktree prune; rm -rf "$TEST_ROOT/aw-gw.away"
+aw_retry gw
+[ "$rc" -eq 0 ] && [ "${out##* }" = "already=1" ] || fail "precondition: the retry after the prune finished the amendment (rc=$rc: $out)"
 # The refresh moves the plan file aside and checks it there before git writes the new plan: a deletion fails the rename, a file created meanwhile is left alone, and a changed file is put back unchanged.
 awt="$TEST_ROOT/aw-wt"; git -C "$aw" worktree add -q "$awt" feat >/dev/null 2>&1
 aw_asides() { find "$awt/docs" -name '.plan.md.sdd-amend-*' ! -name '*EARLY1' | grep -c .; }
 aw_amend plain
 aw_amend del HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:delete
 n_aw=$(git -C "$aw" hash-object "$TEST_ROOT/aw.del")
-if [ -f "$seam_aw" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ ! -e "$awt/docs/plan.md" ] && [ -f "$wsaw/amends/$n_aw" ] && grep -qF "the worktree $awt could not be refreshed to it: its copy of docs/plan.md is missing or differs from its index entry" "$TEST_ROOT/aw.err" && [ "$(aw_asides)" = 0 ]; then pass "a plan file deleted during the refresh stays deleted, the record kept"; else fail "a plan file deleted during the refresh stays deleted, the record kept (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
+if [ -f "$seam_aw" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ ! -e "$awt/docs/plan.md" ] && [ -f "$wsaw/amends/$n_aw" ] && grep -qF "the worktree $awt could not be refreshed to it: its copy of docs/plan.md is missing or differs from its index entry" "$TEST_ROOT/aw.err" && [ "$(aw_asides)" = 0 ]; then pass "a plan file deleted during the refresh stays deleted, the record kept"; else fail "a plan file deleted during the refresh stays deleted, the record kept (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
 git -C "$awt" checkout-index -f -- docs/plan.md
 aw_retry del
 aw_amend new HYPERPOWERS_TEST_WRITER_AT=amend-refresh-after-rename
 n_aw=$(git -C "$aw" hash-object "$TEST_ROOT/aw.new")
 aside_aw=$(find "$awt/docs" -name '.plan.md.sdd-amend-*' ! -name '*EARLY1' | head -n 1)
-if [ -f "$seam_aw" ] && [ "$rc" -eq 2 ] && [ "$(cat "$awt/docs/plan.md")" = "created during the refresh" ] && [ -n "$aside_aw" ] && grep -qF "a file appeared at $awt/docs/plan.md while its copy was aside at $aside_aw" "$TEST_ROOT/aw.err" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a file created at the plan path during the refresh is left alone, the copy kept aside and both named"; else fail "a file created at the plan path during the refresh is left alone, the copy kept aside and both named (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
+if [ -f "$seam_aw" ] && [ "$rc" -eq 2 ] && [ "$(cat "$awt/docs/plan.md")" = "created during the refresh" ] && [ -n "$aside_aw" ] && grep -qF "a file appeared at $awt/docs/plan.md while its copy was aside at $aside_aw" "$TEST_ROOT/aw.err" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a file created at the plan path during the refresh is left alone, the copy kept aside and both named"; else fail "a file created at the plan path during the refresh is left alone, the copy kept aside and both named (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
 rm -f "$awt/docs/plan.md"; [ -z "$aside_aw" ] || rm -f "$aside_aw"; git -C "$awt" checkout-index -f -- docs/plan.md
 aw_retry new
 aw_amend mode HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:chmod
@@ -301,14 +312,14 @@ case "$aw_jn" in /*) ;; *) aw_jn="$awt/$aw_jn" ;; esac
 aw_amend crash1 HYPERPOWERS_TEST_CRASH_AT=amend-refresh-after-aside
 n_aw=$(git -C "$aw" hash-object "$TEST_ROOT/aw.crash1")
 aside_aw=$(find "$awt/docs" -name '.plan.md.sdd-amend-*' ! -name '*EARLY1' | head -n 1)
-if [ -f "$seam_aw" ] && [ "$rc" -eq 99 ] && [ ! -e "$awt/docs/plan.md" ] && [ -n "$aside_aw" ] && grep -qF "$aside_aw" "$aw_jn" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a crash after the rename aside leaves the plan path empty, the copy aside and journaled"; else fail "a crash after the rename aside leaves the plan path empty, the copy aside and journaled (rc=$rc: $out)"; fi
+if [ -f "$seam_aw" ] && [ "$rc" -eq 99 ] && [ ! -e "$awt/docs/plan.md" ] && [ -n "$aside_aw" ] && grep -qF "$aside_aw" "$aw_jn" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a crash after the rename aside leaves the plan path empty, the copy aside and journaled"; else fail "a crash after the rename aside leaves the plan path empty, the copy aside and journaled (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out)"; fi
 aw_retry crash1
 if [ "$rc" -eq 0 ] && [ "${out##* }" = "already=1" ] && [ "$(git -C "$awt" hash-object docs/plan.md)" = "$n_aw" ] && [ -z "$(git -C "$awt" status --porcelain)" ] && [ "$(aw_asides)" = 0 ] && [ ! -e "$aw_jn" ] && [ ! -e "$wsaw/amends/$n_aw" ]; then pass "the same amend after a crash past the rename restores the copy, finishes the refresh and clears the journal"; else fail "the same amend after a crash past the rename restores the copy, finishes the refresh and clears the journal (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
 # A crash after git wrote the new plan leaves the old copy aside; the retry removes it once it still matches the old plan.
 aw_amend crash2 HYPERPOWERS_TEST_CRASH_AT=amend-refresh-after-read-tree
 n_aw=$(git -C "$aw" hash-object "$TEST_ROOT/aw.crash2")
 aside_aw=$(find "$awt/docs" -name '.plan.md.sdd-amend-*' ! -name '*EARLY1' | head -n 1)
-if [ -f "$seam_aw" ] && [ "$rc" -eq 99 ] && [ "$(git -C "$awt" hash-object docs/plan.md)" = "$n_aw" ] && [ -n "$aside_aw" ] && grep -qF "$aside_aw" "$aw_jn"; then pass "a crash after git wrote the new plan leaves the old copy aside and journaled"; else fail "a crash after git wrote the new plan leaves the old copy aside and journaled (rc=$rc: $out)"; fi
+if [ -f "$seam_aw" ] && [ "$rc" -eq 99 ] && [ "$(git -C "$awt" hash-object docs/plan.md)" = "$n_aw" ] && [ -n "$aside_aw" ] && grep -qF "$aside_aw" "$aw_jn"; then pass "a crash after git wrote the new plan leaves the old copy aside and journaled"; else fail "a crash after git wrote the new plan leaves the old copy aside and journaled (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out)"; fi
 aw_retry crash2
 if [ "$rc" -eq 0 ] && [ "${out##* }" = "already=1" ] && [ -z "$(git -C "$awt" status --porcelain)" ] && [ "$(aw_asides)" = 0 ] && [ ! -e "$aw_jn" ] && [ ! -e "$wsaw/amends/$n_aw" ]; then pass "the same amend after a crash past git's write removes the old copy and clears the journal"; else fail "the same amend after a crash past git's write removes the old copy and clears the journal (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
 # An edit that lands in the copy while the run is dead is put back with it and then refused like any other edit, never lost.
@@ -324,7 +335,7 @@ aw_retry crash3
 aw_amend late2 HYPERPOWERS_TEST_WRITER_AT=amend-refresh-after-check
 n_aw=$(git -C "$aw" hash-object "$TEST_ROOT/aw.late2")
 aside_aw=$(find "$awt/docs" -name '.plan.md.sdd-amend-*' ! -name '*EARLY1' | head -n 1)
-if [ -f "$seam_aw" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$(git -C "$awt" hash-object docs/plan.md)" = "$n_aw" ] && [ -n "$aside_aw" ] && [ "$(tail -n 1 "$aside_aw")" = "written through an open descriptor" ] && grep -qF "its old copy at $aside_aw changed during the refresh" "$TEST_ROOT/aw.err" && grep -qF "$aside_aw" "$aw_jn" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a write to the copy aside after its check keeps the copy, names it and keeps the record"; else fail "a write to the copy aside after its check keeps the copy, names it and keeps the record (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
+if [ -f "$seam_aw" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$(git -C "$awt" hash-object docs/plan.md)" = "$n_aw" ] && [ -n "$aside_aw" ] && [ "$(tail -n 1 "$aside_aw")" = "written through an open descriptor" ] && grep -qF "its old copy at $aside_aw changed during the refresh" "$TEST_ROOT/aw.err" && grep -qF "$aside_aw" "$aw_jn" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a write to the copy aside after its check keeps the copy, names it and keeps the record"; else fail "a write to the copy aside after its check keeps the copy, names it and keeps the record (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
 rm -f "$aside_aw"
 aw_retry late2
 if [ "$rc" -eq 0 ] && [ "${out##* }" = "already=1" ] && [ -z "$(git -C "$awt" status --porcelain)" ] && [ ! -e "$aw_jn" ] && [ ! -e "$wsaw/amends/$n_aw" ]; then pass "the same amend finishes once the changed copy is settled"; else fail "the same amend finishes once the changed copy is settled (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
@@ -357,6 +368,16 @@ aside_aw=$(find "$awt/docs" -name '.plan.md.sdd-amend-*' ! -name '*EARLY1' | hea
 if [ -f "$seam_aw" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -f "$awt/docs/plan.md" ] && [ "$(git -C "$awt" hash-object docs/plan.md)" = "$(git -C "$awt" rev-parse :docs/plan.md)" ] && [ -d "$aside_aw" ] && [ ! -L "$aside_aw" ] && [ -z "$(ls -A "$aside_aw")" ] && [ ! -e "$aw_jn" ] && grep -qF "could not be refreshed to it: the plan could not be moved to its reserved name $aside_aw; the plan was left in place" "$TEST_ROOT/aw.err" && [ -f "$wsaw/amends/$n_aw" ]; then pass "an aside name turned into a directory is refused, the plan left in place and the directory untouched"; else fail "an aside name turned into a directory is refused, the plan left in place and the directory untouched (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
 rm -rf "$aside_aw"
 aw_retry dirrace
+# A rename refused because of the plan itself (the user-immutable flag makes rename(2) fail with EPERM) leaves no aside behind, so the message names the error instead of an aside to remove.
+if command -v chflags >/dev/null 2>&1; then
+  aw_amend uchg HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:uchg
+  chflags nouchg "$awt/docs/plan.md" 2>/dev/null
+  n_aw=$(git -C "$aw" hash-object "$TEST_ROOT/aw.uchg")
+  if [ -f "$seam_aw" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -f "$awt/docs/plan.md" ] && [ "$(aw_asides)" = 0 ] && [ ! -e "$aw_jn" ] && grep -qF "renaming $awt/docs/plan.md failed (EPERM); the plan was left in place" "$TEST_ROOT/aw.err" && ! grep -qF "remove or rename" "$TEST_ROOT/aw.err" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a plan the refresh cannot rename is named with the rename's error, not an aside to remove"; else fail "a plan the refresh cannot rename is named with the rename's error, not an aside to remove (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
+  aw_retry uchg
+else
+  echo "  [SKIP] a plan the refresh cannot rename is named with the rename's error, not an aside to remove: chflags is not available"
+fi
 # The exact rename replaces a link at the aside name and never follows it: the refresh goes through and the directory the link led to is left alone.
 aw_amend dirlink HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:dirlink
 if [ -f "$seam_aw" ] && [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=amended" ] && [ "$(git -C "$awt" hash-object docs/plan.md)" = "$(git -C "$aw" rev-parse feat:docs/plan.md)" ] && [ -d "$awt/docs/racer" ] && [ -z "$(ls -A "$awt/docs/racer")" ] && [ -z "$(git -C "$awt" status --porcelain)" ] && [ "$(aw_asides)" = 0 ] && [ ! -e "$aw_jn" ]; then pass "a link to a directory at the aside name is replaced by the copy, not followed, and the refresh goes through"; else fail "a link to a directory at the aside name is replaced by the copy, not followed, and the refresh goes through (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
@@ -429,4 +450,5 @@ en_case() {
   git -C "$en" worktree remove --force "$1" >/dev/null 2>&1
 }
 en_case "$TEST_ROOT/enc"$'\n'"wt" "$TEST_ROOT/enc%0Awt" "a worktree path holding a newline prints as %0A and its status line stays one line"
+en_case "$TEST_ROOT/encwt"$'\n' "$TEST_ROOT/encwt%0A" "a worktree path ending in a newline keeps the newline, printed as %0A"
 state_suite_status

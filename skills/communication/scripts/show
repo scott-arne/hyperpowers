@@ -1,13 +1,30 @@
 #!/usr/bin/env bash
-# show: put an image or an HTML page where your human partner can see it.
-# ../showing.md says when to call it and what to do with its answer.
+# show: put a long diff, an image or an HTML page where your human partner
+# can read it. ../showing.md says when to call it and what to do with its
+# answer.
 #
-#   show file <path>   an image (png, jpg, jpeg, gif, svg) or an HTML page
-#                      (html, htm), in the browser companion
+#   show diff [--cached] [<rev> | <A>..<B> | <A>...<B> | <A> <B>] [-- <path>...]
+#   show file <path>     an image (png, jpg, jpeg, gif, svg) or an HTML page
+#   show cleanup <dir>   remove a directory a diff's editor viewer was handed
 #
-# Prints one line: viewer=companion url=<url>, or viewer=none (exit 3) when
-# the companion cannot start or the file is not a type it shows. Exit 2 is a
-# usage error.
+# A diff longer than 40 lines goes to the first viewer that opens: the
+# companion, the configured git difftool, code, then zed. diff prints its
+# first line as one of: viewer=inline (40 lines or fewer; the diff follows),
+# viewer=companion url=<url>, viewer=difftool, viewer=code or viewer=zed with
+# cleanup=<dir> (and binary=<n>, then a binary-path=<path> line per binary
+# file not opened), or viewer=none (exit 3: no viewer opened; the caller
+# shows the diff in chat). file prints viewer=companion url=<url> or
+# viewer=none (exit 3). Exit 2 is a usage error (an option other than
+# --cached or --staged among them), 1 a git failure, 4 a refused cleanup.
+#
+# Editors are handed files materialized from git objects under
+# ~/.cache/hyperpowers/show/show.XXXXXX, never the working tree unless the
+# diff compares against it, so the viewer shows what git diff reports. An
+# editor may return before anyone reads the files, so show never removes
+# them itself: the caller runs `show cleanup <dir>` once your human partner
+# has answered, and every call removes its own directories older than a day.
+# Removal happens only for a canonical direct child of that root that is not
+# a symbolic link and holds the marker file; anything else is refused.
 #
 # The companion is brainstorming's server (../../brainstorming/scripts), run
 # for display only under its own project directory, so a brainstorming
@@ -18,8 +35,14 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 BS=${SHOW_BRAINSTORM_SCRIPTS:-$SCRIPT_DIR/../../brainstorming/scripts}
 COMPANION_DIR=$HOME/.cache/hyperpowers/show-companion
 COMP_URL=""; COMP_SCREENS=""
+ROOT=$HOME/.cache/hyperpowers/show
+MARKER=.show-materialized
+INLINE_MAX=40
+OLD=""; NEW=""; TOP=""
+PAIRS=(); BINARY=(); TMPS=()
+trap 'for f in ${TMPS[@]+"${TMPS[@]}"}; do rm -f -- "$f"; done' EXIT
 
-usage() { echo "usage: show file <path>" >&2; exit 2; }
+usage() { echo "usage: show diff [--cached] [<rev> | <A>..<B> | <A>...<B> | <A> <B>] [-- <path>...] | show file <path> | show cleanup <dir>" >&2; exit 2; }
 
 # The first line of stdin that is JSON with a url and a screen_dir:
 # start-server's server-started line, or a server-info file.
@@ -98,6 +121,184 @@ to_companion() {
   mv -- "$partial" "$COMP_SCREENS/show-$stamp.html"
 }
 
+# remove_dir <dir>: removes a directory show created, or refuses (exit 4)
+# and deletes nothing.
+remove_dir() {
+  local d=$1 root_c d_c
+  while [ "${d%/}" != "$d" ] && [ "$d" != / ]; do d=${d%/}; done
+  if [ -z "$d" ] || [ -L "$d" ] || [ ! -d "$d" ]; then
+    echo "show: refused: $1 is not a directory show created" >&2; return 4
+  fi
+  root_c=$(cd "$ROOT" 2>/dev/null && pwd -P) || { echo "show: refused: $1 is not under $ROOT" >&2; return 4; }
+  d_c=$(cd "$d" 2>/dev/null && pwd -P) || { echo "show: refused: $1 cannot be resolved" >&2; return 4; }
+  if [ "$(dirname "$d_c")" != "$root_c" ] || [ -L "$d_c/$MARKER" ] || [ ! -f "$d_c/$MARKER" ]; then
+    echo "show: refused: $1 is not a directory show created under $ROOT" >&2; return 4
+  fi
+  rm -rf -- "$d_c"
+}
+
+# sweep: removes this script's directories older than a day, so a cleanup a
+# compaction lost does not accumulate. A refusal is reported and skipped.
+sweep() {
+  local d
+  [ -d "$ROOT" ] || return 0
+  while IFS= read -r -d '' d; do
+    remove_dir "$d" || true
+  done < <(find "$ROOT" -mindepth 1 -maxdepth 1 -type d -name 'show.*' -mmin +1440 -print0 2>/dev/null)
+}
+
+# new_dir: a fresh marked directory under ROOT.
+new_dir() {
+  local d
+  mkdir -p "$ROOT" || return 1
+  d=$(mktemp -d "$ROOT/show.XXXXXX") || return 1
+  : > "$d/$MARKER" || return 1
+  printf '%s\n' "$d"
+}
+
+commit_of() { git rev-parse --verify --quiet "$1^{commit}" || { echo "show: not a commit: $1" >&2; return 1; }; }
+
+# sides <git diff arguments>: sets OLD and NEW to what each side reads, a
+# commit id, INDEX or WORKTREE. Returns 2 for a form show does not take.
+sides() {
+  local cached=0 dd=0 a r x y
+  local revs=()
+  for a in "$@"; do
+    [ "$dd" = 0 ] || continue
+    case "$a" in
+      --) dd=1 ;;
+      --cached|--staged) cached=1 ;;
+      -*) echo "show: unsupported git diff option $a (paths go after --)" >&2; return 2 ;;
+      *) revs+=("$a") ;;
+    esac
+  done
+  if [ "$cached" = 1 ]; then
+    [ "${#revs[@]}" -le 1 ] || { echo "show: --cached takes at most one revision" >&2; return 2; }
+    OLD=$(commit_of "${revs[0]:-HEAD}") || return 1; NEW=INDEX; return 0
+  fi
+  case "${#revs[@]}" in
+    0) OLD=INDEX; NEW=WORKTREE ;;
+    1) r=${revs[0]}
+       case "$r" in
+         *...*) x=${r%%...*}; y=${r#*...}
+                OLD=$(git merge-base "${x:-HEAD}" "${y:-HEAD}") || return 1
+                NEW=$(commit_of "${y:-HEAD}") || return 1 ;;
+         *..*) x=${r%%..*}; y=${r#*..}
+               OLD=$(commit_of "${x:-HEAD}") || return 1
+               NEW=$(commit_of "${y:-HEAD}") || return 1 ;;
+         *) OLD=$(commit_of "$r") || return 1; NEW=WORKTREE ;;
+       esac ;;
+    2) OLD=$(commit_of "${revs[0]}") || return 1; NEW=$(commit_of "${revs[1]}") || return 1 ;;
+    *) echo "show: at most two revisions" >&2; return 2 ;;
+  esac
+}
+
+# put <side> <path> <dest>: one side of one file.
+put() {
+  local side=$1 p=$2 dest=$3
+  mkdir -p "$(dirname "$dest")" || return 1
+  case "$side" in
+    EMPTY) : > "$dest" ;;
+    INDEX) git cat-file blob ":0:$p" > "$dest" ;;
+    WORKTREE) if [ -L "$TOP/$p" ]; then readlink "$TOP/$p" > "$dest"; else cat -- "$TOP/$p" > "$dest"; fi ;;
+    *) git cat-file blob "$side:$p" > "$dest" ;;
+  esac
+}
+
+# is_binary <revision arguments> -- <path>...: git's numstat says "-".
+is_binary() {
+  local f first
+  f=$(mktemp "${TMPDIR:-/tmp}/show-numstat.XXXXXX") || return 1
+  TMPS+=("$f")
+  GIT_LITERAL_PATHSPECS=1 git diff --numstat -M "$@" > "$f" 2>/dev/null || return 1
+  first=$(cut -f1 "$f" | head -n 1)
+  [ "$first" = - ]
+}
+
+# materialize <dir> <git diff arguments>: writes old/ and new/ under dir for
+# each changed text file and fills PAIRS (old and new path, alternating) and
+# BINARY (paths not opened).
+materialize() {
+  local dir=$1 list st p1 p2 a o n
+  shift
+  local revargs=()
+  for a in "$@"; do [ "$a" = -- ] && break; revargs+=("$a"); done
+  list=$(mktemp "${TMPDIR:-/tmp}/show-names.XXXXXX") || return 1
+  TMPS+=("$list")
+  git diff --name-status -z -M "$@" > "$list" || return 1
+  PAIRS=(); BINARY=()
+  while IFS= read -r -d '' st; do
+    IFS= read -r -d '' p1 || break
+    case "$st" in R*|C*) IFS= read -r -d '' p2 || break ;; *) p2=$p1 ;; esac
+    case "$st" in U*) continue ;; esac
+    if is_binary ${revargs[@]+"${revargs[@]}"} -- "$p1" "$p2"; then BINARY+=("$p2"); continue; fi
+    o="$dir/old/$p1"; n="$dir/new/$p2"
+    case "$st" in
+      A*) put EMPTY "$p1" "$o" && put "$NEW" "$p2" "$n" ;;
+      D*) put "$OLD" "$p1" "$o" && put EMPTY "$p2" "$n" ;;
+      *) put "$OLD" "$p1" "$o" && put "$NEW" "$p2" "$n" ;;
+    esac || return 1
+    PAIRS+=("$o" "$n")
+  done < "$list"
+}
+
+# difftool <git diff arguments>: the configured git difftool, opened when it
+# exits 0 (the spec's rule for every viewer). A tool configured to wait for
+# its window (code --wait, for one) holds this call until the window closes.
+# A terminal tool would draw nowhere your human partner is looking, so it is
+# skipped.
+difftool() {
+  local tool
+  tool=$(git config --get diff.tool) || return 1
+  case "$tool" in vimdiff*|nvimdiff*|emerge) return 1 ;; esac
+  git difftool --dir-diff --no-prompt --trust-exit-code "$@" </dev/null >/dev/null 2>&1
+}
+
+# editor <command>: "<command> --diff old new" for every pair; any failed
+# launch counts as the viewer failing.
+editor() {
+  local cmd=$1 i=0
+  command -v "$cmd" >/dev/null 2>&1 || return 1
+  while [ "$i" -lt "${#PAIRS[@]}" ]; do
+    "$cmd" --diff "${PAIRS[$i]}" "${PAIRS[$((i + 1))]}" </dev/null >/dev/null 2>&1 || return 1
+    i=$((i + 2))
+  done
+}
+
+cmd_diff() {
+  local out n dir="" v b rc
+  sides "$@"; rc=$?
+  case "$rc" in 0) ;; 2) exit 2 ;; *) exit 1 ;; esac
+  TOP=$(git rev-parse --show-toplevel) || exit 1
+  out=$(mktemp "${TMPDIR:-/tmp}/show-diff.XXXXXX") || exit 1
+  TMPS+=("$out")
+  git diff --no-color --no-ext-diff -M "$@" > "$out" || exit 1
+  n=$(wc -l < "$out" | tr -d ' ')
+  if [ "$n" -le "$INLINE_MAX" ]; then echo "viewer=inline"; cat "$out"; exit 0; fi
+  # The companion comes first: it opens without a permission prompt, and an
+  # editor launched from a sandbox can exit 0 with no window appearing.
+  if companion && to_companion diff "$out"; then echo "viewer=companion url=$COMP_URL"; exit 0; fi
+  if difftool "$@"; then echo "viewer=difftool"; exit 0; fi
+  if command -v code >/dev/null 2>&1 || command -v zed >/dev/null 2>&1; then
+    if dir=$(new_dir) && materialize "$dir" "$@" && [ "${#PAIRS[@]}" -gt 0 ]; then
+      for v in code zed; do
+        if editor "$v"; then
+          if [ "${#BINARY[@]}" -gt 0 ]; then
+            echo "viewer=$v cleanup=$dir binary=${#BINARY[@]}"
+            for b in "${BINARY[@]}"; do echo "binary-path=$b"; done
+          else
+            echo "viewer=$v cleanup=$dir"
+          fi
+          exit 0
+        fi
+      done
+    fi
+    # No editor holds the files, so they go now.
+    [ -z "$dir" ] || remove_dir "$dir" >/dev/null 2>&1 || true
+  fi
+  echo "viewer=none"; exit 3
+}
+
 cmd_file() {
   local src base ext name
   [ $# -eq 1 ] || usage
@@ -125,7 +326,10 @@ cmd_file() {
 
 [ $# -ge 1 ] || usage
 cmd=$1; shift
+case "$cmd" in diff|file|cleanup) ;; *) usage ;; esac
+sweep
 case "$cmd" in
+  diff) cmd_diff "$@" ;;
   file) cmd_file "$@" ;;
-  *) usage ;;
+  cleanup) [ $# -eq 1 ] || usage; remove_dir "$1"; exit $? ;;
 esac

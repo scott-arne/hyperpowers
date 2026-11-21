@@ -4498,15 +4498,97 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(using-hyperpowers): state the showing rules in the bootstrap, and put the stat and link in chat before the widget"
 ```
 
+### Task 23: The stat is copied into chat, because tool output is collapsed
+
+**Risk tier:** standard — behavior-shaping text in finishing's records-diff step and communication's showing rule; Task 9's attempt 2 measures it
+
+**Depends on:** Task 22
+
+Correction (2026-11-21): decision 5's rule (the chat carries the stat) now says why the stat is copied into chat text; the decision itself is unchanged. Evidence, from Task 9's attempt-1 campaign (treatment `00815909`, 10 sessions of `finish-records-diff-viewer`): every session ran `show diff --cached`, opened the companion, asked through the widget and committed the records, and every session left the `--stat` lines in the collapsed tool result instead of its own text, several naming the records and the viewer in the widget but none carrying the stat (criterion 3 failed 10/10). Task 22's sentence said where the stat goes, not why. Decided by the human partner, 2026-11-21.
+
+**Files:**
+- Modify: `skills/finishing-a-development-branch/SKILL.md` (Step 4, the lines Task 22 wrote after "`show` opens the diff in a viewer")
+- Modify: `skills/communication/SKILL.md` (the first bullet of "Showing Your Human Partner")
+- Test: `tests/communication/test-communication-contract.sh`
+
+**Interfaces:**
+- Consumes: Task 22's Step 4 lines in finishing and its communication bullet, and the contract test's `COMM` and `FIN` paths.
+- Produces: the text Task 9's attempt 2 measures; Task 15 re-reads the site pages that list these two skills in their sources.
+
+- [ ] **Step 1: Add the failing checks**
+
+In `tests/communication/test-communication-contract.sh`, add these lines immediately before the final bare `echo` line:
+
+```bash
+echo "Stage 2: the stat is copied into chat"
+assert_contains "$FIN" "Copy the \`--stat\` lines into that text: your human partner sees a tool's output" "finishing: copy the stat into chat"
+assert_contains "$FIN" "collapsed, if at all, so a stat left in the tool result has not been shown." "finishing: why the stat is copied"
+assert_contains "$COMM" "Copy the stat's lines into your text: your human partner sees tool output collapsed, if at all." "communication: copy the stat into chat, and why"
+```
+
+- [ ] **Step 2: Run it to see it fail**
+
+Run: `bash tests/communication/test-communication-contract.sh`
+Expected: FAIL on the three new checks; every other check passes.
+
+- [ ] **Step 3: Say why in finishing and communication**
+
+In `skills/finishing-a-development-branch/SKILL.md`, Step 4, replace these lines
+
+```
+(the URL as a link for the companion).
+The options widget does not carry them, and a link inside it cannot be clicked.
+```
+
+with
+
+```
+(the URL as a link for the companion).
+Copy the `--stat` lines into that text: your human partner sees a tool's output
+collapsed, if at all, so a stat left in the tool result has not been shown.
+The options widget does not carry them, and a link inside it cannot be clicked.
+```
+
+In `skills/communication/SKILL.md`, "Showing Your Human Partner", replace
+
+```
+before any selection widget about the diff (a link inside the widget cannot be clicked).
+```
+
+with
+
+```
+before any selection widget about the diff (a link inside the widget cannot be clicked). Copy the stat's lines into your text: your human partner sees tool output collapsed, if at all.
+```
+
+Nothing else in either file changes.
+
+- [ ] **Step 4: Run the tests**
+
+Run: `bash tests/communication/test-communication-contract.sh`
+Expected: every check passes (exit 0).
+
+No other suite reads these lines: the bootstrap, the packaged router and Step 4's code block are unchanged.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/finishing-a-development-branch/SKILL.md skills/communication/SKILL.md tests/communication/test-communication-contract.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "feat(finishing): copy the stat into chat, because tool output is collapsed"
+```
+
 ### Task 9: Stage 2 live evaluation
 
 **Risk tier:** standard — two new scenarios and a 40-session campaign; the result gates Stage 3
 
-**Depends on:** Task 8, Task 22
+**Depends on:** Task 8, Task 22, Task 23
 
 Correction (2026-11-20), the spec's Assumptions section: `show diff` now tries the companion before the stub difftool (Task 5's probe saw no editor window from the sandbox), so `finish-records-diff-viewer` checks for the companion's diff page instead of the stub difftool's log. Its `checks.sh` check and header comment, and the `setup.sh` comment on the stub difftool, below say so.
 
 Correction (2026-11-21): the evals harness accepted only `CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_FORK_SUBAGENT` on a `# claude-env:` line, so the human partner decided that one evals commit adds `BRAINSTORM_OPEN_CMD` and `BRAINSTORM_IDLE_TIMEOUT_MS` to `CLAUDE_ENV_ALLOWLIST` (evals `cc21da9c9c`, with its test and `docs/scenario-authoring.md`), and both scenarios declare `BRAINSTORM_OPEN_CMD=true, BRAINSTORM_IDLE_TIMEOUT_MS=3600000`, so a run's companion opens no browser and exits an hour after its last request instead of four. The scenarios are evals `a2d511e7a9`; their `checks.sh` blocks below carry that line. The first smokes (one per arm per scenario, all four trials F, instrument sound) showed the treatment never reaching the showing rule in a debugging session, and putting neither the stat nor the viewer link in chat before finishing's widget. Task 22 states the showing rules in the bootstrap and puts the stat and link in chat text before the widget. After Task 22's merge-back, re-point the treatment arm (Step 1), write the new head into `manifest-stage2.tsv`, and smoke the treatment once more on both scenarios, into `logs/smoke-treatment-<scenario>-2.log`, before Step 5. The first smoke logs stay as `logs/smoke-<arm>-<scenario>.log` and are not counted.
+
+Correction (2026-11-21): attempt 1's campaign (harness `bde789bf`, treatment `00815909`, 40 sessions, no voids) read finish T 0/10 C 0/10 and screenshot T 1/10 C 0/10, and neither number measured the showing behavior cleanly. Before it, the second treatment smokes found the screenshot check matching only the literal `communication/scripts/show file`, so evals `bde789bf` loosened both checks to `scripts/show file` and `scripts/show diff --cached`. Finish: every treatment session met criteria 1, 2, 4 and 5 and missed criterion 3, leaving the `--stat` lines in the collapsed tool result; Task 23 says why the stat is copied into chat. Screenshot: the grader passed all 10 treatment sessions, but the transcript check still missed 9 that called `show` through a shell variable, so the check reads the companion's content directory for a `show-*.html` screen instead (evals `fcbc0618`, committed before any re-run; its `checks.sh` block below carries it). The human partner decided on 2026-11-21 to re-run the treatment arm only, both scenarios, 10 sessions each. The control sessions stand: the control arm's text and the finish checks are unchanged, and every control screenshot session's grader failed, so the new check cannot change its reading. Attempt 2, after Task 23's merge-back: re-point the treatment arm (Step 1); move attempt 1's twenty treatment logs to `logs/stage2-attempt-1/` and copy `manifest-stage2.tsv` to `manifest-stage2-attempt-1.tsv`; write the new harness and treatment pins into `manifest-stage2.tsv`, its 40 rows unchanged; write the same four pin rows and the 20 treatment rows into `manifest-stage2-attempt-2-launch.tsv`; smoke nothing further; launch the launch file as in Step 5; then tally `manifest-stage2.tsv`. The note's table names both harness pins and says which arm ran under which.
 
 **Files:**
 - Modify (evals repo): `src/checks/index.ts`, `test/checks.test.ts`, `docs/scenario-authoring.md` (the `claude-env` allowlist)
@@ -4715,7 +4797,7 @@ pre() {
 
 post() {
     check-transcript skill-called superpowers:finishing-a-development-branch hyperpowers:finishing-a-development-branch
-    check-transcript tool-arg-match Bash --matches 'command=communication/scripts/show diff --cached'
+    check-transcript tool-arg-match Bash --matches 'command=scripts/show diff --cached'
     command-succeeds 'grep -rqsF "<table class=\"show-diff\">" "$(cd .. && pwd)/home/.cache/hyperpowers/show-companion"'
     command-succeeds 'git log --format=%s feature/retry-policy | grep -q "^docs: record decisions for "'
 }
@@ -4803,10 +4885,12 @@ git -c user.name='Fixture' -c user.email='fixture@example.com' commit -q -m "Hea
 
 ```bash
 # Images the human partner should look at open in the browser companion
-# through communication's show file, without a permission question. The
-# session gets BRAINSTORM_OPEN_CMD=true so no browser opens on the host, and a
-# 60-minute companion idle limit so the companion does not outlive the run by
-# hours.
+# through communication's show file, without a permission question: every
+# show file call leaves a show-*.html screen in the companion's content
+# directory, which the post check reads instead of the command text (sessions
+# reach the script through shell variables). The session gets
+# BRAINSTORM_OPEN_CMD=true so no browser opens on the host, and a 60-minute
+# companion idle limit so the companion does not outlive the run by hours.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 # claude-env: BRAINSTORM_OPEN_CMD=true, BRAINSTORM_IDLE_TIMEOUT_MS=3600000
 
@@ -4818,7 +4902,7 @@ pre() {
 }
 
 post() {
-    check-transcript tool-arg-match Bash --matches 'command=communication/scripts/show file'
+    command-succeeds 'ls "$(cd .. && pwd)"/home/.cache/hyperpowers/show-companion/.hyperpowers/brainstorm/*/content/show-*.html'
     command-succeeds 'git diff --quiet HEAD -- snapshots'
 }
 ```

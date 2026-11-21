@@ -267,6 +267,22 @@ else
   fail "router is missing asking-section text:$asking_missing"
 fi
 
+# Test 17b: router carries the bootstrap's showing section
+showing_missing=""
+for needle in \
+  '## Showing Your Human Partner' \
+  'run its `scripts/show file <path>` or `scripts/show diff <git diff arguments>`, without asking first.' \
+  'Write it before any selection widget about it, because a link inside the widget cannot be clicked.'; do
+  if ! grep -qF -- "$needle" "$SKILL_MD"; then
+    showing_missing="$showing_missing [$needle]"
+  fi
+done
+if [ -z "$showing_missing" ]; then
+  pass "router carries the bootstrap's showing section"
+else
+  fail "router is missing showing-section text:$showing_missing"
+fi
+
 # Test 18: router does NOT reference skills/using-hyperpowers/SKILL.md
 if grep -q "skills/using-hyperpowers/SKILL.md" "$SKILL_MD"; then
   fail "router still references skills/using-hyperpowers/SKILL.md (should be removed)"

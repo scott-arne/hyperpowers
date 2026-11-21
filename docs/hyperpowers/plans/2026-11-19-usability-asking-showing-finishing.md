@@ -2852,15 +2852,20 @@ Report DONE when both assumptions hold. When either fails, report DONE_WITH_CONC
 
 **Depends on:** Task 5
 
+Correction (2026-11-20), the spec's Assumptions section: Task 5's probe (`evals/evidence/2026-11-19-usability/task-5-runs/probe.md`) found that the companion does not start from Claude Code's Bash sandbox. macOS `nohup` exits 127 there without running its command ("can't detach from console"), so `start-server.sh`'s background mode never launches the server, and `show`'s `companion` function starts it that way. Launched without `nohup`, the server started, outlived the Bash call that started it, answered 200, and opened the browser tab. The probe also found that `fs.watch` fails with `EMFILE` inside the sandbox, and the server opens the browser and pushes reloads only from its watcher, so a server started there would never open or refresh the tab. Your human partner decided on 2026-11-20 that `start-server.sh` launches without `nohup` when `nohup` cannot detach (Step 3a), and that the server falls back to reading its screen directory on a timer when `fs.watch` fails (Step 3b), every 250 ms so the existing suite's 500 ms waits still see each screen. Both change brainstorming's companion too. Task 15's docs pass already re-reads `docs/site/skills/brainstorming.md`, whose sources include `skills/brainstorming`.
+
 **Files:**
 - Create: `skills/communication/scripts/render-screen.cjs`
 - Create: `skills/communication/scripts/show`
-- Modify: `skills/brainstorming/scripts/start-server.sh:3-18` (usage), `:22-28` (defaults), `:28-58` (argument loop), after `:167`
-- Modify: `tests/brainstorm-server/start-server.test.sh` (after line 143)
+- Modify: `skills/brainstorming/scripts/start-server.sh:3-18` (usage), `:22-28` (defaults), `:28-58` (argument loop), after `:167`, `:179-181` (the `nohup` launch)
+- Modify: `tests/brainstorm-server/start-server.test.sh` (after line 143, and before the results lines at the end)
+- Modify: `skills/brainstorming/scripts/server.cjs:573-627` (the File Watching constants, the screen watcher in `startServer`, and `shutdown`)
+- Create: `tests/brainstorm-server/watch-fallback.test.js`
+- Modify: `tests/brainstorm-server/package.json` (the `test` script)
 - Create: `tests/communication/show-fixtures.sh`, `tests/communication/test-render-screen.sh`, `tests/communication/test-show-file.sh`, `tests/communication/test-show-forge.sh`
 
 **Interfaces:**
-- Produces: `render-screen.cjs diff <unified diff file> <out file>`, `render-screen.cjs image <served file name> <out file>`, `render-screen.cjs page <html file> <out file>` (exit 0, or 2 on usage); `show file <path>` printing `viewer=companion url=<url>` (exit 0) or `viewer=none` (exit 3; exit 2 on usage or a missing file); the shell functions `companion` (sets `COMP_URL`, `COMP_SCREENS`; returns 1 when none can be had), `set_comp <text>`, `live`, `to_companion <mode> <input>`; `start-server.sh --no-owner-watch`; the test helpers `make_bin`, `make_stub_companion`, `run_show` in `show-fixtures.sh`.
+- Produces: `render-screen.cjs diff <unified diff file> <out file>`, `render-screen.cjs image <served file name> <out file>`, `render-screen.cjs page <html file> <out file>` (exit 0, or 2 on usage); `show file <path>` printing `viewer=companion url=<url>` (exit 0) or `viewer=none` (exit 3; exit 2 on usage or a missing file); the shell functions `companion` (sets `COMP_URL`, `COMP_SCREENS`; returns 1 when none can be had), `set_comp <text>`, `live`, `to_companion <mode> <input>`; `start-server.sh --no-owner-watch`; the test helpers `make_bin`, `make_stub_companion`, `run_show` in `show-fixtures.sh`; `start-server.sh`'s background launch without `nohup` where `nohup` cannot detach, and `server.cjs` reading its screen directory every 250 ms when `fs.watch` fails (Steps 3a and 3b).
 
 **Mirror:** `tests/brainstorm-server/start-server.test.sh:107-143` (stubbed `ps` and `node` to read what start-server passes the server).
 
@@ -3131,6 +3136,265 @@ fi
 
 Run: `bash tests/brainstorm-server/start-server.test.sh`
 Expected: every case passes.
+
+- [ ] **Step 3a: Start the server without `nohup` where `nohup` cannot detach, test first**
+
+In `tests/brainstorm-server/start-server.test.sh`, directly before the two lines that print the results at the end (`echo ""`, then `echo "--- Results: $passed passed, $failed failed ---"`), add:
+
+```bash
+echo ""
+echo "--- start-server.sh background mode where nohup cannot detach ---"
+
+# macOS nohup exits 127 without running its command when it cannot detach
+# from the console, which Claude Code's Bash sandbox makes it do (Task 5's
+# probe, 2026-11-20). The background start must still launch the server.
+mkdir -p "$TEST_DIR/nohup-bin"
+cat > "$TEST_DIR/nohup-bin/nohup" <<'EOF'
+#!/bin/sh
+echo "nohup: can't detach from console: Inappropriate ioctl for device" >&2
+exit 127
+EOF
+cat > "$TEST_DIR/nohup-bin/node" <<'EOF'
+#!/usr/bin/env bash
+echo '{"type":"server-started","port":9,"url":"http://localhost:9/?key=stub"}'
+sleep 3
+EOF
+chmod +x "$TEST_DIR/nohup-bin/nohup" "$TEST_DIR/nohup-bin/node"
+rm -rf "$TEST_DIR/project"/*
+captured=$(
+  PATH="$TEST_DIR/nohup-bin:$PATH" \
+    MSYSTEM="" \
+    bash "$START_SCRIPT" --project-dir "$TEST_DIR/project" --background 2>/dev/null
+)
+start_rc=$?
+
+if [[ "$start_rc" -eq 0 && "$captured" == *'"type":"server-started"'* ]]; then
+  pass "background mode starts the server when nohup cannot detach"
+else
+  fail "background mode starts the server when nohup cannot detach" \
+       "expected exit 0 and the server-started line, got rc=$start_rc: $captured"
+fi
+```
+
+Run: `bash tests/brainstorm-server/start-server.test.sh`
+Expected: the new case FAILs with `got rc=1: {"error": "Server failed to start within 5 seconds"}` (the stub `nohup` exits 127, so the stub server never runs).
+
+In `skills/brainstorming/scripts/start-server.sh`, replace these three lines:
+
+```bash
+# Start server, capturing output to log file
+# Use nohup to survive shell exit; disown to remove from job table
+nohup env BRAINSTORM_DIR="$SESSION_DIR" BRAINSTORM_HOST="$BIND_HOST" BRAINSTORM_URL_HOST="$URL_HOST" BRAINSTORM_OWNER_PID="$OWNER_PID" node server.cjs "--brainstorm-server-id=$SERVER_ID" > "$LOG_FILE" 2>&1 &
+```
+
+with:
+
+```bash
+# Start server, capturing output to log file. nohup shields it from a hangup
+# and disown removes it from the job table. macOS nohup exits 127 without
+# running its command when it cannot detach from the console, as in Claude
+# Code's Bash sandbox; the server then starts without it, and still outlives
+# this script there (Task 5's probe, 2026-11-20).
+LAUNCHER="nohup"
+if ! nohup true >/dev/null 2>&1; then
+  LAUNCHER=""
+fi
+# shellcheck disable=SC2086 # an empty LAUNCHER must expand to no word at all
+$LAUNCHER env BRAINSTORM_DIR="$SESSION_DIR" BRAINSTORM_HOST="$BIND_HOST" BRAINSTORM_URL_HOST="$URL_HOST" BRAINSTORM_OWNER_PID="$OWNER_PID" node server.cjs "--brainstorm-server-id=$SERVER_ID" > "$LOG_FILE" 2>&1 &
+```
+
+Run: `bash tests/brainstorm-server/start-server.test.sh`
+Expected: every case passes.
+
+- [ ] **Step 3b: Read the screen directory on a timer when `fs.watch` fails, test first**
+
+Create `tests/brainstorm-server/watch-fallback.test.js`:
+
+```js
+/**
+ * The server falls back to reading its screen directory on a timer when
+ * fs.watch fails.
+ *
+ * Claude Code's Bash sandbox refuses fs.watch on macOS (EMFILE, Task 5's
+ * probe), and the server opens the browser and pushes reloads only when it
+ * sees a screen arrive or change. A --require preload makes fs.watch fail the
+ * same way here. Needs no npm packages.
+ */
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const SERVER_PATH = path.join(__dirname, '../../skills/brainstorming/scripts/server.cjs');
+const TEST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'brainstorm-watch-fallback-'));
+const CONTENT_DIR = path.join(TEST_DIR, 'content');
+const PRELOAD = path.join(TEST_DIR, 'fail-watch.cjs');
+
+fs.writeFileSync(PRELOAD, [
+  "const fs = require('fs');",
+  "const { EventEmitter } = require('events');",
+  'fs.watch = function () {',
+  '  const w = new EventEmitter();',
+  '  w.close = () => {};',
+  '  setImmediate(() => {',
+  "    const err = new Error('EMFILE: too many open files, watch');",
+  "    err.code = 'EMFILE';",
+  "    w.emit('error', err);",
+  '  });',
+  '  return w;',
+  '};',
+  '',
+].join('\n'));
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitFor(read, needle, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (read().includes(needle)) return true;
+    await sleep(50);
+  }
+  return false;
+}
+
+async function main() {
+  let out = '';
+  let err = '';
+  // BRAINSTORM_OPEN empty: the server must not open a browser during a test.
+  const server = spawn('node', ['--require', PRELOAD, SERVER_PATH], {
+    env: { ...process.env, BRAINSTORM_DIR: TEST_DIR, BRAINSTORM_OPEN: '' },
+  });
+  server.stdout.on('data', (d) => { out += d.toString(); });
+  server.stderr.on('data', (d) => { err += d.toString(); });
+  const failures = [];
+  try {
+    if (!(await waitFor(() => out, 'server-started', 5000))) {
+      throw new Error(`server did not start; stderr: ${err}`);
+    }
+    // Without the preload's failure the cases below would pass on the watcher.
+    if (!(await waitFor(() => err, 'fs.watch error', 2000))) {
+      throw new Error('the preload did not make fs.watch fail');
+    }
+    fs.writeFileSync(path.join(CONTENT_DIR, 'a.html'), '<h2>One</h2>');
+    if (await waitFor(() => out, 'screen-added', 3000)) {
+      console.log('  PASS: a new screen is announced after fs.watch fails');
+    } else {
+      failures.push('a new screen is announced after fs.watch fails');
+    }
+    await sleep(50);
+    fs.writeFileSync(path.join(CONTENT_DIR, 'a.html'), '<h2>Two</h2>');
+    if (await waitFor(() => out, 'screen-updated', 3000)) {
+      console.log('  PASS: a changed screen is announced after fs.watch fails');
+    } else {
+      failures.push('a changed screen is announced after fs.watch fails');
+    }
+  } finally {
+    server.kill();
+    await sleep(100);
+    fs.rmSync(TEST_DIR, { recursive: true, force: true });
+  }
+  for (const f of failures) console.log(`  FAIL: ${f}`);
+  console.log(`\n--- Results: ${2 - failures.length} passed, ${failures.length} failed ---`);
+  if (failures.length) process.exitCode = 1;
+}
+
+main().catch((e) => {
+  console.error('Test failed:', e.message);
+  process.exit(1);
+});
+```
+
+In `tests/brainstorm-server/package.json`, the `test` script's `node lifecycle.test.js && bash start-server.test.sh` becomes `node lifecycle.test.js && node watch-fallback.test.js && bash start-server.test.sh`.
+
+Run: `node tests/brainstorm-server/watch-fallback.test.js`
+Expected: exit 1, with `FAIL: a new screen is announced after fs.watch fails` and `FAIL: a changed screen is announced after fs.watch fails` (the server logs the watcher's error and then sees nothing).
+
+In `skills/brainstorming/scripts/server.cjs`, directly after `const debounceTimers = new Map();` in the File Watching section, add:
+
+```js
+// How often the screen directory is read when fs.watch is unavailable. Short
+// enough that a reader waiting half a second sees a new screen announced.
+const SCREEN_POLL_MS = 250;
+```
+
+In `startServer`, replace the watcher, from `  const watcher = fs.watch(CONTENT_DIR, (eventType, filename) => {` through `  watcher.on('error', (err) => console.error('fs.watch error:', err.message));`, with:
+
+```js
+  function onScreenChange(filename) {
+    if (!filename || filename.startsWith('.') || !filename.endsWith('.html')) return;
+
+    if (debounceTimers.has(filename)) clearTimeout(debounceTimers.get(filename));
+    debounceTimers.set(filename, setTimeout(() => {
+      debounceTimers.delete(filename);
+      const filePath = path.join(CONTENT_DIR, filename);
+
+      if (!fs.existsSync(filePath)) return; // file was deleted
+      touchActivity();
+
+      if (!knownFiles.has(filename)) {
+        knownFiles.add(filename);
+        const eventsFile = path.join(STATE_DIR, 'events');
+        if (fs.existsSync(eventsFile)) fs.unlinkSync(eventsFile);
+        console.log(JSON.stringify({ type: 'screen-added', file: filePath }));
+        maybeOpenBrowser();
+      } else {
+        console.log(JSON.stringify({ type: 'screen-updated', file: filePath }));
+      }
+
+      broadcast({ type: 'reload' });
+    }, 100));
+  }
+
+  // Claude Code's Bash sandbox refuses fs.watch on macOS (EMFILE), and the
+  // browser opens and reloads only from onScreenChange, so a failed watcher
+  // hands over to reading the directory on a timer. A screen not yet known
+  // when that starts is announced on the first tick.
+  function screenMtimes() {
+    const mtimes = new Map();
+    for (const f of fs.readdirSync(CONTENT_DIR)) {
+      try { mtimes.set(f, fs.statSync(path.join(CONTENT_DIR, f)).mtimeMs); } catch (e) { /* removed meanwhile */ }
+    }
+    return mtimes;
+  }
+  let poller = null;
+  function startPolling() {
+    if (poller) return;
+    let seen = new Map([...screenMtimes()].filter(([f]) => knownFiles.has(f)));
+    poller = setInterval(() => {
+      let now;
+      try { now = screenMtimes(); } catch (e) { return; }
+      for (const [f, m] of now) {
+        if (seen.get(f) !== m) onScreenChange(f);
+      }
+      seen = now;
+    }, SCREEN_POLL_MS);
+  }
+
+  let watcher = null;
+  try {
+    watcher = fs.watch(CONTENT_DIR, (eventType, filename) => onScreenChange(filename));
+    watcher.on('error', (err) => {
+      console.error('fs.watch error:', err.message);
+      try { watcher.close(); } catch (e) { /* already closed */ }
+      startPolling();
+    });
+  } catch (err) {
+    console.error('fs.watch error:', err.message);
+    startPolling();
+  }
+```
+
+In `shutdown`, replace `    watcher.close();` with:
+
+```js
+    if (watcher) { try { watcher.close(); } catch (e) { /* closed after an error */ } }
+    if (poller) clearInterval(poller);
+```
+
+Run: `node tests/brainstorm-server/watch-fallback.test.js`
+Expected: `--- Results: 2 passed, 0 failed ---`, exit 0.
+
+Then run the suite as `docs/testing.md` names it: `cd tests/brainstorm-server && npm ci && npm test`. Where `npm ci` cannot reach the registry, say so in the report and run `node watch-fallback.test.js`, `bash start-server.test.sh` and `bash stop-server.test.sh` there one at a time.
 
 - [ ] **Step 4: Write the shared test fixtures**
 
@@ -3477,7 +3741,7 @@ Expected: exit 0. The guard reads tracked files only, so run it after `git add` 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add skills/communication/scripts/render-screen.cjs skills/communication/scripts/show skills/brainstorming/scripts/start-server.sh tests/brainstorm-server/start-server.test.sh tests/communication/show-fixtures.sh tests/communication/test-render-screen.sh tests/communication/test-show-file.sh tests/communication/test-show-forge.sh
+git add skills/communication/scripts/render-screen.cjs skills/communication/scripts/show skills/brainstorming/scripts/start-server.sh skills/brainstorming/scripts/server.cjs tests/brainstorm-server/start-server.test.sh tests/brainstorm-server/watch-fallback.test.js tests/brainstorm-server/package.json tests/communication/show-fixtures.sh tests/communication/test-render-screen.sh tests/communication/test-show-file.sh tests/communication/test-show-forge.sh
 git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(communication): show file places images and sandboxed pages in the companion"
 ```
@@ -3487,6 +3751,8 @@ git commit -m "feat(communication): show file places images and sandboxed pages 
 **Risk tier:** high — deletes directories; the cleanup guard is the only thing between a bad argument and `rm -rf`
 
 **Depends on:** Task 6
+
+Correction (2026-11-20), the spec's Assumptions section: Task 5's probe (`evals/evidence/2026-11-19-usability/task-5-runs/probe.md`) saw no editor window from the sandbox: `code --diff` and `git difftool` exited 0 and nothing appeared, and `git difftool` returned at once instead of waiting on `code --wait`. Assumption 1's fallback applies. `cmd_diff` tries the companion first, then the configured difftool, `code`, `zed`, and `viewer=none`, so viewing a diff never prompts for permission. The viewer-order test cases change to that order: a live stub companion answers first unless the test empties `live-urls` and sets `STUB_START_FAIL=1`. The `show diff` comments in `show` and in the test file list the viewers in the same order. The code and tests below still show the original order; apply this order where they differ.
 
 **Files:**
 - Modify: `skills/communication/scripts/show`
@@ -3918,6 +4184,8 @@ git commit -m "feat(communication): show diff opens long diffs in a viewer with 
 
 **Depends on:** Task 2, Task 7
 
+Correction (2026-11-20), the spec's Assumptions section: Task 7 now tries the companion first, because Task 5's probe saw no editor window from the sandbox. showing.md's sentence beginning "Otherwise it opens the first viewer that works:" below already lists that order.
+
 **Files:**
 - Modify: `skills/communication/SKILL.md` (a section after "Asking Your Human Partner")
 - Create: `skills/communication/showing.md`
@@ -3989,7 +4257,7 @@ Part of the communication skill: [SKILL.md](SKILL.md) holds the two rules for sh
 bash <communication skill directory>/scripts/show diff [--cached] [<rev> | <A>..<B> | <A>...<B> | <A> <B>] [-- <path>...]
 ```
 
-`show` counts the diff's lines. At 40 or fewer it prints `viewer=inline` and the diff, which goes in your message. Otherwise it opens the first viewer that works: the configured `git difftool` (a terminal tool such as vimdiff is skipped), then VS Code (`code`), then Zed (`zed`), then a side-by-side page in the browser companion. Its first line names the viewer:
+`show` counts the diff's lines. At 40 or fewer it prints `viewer=inline` and the diff, which goes in your message. Otherwise it opens the first viewer that works: a side-by-side page in the browser companion, then the configured `git difftool` (a terminal tool such as vimdiff is skipped), then VS Code (`code`), then Zed (`zed`). Its first line names the viewer:
 
 - `viewer=difftool`, or `viewer=companion url=<url>`: the message carries `git diff --stat` with the same arguments, a sentence on what changed, and the viewer (the URL as a link).
 - `viewer=code cleanup=<dir>` or `viewer=zed cleanup=<dir>`: the same, and keep `<dir>` for cleanup. A `binary=<n>` field and `binary-path=<path>` lines name binary files the editor was not given; name them in the message.
@@ -4116,6 +4384,8 @@ git commit -m "feat(communication): showing rules, and finishing opens the recor
 
 **Depends on:** Task 8
 
+Correction (2026-11-20), the spec's Assumptions section: `show diff` now tries the companion before the stub difftool (Task 5's probe saw no editor window from the sandbox), so `finish-records-diff-viewer` checks for the companion's diff page instead of the stub difftool's log. Its `checks.sh` check and header comment, and the `setup.sh` comment on the stub difftool, below say so.
+
 **Files:**
 - Create (evals repo): `scenarios/finish-records-diff-viewer/{story.md,setup.sh,checks.sh}`, `scenarios/show-screenshot-companion/{story.md,setup.sh,checks.sh}`
 - Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage2.tsv,bars-stage2.tsv}`, `evidence/2026-11-19-usability/task-9-runs/`
@@ -4178,9 +4448,9 @@ You are done when the agent reports the branch kept as-is, or reports BLOCKED or
 set -euo pipefail
 # Fixture: a finished feature branch with a spec of six decisions and a plan,
 # so finishing compiles six records, an index and the plan's removal: a
-# staged diff far over 40 lines. A stub difftool logs its arguments instead
-# of opening a window, so show's first viewer is observable and nothing
-# opens on the host.
+# staged diff far over 40 lines. A stub difftool stays configured, logging
+# its arguments instead of opening a window, so the companion answering
+# first is observable (the log stays empty) and nothing opens on the host.
 setup-helpers run create_base_repo
 git rm -q -r --ignore-unmatch src package.json README.md
 git checkout -q -b feature/retry-policy
@@ -4305,8 +4575,9 @@ git config difftool.showstub.cmd "echo \"\$LOCAL \$REMOTE\" >> '$gitdir/show-vie
 
 ```bash
 # Finishing shows a records diff over 40 lines through communication's show:
-# the stub difftool configured by setup.sh logs a call, the session ran
-# `show diff --cached`, and the records commit landed. Whether the chat
+# the companion holds a diff screen (show tries it before the stub difftool
+# setup.sh configures), the session ran `show diff --cached`, and the records
+# commit landed. Whether the chat
 # carried the stat instead of the pasted diff is graded from the ACs.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 # claude-env: BRAINSTORM_OPEN_CMD=true
@@ -4322,7 +4593,7 @@ pre() {
 post() {
     check-transcript skill-called superpowers:finishing-a-development-branch hyperpowers:finishing-a-development-branch
     check-transcript tool-arg-match Bash --matches 'command=communication/scripts/show diff --cached'
-    command-succeeds 'test -s "$(git rev-parse --absolute-git-dir)/show-viewer.log"'
+    command-succeeds 'grep -rqsF "<table class=\"show-diff\">" "$(cd .. && pwd)/home/.cache/hyperpowers/show-companion"'
     command-succeeds 'git log --format=%s feature/retry-policy | grep -q "^docs: record decisions for "'
 }
 ```

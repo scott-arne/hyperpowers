@@ -141,5 +141,9 @@ assert_not_contains "$COMM" "Any other viewer means the message carries" "commun
 assert_contains "$FIN" "Chat text sent before the options carries the \`--stat\` output" "finishing: the stat in chat before the options"
 assert_contains "$FIN" "The options widget does not carry them, and a link inside it cannot be clicked." "finishing: the widget is not where the stat and link go"
 assert_not_contains "$FIN" "The message carries the \`--stat\` output" "finishing: the old message sentence is gone"
+echo "Stage 2: the stat is copied into chat"
+assert_contains "$FIN" "Copy the \`--stat\` lines into that text: your human partner sees a tool's output" "finishing: copy the stat into chat"
+assert_contains "$FIN" "collapsed, if at all, so a stat left in the tool result has not been shown." "finishing: why the stat is copied"
+assert_contains "$COMM" "Copy the stat's lines into your text: your human partner sees tool output collapsed, if at all." "communication: copy the stat into chat, and why"
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

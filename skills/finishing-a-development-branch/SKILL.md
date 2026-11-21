@@ -248,6 +248,8 @@ shown.
 Chat text sent before the options carries the `--stat` output, a sentence on
 which records, index and plan changes the diff holds, and the viewer it opened
 (the URL as a link for the companion).
+Copy the `--stat` lines into that text: your human partner sees a tool's output
+collapsed, if at all, so a stat left in the tool result has not been shown.
 The options widget does not carry them, and a link inside it cannot be clicked.
 On `viewer=inline` or `viewer=none` that chat text carries the diff itself,
 verbatim (for `viewer=none`, the output of

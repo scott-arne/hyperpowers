@@ -143,6 +143,23 @@ else
        "expected 4242, got '$owner_pid_value'"
 fi
 
+rm -rf "$TEST_DIR/project"/*
+captured=$(
+  PATH="$TEST_DIR/owner-bin:$PATH" \
+    MSYSTEM="" \
+    bash "$START_SCRIPT" --project-dir "$TEST_DIR/project" --foreground --no-owner-watch 2>/dev/null || true
+)
+owner_pid_value=$(echo "$captured" | grep "CAPTURED_OWNER_PID=" | head -1 | sed 's/CAPTURED_OWNER_PID=//')
+
+# Only the marker counts: an unknown argument exits before node runs, which
+# prints no CAPTURED_OWNER_PID line and leaves the value empty.
+if [[ "$owner_pid_value" == "__UNSET__" ]]; then
+  pass "--no-owner-watch leaves BRAINSTORM_OWNER_PID empty though ps reports a parent"
+else
+  fail "--no-owner-watch leaves BRAINSTORM_OWNER_PID empty though ps reports a parent" \
+       "expected __UNSET__, got '$owner_pid_value'"
+fi
+
 # A sandbox can refuse to exec ps. The only PID left is then $PPID, the shell
 # running start-server.sh, which exits with it: watching that PID stops the
 # server at its first lifecycle check.
@@ -220,6 +237,39 @@ else
 fi
 kill "$STALE_PID" 2>/dev/null || true
 wait "$STALE_PID" 2>/dev/null || true
+
+echo ""
+echo "--- start-server.sh background mode where nohup cannot detach ---"
+
+# macOS nohup exits 127 without running its command when it cannot detach
+# from the console, which Claude Code's Bash sandbox makes it do (Task 5's
+# probe, 2026-11-20). The background start must still launch the server.
+mkdir -p "$TEST_DIR/nohup-bin"
+cat > "$TEST_DIR/nohup-bin/nohup" <<'EOF'
+#!/bin/sh
+echo "nohup: can't detach from console: Inappropriate ioctl for device" >&2
+exit 127
+EOF
+cat > "$TEST_DIR/nohup-bin/node" <<'EOF'
+#!/usr/bin/env bash
+echo '{"type":"server-started","port":9,"url":"http://localhost:9/?key=stub"}'
+sleep 3
+EOF
+chmod +x "$TEST_DIR/nohup-bin/nohup" "$TEST_DIR/nohup-bin/node"
+rm -rf "$TEST_DIR/project"/*
+captured=$(
+  PATH="$TEST_DIR/nohup-bin:$PATH" \
+    MSYSTEM="" \
+    bash "$START_SCRIPT" --project-dir "$TEST_DIR/project" --background 2>/dev/null
+)
+start_rc=$?
+
+if [[ "$start_rc" -eq 0 && "$captured" == *'"type":"server-started"'* ]]; then
+  pass "background mode starts the server when nohup cannot detach"
+else
+  fail "background mode starts the server when nohup cannot detach" \
+       "expected exit 0 and the server-started line, got rc=$start_rc: $captured"
+fi
 
 echo ""
 echo "--- Results: $passed passed, $failed failed ---"

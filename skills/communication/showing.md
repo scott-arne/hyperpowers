@@ -10,7 +10,7 @@ bash <communication skill directory>/scripts/show diff [--cached] [<rev> | <A>..
 
 `show` counts the diff's lines. At 40 or fewer it prints `viewer=inline` and the diff, which goes in your message. Otherwise it opens the first viewer that works: a side-by-side page in the browser companion, then the configured `git difftool` (a terminal tool such as vimdiff is skipped), then VS Code (`code`), then Zed (`zed`). Its first line names the viewer:
 
-- `viewer=difftool`, or `viewer=companion url=<url>`: the message carries `git diff --stat` with the same arguments, a sentence on what changed, and the viewer (the URL as a link).
+- `viewer=difftool`, or `viewer=companion url=<url>`: the message carries `git diff --stat` with the same arguments, a sentence on what changed, and the viewer (the URL as a link). When a selection widget asks about the diff, its question carries the stat's summary line, the sentence and the viewer's name instead, as [SKILL.md](SKILL.md) says.
 - `viewer=code cleanup=<dir>` or `viewer=zed cleanup=<dir>`: the same, and keep `<dir>` for cleanup. A `binary=<n>` field and `binary-path=<path>` lines name binary files the editor was not given; name them in the message.
 - `viewer=none`, exit 3: no viewer opened. The full diff goes in the message, as it would without `show`. `show` also prints `viewer=none` for a diff with an unresolved merge conflict; for a diff with a path that is absolute or has a `.` or `..` component, when neither the companion nor the difftool opened it; and, when no companion is running, for a diff that changes a file's mode or adds or deletes an executable, symlink or submodule, because the difftool and the editors compare file contents only.
 

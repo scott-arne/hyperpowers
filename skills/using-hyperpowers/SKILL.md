@@ -37,7 +37,7 @@ When your human partner has a choice to make, ask it with your harness's selecti
 
 ## Showing Your Human Partner
 
-When your human partner should look at an image or a rendered page (a screenshot, a chart, an HTML report) or read a diff, open it for them: load hyperpowers:communication and run its `scripts/show file <path>` or `scripts/show diff <git diff arguments>`, without asking first. When `show` opens a viewer, your chat text says what they are looking at and names the viewer, with the URL as a link when it printed one, and for a diff the `git diff --stat` output. Write it before any selection widget about it, because a link inside the widget cannot be clicked. hyperpowers:communication has the detail.
+When your human partner should look at an image or a rendered page (a screenshot, a chart, an HTML report) or read a diff, open it for them: load hyperpowers:communication and run its `scripts/show file <path>` or `scripts/show diff <git diff arguments>`, without asking first. When `show` opens a viewer, your chat text says what they are looking at and names the viewer, with the URL as a link when it printed one, and for a diff the `git diff --stat` output. Write it before any selection widget about it, because a link inside the widget cannot be clicked. When a selection widget asks about a diff, its question carries the stat's summary line, a sentence on what changed and the viewer's name instead: tool output reaches your human partner collapsed, if at all, and the widget is read in full. hyperpowers:communication has the detail.
 
 ## Red Flags
 

@@ -398,6 +398,11 @@ git -C "$aw" update-ref --no-deref refs/heads/feat "$hs_aw"; git -C "$aw" update
 aw_amend sym2 HYPERPOWERS_TEST_WRITER_AT=amend-symref-before-swap:aw-other
 if [ -f "$seam_aw" ] && [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=amended" ] && [ "$(git -C "$aw" rev-parse aw-other)" = "$hs_aw" ] && ! git -C "$aw" symbolic-ref -q refs/heads/feat >/dev/null 2>&1 && [ "$(git -C "$aw" rev-parse "feat^")" = "$hs_aw" ]; then pass "a plan ref made symbolic after amend's check is overwritten as itself, the branch it pointed to unmoved"; else fail "a plan ref made symbolic after amend's check is overwritten as itself, the branch it pointed to unmoved (rc=$rc: $out aw-other=$(git -C "$aw" rev-parse aw-other))"; fi
 git -C "$aw" update-ref -d refs/heads/aw-other
+# A plan ref that is a symbolic ref to a missing branch is not listed by for-each-ref, so amend cannot tell it from a missing ref: the refusal names both.
+hd_aw=$(git -C "$aw" rev-parse feat); bd_aw=$(git -C "$aw" rev-parse feat:docs/plan.md); git -C "$aw" symbolic-ref refs/heads/feat refs/heads/aw-nowhere
+out=$(cd "$aw" && bash "$SDD_STATE" amend docs/plan.md --from "$TEST_ROOT/aw.sym2" --base "$bd_aw" --message dangling 2>"$TEST_ROOT/aw.err"); rc=$?
+git -C "$aw" update-ref --no-deref refs/heads/feat "$hd_aw"
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qF "the plan ref feat does not exist, or is a symbolic ref whose target is missing" "$TEST_ROOT/aw.err"; then pass "a plan ref that is a symbolic ref to a missing branch is refused naming both possibilities"; else fail "a plan ref that is a symbolic ref to a missing branch is refused naming both possibilities (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
 # The overlap scan checks the amendment records against the plan ref's commit as amend read it, not the ref by name again: a leftover record whose commit is on another branch carries an acceptance of a conflict this plan really has, and a plan ref switched to that branch for the scan and back after must not count it.
 hs_aba=$(git -C "$aw" rev-parse feat)
 git -C "$aw" update-ref refs/heads/aw-aba "$(git -C "$aw" commit-tree "$(git -C "$aw" rev-parse "feat^{tree}")" -p "$hs_aba" -m "off the plan ref")"

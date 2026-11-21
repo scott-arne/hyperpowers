@@ -104,6 +104,12 @@ rm -f "$TEST_ROOT/bd.rec.seam"
 out=$(cd "$bd_a" && HYPERPOWERS_TEST_SEAM_MARK="$TEST_ROOT/bd.rec.seam" HYPERPOWERS_TEST_WRITER_AT=record-publish-after-check bash "$SDD_STATE" wait docs/plan.md --session srec --kind question --note record 2>"$TEST_ROOT/bd.rec.err"); rc=$?
 if [ -f "$TEST_ROOT/bd.rec.seam" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -d "$wsbd/waiting/srec" ] && [ -z "$(ls -A "$wsbd/waiting/srec")" ] && grep -qF "waiting/srec is not a regular file; refusing to replace it" "$TEST_ROOT/bd.rec.err"; then pass "a directory created at a record's path after the check refuses the publish and holds no record"; else fail "a directory created at a record's path after the check refuses the publish and holds no record (rc=$rc: $out: $(ls -A "$wsbd/waiting/srec" 2>/dev/null | tr '\n' ' '))"; fi
 rm -rf "$wsbd/waiting/srec" "$wsbd/activity/srec"
+# A record rename refused for a reason other than a directory, here EACCES on a read-only waiting directory, names the record and the error code, where it printed only status=error.
+mkdir -p "$wsbd/waiting"; chmod 555 "$wsbd/waiting"
+out=$(run_state "$bd_a" wait docs/plan.md --session sacc --kind question --note acc 2>"$TEST_ROOT/bd.acc.err"); rc=$?
+chmod 755 "$wsbd/waiting"
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ ! -e "$wsbd/waiting/sacc" ] && grep -q "could not publish .*waiting/sacc: EACCES" "$TEST_ROOT/bd.acc.err"; then pass "a record rename refused with EACCES names the record and the error"; else fail "a record rename refused with EACCES names the record and the error (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/bd.acc.err"))"; fi
+rm -rf "$wsbd/activity/sacc"
 # A session id holding whitespace or a colon would split the ledger's session line and the board's parse of it: register and wait refuse it before writing anything.
 for sid_bad in 'a b' 'x:y'; do
   out1=$(run_state "$bd_a" register docs/plan.md --session "$sid_bad" --integration feat 2>"$TEST_ROOT/bd.sid.err"); rc1=$?

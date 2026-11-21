@@ -246,11 +246,13 @@ sid_ok() {
 # rename(2), through node's renameSync as claim publishes, which fails on a
 # directory created after the check (mv -f moved the record inside it and
 # reported success) and replaces a symbolic link rather than following it;
-# the check stays for its message. The content goes to an
-# exclusively created temporary file outside the tracked tree, beside the
-# checkout or plain root on the same filesystem, so the rename stays atomic
-# and a snapshot staging the workspace meanwhile (the record writers take no
-# lock) can commit neither a temporary name nor a half-written record.
+# the check stays for its message. A rename refused for any other reason
+# (EACCES, EPERM) names the record and the error code, as mv -f named its
+# reason. The content goes to an exclusively created temporary file outside
+# the tracked tree, beside the checkout or plain root on the same
+# filesystem, so the rename stays atomic and a snapshot staging the
+# workspace meanwhile (the record writers take no lock) can commit neither a
+# temporary name nor a half-written record.
 record_publish() {
   local dest="$ROOT/$1/$2" t rc
   sid_ok "$2" || return 1
@@ -262,7 +264,7 @@ record_publish() {
   # Test seam: HYPERPOWERS_TEST_WRITER_AT=record-publish-after-check makes a
   # directory at the destination after the check above, once.
   case "${HYPERPOWERS_TEST_WRITER_AT:-}" in record-publish-after-check) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; mkdir "$dest"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
-  node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.exit(["EISDIR","ENOTEMPTY","EEXIST","ENOTDIR"].includes(e.code)?4:2);}' "$t" "$dest"; rc=$?
+  node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){if(["EISDIR","ENOTEMPTY","EEXIST","ENOTDIR"].includes(e.code))process.exit(4);process.stderr.write("sdd-state: could not publish "+process.argv[2]+": "+e.code+"\n");process.exit(2);}' "$t" "$dest"; rc=$?
   [ "$rc" -ne 0 ] || return 0
   rm -f "$t"
   [ "$rc" -ne 4 ] || echo "sdd-state: $dest is not a regular file; refusing to replace it" >&2
@@ -2367,7 +2369,7 @@ $2"; shift 2 ;;
   case "$rc" in
     0) ;;
     3) hp_unlock; echo "sdd-state: the plan ref $ref is a symbolic ref; amend writes only a branch that holds a commit" >&2; echo "status=error"; return 2 ;;
-    *) hp_unlock; echo "sdd-state: the plan ref $ref does not exist" >&2; echo "status=error"; return 2 ;;
+    *) hp_unlock; echo "sdd-state: the plan ref $ref does not exist, or is a symbolic ref whose target is missing" >&2; echo "status=error"; return 2 ;;
   esac
   hp_contained "$ROOT" "plans/$WS/amends" || { hp_unlock; echo "status=error"; return 2; }
   mkdir -p "$WSDIR/amends" || { hp_unlock; echo "status=error"; return 2; }
@@ -3047,7 +3049,7 @@ cmd_merge_back() {
     case "$rc" in
       0) ;;
       3) hp_unlock; echo "sdd-state: the integration branch $integ is a symbolic ref; merge-back writes only a branch that holds a commit" >&2; echo "status=error"; return 2 ;;
-      *) hp_unlock; echo "sdd-state: the integration branch $integ does not exist in $code" >&2; echo "status=error"; return 2 ;;
+      *) hp_unlock; echo "sdd-state: the integration branch $integ does not exist in $code, or is a symbolic ref whose target is missing" >&2; echo "status=error"; return 2 ;;
     esac
     # Already published: only the bookkeeping is owed, and it names the
     # commit that published the approved one, whatever has merged since.

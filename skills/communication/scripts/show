@@ -218,11 +218,23 @@ is_binary() {
   [ "$first" = - ]
 }
 
+# plain_path <path>: relative, with no empty, . or .. component.
+plain_path() {
+  local rest=$1 c
+  case "$rest" in ''|/*) return 1 ;; esac
+  while :; do
+    c=${rest%%/*}
+    case "$c" in ''|.|..) return 1 ;; esac
+    [ "$c" != "$rest" ] || return 0
+    rest=${rest#*/}
+  done
+}
+
 # materialize <dir> <git diff arguments>: writes old/ and new/ under dir for
 # each changed text file and fills PAIRS (old and new path, alternating) and
 # BINARY (paths not opened).
 materialize() {
-  local dir=$1 list st p1 p2 a o n
+  local dir=$1 list st p1 p2 p a o n
   shift
   local revargs=()
   for a in "$@"; do [ "$a" = -- ] && break; revargs+=("$a"); done
@@ -233,6 +245,12 @@ materialize() {
   while IFS= read -r -d '' st; do
     IFS= read -r -d '' p1 || break
     case "$st" in R*|C*) IFS= read -r -d '' p2 || break ;; *) p2=$p1 ;; esac
+    # A crafted tree can name an entry "..", which only git fsck flags, and
+    # git diff reports the path as it is. Joined to dir, it would write
+    # outside it.
+    for p in "$p1" "$p2"; do
+      plain_path "$p" || { echo "show: refused: path $p is absolute or has an empty, . or .. component" >&2; return 1; }
+    done
     case "$st" in U*) continue ;; esac
     if is_binary ${revargs[@]+"${revargs[@]}"} -- "$p1" "$p2"; then BINARY+=("$p2"); continue; fi
     o="$dir/old/$p1"; n="$dir/new/$p2"

@@ -2,9 +2,10 @@
 # show diff: the inline threshold, the viewer order (companion, configured
 # difftool, code, zed, none), no viewer for an unresolved conflict and only
 # the companion for a mode change or an added or deleted executable, editor
-# files materialized from git objects for every argument form, cleanup and
-# its refusals, and the age sweep. Every viewer is a stub on a PATH holding
-# only the tools show needs.
+# files materialized from git objects for every argument form, a crafted ".."
+# path refused before anything is written, cleanup and its refusals, and the
+# age sweep. Every viewer is a stub on a PATH holding only the tools show
+# needs.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -167,6 +168,29 @@ run_show "$R" cleanup "$(field cleanup)"
 make_stub zed 1
 run_show "$R" diff "$BASE" "$HEAD1"
 if [ "$RC" -eq 3 ] && [ "$OUT" = viewer=none ] && [ "$(dirs_under_root)" = 0 ]; then pass "no viewer prints viewer=none, exit 3, and the unused files are removed"; else fail "none (rc=$RC: $OUT, dirs $(dirs_under_root))"; fi
+
+echo "crafted paths"
+# git mktree takes a tree entry named "..", which only git fsck flags. Six of
+# them lead from a side's old/ or new/ directory up to $T, so the added file
+# ../../../../../../outside/sentinel lands on $T/outside/sentinel.
+X="$T/crafted"; git init -q -b main "$X"
+git -C "$X" config user.name t; git -C "$X" config user.email t@example.com
+seq 1 60 > "$X/big.txt"; git -C "$X" add -A; git -C "$X" commit -qm base; XBASE=$(git -C "$X" rev-parse HEAD)
+xt=$(printf 'evil\n' | git -C "$X" hash-object -w --stdin)
+xt=$(printf '100644 blob %s\tsentinel\n' "$xt" | git -C "$X" mktree)
+xt=$(printf '040000 tree %s\toutside\n' "$xt" | git -C "$X" mktree)
+for _ in 1 2 3 4 5; do xt=$(printf '040000 tree %s\t..\n' "$xt" | git -C "$X" mktree); done
+xb=$(seq 61 120 | git -C "$X" hash-object -w --stdin)
+xt=$(printf '040000 tree %s\t..\n100644 blob %s\tbig.txt\n' "$xt" "$xb" | git -C "$X" mktree)
+XHEAD=$(git -C "$X" commit-tree "$xt" -p "$XBASE" -m crafted)
+mkdir -p "$T/outside"; printf 'keep me\n' > "$T/outside/sentinel"; cp "$T/outside/sentinel" "$T/sentinel.copy"
+make_stub code 0; : > "$T/code.log"
+list_outside() { find "$T" \( -path "$ROOT" -o -path "$T/before.list" -o -path "$T/after.list" \) -prune -o -print > "$T/$1.list"; sort -o "$T/$1.list" "$T/$1.list"; }
+list_outside before
+run_show "$X" diff "$XBASE" "$XHEAD"
+list_outside after
+if cmp -s "$T/sentinel.copy" "$T/outside/sentinel" && cmp -s "$T/before.list" "$T/after.list"; then pass "a crafted .. path changes no file outside the show root and creates none"; else fail "crafted path escaped ($(wc -c < "$T/outside/sentinel" 2>/dev/null) sentinel bytes)"; fi
+if [ "$RC" -eq 3 ] && [ "$OUT" = viewer=none ] && [ ! -s "$T/code.log" ] && [ "$(dirs_under_root)" = 0 ] && grep -Fq "show: refused: path ../../../../../../outside/sentinel " "$T/show.err"; then pass "a crafted .. path is refused by name and opens no viewer"; else fail "crafted path (rc=$RC: $OUT, dirs $(dirs_under_root))"; fi
 
 echo "cleanup refusals"
 make_stub code 0

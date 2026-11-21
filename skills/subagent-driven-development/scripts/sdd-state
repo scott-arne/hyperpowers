@@ -2602,11 +2602,15 @@ amend_wt_gone() {
 # <base blob> <old commit> <new commit> -> the first worktree on the plan ref
 # that the refresh after the swap could not bring over, followed by an x so
 # that the caller's $(...) keeps a newline the path ends in, or nothing. Its
-# index entry and file for the plan must be the base, and amend_refresh's own
-# update must succeed as a dry run: git refuses that one for reasons outside
-# the plan too, such as an unmerged entry on any path (a conflicted merge,
-# cherry-pick or am) or a held index lock. The stat refresh before it, as in
-# amend_refresh, rewrites no content. Fails when the list cannot be read.
+# index entry and file for the plan must be the base, the file compared as
+# the refresh compares it (amend_aside_matches: a symbolic link by its link
+# text, never through what it points to, and a regular file with its
+# executable bit, which amend_wt_plan_clean would refuse a step later
+# anyway), and amend_refresh's own update must succeed as a dry run: git
+# refuses that one for reasons outside the plan too, such as an unmerged
+# entry on any path (a conflicted merge, cherry-pick or am) or a held index
+# lock. The stat refresh before it, as in amend_refresh, rewrites no
+# content. Fails when the list cannot be read.
 amend_wt_blocker() {
   local i=0 w e
   amend_ref_worktrees || return 1
@@ -2624,7 +2628,7 @@ amend_wt_blocker() {
   while [ "$i" -lt "${#AMEND_WT[@]}" ]; do
     w=${AMEND_WT[$i]}; i=$((i + 1))
     e=$(amend_wt_index "$w")
-    if [ -z "$e" ] || [ "${e#* }" != "$1" ] || [ "$(git -C "$w" hash-object -- "$rel" 2>/dev/null)" != "$1" ]; then printf '%sx' "$w"; return 0; fi
+    if [ -z "$e" ] || [ "${e#* }" != "$1" ] || ! amend_aside_matches "$w" "$w/$rel" "$e"; then printf '%sx' "$w"; return 0; fi
     git -C "$w" update-index -q --refresh >/dev/null 2>&1
     { amend_wt_plan_clean "$w" && git -C "$w" read-tree -m -u -n "$2" "$3" >/dev/null 2>&1; } || { printf '%sx' "$w"; return 0; }
   done

@@ -435,6 +435,20 @@ rm -f "$seam_aw"
 out=$(cd "$aw" && env HYPERPOWERS_TEST_SEAM_MARK="$seam_aw" HYPERPOWERS_TEST_WRITER_AT=amend-overlaps-aba:aw-aba bash "$SDD_STATE" amend docs/plan.md --from "$TEST_ROOT/aw.aba" --base "$(git -C "$aw" rev-parse feat:docs/plan.md)" --message aba 2>"$TEST_ROOT/aw.err"); rc=$?
 if [ -f "$seam_aw" ] && [ "$rc" -eq 1 ] && [ "$(printf '%s\n' "$out" | sed -n 1p)" = "status=conflicts plan=${n_aba:0:7} count=1" ] && [ "$(printf '%s\n' "$out" | sed -n 2p)" = "conflict tasks=1,2 shares=src/aba.sh" ] && [ "$(git -C "$aw" rev-parse refs/heads/feat)" = "$hs_aba" ] && ! git -C "$aw" symbolic-ref -q refs/heads/feat >/dev/null 2>&1 && [ "$(cksum < "$wsaw/progress.md")" = "$lg_awaba" ] && [ "$(ls -A "$wsaw/amends" 2>/dev/null)" = "$am_awaba" ]; then pass "amend's overlap scan does not count a leftover record's acceptance when the plan ref is switched to the branch carrying its commit"; else fail "amend's overlap scan does not count a leftover record's acceptance when the plan ref is switched to the branch carrying its commit (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $(printf '%s' "$out" | tr '\n' '|'): $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
 rm -f "$wsaw/amends/leftover-aba"; git -C "$aw" update-ref -d refs/heads/aw-aba
+# A worktree whose plan is tracked as a symbolic link is compared by its link text before the swap, as the refresh compares it, so a link whose target holds other text does not block the amendment. hp_plan_dir refuses a linked plan path, so the plan line is written by hand and the caller stays on main, where the plan is a regular file.
+al="$TEST_ROOT/al"; make_repo "$al"
+mkdir -p "$al/docs"; : > "$al/docs/spec.md"
+printf '# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$al/docs/plan.md"; git -C "$al" add docs; git -C "$al" commit -qm plan
+git -C "$al" switch -q -c feat; rm "$al/docs/plan.md"; ln -s plan-target "$al/docs/plan.md"; printf 'other target text\n' > "$al/docs/plan-target"; git -C "$al" add docs; git -C "$al" commit -qm "plan as a link"; git -C "$al" switch -q main
+wsal=$(run_sdd_dir "$al" docs/plan.md 2>/dev/null); r7_al=$(git -C "$al" rev-list --max-parents=0 HEAD | cut -c1-7)
+printf '# SDD ledger — plan: docs/plan.md\nplan: integration feat code-root %s plan-ref feat plan-root %s spec docs/spec.md\n' "$r7_al" "$r7_al" > "$wsal/progress.md"
+git -C "$al" worktree add -q "$TEST_ROOT/al-wt" feat >/dev/null 2>&1
+b_al=$(git -C "$al" rev-parse feat:docs/plan.md)
+printf '# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A2\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$TEST_ROOT/al.cand"
+out=$(cd "$al" && bash "$SDD_STATE" amend docs/plan.md --from "$TEST_ROOT/al.cand" --base "$b_al" --message link 2>"$TEST_ROOT/al.err"); rc=$?
+if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=amended" ] && [ -L "$TEST_ROOT/al-wt/docs/plan.md" ] && [ "$(git -C "$al" rev-parse feat:docs/plan.md)" = "$(git -C "$al" hash-object "$TEST_ROOT/al.cand")" ] && [ -z "$(git -C "$TEST_ROOT/al-wt" status --porcelain)" ] && [ "$(cat "$TEST_ROOT/al-wt/docs/plan-target")" = "other target text" ]; then pass "a worktree whose plan is a link is compared by its link text before the swap and refreshed"; else fail "a worktree whose plan is a link is compared by its link text before the swap and refreshed (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/al.err"))"; fi
+git -C "$al" worktree remove --force "$TEST_ROOT/al-wt" >/dev/null 2>&1
+
 # Path fields escape control characters: a worktree path holding a newline prints as %0A, so the status line stays one line.
 en="$TEST_ROOT/enc-repo"; make_repo "$en"; git -C "$en" switch -q -c feat
 mkdir -p "$en/docs"; : > "$en/docs/spec.md"; printf '# N\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$en/docs/plan.md"; git -C "$en" add docs; git -C "$en" commit -qm plan

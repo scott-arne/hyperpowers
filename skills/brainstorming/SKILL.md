@@ -257,8 +257,7 @@ When the options differ in what happens afterward, ask the way hyperpowers:commu
 
 A browser-based companion for showing mockups, diagrams, and visual options during brainstorming. Available as a tool — not a mode, and not a path. Having it open means it's available for questions that benefit from visual treatment; it does NOT mean every question goes through the browser.
 
-**Using the companion (just-in-time):** Do NOT open it upfront. Wait until a question would genuinely be clearer shown than told — a real mockup / layout / diagram question, not merely a UI *topic*. The first time that happens, just use it: start the server with `--open` so the user's browser opens to the first screen, and tell them what you're doing in the same message — no separate approval gate.
-> "I'll sketch this in a browser tab so it's easier to see — opening it now at <URL>. (It's token-intensive, so say the word if you'd rather keep things in the terminal.)"
+**Using the companion (just-in-time):** Do NOT open it upfront. Wait until a question would genuinely be clearer shown than told — a real mockup / layout / diagram question, not merely a UI *topic*. The first time that happens, just use it, the way hyperpowers:communication's [showing.md](../communication/showing.md) says under "Starting the Companion".
 
 If a visual question never arises, never open it. If the user asks to stop using it, continue text-only and don't reopen it unless they raise it again.
 

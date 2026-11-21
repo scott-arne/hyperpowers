@@ -1720,9 +1720,10 @@ restore_tomb() {
 # beside an occupied path answers busy whether or not it would be restored.
 # Only then does it skip a copy that lacks a ledger or, on the branch
 # backend, that the branch no longer tracks: a copy whose removal was
-# committed is leftover, not an open plan.
+# committed is leftover, not an open plan. A takeover that restores a copy is
+# still busy while any other copy remains, as finish would refuse beside it.
 restore_removed_copy() {
-  local mode=${1:-} t
+  local mode=${1:-} t restored=0
   for t in "$(dirname "$WSDIR")/.removing-$(basename "$WSDIR")-"*; do
     [ -d "$t" ] || continue
     if [ -d "$WSDIR" ] || { [ "$mode" = takeover ] && { [ -e "$WSDIR" ] || [ -L "$WSDIR" ]; }; }; then
@@ -1748,13 +1749,25 @@ restore_removed_copy() {
       local rc=0
       node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.exit(["EISDIR","ENOTEMPTY","EEXIST","ENOTDIR"].includes(e.code)?4:2);}' "$t" "$WSDIR" 2>/dev/null || rc=$?
       case $rc in
-        0) continue ;;
+        0) restored=1; continue ;;
         4) echo "sdd-state: a copy from an interrupted removal remains at $t; move its files back into $WSDIR or delete it" >&2; return 3 ;;
         *) return 2 ;;
       esac
     fi
     restore_tomb "$WSDIR" "$t" || return 2
   done
+  # A copy skipped above as leftover (no ledger, or one the branch no longer
+  # tracks) that sorts before the restored one never met the occupancy
+  # check beside the restored workspace, and finish would refuse beside it.
+  # So the takeover is busy whenever any copy remains after a restore,
+  # whichever order the names sort in.
+  if [ "$restored" -eq 1 ]; then
+    for t in "$(dirname "$WSDIR")/.removing-$(basename "$WSDIR")-"*; do
+      [ -d "$t" ] || continue
+      echo "sdd-state: a copy from an interrupted removal remains at $t; move its files back into $WSDIR or delete it" >&2
+      return 3
+    done
+  fi
   return 0
 }
 # <tomb>: delete a verified copy. A copy that survives the deletion is named;

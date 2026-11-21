@@ -188,6 +188,17 @@ mv "$wsfk" "$fk_t2"; mkdir "$wsfk"
 out=$(run_state "$fk" claim docs/plan.md final --session s3 --takeover 2>"$TEST_ROOT/fk.busy.err"); rc=$?
 if [ "$rc" -eq 3 ] && [ "$out" = "status=busy" ] && grep -qF "a copy from an interrupted removal remains at $fk_t2" "$TEST_ROOT/fk.busy.err" && [ -d "$fk_t2" ] && [ "$(sed -n 's/^session=//p' "$lease_fk")" = s2 ]; then pass "beside a new workspace the killed finish's copy is named and the takeover is busy, the lease unmoved"; else fail "beside a new workspace the killed finish's copy is named and the takeover is busy, the lease unmoved (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/fk.busy.err"))"; fi
 rmdir "$wsfk"; mv "$fk_t2" "$wsfk"
+# An unregistered plan has no plan line, so the claim settles in one pass and no second pass meets a copy the restore skipped. A takeover that restores the killed finish's copy still answers busy when a leftover copy (no ledger) that sorts before it remains, as finish would refuse beside it.
+fu="$TEST_ROOT/fu"; make_repo "$fu"; git -C "$fu" switch -q -c feat
+mkdir -p "$fu/docs"; : > "$fu/docs/spec.md"; printf '# T\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$fu/docs/plan.md"; git -C "$fu" add docs; git -C "$fu" commit -qm plan
+wsfu=$(run_sdd_dir "$fu" docs/plan.md 2>/dev/null); printf '# SDD ledger — plan: docs/plan.md\nTask 1: complete (commits 1111111..2222222, review clean)\n' > "$wsfu/progress.md"
+run_state "$fu" claim docs/plan.md final --session s1 >/dev/null
+( cd "$fu" && HYPERPOWERS_TEST_CRASH_AT=remove-after-rename bash "$SDD_STATE" finish docs/plan.md --session s1 >/dev/null 2>&1 ); rcf=$?
+tomb_fu=""; for fu_f in "$(dirname "$wsfu")/.removing-$(basename "$wsfu")-"*; do [ -d "$fu_f" ] && tomb_fu=$fu_f; done
+[ "$rcf" -eq 99 ] && [ -n "$tomb_fu" ] || fail "precondition: the killed finish left its copy at a tomb (rc=$rcf)"
+left_fu="$(dirname "$wsfu")/.removing-$(basename "$wsfu")-0"; mkdir -p "$left_fu"; printf 'leftover\n' > "$left_fu/note.txt"
+out=$(run_state "$fu" claim docs/plan.md final --session s2 --takeover 2>"$TEST_ROOT/fu.err"); rc=$?
+if [ "$rc" -eq 3 ] && [ "$out" = "status=busy" ] && grep -qF "a copy from an interrupted removal remains at $left_fu" "$TEST_ROOT/fu.err" && [ -f "$wsfu/progress.md" ] && [ ! -e "$tomb_fu" ] && [ -d "$left_fu" ]; then pass "a takeover that restores the plan beside a leftover copy sorting before it names the copy and is busy"; else fail "a takeover that restores the plan beside a leftover copy sorting before it names the copy and is busy (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/fu.err"))"; fi
 # Strict restore: a workspace recreated between the occupancy check and the rename answers busy and moves nothing aside.
 fr="$TEST_ROOT/fr"; make_repo "$fr"; git -C "$fr" switch -q -c feat
 mkdir -p "$fr/docs"; : > "$fr/docs/spec.md"; printf '# T\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$fr/docs/plan.md"; git -C "$fr" add docs; git -C "$fr" commit -qm plan

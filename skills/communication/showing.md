@@ -26,7 +26,7 @@ A png, jpg, jpeg, gif or svg image, or an html or htm page, opens in the browser
 
 ## Starting the Companion
 
-`show` starts its own display companion when none is running and reuses it after that; it stays up until four hours pass with no activity. Under `CODEX_CI` or in a Windows-like shell (Git Bash, MSYS2, Cygwin), detached processes are reaped, so `show` does not start a companion there. It reuses one that is already running (one started with `--foreground` in a persistent terminal, say) and otherwise prints `viewer=none`. Brainstorming's companion for mockups and click-to-choose screens starts the same way but for its own session: start the server with `--open` so your human partner's browser opens to the first screen, and tell them what you are doing in the same message, with no separate approval step:
+`show` starts its own display companion when none is running and reuses it after that; it stays up until four hours pass with no activity. Under `CODEX_CI` or in a Windows-like shell (Git Bash, MSYS2, Cygwin), detached processes are reaped, so `show` does not start a companion there. It reuses one that is already running (one started with `--foreground` in a persistent terminal, say); otherwise `show file` prints `viewer=none`, and `show diff` goes on to the difftool and the editors. Brainstorming's companion for mockups and click-to-choose screens starts the same way but for its own session: start the server with `--open` so your human partner's browser opens to the first screen, and tell them what you are doing in the same message, with no separate approval step:
 
 > "I'll sketch this in a browser tab so it's easier to see — opening it now at <URL>. (It's token-intensive, so say the word if you'd rather keep things in the terminal.)"
 

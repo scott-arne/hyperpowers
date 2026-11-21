@@ -245,10 +245,12 @@ When the block prints `no records staged`, Step 1 staged no records (an empty
 shown.
 
 `show` opens the diff in a viewer (hyperpowers:communication's showing.md).
-The message carries the `--stat` output, a sentence on which records, index
-and plan changes the diff holds, and the viewer it opened (the URL as a link
-for the companion). On `viewer=inline` or `viewer=none` the message carries
-the diff itself, verbatim (for `viewer=none`, the output of
+Chat text sent before the options carries the `--stat` output, a sentence on
+which records, index and plan changes the diff holds, and the viewer it opened
+(the URL as a link for the companion).
+The options widget does not carry them, and a link inside it cannot be clicked.
+On `viewer=inline` or `viewer=none` that chat text carries the diff itself,
+verbatim (for `viewer=none`, the output of
 `GIT_LITERAL_PATHSPECS=1 git diff --cached -- "${paths[@]}"`); a summary, a
 list of paths or a pointer to a tool result is not the diff, and no option is
 accepted until the diff has been shown. Then the extractor's proposals from

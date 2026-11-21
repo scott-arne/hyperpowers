@@ -117,7 +117,7 @@ assert_contains "$BOOT" "hyperpowers:communication has the detail" "bootstrap po
 echo "Stage 2: showing"
 assert_contains "$COMM" "## Showing Your Human Partner" "communication has the showing section"
 assert_contains "$COMM" "goes through \`scripts/show diff <git diff arguments>\`" "diffs go through show"
-assert_contains "$COMM" "the message carries the \`git diff --stat\` output and a sentence on what changed" "the chat carries the stat"
+assert_contains "$COMM" "your chat text carries the \`git diff --stat\` output and a sentence on what changed, and names the viewer, before any selection widget about the diff" "the chat carries the stat, before any widget"
 assert_contains "$COMM" "\`viewer=none\` (exit 3): the full diff goes in the message" "viewer=none falls back to the diff in chat"
 assert_contains "$COMM" "opens in the browser companion without asking: run \`scripts/show file <path>\`" "images open in the companion"
 assert_contains "$COMM" "[showing.md](showing.md)" "communication links showing.md"
@@ -133,5 +133,13 @@ assert_contains "$FIN" "if [ \"\${#paths[@]}\" -gt 0 ]; then" "the diff commands
 assert_contains "$FIN" "echo \"no records staged\"" "the empty branch prints a marker and runs no git command"
 assert_contains "$FIN" "show the new complete staged diff the same way" "the re-stage uses show too"
 assert_not_contains "$FIN" "The message carries that command's output itself, verbatim" "the verbatim-paste rule is now the fallback only"
+echo "Stage 2: the bootstrap and the stat before the widget"
+assert_contains "$BOOT" "## Showing Your Human Partner" "the bootstrap carries the showing rules"
+assert_contains "$BOOT" "load hyperpowers:communication and run its \`scripts/show file <path>\` or \`scripts/show diff <git diff arguments>\`, without asking first." "bootstrap: show file and show diff, no permission question"
+assert_contains "$BOOT" "Write it before any selection widget about it, because a link inside the widget cannot be clicked." "bootstrap: the link goes in chat before the widget"
+assert_not_contains "$COMM" "Any other viewer means the message carries" "communication: the stat is not left to the message"
+assert_contains "$FIN" "Chat text sent before the options carries the \`--stat\` output" "finishing: the stat in chat before the options"
+assert_contains "$FIN" "The options widget does not carry them, and a link inside it cannot be clicked." "finishing: the widget is not where the stat and link go"
+assert_not_contains "$FIN" "The message carries the \`--stat\` output" "finishing: the old message sentence is gone"
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

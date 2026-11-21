@@ -46,7 +46,7 @@ Notes attached to an answer are part of the answer. A question with no options t
 
 ## Showing Your Human Partner
 
-- A diff they have to read goes through `scripts/show diff <git diff arguments>` from this skill's directory. `viewer=inline` means 40 lines or fewer: the diff it printed goes in the message. Any other viewer means the message carries the `git diff --stat` output and a sentence on what changed, and names the viewer. `viewer=none` (exit 3): the full diff goes in the message.
+- A diff they have to read goes through `scripts/show diff <git diff arguments>` from this skill's directory. `viewer=inline` means 40 lines or fewer: the diff it printed goes in the message. Any other viewer means your chat text carries the `git diff --stat` output and a sentence on what changed, and names the viewer, before any selection widget about the diff (a link inside the widget cannot be clicked). `viewer=none` (exit 3): the full diff goes in the message.
 - An image or an HTML page you want them to look at (a screenshot, a rendered report, a chart) opens in the browser companion without asking: run `scripts/show file <path>` and give the URL it prints as a link.
 
 [showing.md](showing.md) has both forms, what they print, the companion, and cleanup.

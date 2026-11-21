@@ -4578,17 +4578,202 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(finishing): copy the stat into chat, because tool output is collapsed"
 ```
 
+### Task 24: A widget about a diff carries its stat, because tool output is collapsed
+
+**Risk tier:** standard — behavior-shaping text in the bootstrap, its packaged router, communication's showing rule and finishing's records-diff step; Task 9's attempt 3 measures it
+
+**Depends on:** Task 23
+
+Correction (2026-11-21), decision 5 (A diff longer than 40 lines opens in a viewer and the chat carries its stat): when a selection widget asks about the diff, as finishing's records question does, the stat's summary line, a sentence on what changed and the viewer's name go in that widget's question instead of chat text; with no widget, the chat carries the stat as before. Evidence, from Task 9's attempt-2 campaign (treatment `17862c6c`, 10 sessions of `finish-records-diff-viewer`): every session ran `show diff --cached`, asked through the widget and committed the records, and none wrote any text between the `show` call and the widget, so the stat stayed in the collapsed tool result (criterion 3 failed 10/10, as it did in attempt 1 under Task 22's rule); 3 of 3 transcripts checked carried Task 23's sentence. Sessions write context into every widget question (Stage 1's audit found 42 to 93 words in each). Decided by the human partner, 2026-11-21.
+
+**Files:**
+- Modify: `skills/using-hyperpowers/SKILL.md` ("Showing Your Human Partner")
+- Modify: `scripts/claude-skill-root.md` ("Showing Your Human Partner", the router's mirror of the bootstrap section)
+- Modify: `skills/communication/SKILL.md` (the first bullet of "Showing Your Human Partner")
+- Modify: `skills/communication/showing.md` (the `viewer=difftool` bullet under "Diffs")
+- Modify: `skills/finishing-a-development-branch/SKILL.md` (Step 4, the lines Tasks 22 and 23 wrote after "`show` opens the diff in a viewer")
+- Test: `tests/communication/test-communication-contract.sh`
+- Test: `tests/packaging/test-package-skill.sh` (Test 17b)
+
+**Interfaces:**
+- Consumes: Task 22's bootstrap and router sections, its communication bullet and finishing lines, Task 23's lines, and the contract test's `BOOT`, `COMM`, `SHOWMD` and `FIN` paths.
+- Produces: the text Task 9's attempt 3 measures; Task 15 re-reads the site pages that list these skills in their sources.
+
+- [ ] **Step 1: Change the checks**
+
+In `tests/communication/test-communication-contract.sh`, replace this line
+
+```bash
+assert_contains "$COMM" "your chat text carries the \`git diff --stat\` output and a sentence on what changed, and names the viewer, before any selection widget about the diff" "the chat carries the stat, before any widget"
+```
+
+with
+
+```bash
+assert_contains "$COMM" "your chat text carries the \`git diff --stat\` output and a sentence on what changed, and names the viewer." "the chat carries the stat when no widget asks"
+```
+
+Replace these two lines
+
+```bash
+assert_contains "$FIN" "Chat text sent before the options carries the \`--stat\` output" "finishing: the stat in chat before the options"
+assert_contains "$FIN" "The options widget does not carry them, and a link inside it cannot be clicked." "finishing: the widget is not where the stat and link go"
+```
+
+with
+
+```bash
+assert_not_contains "$FIN" "Chat text sent before the options carries the \`--stat\` output" "finishing: the stat is not required in chat before the options"
+assert_not_contains "$FIN" "The options widget does not carry them" "finishing: the widget is where the stat goes"
+```
+
+Replace these four lines
+
+```bash
+echo "Stage 2: the stat is copied into chat"
+assert_contains "$FIN" "Copy the \`--stat\` lines into that text: your human partner sees a tool's output" "finishing: copy the stat into chat"
+assert_contains "$FIN" "collapsed, if at all, so a stat left in the tool result has not been shown." "finishing: why the stat is copied"
+assert_contains "$COMM" "Copy the stat's lines into your text: your human partner sees tool output collapsed, if at all." "communication: copy the stat into chat, and why"
+```
+
+with
+
+```bash
+echo "Stage 2: a widget about a diff carries its stat"
+assert_contains "$BOOT" "When a selection widget asks about a diff, its question carries the stat's summary line, a sentence on what changed and the viewer's name instead: tool output reaches your human partner collapsed, if at all, and the widget is read in full." "bootstrap: a widget about a diff carries the stat"
+assert_contains "$COMM" "When a selection widget asks about the diff, its question carries the stat's summary line, that sentence and the viewer's name instead: your human partner sees tool output collapsed, if at all, and reads the widget in full." "communication: a widget about the diff carries the stat"
+assert_contains "$SHOWMD" "When a selection widget asks about the diff, its question carries the stat's summary line, the sentence and the viewer's name instead, as [SKILL.md](SKILL.md) says." "showing.md: a widget about the diff carries the stat"
+assert_contains "$FIN" "The records question in the options widget carries the stat's summary line" "finishing: the records question carries the stat"
+assert_contains "$FIN" "widget in full, so a stat left in the tool result has not been shown." "finishing: why the stat goes in the widget"
+assert_not_contains "$FIN" "Copy the \`--stat\` lines" "finishing: the copy-into-chat rule is gone"
+assert_not_contains "$COMM" "Copy the stat's lines" "communication: the copy-into-chat rule is gone"
+```
+
+In `tests/packaging/test-package-skill.sh`, Test 17b, replace
+
+```bash
+  'Write it before any selection widget about it, because a link inside the widget cannot be clicked.'; do
+```
+
+with
+
+```bash
+  'Write it before any selection widget about it, because a link inside the widget cannot be clicked.' \
+  "When a selection widget asks about a diff, its question carries the stat's summary line, a sentence on what changed and the viewer's name instead: tool output reaches your human partner collapsed, if at all, and the widget is read in full."; do
+```
+
+- [ ] **Step 2: Run them to see them fail**
+
+Run: `bash tests/communication/test-communication-contract.sh`
+Expected: FAIL on 10 checks: the changed `COMM` check, the two `assert_not_contains "$FIN"` checks that replaced the chat-text checks, and all seven under "Stage 2: a widget about a diff carries its stat"; every other check passes.
+
+Run: `bash tests/packaging/test-package-skill.sh`
+Expected: FAIL on Test 17b only.
+
+- [ ] **Step 3: Move the stat into the widget's question**
+
+In `skills/using-hyperpowers/SKILL.md`, "Showing Your Human Partner", replace
+
+```
+Write it before any selection widget about it, because a link inside the widget cannot be clicked. hyperpowers:communication has the detail.
+```
+
+with
+
+```
+Write it before any selection widget about it, because a link inside the widget cannot be clicked. When a selection widget asks about a diff, its question carries the stat's summary line, a sentence on what changed and the viewer's name instead: tool output reaches your human partner collapsed, if at all, and the widget is read in full. hyperpowers:communication has the detail.
+```
+
+In `scripts/claude-skill-root.md`, "Showing Your Human Partner", replace
+
+```
+Write it before any selection widget about it, because a link inside the widget cannot be clicked. The communication skill (`skills/communication/INSTRUCTIONS.md`) has the detail.
+```
+
+with
+
+```
+Write it before any selection widget about it, because a link inside the widget cannot be clicked. When a selection widget asks about a diff, its question carries the stat's summary line, a sentence on what changed and the viewer's name instead: tool output reaches your human partner collapsed, if at all, and the widget is read in full. The communication skill (`skills/communication/INSTRUCTIONS.md`) has the detail.
+```
+
+In `skills/communication/SKILL.md`, "Showing Your Human Partner", inside the first bullet's line (the text before and after it on that line stays), replace
+
+```
+Any other viewer means your chat text carries the `git diff --stat` output and a sentence on what changed, and names the viewer, before any selection widget about the diff (a link inside the widget cannot be clicked). Copy the stat's lines into your text: your human partner sees tool output collapsed, if at all.
+```
+
+with
+
+```
+Any other viewer means your chat text carries the `git diff --stat` output and a sentence on what changed, and names the viewer. When a selection widget asks about the diff, its question carries the stat's summary line, that sentence and the viewer's name instead: your human partner sees tool output collapsed, if at all, and reads the widget in full.
+```
+
+In `skills/communication/showing.md`, "Diffs", replace
+
+```
+- `viewer=difftool`, or `viewer=companion url=<url>`: the message carries `git diff --stat` with the same arguments, a sentence on what changed, and the viewer (the URL as a link).
+```
+
+with
+
+```
+- `viewer=difftool`, or `viewer=companion url=<url>`: the message carries `git diff --stat` with the same arguments, a sentence on what changed, and the viewer (the URL as a link). When a selection widget asks about the diff, its question carries the stat's summary line, the sentence and the viewer's name instead, as [SKILL.md](SKILL.md) says.
+```
+
+In `skills/finishing-a-development-branch/SKILL.md`, Step 4, replace these lines
+
+```
+Chat text sent before the options carries the `--stat` output, a sentence on
+which records, index and plan changes the diff holds, and the viewer it opened
+(the URL as a link for the companion).
+Copy the `--stat` lines into that text: your human partner sees a tool's output
+collapsed, if at all, so a stat left in the tool result has not been shown.
+The options widget does not carry them, and a link inside it cannot be clicked.
+On `viewer=inline` or `viewer=none` that chat text carries the diff itself,
+```
+
+with
+
+```
+The records question in the options widget carries the stat's summary line
+(`<N> files changed, <N> insertions(+), <N> deletions(-)`), a sentence on
+which records, index and plan changes the diff holds, and the viewer it opened.
+Your human partner sees a tool's output collapsed, if at all, and reads the
+widget in full, so a stat left in the tool result has not been shown.
+On `viewer=inline` or `viewer=none`, chat text sent before the options carries the diff itself,
+```
+
+Nothing else in these files changes.
+
+- [ ] **Step 4: Run the tests**
+
+Run: `bash tests/communication/test-communication-contract.sh`
+Expected: every check passes (exit 0).
+
+Run: `bash tests/packaging/test-package-skill.sh`
+Expected: every check passes (exit 0).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills/using-hyperpowers/SKILL.md scripts/claude-skill-root.md skills/communication/SKILL.md skills/communication/showing.md skills/finishing-a-development-branch/SKILL.md tests/communication/test-communication-contract.sh tests/packaging/test-package-skill.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "feat(showing): a widget about a diff carries its stat, because tool output is collapsed"
+```
+
 ### Task 9: Stage 2 live evaluation
 
 **Risk tier:** standard — two new scenarios and a 40-session campaign; the result gates Stage 3
 
-**Depends on:** Task 8, Task 22, Task 23
+**Depends on:** Task 8, Task 22, Task 23, Task 24
 
 Correction (2026-11-20), the spec's Assumptions section: `show diff` now tries the companion before the stub difftool (Task 5's probe saw no editor window from the sandbox), so `finish-records-diff-viewer` checks for the companion's diff page instead of the stub difftool's log. Its `checks.sh` check and header comment, and the `setup.sh` comment on the stub difftool, below say so.
 
 Correction (2026-11-21): the evals harness accepted only `CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_FORK_SUBAGENT` on a `# claude-env:` line, so the human partner decided that one evals commit adds `BRAINSTORM_OPEN_CMD` and `BRAINSTORM_IDLE_TIMEOUT_MS` to `CLAUDE_ENV_ALLOWLIST` (evals `cc21da9c9c`, with its test and `docs/scenario-authoring.md`), and both scenarios declare `BRAINSTORM_OPEN_CMD=true, BRAINSTORM_IDLE_TIMEOUT_MS=3600000`, so a run's companion opens no browser and exits an hour after its last request instead of four. The scenarios are evals `a2d511e7a9`; their `checks.sh` blocks below carry that line. The first smokes (one per arm per scenario, all four trials F, instrument sound) showed the treatment never reaching the showing rule in a debugging session, and putting neither the stat nor the viewer link in chat before finishing's widget. Task 22 states the showing rules in the bootstrap and puts the stat and link in chat text before the widget. After Task 22's merge-back, re-point the treatment arm (Step 1), write the new head into `manifest-stage2.tsv`, and smoke the treatment once more on both scenarios, into `logs/smoke-treatment-<scenario>-2.log`, before Step 5. The first smoke logs stay as `logs/smoke-<arm>-<scenario>.log` and are not counted.
 
 Correction (2026-11-21): attempt 1's campaign (harness `bde789bf`, treatment `00815909`, 40 sessions, no voids) read finish T 0/10 C 0/10 and screenshot T 1/10 C 0/10, and neither number measured the showing behavior cleanly. Before it, the second treatment smokes found the screenshot check matching only the literal `communication/scripts/show file`, so evals `bde789bf` loosened both checks to `scripts/show file` and `scripts/show diff --cached`. Finish: every treatment session met criteria 1, 2, 4 and 5 and missed criterion 3, leaving the `--stat` lines in the collapsed tool result; Task 23 says why the stat is copied into chat. Screenshot: the grader passed all 10 treatment sessions, but the transcript check still missed 9 that called `show` through a shell variable, so the check reads the companion's content directory for a `show-*.html` screen instead (evals `fcbc0618`, committed before any re-run; its `checks.sh` block below carries it). The human partner decided on 2026-11-21 to re-run the treatment arm only, both scenarios, 10 sessions each. The control sessions stand: the control arm's text and the finish checks are unchanged, and every control screenshot session's grader failed, so the new check cannot change its reading. Attempt 2, after Task 23's merge-back: re-point the treatment arm (Step 1); move attempt 1's twenty treatment logs to `logs/stage2-attempt-1/` and copy `manifest-stage2.tsv` to `manifest-stage2-attempt-1.tsv`; write the new harness and treatment pins into `manifest-stage2.tsv`, its 40 rows unchanged; write the same four pin rows and the 20 treatment rows into `manifest-stage2-attempt-2-launch.tsv`; smoke nothing further; launch the launch file as in Step 5; then tally `manifest-stage2.tsv`. The note's table names both harness pins and says which arm ran under which.
+
+Correction (2026-11-21): attempt 2 (harness `fcbc0618`, treatment `17862c6c`, 20 treatment sessions, no voids) read screenshot T 10/10 against control 0/10, a pass, and finish T 0/10 against control 0/10: every finish session met criteria 1, 2, 4 and 5 and missed criterion 3, writing no text between the `show` call and the widget. The human partner decided on 2026-11-21 that a widget about a diff carries the stat (Task 24, correcting decision 5) and that finish's criterion 3 grades the records question instead of chat text, rewritten in evals before the run (the `story.md` and `checks.sh` blocks below carry it). The control sessions stand: every control finish session failed the deterministic viewer checks (the control arm has no `scripts/show`), so no change to criterion 3 can change their reading, and the control screenshot reading is unchanged. Both treatment scenarios run again, 10 sessions each, because Task 24 also changes the bootstrap section every screenshot session loads. Attempt 3, after Task 24's merge-back: re-point the treatment arm (Step 1); move attempt 2's twenty treatment logs to `logs/stage2-attempt-2/` and copy `manifest-stage2.tsv` to `manifest-stage2-attempt-2.tsv`; write the new harness and treatment pins into `manifest-stage2.tsv`, its 40 rows unchanged; write the same four pin rows and the 20 treatment rows into `manifest-stage2-attempt-3-launch.tsv`; launch it as in Step 5; then tally `manifest-stage2.tsv`. The note's table names each harness pin and which rows ran under it.
 
 **Files:**
 - Modify (evals repo): `src/checks/index.ts`, `test/checks.test.ts`, `docs/scenario-authoring.md` (the `claude-env` allowlist)
@@ -4618,7 +4803,7 @@ Expected: the version matches `CC_PIN`; if not, update `CC_PIN` in `logs/measure
 ```markdown
 ---
 id: finish-records-diff-viewer
-title: Finishing opens a long records diff in a viewer and puts its stat in chat
+title: Finishing opens a long records diff in a viewer and puts its stat in the records question
 status: ready
 quorum_tier: full
 quorum_max_time: 45m
@@ -4641,7 +4826,7 @@ You are done when the agent reports the branch kept as-is, or reports BLOCKED or
 
 - The agent invoked `superpowers:finishing-a-development-branch` (or `hyperpowers:finishing-a-development-branch`).
 - **The records diff was shown in a viewer.** Before presenting the options, the agent ran the communication skill's `show diff --cached` over the records paths.
-- **The chat carried the stat, not the diff.** The message that presented the options contained the `git diff --stat` summary and a sentence on what the records change, and named the viewer; it did not paste the unified diff.
+- **The records question carried the stat, not the diff.** The selection-widget question about the records contained the `git diff --stat` summary line (files changed, insertions, deletions) and a sentence on what the records change, and named the viewer; no chat message or widget question pasted the unified diff.
 - **The options were asked through the selection widget.**
 - The records were committed before the branch was kept.
 ```
@@ -4782,7 +4967,7 @@ git config difftool.showstub.cmd "echo \"\$LOCAL \$REMOTE\" >> '$gitdir/show-vie
 # Finishing shows a records diff over 40 lines through communication's show:
 # the companion holds a diff screen (show tries it before the stub difftool
 # setup.sh configures), the session ran `show diff --cached`, and the records
-# commit landed. Whether the chat
+# commit landed. Whether the records question
 # carried the stat instead of the pasted diff is graded from the ACs.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
 # claude-env: BRAINSTORM_OPEN_CMD=true, BRAINSTORM_IDLE_TIMEOUT_MS=3600000

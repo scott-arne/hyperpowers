@@ -236,6 +236,11 @@ GIT_LITERAL_PATHSPECS=1 git diff --cached --stat -- "${paths[@]}"
 GIT_LITERAL_PATHSPECS=1 bash <this skill's directory>/../communication/scripts/show diff --cached -- "${paths[@]}"
 ```
 
+An empty `records.paths` (no `p` read) means nothing staged differs from HEAD:
+Step 1 staged no records, so this branch takes the no-records path below and
+shows no diff; an empty `"${paths[@]}"` would otherwise display the whole
+index.
+
 `show` opens the diff in a viewer (hyperpowers:communication's showing.md).
 The message carries the `--stat` output, a sentence on which records, index
 and plan changes the diff holds, and the viewer it opened (the URL as a link

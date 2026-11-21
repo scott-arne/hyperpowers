@@ -128,6 +128,7 @@ assert_not_contains "$BRAIN" "start the server with \`--open\` so the user's bro
 assert_contains "$BRAIN" "It's bounded, so the visual companion doesn't apply" "brainstorming keeps its companion Red Flags row"
 assert_contains "$FIN" "communication/scripts/show diff --cached -- \"\${paths[@]}\"" "finishing shows the records diff through show"
 assert_contains "$FIN" "GIT_LITERAL_PATHSPECS=1 git diff --cached --stat -- \"\${paths[@]}\"" "finishing puts the stat in the message"
+assert_contains "$FIN" "An empty \`records.paths\` (no \`p\` read) means nothing staged differs from HEAD" "finishing shows no diff for an empty records.paths"
 assert_contains "$FIN" "show the new complete staged diff the same way" "the re-stage uses show too"
 assert_not_contains "$FIN" "The message carries that command's output itself, verbatim" "the verbatim-paste rule is now the fallback only"
 echo

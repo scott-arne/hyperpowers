@@ -59,12 +59,21 @@ live() {
 # companion: sets COMP_URL and COMP_SCREENS to a live display companion,
 # reusing the newest one that answers and starting one otherwise.
 companion() {
-  local info newest="" out
-  for info in "$COMPANION_DIR"/.hyperpowers/brainstorm/*/state/server-info; do
-    [ -f "$info" ] || continue
-    if [ -z "$newest" ] || [ "$info" -nt "$newest" ]; then newest=$info; fi
+  local info newest tried="|" out
+  # Every server-info is tried, newest first, before a start: a killed
+  # server's file can be newer than a live one's, and under CODEX_CI the
+  # start below is refused.
+  while :; do
+    newest=""
+    for info in "$COMPANION_DIR"/.hyperpowers/brainstorm/*/state/server-info; do
+      [ -f "$info" ] || continue
+      case "$tried" in *"|$info|"*) continue ;; esac
+      if [ -z "$newest" ] || [ "$info" -nt "$newest" ]; then newest=$info; fi
+    done
+    [ -n "$newest" ] || break
+    tried="$tried$newest|"
+    if set_comp "$(cat "$newest")" && live; then return 0; fi
   done
-  if [ -n "$newest" ] && set_comp "$(cat "$newest")" && live; then return 0; fi
   mkdir -p "$COMPANION_DIR" || return 1
   # show returns at once, so the server it starts must run detached and
   # outlive it. Under CODEX_CI and in Windows-like shells detached processes

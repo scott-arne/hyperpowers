@@ -71,6 +71,17 @@ OUT=$(cd "$T/work" && PATH="$BIN" HOME="$HOME" SHOW_BRAINSTORM_SCRIPTS="$T/bs" C
 after=$(wc -l < "$T/start.log" | tr -d ' ')
 if [ "$RC" -eq 0 ] && [ "$OUT" = "viewer=companion url=$live_url" ] && [ "$before" = "$after" ]; then pass "under CODEX_CI a live companion is reused"; else fail "CODEX_CI reuse (rc=$RC starts $before->$after: $OUT, live $live_url)"; fi
 
+# A newer session that no longer answers does not hide an older live one:
+# every session is tried before a start, which CODEX_CI would refuse. The
+# live session's server-info is dated back so the dead one is newer whatever
+# the clock's resolution.
+touch -t 202001010000 "$COMP/${live_url##*key=}/state/server-info"
+CODEX_CI="" STUB_START_DEAD=1 bash "$T/bs/start-server.sh" --project-dir "$HOME/.cache/hyperpowers/show-companion" >/dev/null
+before=$(wc -l < "$T/start.log" | tr -d ' ')
+OUT=$(cd "$T/work" && PATH="$BIN" HOME="$HOME" SHOW_BRAINSTORM_SCRIPTS="$T/bs" CODEX_CI=1 "$BIN/bash" "$SHOW" file "$T/work/report.html" 2>/dev/null); RC=$?
+after=$(wc -l < "$T/start.log" | tr -d ' ')
+if [ "$RC" -eq 0 ] && [ "$OUT" = "viewer=companion url=$live_url" ] && [ "$before" = "$after" ]; then pass "under CODEX_CI a newer dead session does not hide an older live companion"; else fail "CODEX_CI older live companion behind a newer dead one (rc=$RC starts $before->$after: $OUT, live $live_url)"; fi
+
 run_show "$T/work" file "$T/work/missing.png"
 if [ "$RC" -eq 2 ]; then pass "a missing file is a usage error"; else fail "missing file (rc=$RC)"; fi
 run_show "$T/work" file

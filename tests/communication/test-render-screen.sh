@@ -3,9 +3,10 @@
 # added lines on the right of one row, context on both sides, with every
 # input character escaped; a removed line that starts with "--" stays a
 # removed line; binary and renamed files get their own headings; a mode
-# change shows under its file's heading; a non-empty diff with no file it can
-# read (a conflict's combined diff) fails; a page goes in an iframe whose
-# sandbox grants nothing; an image is an <img> from /files/.
+# change and an added file's mode show under the file's heading; a non-empty
+# diff with no file it can read (a conflict's combined diff) fails; a page
+# goes in an iframe whose sandbox grants nothing; an image is an <img> from
+# /files/.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -58,6 +59,20 @@ node "$R" diff "$T/mode.diff" "$T/mode.html"; rc=$?
 if [ "$rc" -eq 0 ]; then pass "a mode-only diff exits 0"; else fail "a mode-only diff exits 0 (rc=$rc)"; fi
 has "$T/mode.html" '<h3 class="show-file">tool.sh</h3>' "a mode-only file has a heading"
 has "$T/mode.html" '<p class="show-mode">mode 100644 -&gt; 100755</p>' "a mode change shows under its file's heading"
+
+cat > "$T/newexec.diff" <<'EOF'
+diff --git a/run.sh b/run.sh
+new file mode 100755
+index 0000000..1111111
+--- /dev/null
++++ b/run.sh
+@@ -0,0 +1 @@
++#!/bin/sh
+EOF
+node "$R" diff "$T/newexec.diff" "$T/newexec.html"; rc=$?
+if [ "$rc" -eq 0 ]; then pass "an added executable exits 0"; else fail "an added executable exits 0 (rc=$rc)"; fi
+has "$T/newexec.html" '<h3 class="show-file">run.sh</h3>' "an added executable has a heading"
+has "$T/newexec.html" '<p class="show-mode">new file mode 100755</p>' "an added file's mode shows under its heading"
 
 cat > "$T/cc.diff" <<'EOF'
 diff --cc f.txt

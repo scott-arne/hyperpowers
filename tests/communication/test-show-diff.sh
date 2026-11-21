@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # show diff: the inline threshold, the viewer order (companion, configured
 # difftool, code, zed, none), no viewer for an unresolved conflict and only
-# the companion for a mode change, editor files materialized from git objects
-# for every argument form, cleanup and its refusals, and the age sweep. Every
-# viewer is a stub on a PATH holding only the tools show needs.
+# the companion for a mode change or an added or deleted executable, editor
+# files materialized from git objects for every argument form, cleanup and
+# its refusals, and the age sweep. Every viewer is a stub on a PATH holding
+# only the tools show needs.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -83,12 +84,27 @@ seq 61 120 > "$M/big.txt"; chmod +x "$M/tool.sh"; git -C "$M" add big.txt; git -
 git -C "$M" commit -qm modes; MHEAD=$(git -C "$M" rev-parse HEAD)
 run_show "$M" diff "$MBASE" "$MHEAD"
 mkey=${OUT##*key=}
-page=$(grep -lF 'class="show-mode"' "$COMP/$mkey/content"/show-*.html 2>/dev/null | head -n 1)
-if [ "$RC" -eq 0 ] && [ "$(field viewer)" = companion ] && [ -n "$page" ] && grep -Fq '<p class="show-mode">mode 100644 -&gt; 100755</p>' "$page"; then pass "the companion page shows a mode change"; else fail "mode change in the companion (rc=$RC: $OUT)"; fi
+if [ "$RC" -eq 0 ] && [ "$(field viewer)" = companion ] && grep -Fqs '<p class="show-mode">mode 100644 -&gt; 100755</p>' "$COMP/$mkey/content"/show-*.html; then pass "the companion page shows a mode change"; else fail "mode change in the companion (rc=$RC: $OUT)"; fi
+# An added or deleted executable carries its mode on a "new file mode" or
+# "deleted file mode" line, not on "old mode".
+seq 121 180 > "$M/big.txt"; printf '#!/bin/sh\n' > "$M/run.sh"; chmod +x "$M/run.sh"; git -C "$M" add big.txt; git -C "$M" add --chmod=+x run.sh
+git -C "$M" commit -qm add-exec; MADD=$(git -C "$M" rev-parse HEAD)
+seq 181 240 > "$M/big.txt"; git -C "$M" rm -q run.sh; git -C "$M" add big.txt
+git -C "$M" commit -qm del-exec; MDEL=$(git -C "$M" rev-parse HEAD)
+run_show "$M" diff "$MHEAD" "$MADD"
+akey=${OUT##*key=}
+if [ "$RC" -eq 0 ] && [ "$(field viewer)" = companion ] && grep -Fqs '<p class="show-mode">new file mode 100755</p>' "$COMP/$akey/content"/show-*.html; then pass "the companion page shows an added executable's mode"; else fail "added executable in the companion (rc=$RC: $OUT)"; fi
+run_show "$M" diff "$MADD" "$MDEL"
+dkey=${OUT##*key=}
+if [ "$RC" -eq 0 ] && [ "$(field viewer)" = companion ] && grep -Fqs '<p class="show-mode">deleted file mode 100755</p>' "$COMP/$dkey/content"/show-*.html; then pass "the companion page shows a deleted executable's mode"; else fail "deleted executable in the companion (rc=$RC: $OUT)"; fi
 # From here on no companion answers or starts, so the later viewers are reached.
 : > "$T/live-urls"; export STUB_START_FAIL=1
 run_show "$M" diff "$MBASE" "$MHEAD"
 if [ "$RC" -eq 3 ] && [ "$OUT" = viewer=none ] && [ ! -s "$T/mode-difftool.log" ] && [ ! -s "$T/code.log" ] && [ ! -s "$T/zed.log" ] && [ "$(dirs_under_root)" = 0 ]; then pass "with no companion a mode change opens no difftool or editor"; else fail "mode change without the companion (rc=$RC: $OUT)"; fi
+run_show "$M" diff "$MHEAD" "$MADD"
+if [ "$RC" -eq 3 ] && [ "$OUT" = viewer=none ] && [ ! -s "$T/mode-difftool.log" ] && [ ! -s "$T/code.log" ] && [ ! -s "$T/zed.log" ] && [ "$(dirs_under_root)" = 0 ]; then pass "with no companion an added executable opens no difftool or editor"; else fail "added executable without the companion (rc=$RC: $OUT)"; fi
+run_show "$M" diff "$MADD" "$MDEL"
+if [ "$RC" -eq 3 ] && [ "$OUT" = viewer=none ] && [ ! -s "$T/mode-difftool.log" ] && [ ! -s "$T/code.log" ] && [ ! -s "$T/zed.log" ] && [ "$(dirs_under_root)" = 0 ]; then pass "with no companion a deleted executable opens no difftool or editor"; else fail "deleted executable without the companion (rc=$RC: $OUT)"; fi
 
 echo "difftool"
 run_show "$R" diff "$BASE" "$HEAD1"

@@ -50,7 +50,7 @@ function parseDiff(text) {
     if (line.startsWith('diff --git ')) {
       if (f) flush();
       const m = /^diff --git a\/(.*) b\/(.*)$/.exec(line);
-      f = { oldPath: m ? m[1] : '', newPath: m ? m[2] : '', binary: false, oldMode: '', newMode: '', rows: [] };
+      f = { oldPath: m ? m[1] : '', newPath: m ? m[2] : '', binary: false, oldMode: '', newMode: '', fileMode: '', rows: [] };
       files.push(f);
       continue;
     }
@@ -60,6 +60,7 @@ function parseDiff(text) {
     if ((m = /^rename to (.*)$/.exec(line))) { f.newPath = m[1]; continue; }
     if ((m = /^old mode (\d+)$/.exec(line))) { f.oldMode = m[1]; continue; }
     if ((m = /^new mode (\d+)$/.exec(line))) { f.newMode = m[1]; continue; }
+    if ((m = /^((?:new|deleted) file mode \d+)$/.exec(line))) { f.fileMode = m[1]; continue; }
     if ((m = /^--- (?:a\/)?(.*)$/.exec(line))) { if (m[1] !== '/dev/null') f.oldPath = m[1]; continue; }
     if ((m = /^\+\+\+ (?:b\/)?(.*)$/.exec(line))) { if (m[1] !== '/dev/null') f.newPath = m[1]; continue; }
     if (/^Binary files .* differ$/.test(line)) { f.binary = true; continue; }
@@ -89,6 +90,7 @@ function renderDiff(files) {
     const name = f.oldPath && f.newPath && f.oldPath !== f.newPath ? `${f.oldPath} -> ${f.newPath}` : (f.newPath || f.oldPath);
     out.push(`<h3 class="show-file">${esc(name)}</h3>`);
     if (f.oldMode || f.newMode) out.push(`<p class="show-mode">${esc(`mode ${f.oldMode} -> ${f.newMode}`)}</p>`);
+    if (f.fileMode) out.push(`<p class="show-mode">${esc(f.fileMode)}</p>`);
     if (f.binary) { out.push('<p class="show-binary">Binary file, not shown.</p>'); continue; }
     out.push('<table class="show-diff">');
     for (const r of f.rows) {

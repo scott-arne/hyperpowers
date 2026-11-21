@@ -218,9 +218,9 @@ hp_ledger_append() { # <ledger> <line>
 # one. Every reader of a ledger line goes through here: sdd-state's
 # completion readers, merge-back's approval reader, the writers'
 # idempotence checks (ledger_has) and verify, all through ledger_records,
-# and tracked-job's once-key check. 2 when unreadable. A NUL byte is
-# dropped before the snapshot, as the substitution would drop it anyway,
-# so bash prints no warning for it.
+# tracked-job's once-key check, and session-start's session-line check.
+# 2 when unreadable. A NUL byte is dropped before the snapshot, as the
+# substitution would drop it anyway, so bash prints no warning for it.
 # The ledger is read once and every decision comes from that one snapshot:
 # a second read could find a line appended in between, without its newline,
 # at the end of the file and take it for a record.

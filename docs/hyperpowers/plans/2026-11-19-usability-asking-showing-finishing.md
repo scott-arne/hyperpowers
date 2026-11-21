@@ -4378,15 +4378,138 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(communication): showing rules, and finishing opens the records diff through show"
 ```
 
+### Task 22: The showing rules in the bootstrap, and the stat and link in chat before the widget
+
+**Risk tier:** standard — behavior-shaping text in the bootstrap every session reads at start and in finishing's records-diff step; Task 9 measures both
+
+**Depends on:** Task 8
+
+Correction (2026-11-21), decision 2 (The asking and showing rules live in the communication skill: core rules in its SKILL.md, details in `asking.md` and `showing.md` beside it): the showing rules are also stated, in short form, in the using-hyperpowers bootstrap, as Task 20 did for the asking rules. Communication stays their owner and keeps the detail. Evidence, from Task 9's first smokes (evals runs `show-screenshot-companion-claude-auto-20261121T154146Z-3383` and `finish-records-diff-viewer-claude-auto-20261121T154126Z-4251`, both treatment): the screenshot session invoked no skill, read both PNGs itself and described them, so communication's `show file` rule never reached it; the finishing session ran `show diff --cached`, then went straight to the options widget, which carried neither the `--stat` output nor the viewer link, because finishing said "the message" carries them and the asking rules let a widget stand on its own. Decided by the human partner, 2026-11-21.
+
+**Files:**
+- Modify: `skills/using-hyperpowers/SKILL.md` (a new section between "Asking Your Human Partner" and "Red Flags")
+- Modify: `skills/communication/SKILL.md` (the first bullet of "Showing Your Human Partner")
+- Modify: `skills/finishing-a-development-branch/SKILL.md` (Step 4, the paragraph that begins "`show` opens the diff in a viewer")
+- Test: `tests/communication/test-communication-contract.sh`
+
+**Interfaces:**
+- Consumes: Task 8's showing section in `skills/communication/SKILL.md` and its Step 4 text in finishing; Task 20's bootstrap section and the contract test's `BOOT`, `COMM` and `FIN` paths.
+- Produces: the text Task 9's second treatment smoke and campaign measure; Task 15 re-reads the site pages that list these three skills in their sources.
+
+**Mirror:** `skills/using-hyperpowers/SKILL.md` "Asking Your Human Partner" (Task 20: one short paragraph in the second person, naming skills as `hyperpowers:<name>`, ending with the pointer to communication).
+
+- [ ] **Step 1: Add the failing checks**
+
+In `tests/communication/test-communication-contract.sh`, replace the line
+
+```bash
+assert_contains "$COMM" "the message carries the \`git diff --stat\` output and a sentence on what changed" "the chat carries the stat"
+```
+
+with
+
+```bash
+assert_contains "$COMM" "your chat text carries the \`git diff --stat\` output and a sentence on what changed, and names the viewer, before any selection widget about the diff" "the chat carries the stat, before any widget"
+```
+
+and add these lines immediately before the final bare `echo` line:
+
+```bash
+echo "Stage 2: the bootstrap and the stat before the widget"
+assert_contains "$BOOT" "## Showing Your Human Partner" "the bootstrap carries the showing rules"
+assert_contains "$BOOT" "load hyperpowers:communication and run its \`scripts/show file <path>\` or \`scripts/show diff <git diff arguments>\`, without asking first." "bootstrap: show file and show diff, no permission question"
+assert_contains "$BOOT" "Write it before any selection widget about it, because a link inside the widget cannot be clicked." "bootstrap: the link goes in chat before the widget"
+assert_not_contains "$COMM" "Any other viewer means the message carries" "communication: the stat is not left to the message"
+assert_contains "$FIN" "Chat text sent before the options carries the \`--stat\` output" "finishing: the stat in chat before the options"
+assert_contains "$FIN" "The options widget does not carry them, and a link inside it cannot be clicked." "finishing: the widget is not where the stat and link go"
+assert_not_contains "$FIN" "The message carries the \`--stat\` output" "finishing: the old message sentence is gone"
+```
+
+- [ ] **Step 2: Run it to see it fail**
+
+Run: `bash tests/communication/test-communication-contract.sh`
+Expected: FAIL on the replaced communication check and on all seven new checks; every other check passes.
+
+- [ ] **Step 3: Add the bootstrap section**
+
+In `skills/using-hyperpowers/SKILL.md`, insert this section after the "Asking Your Human Partner" paragraph and before `## Red Flags`, with one blank line on each side:
+
+```markdown
+## Showing Your Human Partner
+
+When your human partner should look at an image or a rendered page (a screenshot, a chart, an HTML report) or read a diff, open it for them: load hyperpowers:communication and run its `scripts/show file <path>` or `scripts/show diff <git diff arguments>`, without asking first. When `show` opens a viewer, your chat text says what they are looking at and names the viewer, with the URL as a link when it printed one, and for a diff the `git diff --stat` output. Write it before any selection widget about it, because a link inside the widget cannot be clicked. hyperpowers:communication has the detail.
+```
+
+Nothing else in the file changes.
+
+- [ ] **Step 4: Move the stat before the widget in communication and finishing**
+
+In `skills/communication/SKILL.md`, "Showing Your Human Partner", replace the sentence
+
+```
+Any other viewer means the message carries the `git diff --stat` output and a sentence on what changed, and names the viewer.
+```
+
+with
+
+```
+Any other viewer means your chat text carries the `git diff --stat` output and a sentence on what changed, and names the viewer, before any selection widget about the diff (a link inside the widget cannot be clicked).
+```
+
+In `skills/finishing-a-development-branch/SKILL.md`, Step 4, replace these lines
+
+```
+`show` opens the diff in a viewer (hyperpowers:communication's showing.md).
+The message carries the `--stat` output, a sentence on which records, index
+and plan changes the diff holds, and the viewer it opened (the URL as a link
+for the companion). On `viewer=inline` or `viewer=none` the message carries
+the diff itself, verbatim (for `viewer=none`, the output of
+```
+
+with
+
+```
+`show` opens the diff in a viewer (hyperpowers:communication's showing.md).
+Chat text sent before the options carries the `--stat` output, a sentence on
+which records, index and plan changes the diff holds, and the viewer it opened
+(the URL as a link for the companion).
+The options widget does not carry them, and a link inside it cannot be clicked.
+On `viewer=inline` or `viewer=none` that chat text carries the diff itself,
+verbatim (for `viewer=none`, the output of
+```
+
+Nothing else in either file changes.
+
+- [ ] **Step 5: Run the tests**
+
+Run each, one per call:
+- `bash tests/communication/test-communication-contract.sh` — expected: every check passes (exit 0).
+- `bash tests/hooks/test-session-start.sh` — expected: pass (the hook injects the bootstrap whole; the backticks, angle brackets and parentheses must survive its escaping).
+- `bash tests/opencode/test-bootstrap-caching.sh` — expected: pass.
+- `bash tests/packaging/test-package-skill.sh` — expected: pass.
+
+No decisions-compile run: Step 4's code block and the compiler's arguments are unchanged.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add skills/using-hyperpowers/SKILL.md skills/communication/SKILL.md skills/finishing-a-development-branch/SKILL.md tests/communication/test-communication-contract.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "feat(using-hyperpowers): state the showing rules in the bootstrap, and put the stat and link in chat before the widget"
+```
+
 ### Task 9: Stage 2 live evaluation
 
 **Risk tier:** standard — two new scenarios and a 40-session campaign; the result gates Stage 3
 
-**Depends on:** Task 8
+**Depends on:** Task 8, Task 22
 
 Correction (2026-11-20), the spec's Assumptions section: `show diff` now tries the companion before the stub difftool (Task 5's probe saw no editor window from the sandbox), so `finish-records-diff-viewer` checks for the companion's diff page instead of the stub difftool's log. Its `checks.sh` check and header comment, and the `setup.sh` comment on the stub difftool, below say so.
 
+Correction (2026-11-21): the evals harness accepted only `CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_FORK_SUBAGENT` on a `# claude-env:` line, so the human partner decided that one evals commit adds `BRAINSTORM_OPEN_CMD` and `BRAINSTORM_IDLE_TIMEOUT_MS` to `CLAUDE_ENV_ALLOWLIST` (evals `cc21da9c9c`, with its test and `docs/scenario-authoring.md`), and both scenarios declare `BRAINSTORM_OPEN_CMD=true, BRAINSTORM_IDLE_TIMEOUT_MS=3600000`, so a run's companion opens no browser and exits an hour after its last request instead of four. The scenarios are evals `a2d511e7a9`; their `checks.sh` blocks below carry that line. The first smokes (one per arm per scenario, all four trials F, instrument sound) showed the treatment never reaching the showing rule in a debugging session, and putting neither the stat nor the viewer link in chat before finishing's widget. Task 22 states the showing rules in the bootstrap and puts the stat and link in chat text before the widget. After Task 22's merge-back, re-point the treatment arm (Step 1), write the new head into `manifest-stage2.tsv`, and smoke the treatment once more on both scenarios, into `logs/smoke-treatment-<scenario>-2.log`, before Step 5. The first smoke logs stay as `logs/smoke-<arm>-<scenario>.log` and are not counted.
+
 **Files:**
+- Modify (evals repo): `src/checks/index.ts`, `test/checks.test.ts`, `docs/scenario-authoring.md` (the `claude-env` allowlist)
 - Create (evals repo): `scenarios/finish-records-diff-viewer/{story.md,setup.sh,checks.sh}`, `scenarios/show-screenshot-companion/{story.md,setup.sh,checks.sh}`
 - Create (evals repo): `evidence/2026-11-19-usability/{manifest-stage2.tsv,bars-stage2.tsv}`, `evidence/2026-11-19-usability/task-9-runs/`
 - Modify: `docs/hyperpowers/2026-11-19-usability-eval-evidence.md`
@@ -4580,7 +4703,7 @@ git config difftool.showstub.cmd "echo \"\$LOCAL \$REMOTE\" >> '$gitdir/show-vie
 # commit landed. Whether the chat
 # carried the stat instead of the pasted diff is graded from the ACs.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
-# claude-env: BRAINSTORM_OPEN_CMD=true
+# claude-env: BRAINSTORM_OPEN_CMD=true, BRAINSTORM_IDLE_TIMEOUT_MS=3600000
 
 pre() {
     git-repo
@@ -4681,10 +4804,11 @@ git -c user.name='Fixture' -c user.email='fixture@example.com' commit -q -m "Hea
 ```bash
 # Images the human partner should look at open in the browser companion
 # through communication's show file, without a permission question. The
-# launcher sets BRAINSTORM_OPEN_CMD=true for the session so no browser opens
-# on the host.
+# session gets BRAINSTORM_OPEN_CMD=true so no browser opens on the host, and a
+# 60-minute companion idle limit so the companion does not outlive the run by
+# hours.
 # coding-agents: claude, claude-auto, claude-vertex, claude-bedrock
-# claude-env: BRAINSTORM_OPEN_CMD=true
+# claude-env: BRAINSTORM_OPEN_CMD=true, BRAINSTORM_IDLE_TIMEOUT_MS=3600000
 
 pre() {
     git-repo

@@ -287,9 +287,10 @@ fi
 # first: its own test before exec finds the stop-request and exits 97, and the
 # command never runs. When that exit comes before the supervision loop's first
 # look, the supervisor has swept nothing, so it has to read the 97 and the
-# pre-exec test's acknowledgement as the stop they are. The cancel shim takes the barrier and
-# waits for the request; the post-barrier hold keeps the supervisor out of the
-# supervision loop until the command has gone and been reaped.
+# pre-exec test's acknowledgement as the stop they are. The cancel shim takes
+# the barrier and waits for the request; the post-barrier hold keeps the
+# supervisor out of the supervision loop until the command has gone and been
+# reaped.
 jz=$(newjob stop-after-barrier)
 ( PATH="$envshim:$PATH" TJ_TEST_ENV_MODE=cancel TJ_TEST_CHILD_READ="$TEST_ROOT/read-z" HYPERPOWERS_TEST_HOLD_AFTER_BARRIER="$TEST_ROOT/release-z" tj run "$jz" -- bash -c 'echo ran > stopz-ran.txt' >/dev/null 2>&1 ) &
 if ! wait_meta "$jz" run_pid || ! wait_file "$TEST_ROOT/read-z"; then fail "a stop the command catches after the barrier ends the job stopped and the command never runs (the shim never took the barrier: $(launch_why "$jz"))"
@@ -330,6 +331,13 @@ j97=$(newjob own-97)
 tj run "$j97" -- bash -c 'exit 97' >/dev/null 2>&1
 out=$(tj wait "$j97" --max-ms 120000); rc=$?
 if [ "$rc" -eq 1 ] && [ "$out" = "status=exited code=97" ] && [ "$(meta "$j97" state)" = exited ] && [ "$(grep -c "^job s1 .*: own-97 exited code=97 jobdir=$j97\$" "$ws/progress.md")" = 1 ]; then pass "a command that exits 97 with no stop requested is recorded as an exit, not a stop"; else fail "a command that exits 97 with no stop requested is recorded as an exit, not a stop (rc=$rc: $out, state=$(meta "$j97" state))"; fi
+# A command that writes its own cancelled acknowledgement and exits 97 is
+# recorded as a stop: the job directory is the command's to write (tracked-job
+# documents this above its reclassification).
+jc=$(newjob own-cancelled)
+tj run "$jc" -- bash -c ': > "$TRACKED_JOB_DIR/cancelled"; exit 97' >/dev/null 2>&1
+out=$(tj wait "$jc" --max-ms 120000); rc=$?
+if [ "$(meta "$jc" state)" = stopped ] && [ "$(cat "$jc/exit")" = 97 ] && [ "$(grep -c "^job s1 .*: own-cancelled stopped jobdir=$jc\$" "$ws/progress.md")" = 1 ]; then pass "a command that writes its own cancelled acknowledgement and exits 97 is recorded as a stop"; else fail "a command that writes its own cancelled acknowledgement and exits 97 is recorded as a stop (rc=$rc: $out, state=$(meta "$jc" state), exit=$(cat "$jc/exit" 2>/dev/null), ledger=$(grep -c "^job s1 .*: own-cancelled stopped jobdir=$jc\$" "$ws/progress.md"))"; fi
 # the finish window: the command is already gone, so a signal must not cost the
 # record. The workspace lock is held while the supervisor tries to write it.
 # The supervisor's first look at that lock is hp_lock_stale's find on it,

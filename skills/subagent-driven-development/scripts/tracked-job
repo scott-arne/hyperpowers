@@ -419,6 +419,12 @@ cmd_run() {
   # its next look, and reach the command before the supervisor sweeps, so
   # nothing above marked the job stopped. The acknowledgement decides, not the
   # request: a request can land after the command ran and exited 97 itself.
+  # The job directory's control files are the command's to write as well: it
+  # runs with TRACKED_JOB_DIR, so a command that writes cancelled and then
+  # exits 97 is recorded as stopped. That is accepted. The command can as well
+  # write stop-request, which the supervision loop honours, or rewrite
+  # meta.json; the supervisor does not defend its record against its own
+  # command.
   if [ "$code" -eq 97 ] && [ "$RUN_STOPPED" -eq 0 ] && [ -e "$dir/cancelled" ]; then RUN_STOPPED=1; fi
   finish_run "$code"
 }

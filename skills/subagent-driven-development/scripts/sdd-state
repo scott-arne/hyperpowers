@@ -1682,9 +1682,13 @@ open_claims() {
 # renameSync as restore_removed_copy's takeover publishes, which refuses a
 # non-empty directory, a file or a link that took the path after the check:
 # the copy never nests, nothing is moved back out, and a refused copy stays
-# at its tomb, named, for a human to merge. An empty directory that appeared
-# there is replaced, which loses nothing. 0 when the copy is back, 1 when it
-# stays at its tomb.
+# at its tomb, named, for a human to merge. A writer that takes the path in
+# that window is not moved aside for a second try: a finish restoring an
+# interrupted removal's copy would then go on and finish the plan with that
+# writer's files set aside outside the receipt, where the refusal stops it
+# until a human settles the copy. An empty directory that appeared there is
+# replaced, which loses nothing. 0 when the copy is back, 1 when it stays at
+# its tomb.
 restore_tomb() {
   local dir=$1 tomb=$2 aside="$1.reappeared-$$" rc=0
   if [ -e "$dir" ] || [ -L "$dir" ]; then
@@ -2840,7 +2844,8 @@ amend_refresh_one() {
   amend_settle_asides "$w" "$2" "$3" "$e" || return 1
   if [ "${e#* }" = "$(git -C "$w" rev-parse -q --verify "$3:$rel" 2>/dev/null)" ]; then
     amend_wt_plan_clean "$w" || { amend_refresh_differs "$w"; return 1; }
-    # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-new-index-before-read-tree
+    # Test seam:
+    # HYPERPOWERS_TEST_WRITER_AT=amend-refresh-new-index-before-read-tree
     # deletes the plan file between the clean check and read-tree, once.
     case "${HYPERPOWERS_TEST_WRITER_AT:-}" in amend-refresh-new-index-before-read-tree) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; rm -f "$p"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
     git -C "$w" read-tree -m -u "$2" "$3" || { amend_refresh_settle "$w"; return 1; }
@@ -2854,12 +2859,12 @@ amend_refresh_one() {
   # The copy is journaled before the rename, so a crash after it leaves a
   # name for the retry to find.
   amend_journal_add "$w" "$aside" || { rm -f "$aside"; echo "sdd-state: the plan ref $ref carries the amendment, but the worktree $w could not be refreshed to it: the refresh journal could not be written; run the same amend again" >&2; return 1; }
-  # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:<delete|chmod|unlink>
-  # deletes the plan file, flips its executable bit, sets the plan's
-  # user-immutable flag with BSD chflags (uchg), replaces a symbolic link
-  # with a regular file holding its target text, or turns the reserved
-  # aside name into an empty directory (dir), a directory holding a file
-  # named like the plan (dirfull), a link to a directory beside it
+  # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:<act>
+  # deletes the plan file (delete), flips its executable bit (chmod), sets
+  # its user-immutable flag with BSD chflags (uchg), replaces a symbolic
+  # link with a regular file holding its target text (unlink), or turns the
+  # reserved aside name into an empty directory (dir), a directory holding
+  # a file named like the plan (dirfull), a link to a directory beside it
   # (dirlink), or a link to one outside the worktree that holds such a
   # file (linkext), right before the rename aside, once.
   case "${HYPERPOWERS_TEST_WRITER_AT:-}" in

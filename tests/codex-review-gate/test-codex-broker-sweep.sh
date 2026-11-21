@@ -397,6 +397,12 @@ echo "Unreferenced retirement re-checks the inventory at the moment of decision"
 # decision, exactly where a re-read has to look. `unref` stands in for a pid
 # whose age cannot be read at all, and `starting` is the control that a genuine
 # leak is still retired.
+# The stub also reports `young` as one second old. It is the last pid on the
+# list, so its real age at the decision is however long the sweep took to get
+# there: two retirements and a stub launch for every ps call before it, which
+# on a slow host is well past the ten-second window. That measures the host,
+# not the fence. The padded-window block below is the one that reads a real
+# young broker's real age.
 state_race="$T/state-race"
 cp -R "$state_clean" "$state_race"
 # This is the one block whose inventory is complete AND whose retirement is
@@ -415,6 +421,7 @@ case " \$* " in
     printf '{"endpoint":"unix:%s/late.sock","pid":%s,"sessionDir":"%s"}\n' "$T" "$late_pid" "$T" \
       > "$state_race/late-aaaaaaaaaaaaaaaa/broker.json" ;;
   *" etime= "*" $unref_pid "*) exit 1 ;;
+  *" etime= "*" $young_pid "*) echo "00:01"; exit 0 ;;
 esac
 exec /bin/ps "\$@"
 PSEOF

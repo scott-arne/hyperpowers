@@ -23,6 +23,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/sdd-common.sh"
 GRACE=${TRACKED_JOB_GRACE_S:-5}
 STOP_WAIT=${TRACKED_JOB_STOP_WAIT_S:-10}
+# The longest the supervisor waits for a live child to open the launch barrier.
+BARRIER_WAIT=${TRACKED_JOB_BARRIER_S:-120}
 # The proc tree the identity fence is read from; a test supplies one on a host
 # that has none. Where it exists it is the only reader used, so a supplied
 # tree is never mixed with readings of the live host.
@@ -282,12 +284,24 @@ abort_launch() { # <reason>
   # metadata goes first and the launch lock last, so a retry that races this
   # abort never finds a directory that is only half cleaned.
   meta_set "$RUN_DIR" "state=allocated" "launch_error=$1 at $(utc_ms)" >/dev/null 2>&1
-  rm -f "$RUN_DIR/go" "$RUN_DIR/stop-request" 2>/dev/null
+  rm -f "$RUN_DIR/go" "$RUN_DIR/stop-request" "$RUN_DIR/cancelled" 2>/dev/null
   rmdir "$RUN_DIR/launch.lock" 2>/dev/null
   echo "status=error"; exit 2
 }
+# cancel_launch: conclude, as a stop, a launch that a stop reached before the
+# supervision loop. The stop before the barrier and the stop during the
+# barrier wait share it so that both end the job the same way. finish_run
+# returns rather than exits, so each caller then returns from cmd_run itself.
+cancel_launch() {
+  local code
+  trap '' TERM INT HUP
+  stop_group
+  rm -f "$RUN_DIR/go"
+  wait "$RUN_PID"; code=$?
+  finish_run "$code"
+}
 cmd_run() {
-  local dir cmd_json i t code
+  local dir cmd_json t code end gone_by
   [ $# -ge 3 ] && [ "$2" = "--" ] || usage
   dir=$1; shift 2
   job_dir_ok "$dir" || { echo "status=error"; exit 2; }
@@ -312,7 +326,7 @@ cmd_run() {
   # was aborted earlier, not a cancellation of this one. This launch's own
   # cancellation arrives through the trap below, which writes a fresh marker;
   # a signal that landed before it is still held in the flag.
-  rm -f "$dir/stop-request" 2>/dev/null
+  rm -f "$dir/stop-request" "$dir/cancelled" 2>/dev/null
   trap 'RUN_PENDING_STOP=1; { : > "$RUN_DIR/stop-request"; } 2>/dev/null' TERM INT HUP
   rm -f "$dir/go" 2>/dev/null
   mkfifo "$dir/go" 2>/dev/null || abort_launch "the launch barrier could not be created"
@@ -322,7 +336,7 @@ cmd_run() {
   # stop that arrives while the barrier is opening still catches it. The gap
   # left is the one between that test and exec, which the group sweep covers:
   # by then the command is running and a stop is a stop, not a cancellation.
-  ( exec env "TRACKED_JOB_DIR=$dir" bash -c 'read -r _ < "$0/go" || exit 97; if [ -e "$0/stop-request" ]; then exit 97; fi; exec "$@"' "$dir" "$@" ) >> "$dir/out.log" 2>&1 &
+  ( exec env "TRACKED_JOB_DIR=$dir" bash -c 'read -r _ < "$0/go" || exit 97; if [ -e "$0/stop-request" ]; then : > "$0/cancelled"; exit 97; fi; exec "$@"' "$dir" "$@" ) >> "$dir/out.log" 2>&1 &
   RUN_PID=$!; RUN_PGID=$RUN_PID
   set +m
   cmd_json=$(node -e 'process.stdout.write(JSON.stringify(process.argv.slice(1)))' "$@")
@@ -332,7 +346,7 @@ cmd_run() {
   # Test seam: hold the launch open here, metadata published and the command
   # still blocked, so a test can place a signal inside the launch window.
   if [ -n "${HYPERPOWERS_TEST_HOLD_BEFORE_BARRIER:-}" ]; then
-    i=0; while [ "$i" -lt 100 ] && [ ! -e "$HYPERPOWERS_TEST_HOLD_BEFORE_BARRIER" ]; do sleep 0.1; i=$((i + 1)); done
+    end=$((SECONDS + 120)); while [ "$SECONDS" -lt "$end" ] && [ ! -e "$HYPERPOWERS_TEST_HOLD_BEFORE_BARRIER" ]; do sleep 0.1; done
   fi
   # A stop that arrived during the launch is honoured before the command is
   # released: the child is still blocked reading the barrier, so sweeping its
@@ -342,22 +356,51 @@ cmd_run() {
   # The job is already running in meta.json, so it concludes exactly as a stop
   # during supervision does.
   if [ "$RUN_PENDING_STOP" -ne 0 ] || [ -e "$dir/stop-request" ]; then
-    trap '' TERM INT HUP
-    stop_group
-    rm -f "$dir/go"
-    wait "$RUN_PID"; code=$?
-    finish_run "$code"
+    cancel_launch
     return 0
   fi
-  # Open the barrier: the child is blocked in read on the FIFO. A writer that
-  # cannot open within five seconds means the child died before reading.
+  # Open the barrier. The writer's open returns once the child has the FIFO
+  # open for reading, and on a loaded host the child can take longer than any
+  # fixed window to get there, so the writer is waited for as long as the
+  # child lives. A child that exits with the writer still out never read the
+  # barrier, unless the writer had already got through its open and was only
+  # descheduled before exiting; such a writer finishes at once, so it gets
+  # at least five more seconds before the launch is called not taken.
+  # BARRIER_WAIT only ends a launch whose child neither reads nor exits.
   ( printf 'go\n' > "$dir/go" ) & t=$!
-  i=0; while [ "$i" -lt 50 ] && kill -0 "$t" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+  end=$((SECONDS + BARRIER_WAIT)); gone_by=""
+  while kill -0 "$t" 2>/dev/null; do
+    # A stop while the writer is still out cancels the launch here through
+    # cancel_launch, as one before the barrier does above: waiting out a slow
+    # start, or the grace after the child's death, would leave the stop to
+    # time out. Whether or not the child read the barrier, sweeping its group
+    # now ends the job as a stop. The writer is killed and reaped first, so
+    # nothing is left blocked on the FIFO once the supervisor has gone. This
+    # test runs on every pass, so the last one before an abort is only the
+    # few lines below it away; abort_launch ignores signals first.
+    if [ "$RUN_PENDING_STOP" -ne 0 ] || [ -e "$dir/stop-request" ]; then
+      kill -KILL "$t" 2>/dev/null; wait "$t" 2>/dev/null
+      cancel_launch
+      return 0
+    fi
+    if alive "$RUN_PID"; then
+      [ "$SECONDS" -lt "$end" ] || break
+    else
+      [ -n "$gone_by" ] || gone_by=$((SECONDS + 6))
+      [ "$SECONDS" -lt "$gone_by" ] || break
+    fi
+    sleep 0.1
+  done
   if kill -0 "$t" 2>/dev/null; then kill -KILL "$t" 2>/dev/null; abort_launch "barrier not taken"; fi
   # Only the barrier goes here: the command is about to test for a
   # stop-request the trap may just have written, and removing it now would
   # race that test.
   rm -f "$dir/go"
+  # Test seam: hold the supervisor past the barrier and before the supervision
+  # loop's first look, so a test can make the command conclude in that gap.
+  if [ -n "${HYPERPOWERS_TEST_HOLD_AFTER_BARRIER:-}" ]; then
+    end=$((SECONDS + 120)); while [ "$SECONDS" -lt "$end" ] && [ ! -e "$HYPERPOWERS_TEST_HOLD_AFTER_BARRIER" ]; do sleep 0.1; done
+  fi
   trap 'stop_group' TERM INT HUP
   [ "$RUN_PENDING_STOP" -eq 0 ] || stop_group
   while alive "$RUN_PID"; do
@@ -370,6 +413,19 @@ cmd_run() {
   # three are ignored across the finish, which the supervisor exits right
   # after. (conclude keeps them ignored under hp_lock's own traps.)
   trap '' TERM INT HUP
+  # The command's last test before exec exits 97 on a standing stop-request,
+  # without running, and records that in cancelled first. A stop can land after
+  # the barrier loop's last test, or between the supervision loop's test and
+  # its next look, and reach the command before the supervisor sweeps, so
+  # nothing above marked the job stopped. The acknowledgement decides, not the
+  # request: a request can land after the command ran and exited 97 itself.
+  # The job directory's control files are the command's to write as well: it
+  # runs with TRACKED_JOB_DIR, so a command that writes cancelled and then
+  # exits 97 is recorded as stopped. That is accepted. The command can as well
+  # write stop-request, which the supervision loop honours, or rewrite
+  # meta.json; the supervisor does not defend its record against its own
+  # command.
+  if [ "$code" -eq 97 ] && [ "$RUN_STOPPED" -eq 0 ] && [ -e "$dir/cancelled" ]; then RUN_STOPPED=1; fi
   finish_run "$code"
 }
 

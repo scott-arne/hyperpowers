@@ -593,6 +593,9 @@ hp_lock_at() { # <lock-dir>
       echo "$HP_PROG: lock held: $(hp_lock_owner_text "$lock" | tr '\n' ' ')" >&2
       return 2
     fi
+    # Test seam: record that this call took a wait step, so a test can tell a
+    # caller that blocked from one that merely ran late. Unset, it does nothing.
+    [ -z "${HYPERPOWERS_TEST_LOCK_WAITED:-}" ] || : > "$HYPERPOWERS_TEST_LOCK_WAITED"
     sleep 0.2
     waited=$((waited + 1))
   done
@@ -817,9 +820,10 @@ hp_refuse_tip() {
 # <dir>: the state checkout's ignore rules. Everything here is regenerable
 # or local to one host, so the branch carries none of it. A job's scratch is
 # the last group: out.log can be large, go is a FIFO git cannot index at
-# all, and the launch lock and the stop request are live signalling.
+# all, and the launch lock, the stop request and the cancelled acknowledgement
+# are live signalling.
 hp_write_ignore() { # <dir>
-  printf '%s\n' '# Regenerable on any host: briefs come from task-brief, packages from review-package.' 'plans/*/task-*-brief.md' 'plans/*/review-*.diff' '# A copy an import left beside an entry it could not install: local to that host, for a human to merge.' 'plans/*/*.from-import' '# Job scratch (tracked-job): the record is meta.json and exit.' 'plans/*/jobs/*/out.log' 'plans/*/jobs/*/go' 'plans/*/jobs/*/launch.lock' 'plans/*/jobs/*/stop-request' > "$1/.gitignore"
+  printf '%s\n' '# Regenerable on any host: briefs come from task-brief, packages from review-package.' 'plans/*/task-*-brief.md' 'plans/*/review-*.diff' '# A copy an import left beside an entry it could not install: local to that host, for a human to merge.' 'plans/*/*.from-import' '# Job scratch (tracked-job): the record is meta.json and exit.' 'plans/*/jobs/*/out.log' 'plans/*/jobs/*/go' 'plans/*/jobs/*/launch.lock' 'plans/*/jobs/*/stop-request' 'plans/*/jobs/*/cancelled' > "$1/.gitignore"
 }
 
 # <checkout>: a checkout an older plugin created carries that plugin's
@@ -829,7 +833,7 @@ hp_write_ignore() { # <dir>
 # tree's .gitignore, and the branch takes the lines from whichever host
 # creates it.
 hp_refresh_ignore() { # <checkout>
-  grep -q 'plans/\*/jobs/\*/out.log' "$1/.gitignore" 2>/dev/null || hp_write_ignore "$1"
+  grep -q 'plans/\*/jobs/\*/cancelled' "$1/.gitignore" 2>/dev/null || hp_write_ignore "$1"
 }
 
 hp_write_root_files() { # <dir>

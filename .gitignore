@@ -14,3 +14,4 @@ dist/
 # plugin, so the whole directory is ignored here.
 evals/
 docs/site/_build/
+.gitignore.tmp__

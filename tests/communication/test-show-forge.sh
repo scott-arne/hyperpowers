@@ -4,10 +4,13 @@
 # positive control proves the harness sees a forgery: the same script as an
 # ordinary screen does write the event. Then the page shown through
 # `show file` must leave the events file without it, and the same wrapper
-# with its sandbox attribute removed must write it, which proves Chrome
-# rendered the frame and ran its script. Needs a headless Chrome and a real
-# companion server; prints SKIP when Chrome cannot start (in a sandbox, for
-# one).
+# with its sandbox attribute removed must write it, which proves Chrome runs
+# such a frame's script within the time allowed. The shown page also loads
+# an image from a marker listener on another port: a sandboxed frame runs no
+# script but still loads images, so the request proves that frame rendered
+# in that visit, and its absence fails the test rather than passing it.
+# Needs a headless Chrome and a real companion server; prints SKIP when
+# Chrome cannot start (in a sandbox, for one).
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -22,6 +25,7 @@ SESSION=""
 cleanup() {
   [ -z "$SESSION" ] || bash "$BS/stop-server.sh" "$SESSION" >/dev/null 2>&1
   [ -z "${CPID:-}" ] || kill "$CPID" 2>/dev/null
+  [ -z "${MPID:-}" ] || kill "$MPID" 2>/dev/null
   rm -rf "$T"
 }
 trap cleanup EXIT
@@ -47,18 +51,30 @@ load() {
   kill "$CPID" 2>/dev/null; wait "$CPID" 2>/dev/null; CPID=""
 }
 
-# visit <url>: headless Chrome keeps the page open in real time for up to 8
-# seconds, and stops early once state/events holds the forged choice. load's
-# virtual time runs out before a frame's WebSocket connects, so a frame that
-# could forge would still leave no event there; the frame checks use this.
+# visit <url> <marker path>: headless Chrome keeps the page open in real
+# time for up to 8 seconds, and stops early once state/events holds the
+# forged choice and the marker listener has seen the path. load's virtual
+# time runs out before a frame's WebSocket connects, so a frame that could
+# forge would still leave no event there; the frame checks use this.
+# Headless Chrome given only a URL runs until it is stopped, so an exit of
+# its own fails the test: the page may never have run.
 visit() {
+  local exited="" st
+  : > "$T/marker.log"
   HOME="$REAL_HOME" "$CHROME" --headless=new --disable-gpu --no-first-run --user-data-dir="$T/chrome" "$1" >/dev/null 2>"$T/chrome.err" &
   CPID=$!
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
-    grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null && break
+    kill -0 "$CPID" 2>/dev/null || { exited=yes; break; }
+    grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null && grep -qxF "$2" "$T/marker.log" && break
     sleep 0.5
   done
-  kill "$CPID" 2>/dev/null; wait "$CPID" 2>/dev/null; CPID=""
+  if [ -n "$exited" ]; then
+    wait "$CPID"; st=$?
+    fail "Chrome exited on its own (status $st) during the visit for $2 ($(head -c 200 "$T/chrome.err"))"
+  else
+    kill "$CPID" 2>/dev/null; wait "$CPID" 2>/dev/null
+  fi
+  CPID=""
 }
 
 # Find a Chrome that cannot start before any companion is started. In a
@@ -82,6 +98,27 @@ FORGE='<script>(function () { var ws = new WebSocket("ws://'"$HP"'/"); ws.onopen
 INFO=$(ls "$HOME"/.cache/hyperpowers/show-companion/.hyperpowers/brainstorm/*/state/server-info | head -n 1)
 STATE=$(dirname "$INFO"); SESSION=$(dirname "$STATE"); SCREENS="$SESSION/content"
 
+# The marker listener records each request path. It answers no-store, so a
+# later visit cannot take the image from Chrome's cache without a request.
+node -e '
+const http = require("http"), fs = require("fs");
+const [log, portFile] = process.argv.slice(1);
+const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+const server = http.createServer((req, res) => {
+  fs.appendFileSync(log, req.url + "\n");
+  res.writeHead(200, { "Content-Type": "image/gif", "Cache-Control": "no-store" });
+  res.end(gif);
+});
+server.listen(0, "127.0.0.1", () => fs.writeFileSync(portFile, String(server.address().port)));
+' "$T/marker.log" "$T/marker.port" 2>"$T/marker.err" &
+MPID=$!
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  [ -s "$T/marker.port" ] && break
+  sleep 0.25
+done
+MPORT=$(cat "$T/marker.port" 2>/dev/null)
+[ -n "$MPORT" ] || { fail "the marker listener did not start ($(head -c 200 "$T/marker.err"))"; echo; echo "STATUS: FAILED ($FAILURES)"; exit 1; }
+
 # Positive control: the forging script as an ordinary screen, a second
 # later so its mtime makes it the newest screen.
 sleep 1
@@ -91,7 +128,7 @@ load "$URL"
 if grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null; then pass "positive control: an ordinary screen's script forges a choice"; else fail "positive control: the harness did not see the forged choice"; fi
 rm -f "$STATE/events" "$SCREENS/zz-control.html"
 
-printf '<html><body><p>shown page</p>%s</body></html>\n' "$FORGE" > "$T/evil.html"
+printf '<html><body><p>shown page</p><img src="http://127.0.0.1:%s/marker-shown.gif" alt="">%s</body></html>\n' "$MPORT" "$FORGE" > "$T/evil.html"
 sleep 1
 out=$(bash "$SHOW" file "$T/evil.html" 2>/dev/null)
 WRAP=$(find "$SCREENS" -name 'show-*.html' -newer "$T/evil.html" | head -n 1)
@@ -101,20 +138,29 @@ load "${out#viewer=companion url=}"
 if [ -n "$WRAP" ] && grep -q 'class="show-page"' "$T/dom.html" && grep -q 'shown page' "$T/dom.html"; then pass "the companion served the shown page's wrapper"; else fail "the companion did not serve the shown page's wrapper"; fi
 
 # Control: the same wrapper without its sandbox attribute, as the newest
-# screen. Its frame shares the companion's origin, so its script forges.
-# That proves Chrome renders the frame and runs its script within visit's
-# window, so the check after it tests the sandbox and not a frame that never
-# ran. The control goes first so the check runs on a Chrome already warm.
+# screen, its marker renamed so the request names this copy. Its frame
+# shares the companion's origin, so its script forges. That proves Chrome
+# renders the frame and runs its script within visit's window, so the check
+# after it tests the sandbox and not a frame that never ran. The control
+# goes first so the check runs on a Chrome already warm.
 rm -f "$STATE/events"
 sleep 1
-sed 's/<iframe class="show-page" sandbox /<iframe class="show-page" /' "$WRAP" > "$SCREENS/zz-unsandboxed.html"
-visit "$URL"
+sed -e 's/<iframe class="show-page" sandbox /<iframe class="show-page" /' -e 's/marker-shown/marker-control/' "$WRAP" > "$SCREENS/zz-unsandboxed.html"
+visit "$URL" /marker-control.gif
+if grep -qxF /marker-control.gif "$T/marker.log"; then pass "control: the wrapper without sandbox rendered its frame (marker requested)"; else fail "control: the wrapper without sandbox never requested its marker, so its frame did not render"; fi
 if grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null; then pass "control: the same wrapper without sandbox forges a choice"; else fail "control: the wrapper without sandbox did not forge, so the frame never ran its script"; fi
 
-# The shown page's wrapper is the newest screen again.
+# The shown page's wrapper is the newest screen again. No forged choice
+# counts only when its frame rendered in this visit.
 rm -f "$STATE/events" "$SCREENS/zz-unsandboxed.html"
-visit "$URL"
-if grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null; then fail "a page shown through show file forged a choice"; else pass "a page shown through show file cannot forge a choice"; fi
+visit "$URL" /marker-shown.gif
+if ! grep -qxF /marker-shown.gif "$T/marker.log"; then
+  fail "the shown page's frame never requested its marker, so the absence of a forged choice proves nothing"
+elif grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null; then
+  fail "a page shown through show file forged a choice"
+else
+  pass "a page shown through show file rendered (marker requested) and cannot forge a choice"
+fi
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

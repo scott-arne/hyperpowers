@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start the brainstorm server and output connection info
-# Usage: start-server.sh [--project-dir <path>] [--host <bind-host>] [--url-host <display-host>] [--foreground] [--background] [--no-owner-watch]
+# Usage: start-server.sh [--project-dir <path>] [--host <bind-host>] [--url-host <display-host>] [--foreground] [--background] [--detached-only] [--no-owner-watch]
 #
 # Starts server on a random high port, outputs JSON with URL.
 # Each session gets its own directory to avoid conflicts.
@@ -16,6 +16,11 @@
 #                         after the user approves the visual companion).
 #   --foreground          Run server in the current terminal (no backgrounding).
 #   --background          Force background mode (overrides Codex auto-foreground).
+#   --detached-only       Background mode, but where start-server would
+#                         auto-foreground (CODEX_CI, Windows-like shells),
+#                         print an error and exit 1 without starting (for
+#                         callers that must return at once, such as
+#                         communication's show).
 #   --no-owner-watch      Do not watch the parent process; only the idle timeout
 #                         stops the server (for callers that start it from a
 #                         short-lived script, such as communication's show).
@@ -26,6 +31,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR=""
 FOREGROUND="false"
 FORCE_BACKGROUND="false"
+DETACHED_ONLY="false"
 NO_OWNER_WATCH="false"
 BIND_HOST="127.0.0.1"
 URL_HOST=""
@@ -58,6 +64,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --background|--daemon)
       FORCE_BACKGROUND="true"
+      shift
+      ;;
+    --detached-only)
+      DETACHED_ONLY="true"
       shift
       ;;
     --no-owner-watch)
@@ -101,6 +111,23 @@ is_windows_like_shell() {
   esac
   return 1
 }
+
+# Where detached processes are reaped, a caller that cannot wait on a
+# foreground server gets an error instead: a background start there passes
+# the alive check below and then dies once this script exits. This runs
+# before the session directory is made, so a refusal leaves nothing behind.
+if [[ "$DETACHED_ONLY" == "true" ]]; then
+  if [[ -n "${CODEX_CI:-}" ]]; then
+    echo '{"error": "--detached-only: CODEX_CI is set, and that environment reaps detached processes. Start the server with --foreground in a persistent terminal."}'
+    exit 1
+  fi
+  if is_windows_like_shell; then
+    echo '{"error": "--detached-only: this is a Windows-like shell (Git Bash, MSYS2, Cygwin), which reaps detached processes. Start the server with --foreground in a persistent terminal."}'
+    exit 1
+  fi
+  FOREGROUND="false"
+  FORCE_BACKGROUND="true"
+fi
 
 # Some environments reap detached/background processes. Auto-foreground when detected.
 if [[ -n "${CODEX_CI:-}" && "$FOREGROUND" != "true" && "$FORCE_BACKGROUND" != "true" ]]; then

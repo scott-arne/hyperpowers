@@ -24,7 +24,7 @@ printf 'notes\n' > "$T/work/notes.txt"
 
 run_show "$T/work" file "$T/work/shot one.png"
 if [ "$RC" -eq 0 ] && [ "$OUT" = "viewer=companion url=http://localhost:9/?key=stub-1" ]; then pass "an image opens in a started companion"; else fail "an image opens in a started companion (rc=$RC: $OUT)"; fi
-if grep -qxF -- "--project-dir $HOME/.cache/hyperpowers/show-companion --open --no-owner-watch --background" "$T/start.log"; then pass "the companion starts under its own project directory with --open, --no-owner-watch and --background"; else fail "start arguments ($(cat "$T/start.log"))"; fi
+if grep -qxF -- "--project-dir $HOME/.cache/hyperpowers/show-companion --open --no-owner-watch --detached-only" "$T/start.log"; then pass "the companion starts under its own project directory with --open, --no-owner-watch and --detached-only"; else fail "start arguments ($(cat "$T/start.log"))"; fi
 img=$(find "$COMP/stub-1/content" -name 'show-*-shot_one.png' | head -n 1)
 if [ -n "$img" ] && cmp -s "$img" "$T/work/shot one.png"; then pass "the image is copied into the screen directory under a safe name"; else fail "image copy ($(ls "$COMP/stub-1/content"))"; fi
 screens=$(find "$COMP/stub-1/content" -name 'show-*.html' | wc -l | tr -d ' ')
@@ -48,12 +48,28 @@ if [ "$RC" -eq 3 ] && [ "$OUT" = "viewer=none" ]; then pass "an unsupported type
 OUT=$(cd "$T/work" && PATH="$BIN" HOME="$HOME" SHOW_BRAINSTORM_SCRIPTS="$T/bs" STUB_START_FAIL=1 "$BIN/bash" "$SHOW" file "$T/work/shot one.png" 2>/dev/null); RC=$?
 if [ "$RC" -eq 3 ] && [ "$OUT" = "viewer=none" ]; then pass "a companion that cannot start prints viewer=none, exit 3"; else fail "start failure (rc=$RC: $OUT)"; fi
 
-# Under CODEX_CI start-server runs the server in the foreground unless told
-# --background, and show's command substitution would wait for the server to
-# exit. The stub fails there, so only a --background start gets a companion.
+# Under CODEX_CI detached processes are reaped: a --background start passes
+# start-server's alive check and dies once show returns, and a foreground one
+# never returns. start-server refuses --detached-only there, so show prints
+# viewer=none rather than a URL nothing serves.
 : > "$T/live-urls"
 OUT=$(cd "$T/work" && PATH="$BIN" HOME="$HOME" SHOW_BRAINSTORM_SCRIPTS="$T/bs" CODEX_CI=1 "$BIN/bash" "$SHOW" file "$T/work/shot one.png" 2>/dev/null); RC=$?
-if [ "$RC" -eq 0 ] && [ "$OUT" = "viewer=companion url=http://localhost:9/?key=stub-4" ]; then pass "under CODEX_CI the companion still starts in the background"; else fail "CODEX_CI start (rc=$RC: $OUT)"; fi
+if [ "$RC" -eq 3 ] && [ "$OUT" = "viewer=none" ]; then pass "under CODEX_CI with no live companion show prints viewer=none, exit 3"; else fail "CODEX_CI with no live companion (rc=$RC: $OUT)"; fi
+
+# A started server that does not answer is no companion.
+OUT=$(cd "$T/work" && PATH="$BIN" HOME="$HOME" SHOW_BRAINSTORM_SCRIPTS="$T/bs" STUB_START_DEAD=1 "$BIN/bash" "$SHOW" file "$T/work/shot one.png" 2>/dev/null); RC=$?
+if [ "$RC" -eq 3 ] && [ "$OUT" = "viewer=none" ]; then pass "a started companion that does not answer prints viewer=none, exit 3"; else fail "started companion not answering (rc=$RC: $OUT)"; fi
+
+# Under CODEX_CI a companion that answers (one started with --foreground in a
+# persistent terminal, say) is still reused. The dead sessions are removed so
+# the live one is the newest whatever the clock's resolution.
+rm -rf "${COMP:?}"/*
+run_show "$T/work" file "$T/work/shot one.png"
+live_url=${OUT#viewer=companion url=}
+before=$(wc -l < "$T/start.log" | tr -d ' ')
+OUT=$(cd "$T/work" && PATH="$BIN" HOME="$HOME" SHOW_BRAINSTORM_SCRIPTS="$T/bs" CODEX_CI=1 "$BIN/bash" "$SHOW" file "$T/work/report.html" 2>/dev/null); RC=$?
+after=$(wc -l < "$T/start.log" | tr -d ' ')
+if [ "$RC" -eq 0 ] && [ "$OUT" = "viewer=companion url=$live_url" ] && [ "$before" = "$after" ]; then pass "under CODEX_CI a live companion is reused"; else fail "CODEX_CI reuse (rc=$RC starts $before->$after: $OUT, live $live_url)"; fi
 
 run_show "$T/work" file "$T/work/missing.png"
 if [ "$RC" -eq 2 ]; then pass "a missing file is a usage error"; else fail "missing file (rc=$RC)"; fi

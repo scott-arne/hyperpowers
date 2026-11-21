@@ -29,20 +29,26 @@ make_stub() {
   chmod +x "$BIN/$1"
 }
 
-# make_stub_companion: $T/bs/start-server.sh; STUB_START_FAIL=1 makes it fail.
-# Under CODEX_CI the real script runs the server in the foreground unless
-# --background is passed, and then does not return while the server runs
-# (Git Bash does the same); the stub fails there instead of hanging the test.
+# make_stub_companion: $T/bs/start-server.sh; STUB_START_FAIL=1 makes it fail,
+# and STUB_START_DEAD=1 makes it report a server that no longer answers.
+# Under CODEX_CI it acts as the real script does there: it refuses
+# --detached-only; with --background it starts a server the environment
+# reaps once the script exits; otherwise the real script runs the server in
+# the foreground and does not return, so the stub fails instead of hanging.
 make_stub_companion() {
   mkdir -p "$T/bs"
   cat > "$T/bs/start-server.sh" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "$T/start.log"
 [ "\${STUB_START_FAIL:-0}" = 1 ] && { echo '{"error": "stub failure"}'; exit 1; }
-case " \$* " in
-  *" --background "*) ;;
-  *) [ -n "\${CODEX_CI:-}" ] && { echo '{"error": "stub: foreground mode would not return"}'; exit 1; } ;;
-esac
+dead=\${STUB_START_DEAD:-0}
+if [ -n "\${CODEX_CI:-}" ]; then
+  case " \$* " in
+    *" --detached-only "*) echo '{"error": "stub: --detached-only refused under CODEX_CI"}'; exit 1 ;;
+    *" --background "*) dead=1 ;;
+    *) echo '{"error": "stub: foreground mode would not return"}'; exit 1 ;;
+  esac
+fi
 pd=""
 while [ \$# -gt 0 ]; do case "\$1" in --project-dir) pd=\$2; shift 2 ;; *) shift ;; esac; done
 n=\$(wc -l < "$T/start.log" | tr -d ' ')
@@ -50,7 +56,7 @@ s="\$pd/.hyperpowers/brainstorm/stub-\$n"; mkdir -p "\$s/content" "\$s/state"
 url="http://localhost:9/?key=stub-\$n"
 line="{\"type\":\"server-started\",\"url\":\"\$url\",\"screen_dir\":\"\$s/content\",\"state_dir\":\"\$s/state\"}"
 printf '%s\n' "\$line" > "\$s/state/server-info"
-printf '%s\n' "\$url" >> "$T/live-urls"
+[ "\$dead" = 1 ] || printf '%s\n' "\$url" >> "$T/live-urls"
 printf '%s\n' "\$line"
 EOF
   chmod +x "$T/bs/start-server.sh"

@@ -392,6 +392,11 @@ cmd_register() {
   same_repo=0; [ "$(hp_key "$code")" = "$(hp_key "$REPO")" ] && same_repo=1
   if [ "$(git -C "$code" rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then echo "status=shallow-source repo=code"; return 12; fi
   if [ "$same_repo" -eq 0 ] && [ "$(git -C "$REPO" rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then echo "status=shallow-source repo=plan"; return 12; fi
+  # cur above and plan_root here are read from the plan checkout's HEAD
+  # before the lock, on purpose: the sdd lock does not hold that checkout
+  # still (git switch takes no sdd lock), so reading them under it would
+  # close nothing. A checkout switched to an unrelated history while it
+  # registers can record a stale plan root; this is a known limit.
   plan_root=$(root_of "$REPO")
   hp_lock_pair "$PLAN_DIR" "$code" || return 2
   recover_apply || { hp_unlock; echo "status=error"; return 2; }
@@ -411,6 +416,9 @@ cmd_register() {
   # rewritten in between would record the checkout's root or a stale one. A
   # missing branch falls back to the checkout's HEAD for the comparison of a
   # re-registration; a first registration refuses it below.
+  # root_of walks the history back to its root commits, here under both
+  # locks; in a very large repository without a commit-graph that holds the
+  # locks longer, a cost accepted for reading the branch once, under them.
   int_head=$(git -C "$code" rev-parse -q --verify "refs/heads/$integration^{commit}" 2>/dev/null)
   if [ -n "$int_head" ]; then code_root=$(root_of "$code" "$int_head"); else code_root=$(root_of "$code"); fi
   # The closing check comes first: a branch being torn down admits nothing,
@@ -2225,10 +2233,13 @@ cmd_lease() {
   hp_unlock; echo "status=closing"
 }
 
-# <repo> <full refname> -> the commit a direct ref names, from one read of
-# the ref, so its symbolic status and its value cannot come from two
-# moments. 3 when the ref is symbolic, 1 when it does not exist or names no
-# commit (a symbolic ref whose target is missing is not listed at all).
+# <repo> <full refname> -> the commit a direct ref names, from one
+# for-each-ref call, so its symbolic status and its value come from one git
+# process rather than two commands. Older git versions may resolve a
+# symbolic ref a second time inside that process to fill %(symref); that
+# window lies inside one git process, and this accepts it. 3 when the ref
+# is symbolic, 1 when it does not exist or names no commit (a symbolic ref
+# whose target is missing is not listed at all).
 # for-each-ref matches its pattern as a prefix up to a slash, so the line is
 # picked by exact refname; the object id is peeled afterwards, a read of the
 # object and not of the ref.
@@ -2411,6 +2422,12 @@ $2"; shift 2 ;;
     # a symbolic ref is refused here: amend would otherwise move the branch
     # it names, which no plan line registered. Checked on every attempt, as
     # another writer can make it one between attempts.
+    # The overlap scan above judged the records against pref, and P is read
+    # again here: a rewrite of the plan ref to a commit that keeps the plan
+    # blob but drops a leftover record's commit, made between the two reads,
+    # would let that record's acceptances stand. Only a writer that moves
+    # the plan ref outside sdd-state while amend holds the plan lock can do
+    # that; this is a known limit.
     P=$(direct_ref_commit "$REPO" "refs/heads/$ref"); rc=$?
     case "$rc" in
       0) ;;
@@ -2717,8 +2734,14 @@ amend_old_entry() {
 #     both paths are named.
 # A journaled name that has become a directory (not a link to one, which is
 # never followed) is settled through the plan file inside it when there is
-# one, and the directory itself is left alone. A crash between the restore's hard link and its removal
-# leaves two names for one file; the aside name is then removed.
+# one, and the directory itself is left alone. A crash between the
+# restore's hard link and its removal leaves two names for one file; the
+# aside name is then removed.
+# A journaled name that is a symbolic link is linked back as the plan when
+# the plan path is empty, whatever it points to, a directory included.
+# Reaching that takes a crash and then two outside actions, one replacing
+# the aside with a link and one deleting the plan; this accepts it as a
+# known limit, and what comes back is the link that stood at the aside.
 # An empty regular file beside a present plan is a reservation the crash cut
 # off before the rename, and is removed.
 amend_settle_asides() {
@@ -2765,9 +2788,16 @@ amend_settle_asides() {
 # meanwhile fails the rename, and an edit fails the check. A failure moves
 # the copy back with a hard link, which never replaces a file created at the
 # path meanwhile; when one was, both are named. ln -P links a symbolic link
-# itself, so a link comes back with its target byte for byte. A worktree whose index
-# already holds the new plan (an earlier refresh that a crash cut short)
-# needs no write, and is checked and updated in place.
+# itself, so a link comes back with its target byte for byte. A worktree
+# whose index already holds the new plan (an earlier refresh that a crash
+# cut short) needs no write, and is checked and updated in place.
+# A directory, or a link to one, that another process puts at the plan
+# path while the copy is aside receives the copy inside it under the
+# aside's random name when the hard link goes back, and no message names
+# it; nothing is overwritten. No single portable call links a symbolic
+# link itself and refuses a directory at the destination (BSD ln has no
+# -T, and node's linkSync follows a link on macOS), so this is a known
+# limit.
 amend_refresh_one() {
   local w=$1 p="$1/$rel" e aside why lt
   e=$(amend_wt_index "$w")
@@ -2775,9 +2805,9 @@ amend_refresh_one() {
   amend_settle_asides "$w" "$2" "$3" "$e" || return 1
   if [ "${e#* }" = "$(git -C "$w" rev-parse -q --verify "$3:$rel" 2>/dev/null)" ]; then
     amend_wt_plan_clean "$w" || { amend_refresh_differs "$w"; return 1; }
-      # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-new-index-before-read-tree
-      # deletes the plan file between the clean check and read-tree, once.
-      case "${HYPERPOWERS_TEST_WRITER_AT:-}" in amend-refresh-new-index-before-read-tree) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; rm -f "$p"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
+    # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-new-index-before-read-tree
+    # deletes the plan file between the clean check and read-tree, once.
+    case "${HYPERPOWERS_TEST_WRITER_AT:-}" in amend-refresh-new-index-before-read-tree) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; rm -f "$p"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
     git -C "$w" read-tree -m -u "$2" "$3" || { amend_refresh_settle "$w"; return 1; }
     # With the index already at the new plan, git keeps the index as it is
     # whatever the file looks like, so a deletion in the interval would
@@ -2789,27 +2819,27 @@ amend_refresh_one() {
   # The copy is journaled before the rename, so a crash after it leaves a
   # name for the retry to find.
   amend_journal_add "$w" "$aside" || { rm -f "$aside"; echo "sdd-state: the plan ref $ref carries the amendment, but the worktree $w could not be refreshed to it: the refresh journal could not be written; run the same amend again" >&2; return 1; }
-      # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:<delete|chmod|unlink>
-      # deletes the plan file, flips its executable bit, replaces a
-      # symbolic link with a regular file holding its target text, or turns
-      # the reserved aside name into an empty directory (dir), a directory
-      # holding a file named like the plan (dirfull), a link to a directory
-      # beside it (dirlink), or a link to one outside the worktree that
-      # holds such a file (linkext), right before the rename aside, once.
-      case "${HYPERPOWERS_TEST_WRITER_AT:-}" in
-        amend-refresh-before-rename:*)
-          [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"
-          case "${HYPERPOWERS_TEST_WRITER_AT#amend-refresh-before-rename:}" in
-            delete) rm -f "$w/$rel" ;;
-            chmod) if [ -x "$w/$rel" ]; then chmod -x "$w/$rel"; else chmod +x "$w/$rel"; fi ;;
-            unlink) lt=$(readlink "$w/$rel"); rm -f "$w/$rel"; printf '%s' "$lt" > "$w/$rel" ;;
-            dir) rm -f "$aside"; mkdir "$aside" ;;
-            dirlink) rm -f "$aside"; mkdir "$(dirname "$aside")/racer"; ln -s racer "$aside" ;;
-            dirfull) rm -f "$aside"; mkdir "$aside"; printf 'racer content\n' > "$aside/$(basename "$w/$rel")" ;;
-            linkext) rm -f "$aside"; mkdir "$w.outside"; printf 'outside content\n' > "$w.outside/$(basename "$w/$rel")"; ln -s "$w.outside" "$aside" ;;
-          esac
-          HYPERPOWERS_TEST_WRITER_AT="" ;;
+  # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:<delete|chmod|unlink>
+  # deletes the plan file, flips its executable bit, replaces a
+  # symbolic link with a regular file holding its target text, or turns
+  # the reserved aside name into an empty directory (dir), a directory
+  # holding a file named like the plan (dirfull), a link to a directory
+  # beside it (dirlink), or a link to one outside the worktree that
+  # holds such a file (linkext), right before the rename aside, once.
+  case "${HYPERPOWERS_TEST_WRITER_AT:-}" in
+    amend-refresh-before-rename:*)
+      [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"
+      case "${HYPERPOWERS_TEST_WRITER_AT#amend-refresh-before-rename:}" in
+        delete) rm -f "$w/$rel" ;;
+        chmod) if [ -x "$w/$rel" ]; then chmod -x "$w/$rel"; else chmod +x "$w/$rel"; fi ;;
+        unlink) lt=$(readlink "$w/$rel"); rm -f "$w/$rel"; printf '%s' "$lt" > "$w/$rel" ;;
+        dir) rm -f "$aside"; mkdir "$aside" ;;
+        dirlink) rm -f "$aside"; mkdir "$(dirname "$aside")/racer"; ln -s racer "$aside" ;;
+        dirfull) rm -f "$aside"; mkdir "$aside"; printf 'racer content\n' > "$aside/$(basename "$w/$rel")" ;;
+        linkext) rm -f "$aside"; mkdir "$w.outside"; printf 'outside content\n' > "$w.outside/$(basename "$w/$rel")"; ln -s "$w.outside" "$aside" ;;
       esac
+      HYPERPOWERS_TEST_WRITER_AT="" ;;
+  esac
   # One exact rename(2): it replaces a file or a link at the aside name (the
   # link itself, never what it points to) and fails on a directory, where mv
   # would move the plan inside it and could overwrite a file of that name.
@@ -2824,18 +2854,18 @@ amend_refresh_one() {
     fi
     amend_refresh_differs "$w"; return 1
   fi
-      # Test seam: HYPERPOWERS_TEST_CRASH_AT=amend-refresh-after-aside stops
-      # the call right after the rename aside.
-      if [ "${HYPERPOWERS_TEST_CRASH_AT:-}" = amend-refresh-after-aside ]; then [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; hp_unlock; exit 99; fi
-      # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-after-rename
-      # creates a file at the plan path right after the rename aside, once.
-      case "${HYPERPOWERS_TEST_WRITER_AT:-}" in amend-refresh-after-rename) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; printf 'created during the refresh\n' > "$w/$rel"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
+  # Test seam: HYPERPOWERS_TEST_CRASH_AT=amend-refresh-after-aside stops
+  # the call right after the rename aside.
+  if [ "${HYPERPOWERS_TEST_CRASH_AT:-}" = amend-refresh-after-aside ]; then [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; hp_unlock; exit 99; fi
+  # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-after-rename
+  # creates a file at the plan path right after the rename aside, once.
+  case "${HYPERPOWERS_TEST_WRITER_AT:-}" in amend-refresh-after-rename) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; printf 'created during the refresh\n' > "$w/$rel"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
   why=differs
   if amend_aside_matches "$w" "$aside" "$e"; then
-      # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-after-check
-      # appends a line to the copy aside after the check, once, as a write
-      # through a descriptor opened before the rename would.
-      case "${HYPERPOWERS_TEST_WRITER_AT:-}" in amend-refresh-after-check) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; printf 'written through an open descriptor\n' >> "$aside"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
+    # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-after-check
+    # appends a line to the copy aside after the check, once, as a write
+    # through a descriptor opened before the rename would.
+    case "${HYPERPOWERS_TEST_WRITER_AT:-}" in amend-refresh-after-check) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; printf 'written through an open descriptor\n' >> "$aside"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
     if git -C "$w" read-tree -m -u "$2" "$3"; then
       # Test seam: HYPERPOWERS_TEST_CRASH_AT=amend-refresh-after-read-tree
       # stops the call once git has written the new plan, before the copy

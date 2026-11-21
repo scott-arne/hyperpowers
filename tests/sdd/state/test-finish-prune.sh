@@ -68,6 +68,21 @@ mv "$wsf10" "$(dirname "$wsf10")/.removing-$(basename "$wsf10")-454545"
 out=$(run_sdd_dir "$f1" docs/plan.md)
 if [ "$out" = "$wsf10" ] && [ "$(sed -n 2p "$wsf10/progress.md")" = "restored by sdd-dir" ] && ! ls -d "$(dirname "$wsf10")"/.removing-* >/dev/null 2>&1; then pass "sdd-dir brings back a copy left by an interrupted removal instead of creating an empty workspace"; else fail "sdd-dir brings back a copy left by an interrupted removal instead of creating an empty workspace ($out)"; fi
 run_state "$f1" claim docs/plan.md final --session s-f >/dev/null; run_state "$f1" finish docs/plan.md --session s-f >/dev/null
+# A workspace recreated between sdd-dir's check and its restore: one rename(2) refuses the occupied path, so the copy stays where the removal left it, named, and sdd-dir prints no workspace.
+wsf13=$(run_sdd_dir "$f1" docs/plan.md); printf '# SDD ledger — plan: docs/plan.md\nkept at its tomb\n' > "$wsf13/progress.md"
+tomb13="$(dirname "$wsf13")/.removing-$(basename "$wsf13")-464646"; mv "$wsf13" "$tomb13"
+out=$(cd "$f1" && HYPERPOWERS_TEST_WRITER_AT="sdd-dir-before-restore:task-4-report.md" bash "$SDD_DIR" docs/plan.md 2>"$TEST_ROOT/wsf13.err"); rc=$?
+if [ "$rc" -eq 2 ] && [ -z "$out" ] && [ "$(sed -n 2p "$tomb13/progress.md" 2>/dev/null)" = "kept at its tomb" ] && [ "$(cat "$wsf13/task-4-report.md" 2>/dev/null)" = "written before restore" ] && [ ! -e "$wsf13/progress.md" ] && ! ls -d "$wsf13"/.removing-* >/dev/null 2>&1 && grep -qF "a copy from an interrupted removal remains at $tomb13" "$TEST_ROOT/wsf13.err"; then pass "a workspace recreated before sdd-dir's restore keeps the copy at its tomb, named, and sdd-dir prints no workspace"; else fail "a workspace recreated before sdd-dir's restore keeps the copy at its tomb, named, and sdd-dir prints no workspace (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/wsf13.err"))"; fi
+rm -rf "$wsf13"; [ ! -d "$tomb13" ] || mv "$tomb13" "$wsf13"
+run_state "$f1" claim docs/plan.md final --session s-f >/dev/null; run_state "$f1" finish docs/plan.md --session s-f >/dev/null
+# A workspace recreated between finish's restore check and its rename: one rename(2) refuses the occupied path, so the killed finish's copy stays at its tomb, named, finish is an error, and nothing nests or is moved back out.
+wsf14=$(run_sdd_dir "$f1" docs/plan.md); printf '# SDD ledger — plan: docs/plan.md\nTask 1: complete (commits 1111111..2222222, review clean)\n' > "$wsf14/progress.md"; run_state "$f1" claim docs/plan.md final --session s-f >/dev/null
+tomb14="$(dirname "$wsf14")/.removing-$(basename "$wsf14")-474747"; mv "$wsf14" "$tomb14"
+out=$(cd "$f1" && HYPERPOWERS_TEST_WRITER_AT="restore-tomb-before-rename:task-5-report.md" bash "$SDD_STATE" finish docs/plan.md --session s-f 2>"$TEST_ROOT/wsf14.err"); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$(sed -n 2p "$tomb14/progress.md" 2>/dev/null)" = "Task 1: complete (commits 1111111..2222222, review clean)" ] && [ "$(cat "$wsf14/task-5-report.md" 2>/dev/null)" = "written before restore" ] && [ ! -e "$wsf14/progress.md" ] && ! ls -d "$wsf14"/.removing-* >/dev/null 2>&1 && ! ls -d "$wsf14".reappeared-* >/dev/null 2>&1 && grep -qF "the removed copy is at $tomb14" "$TEST_ROOT/wsf14.err"; then pass "a workspace recreated between finish's restore check and its rename keeps the copy at its tomb, named, and nothing nests"; else fail "a workspace recreated between finish's restore check and its rename keeps the copy at its tomb, named, and nothing nests (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/wsf14.err"))"; fi
+rm -rf "$wsf14" "$wsf14".reappeared-*; [ ! -d "$tomb14" ] || mv "$tomb14" "$wsf14"
+out=$(run_state "$f1" finish docs/plan.md --session s-f); rc=$?
+[ "$rc" -eq 0 ] && [ "${out%% *}" = "status=finished" ] && [ ! -d "$wsf14" ] || fail "precondition: the finish after the refused restore cleared the workspace (rc=$rc: $out)"
 wsf11=$(run_sdd_dir "$f1" docs/plan.md); printf '# SDD ledger — plan: docs/plan.md\n' > "$wsf11/progress.md"; run_state "$f1" claim docs/plan.md final --session s-f >/dev/null; mkdir "$wsf11/held"; : > "$wsf11/held/f"; chmod 555 "$wsf11/held"
 err=$(run_state "$f1" finish docs/plan.md --session s-f 2>&1 >/dev/null); rc=$?
 chmod 755 "$(dirname "$wsf11")"/.removing-*/held 2>/dev/null

@@ -1677,25 +1677,30 @@ open_claims() {
 }
 # <dir> <tomb>: put a renamed-aside copy back. An unlocked writer may have
 # recreated the path meanwhile (the Write tool and mkdir -p create missing
-# parents), and mv onto an existing directory nests the copy inside it, so
-# whatever appeared is moved beside the restored copy first and named. The
-# path can also be recreated between that check and the mv; a nested copy
-# is then lifted back out.
+# parents), so whatever appeared is moved beside the restored copy first and
+# named. The copy is then published with one rename(2), through node's
+# renameSync as restore_removed_copy's takeover publishes, which refuses a
+# non-empty directory, a file or a link that took the path after the check:
+# the copy never nests, nothing is moved back out, and a refused copy stays
+# at its tomb, named, for a human to merge. An empty directory that appeared
+# there is replaced, which loses nothing. 0 when the copy is back, 1 when it
+# stays at its tomb.
 restore_tomb() {
-  local dir=$1 tomb=$2 aside="$1.reappeared-$$"
+  local dir=$1 tomb=$2 aside="$1.reappeared-$$" rc=0
   if [ -e "$dir" ] || [ -L "$dir" ]; then
     mv "$dir" "$aside" 2>/dev/null && echo "sdd-state: $dir was recreated during its removal; the new files are at $aside" >&2
   fi
   # Still occupied: the copy stays at its tomb rather than nesting.
   if [ -e "$dir" ] || [ -L "$dir" ]; then echo "sdd-state: $dir is occupied; the removed copy is at $tomb" >&2; return 1; fi
-  mv "$tomb" "$dir" || return 1
-  if [ -e "$dir/${tomb##*/}" ]; then
-    [ ! -e "$aside" ] || aside="$aside-2"
-    mv "$dir" "$aside" 2>/dev/null || return 1
-    mv "$aside/${tomb##*/}" "$dir" || return 1
-    echo "sdd-state: $dir was recreated during its removal; the new files are at $aside" >&2
-  fi
-  return 0
+  # Test seam: HYPERPOWERS_TEST_WRITER_AT=restore-tomb-before-rename:<relpath>
+  # recreates the path with that file between the check and the rename, once.
+  case "${HYPERPOWERS_TEST_WRITER_AT:-}" in restore-tomb-before-rename:*) mkdir -p "$dir"; printf 'written before restore\n' > "$dir/${HYPERPOWERS_TEST_WRITER_AT#*:}"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
+  node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.exit(["EISDIR","ENOTEMPTY","EEXIST","ENOTDIR"].includes(e.code)?4:2);}' "$tomb" "$dir" 2>/dev/null || rc=$?
+  case $rc in
+    0) return 0 ;;
+    4) echo "sdd-state: $dir was recreated during its removal; the removed copy is at $tomb" >&2; return 1 ;;
+    *) echo "sdd-state: the removed copy could not be put back at $dir; the removed copy is at $tomb" >&2; return 1 ;;
+  esac
 }
 # Puts back a copy an interrupted removal left at plans/.removing-<ws>-<pid>
 # for this workspace (WSDIR). 0 when it was restored or there was none; 3

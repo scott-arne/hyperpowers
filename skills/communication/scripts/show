@@ -66,7 +66,11 @@ companion() {
   done
   if [ -n "$newest" ] && set_comp "$(cat "$newest")" && live; then return 0; fi
   mkdir -p "$COMPANION_DIR" || return 1
-  out=$(bash "$BS/start-server.sh" --project-dir "$COMPANION_DIR" --open --no-owner-watch 2>/dev/null) || return 1
+  # --background: under CODEX_CI and in Git Bash start-server would run the
+  # server in the foreground, and this substitution would wait for it to exit.
+  # Where background processes are reaped, start-server's alive check fails
+  # and show prints viewer=none.
+  out=$(bash "$BS/start-server.sh" --project-dir "$COMPANION_DIR" --open --no-owner-watch --background 2>/dev/null) || return 1
   set_comp "$out" && [ -d "$COMP_SCREENS" ]
 }
 

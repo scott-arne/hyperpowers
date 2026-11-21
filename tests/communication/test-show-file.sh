@@ -24,7 +24,7 @@ printf 'notes\n' > "$T/work/notes.txt"
 
 run_show "$T/work" file "$T/work/shot one.png"
 if [ "$RC" -eq 0 ] && [ "$OUT" = "viewer=companion url=http://localhost:9/?key=stub-1" ]; then pass "an image opens in a started companion"; else fail "an image opens in a started companion (rc=$RC: $OUT)"; fi
-if grep -qxF -- "--project-dir $HOME/.cache/hyperpowers/show-companion --open --no-owner-watch" "$T/start.log"; then pass "the companion starts under its own project directory with --open and --no-owner-watch"; else fail "start arguments ($(cat "$T/start.log"))"; fi
+if grep -qxF -- "--project-dir $HOME/.cache/hyperpowers/show-companion --open --no-owner-watch --background" "$T/start.log"; then pass "the companion starts under its own project directory with --open, --no-owner-watch and --background"; else fail "start arguments ($(cat "$T/start.log"))"; fi
 img=$(find "$COMP/stub-1/content" -name 'show-*-shot_one.png' | head -n 1)
 if [ -n "$img" ] && cmp -s "$img" "$T/work/shot one.png"; then pass "the image is copied into the screen directory under a safe name"; else fail "image copy ($(ls "$COMP/stub-1/content"))"; fi
 screens=$(find "$COMP/stub-1/content" -name 'show-*.html' | wc -l | tr -d ' ')
@@ -47,6 +47,13 @@ if [ "$RC" -eq 3 ] && [ "$OUT" = "viewer=none" ]; then pass "an unsupported type
 : > "$T/live-urls"
 OUT=$(cd "$T/work" && PATH="$BIN" HOME="$HOME" SHOW_BRAINSTORM_SCRIPTS="$T/bs" STUB_START_FAIL=1 "$BIN/bash" "$SHOW" file "$T/work/shot one.png" 2>/dev/null); RC=$?
 if [ "$RC" -eq 3 ] && [ "$OUT" = "viewer=none" ]; then pass "a companion that cannot start prints viewer=none, exit 3"; else fail "start failure (rc=$RC: $OUT)"; fi
+
+# Under CODEX_CI start-server runs the server in the foreground unless told
+# --background, and show's command substitution would wait for the server to
+# exit. The stub fails there, so only a --background start gets a companion.
+: > "$T/live-urls"
+OUT=$(cd "$T/work" && PATH="$BIN" HOME="$HOME" SHOW_BRAINSTORM_SCRIPTS="$T/bs" CODEX_CI=1 "$BIN/bash" "$SHOW" file "$T/work/shot one.png" 2>/dev/null); RC=$?
+if [ "$RC" -eq 0 ] && [ "$OUT" = "viewer=companion url=http://localhost:9/?key=stub-4" ]; then pass "under CODEX_CI the companion still starts in the background"; else fail "CODEX_CI start (rc=$RC: $OUT)"; fi
 
 run_show "$T/work" file "$T/work/missing.png"
 if [ "$RC" -eq 2 ]; then pass "a missing file is a usage error"; else fail "missing file (rc=$RC)"; fi

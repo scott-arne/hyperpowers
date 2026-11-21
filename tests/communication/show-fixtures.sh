@@ -30,12 +30,19 @@ make_stub() {
 }
 
 # make_stub_companion: $T/bs/start-server.sh; STUB_START_FAIL=1 makes it fail.
+# Under CODEX_CI the real script runs the server in the foreground unless
+# --background is passed, and then does not return while the server runs
+# (Git Bash does the same); the stub fails there instead of hanging the test.
 make_stub_companion() {
   mkdir -p "$T/bs"
   cat > "$T/bs/start-server.sh" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "$T/start.log"
 [ "\${STUB_START_FAIL:-0}" = 1 ] && { echo '{"error": "stub failure"}'; exit 1; }
+case " \$* " in
+  *" --background "*) ;;
+  *) [ -n "\${CODEX_CI:-}" ] && { echo '{"error": "stub: foreground mode would not return"}'; exit 1; } ;;
+esac
 pd=""
 while [ \$# -gt 0 ]; do case "\$1" in --project-dir) pd=\$2; shift 2 ;; *) shift ;; esac; done
 n=\$(wc -l < "$T/start.log" | tr -d ' ')

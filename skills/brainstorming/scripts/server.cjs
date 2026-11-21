@@ -432,7 +432,14 @@ function handleRequest(req, res) {
     }
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    res.writeHead(200, securityHeaders({ 'Content-Type': contentType }));
+    // Opened in its own tab, a file (an SVG, say) would run its script on this
+    // origin, where the session cookie lets it open the WebSocket and send a
+    // choice. CSP sandbox takes away its script and origin. A CSP binds only
+    // the document it arrives with, so an <img> or a stylesheet is unaffected.
+    res.writeHead(200, securityHeaders({
+      'Content-Type': contentType,
+      'Content-Security-Policy': "sandbox; frame-ancestors 'none'"
+    }));
     res.end(fs.readFileSync(filePath));
   } else {
     res.writeHead(404, securityHeaders());

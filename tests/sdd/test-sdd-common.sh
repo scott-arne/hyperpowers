@@ -450,6 +450,11 @@ memo_bad=$(printf '\ncommon %s\t/nowhere\nkey %s\tdeadbeef' "$memo_dir" "$memo_d
 poisoned=$(env HP_MEMO="$memo_bad" bash -c '. "$1"; hp_common_dir "$2"; hp_key "$2"' _ "$LIB" "$memo_dir")
 expected=$(bash -c '. "$1"; hp_common_dir "$2"; hp_key "$2"' _ "$LIB" "$memo_dir")
 if [ "$poisoned" = "$expected" ]; then pass "an HP_MEMO inherited from the environment answers nothing"; else fail "an HP_MEMO inherited from the environment answers nothing (got '$poisoned')"; fi
+# A NUL byte in the ledger is dropped without a warning, as bash already
+# dropped it, and the lines around it are still records.
+printf 'Task 1: report DONE a\nTask 2: x\000y\nTask 3: report DONE c\n' > "$TEST_ROOT/nul-ledger"
+nul_out=$(hp_ledger_records "$TEST_ROOT/nul-ledger" 2>"$TEST_ROOT/nul.err"); rc=$?
+if [ "$rc" -eq 0 ] && [ ! -s "$TEST_ROOT/nul.err" ] && [ "$nul_out" = "$(printf 'Task 1: report DONE a\nTask 2: xy\nTask 3: report DONE c')" ]; then pass "a NUL byte in the ledger is dropped without a warning and its lines stay records"; else fail "a NUL byte in the ledger is dropped without a warning and its lines stay records (rc=$rc: $(tr '\n' '|' < "$TEST_ROOT/nul.err"))"; fi
 echo ""
 if [ "$failures" -gt 0 ]; then echo "STATUS: FAILED ($failures failures)"; exit 1; fi
 echo "STATUS: PASSED"

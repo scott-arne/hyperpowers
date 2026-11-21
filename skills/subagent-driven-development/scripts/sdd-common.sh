@@ -216,7 +216,11 @@ hp_ledger_append() { # <ledger> <line>
 # unterminated last line and any line ending in tab-"#fragment" are remains
 # of an interrupted write, never records, even when their prefix reads like
 # one. Every reader of a ledger line goes through here: sdd-state's
-# completion readers and tracked-job's once-key check. 2 when unreadable.
+# completion readers, merge-back's approval reader, the writers'
+# idempotence checks (ledger_has) and verify, all through ledger_records,
+# and tracked-job's once-key check. 2 when unreadable. A NUL byte is
+# dropped before the snapshot, as the substitution would drop it anyway,
+# so bash prints no warning for it.
 # The ledger is read once and every decision comes from that one snapshot:
 # a second read could find a line appended in between, without its newline,
 # at the end of the file and take it for a record.
@@ -225,7 +229,7 @@ hp_ledger_records() { # <ledger>
   tab=$(printf '\t')
   [ -r "$1" ] || return 2
   # The sentinel keeps the trailing newlines the substitution would strip.
-  snap=$(cat -- "$1" && printf x) || return 2
+  snap=$(LC_ALL=C tr -d '\000' < "$1" && printf x) || return 2
   snap=${snap%x}
   # Test seam: HYPERPOWERS_TEST_WRITER_AT=ledger-records-after-read:<text>
   # appends <text>, without a newline, to the ledger once the snapshot is
@@ -429,11 +433,11 @@ hp_plan_graph() {
 # Paths under "**Merge-expected files:**" in Global Constraints never conflict.
 # Accepted pairs are read from "scan: accepted-overlap" ledger lines and from
 # "accept=" lines in amendment records whose commit is an ancestor of the
-# given revision, the plan ref's commit as the caller read it (a record a
-# failed attempt left behind must not hide a conflict). The revision is never
-# a ref name read again here: a ref switched to symbolic and back during the
-# scan would count a record the plan ref does not carry. Exit 1 when any line
-# was printed.
+# given revision (a record a failed attempt left behind must not hide a
+# conflict). amend passes the plan ref's commit as it read it, so a ref
+# switched to symbolic and back during the scan cannot count a record the
+# plan ref does not carry; deps --check, which only reports, passes the ref
+# name, resolved again for each record. Exit 1 when any line was printed.
 hp_plan_overlaps() { # <plan text> [<ledger>] [<amends dir>] [<plan repo> <plan revision>]
   local f=$1 ledger=${2:-} amends=${3:-} graph accepted rec c
   graph=$(hp_plan_graph "$f") || return 2

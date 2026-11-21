@@ -164,6 +164,14 @@ printf 'Task 7: approved %s' "$z1" >> "$wsmb2/progress.md"; printf 'Task 8: note
 out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
 if [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=none" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$h7" ]; then pass "a full-id approval glued to the next ledger append reads as no approval"; else fail "a full-id approval glued to the next ledger append reads as no approval (rc=$rc: $out)"; fi
 printf 'Task 7: approved %s\n' "$z1" >> "$wsmb2/progress.md"
+# A newest approval line with no token, or with a tab where the space goes, is the newest record and names no commit: an older full id does not govern past it.
+printf 'Task 7: approved\n' >> "$wsmb2/progress.md"
+out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
+if [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=none" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$h7" ]; then pass "a newest approval line with no token reads as no approval"; else fail "a newest approval line with no token reads as no approval (rc=$rc: $out)"; fi
+printf 'Task 7: approved\t%s\n' "$z1" >> "$wsmb2/progress.md"
+out=$(run_state "$mb_a" merge-back docs/plan2.md 7 --session s3 --commit "$z1" 2>/dev/null); rc=$?
+if [ "$rc" -eq 12 ] && [ "$out" = "status=not-approved approved=none" ] && [ "$(git -C "$mb_a" rev-parse feat)" = "$h7" ]; then pass "a newest approval line with a tab before its id reads as no approval"; else fail "a newest approval line with a tab before its id reads as no approval (rc=$rc: $out)"; fi
+printf 'Task 7: approved %s\n' "$z1" >> "$wsmb2/progress.md"
 # Three lost swaps: a git wrapper moves the integration ref ahead before each swap. The merge-back gives up after three attempts naming the head it expected and the one it found, and publishes nothing.
 mkdir -p "$TEST_ROOT/racegit"; : > "$TEST_ROOT/race.log"
 printf '#!/bin/sh\nreal="%s"\nif [ "$3" = update-ref ] && [ "$4" = --no-deref ] && [ "$5" = -m ]; then case "$6" in "sdd merge-back task "*) tip=$("$real" -C "$2" rev-parse "$7") && adv=$("$real" -C "$2" commit-tree "$tip^{tree}" -p "$tip" -m race) && "$real" -C "$2" update-ref "$7" "$adv" "$tip" && echo "$adv" >> "%s" ;; esac; fi\nexec "$real" "$@"\n' "$(command -v git)" "$TEST_ROOT/race.log" > "$TEST_ROOT/racegit/git"; chmod 755 "$TEST_ROOT/racegit/git"

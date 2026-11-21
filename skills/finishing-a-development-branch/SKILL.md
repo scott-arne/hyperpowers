@@ -232,14 +232,17 @@ so a bracket or star in a spec name matches only itself):
 ```bash
 PATHS_FILE=<dir>/records.paths
 paths=(); while IFS= read -r -d '' p; do paths+=("$p"); done < "$PATHS_FILE"
-GIT_LITERAL_PATHSPECS=1 git diff --cached --stat -- "${paths[@]}"
-GIT_LITERAL_PATHSPECS=1 bash <this skill's directory>/../communication/scripts/show diff --cached -- "${paths[@]}"
+if [ "${#paths[@]}" -gt 0 ]; then
+  GIT_LITERAL_PATHSPECS=1 git diff --cached --stat -- "${paths[@]}"
+  GIT_LITERAL_PATHSPECS=1 bash <this skill's directory>/../communication/scripts/show diff --cached -- "${paths[@]}"
+else
+  echo "no records staged"
+fi
 ```
 
-An empty `records.paths` (no `p` read) means nothing staged differs from HEAD:
-Step 1 staged no records, so this branch takes the no-records path below and
-shows no diff; an empty `"${paths[@]}"` would otherwise display the whole
-index.
+When the block prints `no records staged`, Step 1 staged no records (an empty
+`records.paths`): this branch takes the no-records path below, and no diff is
+shown.
 
 `show` opens the diff in a viewer (hyperpowers:communication's showing.md).
 The message carries the `--stat` output, a sentence on which records, index

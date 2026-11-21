@@ -50,7 +50,7 @@ function parseDiff(text) {
     if (line.startsWith('diff --git ')) {
       if (f) flush();
       const m = /^diff --git a\/(.*) b\/(.*)$/.exec(line);
-      f = { oldPath: m ? m[1] : '', newPath: m ? m[2] : '', binary: false, rows: [] };
+      f = { oldPath: m ? m[1] : '', newPath: m ? m[2] : '', binary: false, oldMode: '', newMode: '', rows: [] };
       files.push(f);
       continue;
     }
@@ -58,6 +58,8 @@ function parseDiff(text) {
     let m;
     if ((m = /^rename from (.*)$/.exec(line))) { f.oldPath = m[1]; continue; }
     if ((m = /^rename to (.*)$/.exec(line))) { f.newPath = m[1]; continue; }
+    if ((m = /^old mode (\d+)$/.exec(line))) { f.oldMode = m[1]; continue; }
+    if ((m = /^new mode (\d+)$/.exec(line))) { f.newMode = m[1]; continue; }
     if ((m = /^--- (?:a\/)?(.*)$/.exec(line))) { if (m[1] !== '/dev/null') f.oldPath = m[1]; continue; }
     if ((m = /^\+\+\+ (?:b\/)?(.*)$/.exec(line))) { if (m[1] !== '/dev/null') f.newPath = m[1]; continue; }
     if (/^Binary files .* differ$/.test(line)) { f.binary = true; continue; }
@@ -86,6 +88,7 @@ function renderDiff(files) {
   for (const f of files) {
     const name = f.oldPath && f.newPath && f.oldPath !== f.newPath ? `${f.oldPath} -> ${f.newPath}` : (f.newPath || f.oldPath);
     out.push(`<h3 class="show-file">${esc(name)}</h3>`);
+    if (f.oldMode || f.newMode) out.push(`<p class="show-mode">${esc(`mode ${f.oldMode} -> ${f.newMode}`)}</p>`);
     if (f.binary) { out.push('<p class="show-binary">Binary file, not shown.</p>'); continue; }
     out.push('<table class="show-diff">');
     for (const r of f.rows) {
@@ -108,7 +111,15 @@ function main(argv) {
   }
   let html;
   if (mode === 'diff') {
-    html = renderDiff(parseDiff(fs.readFileSync(input, 'utf8')));
+    const text = fs.readFileSync(input, 'utf8');
+    const files = parseDiff(text);
+    // Text with no file this parser reads (a conflict's combined diff, say)
+    // would render as an empty page; failing lets show fall through instead.
+    if (files.length === 0 && /\S/.test(text)) {
+      process.stderr.write('render-screen.cjs: no file found in the diff\n');
+      return 1;
+    }
+    html = renderDiff(files);
   } else if (mode === 'image') {
     html = `<h2>${esc(input)}</h2>\n<img class="show-image" src="/files/${encodeURIComponent(input)}" alt="${esc(input)}" style="max-width:100%;height:auto">\n`;
   } else if (mode === 'page') {

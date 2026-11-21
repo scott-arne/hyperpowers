@@ -8,7 +8,9 @@
 #   show cleanup <dir>   remove a directory a diff's editor viewer was handed
 #
 # A diff longer than 40 lines goes to the first viewer that opens: the
-# companion, the configured git difftool, code, then zed. diff prints its
+# companion, the configured git difftool, code, then zed. One with an
+# unresolved conflict opens none, and one with a mode change opens only in
+# the companion, since the others compare contents alone. diff prints its
 # first line as one of: viewer=inline (40 lines or fewer; the diff follows),
 # viewer=companion url=<url>, viewer=difftool, viewer=code or viewer=zed with
 # cleanup=<dir> (and binary=<n>, then a binary-path=<path> line per binary
@@ -266,7 +268,7 @@ editor() {
 }
 
 cmd_diff() {
-  local out n dir="" v b rc
+  local out n dir="" v b rc conflicts
   sides "$@"; rc=$?
   case "$rc" in 0) ;; 2) exit 2 ;; *) exit 1 ;; esac
   TOP=$(git rev-parse --show-toplevel) || exit 1
@@ -275,9 +277,16 @@ cmd_diff() {
   git diff --no-color --no-ext-diff -M "$@" > "$out" || exit 1
   n=$(wc -l < "$out" | tr -d ' ')
   if [ "$n" -le "$INLINE_MAX" ]; then echo "viewer=inline"; cat "$out"; exit 0; fi
+  # An unmerged path has no single old and new side: git prints a combined
+  # diff the companion cannot draw, and the editors find no stage-0 blob.
+  conflicts=$(git diff --name-only --diff-filter=U "$@") || exit 1
+  if [ -n "$conflicts" ]; then echo "viewer=none"; exit 3; fi
   # The companion comes first: it opens without a permission prompt, and an
   # editor launched from a sandbox can exit 0 with no window appearing.
   if companion && to_companion diff "$out"; then echo "viewer=companion url=$COMP_URL"; exit 0; fi
+  # The difftool and the editors compare contents only, so a mode change
+  # would not show in them.
+  if grep -q '^old mode ' "$out"; then echo "viewer=none"; exit 3; fi
   if difftool "$@"; then echo "viewer=difftool"; exit 0; fi
   if command -v code >/dev/null 2>&1 || command -v zed >/dev/null 2>&1; then
     if dir=$(new_dir) && materialize "$dir" "$@" && [ "${#PAIRS[@]}" -gt 0 ]; then

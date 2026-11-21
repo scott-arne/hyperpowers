@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # show diff: the inline threshold, the viewer order (companion, configured
-# difftool, code, zed, none), editor files materialized from git objects for
-# every argument form, cleanup and its refusals, and the age sweep. Every
+# difftool, code, zed, none), no viewer for an unresolved conflict and only
+# the companion for a mode change, editor files materialized from git objects
+# for every argument form, cleanup and its refusals, and the age sweep. Every
 # viewer is a stub on a PATH holding only the tools show needs.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -37,6 +38,17 @@ echo "inline"
 run_show "$R" diff "$BASE" "$HEAD1" -- deleted.txt
 if [ "$RC" -eq 0 ] && [ "$(printf '%s\n' "$OUT" | sed -n 1p)" = viewer=inline ] && printf '%s\n' "$OUT" | grep -qx -- '-gone' && [ ! -e "$T/start.log" ]; then pass "a diff of 40 lines or fewer prints inline and starts nothing"; else fail "inline (rc=$RC)"; fi
 
+echo "conflict"
+# Both sides rewrite every line, so the conflicted diff is well over 40 lines.
+C="$T/conflict"; git init -q -b main "$C"
+git -C "$C" config user.name t; git -C "$C" config user.email t@example.com
+seq 1 60 > "$C/f.txt"; git -C "$C" add -A; git -C "$C" commit -qm base
+git -C "$C" switch -q -c side; seq 101 160 > "$C/f.txt"; git -C "$C" commit -qam side
+git -C "$C" switch -q main; seq 201 260 > "$C/f.txt"; git -C "$C" commit -qam main
+git -C "$C" merge -q side >/dev/null 2>&1
+run_show "$C" diff
+if [ "$RC" -eq 3 ] && [ "$OUT" = viewer=none ] && [ ! -e "$T/start.log" ]; then pass "a long diff with an unresolved conflict opens no viewer and starts no companion"; else fail "conflict (rc=$RC: $OUT)"; fi
+
 echo "companion"
 # Every later viewer would open too, so the companion answering proves it
 # comes first.
@@ -57,8 +69,26 @@ run_show "$R" diff "$BASE" "$HEAD1"
 chmod u+w "$COMP/$key/content"
 if [ "$RC" -eq 0 ] && [ "$OUT" = viewer=difftool ] && [ -s "$T/difftool.log" ]; then pass "a live companion that cannot take the screen falls through to the difftool"; else fail "companion fall-through (rc=$RC: $OUT)"; fi
 rm -f "$T/difftool.log"
+
+echo "mode change"
+# One record changes only tool.sh's mode, which a viewer comparing contents
+# would show as two identical files.
+M="$T/modes"; git init -q -b main "$M"
+git -C "$M" config user.name t; git -C "$M" config user.email t@example.com
+git -C "$M" config diff.tool stubtool
+git -C "$M" config difftool.stubtool.cmd "echo \"\$LOCAL \$REMOTE\" >> '$T/mode-difftool.log'"
+seq 1 60 > "$M/big.txt"; printf '#!/bin/sh\n' > "$M/tool.sh"
+git -C "$M" add -A; git -C "$M" commit -qm base; MBASE=$(git -C "$M" rev-parse HEAD)
+seq 61 120 > "$M/big.txt"; chmod +x "$M/tool.sh"; git -C "$M" add big.txt; git -C "$M" add --chmod=+x tool.sh
+git -C "$M" commit -qm modes; MHEAD=$(git -C "$M" rev-parse HEAD)
+run_show "$M" diff "$MBASE" "$MHEAD"
+mkey=${OUT##*key=}
+page=$(grep -lF 'class="show-mode"' "$COMP/$mkey/content"/show-*.html 2>/dev/null | head -n 1)
+if [ "$RC" -eq 0 ] && [ "$(field viewer)" = companion ] && [ -n "$page" ] && grep -Fq '<p class="show-mode">mode 100644 -&gt; 100755</p>' "$page"; then pass "the companion page shows a mode change"; else fail "mode change in the companion (rc=$RC: $OUT)"; fi
 # From here on no companion answers or starts, so the later viewers are reached.
 : > "$T/live-urls"; export STUB_START_FAIL=1
+run_show "$M" diff "$MBASE" "$MHEAD"
+if [ "$RC" -eq 3 ] && [ "$OUT" = viewer=none ] && [ ! -s "$T/mode-difftool.log" ] && [ ! -s "$T/code.log" ] && [ ! -s "$T/zed.log" ] && [ "$(dirs_under_root)" = 0 ]; then pass "with no companion a mode change opens no difftool or editor"; else fail "mode change without the companion (rc=$RC: $OUT)"; fi
 
 echo "difftool"
 run_show "$R" diff "$BASE" "$HEAD1"

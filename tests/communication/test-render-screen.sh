@@ -2,8 +2,10 @@
 # render-screen.cjs: a unified diff renders removed lines on the left and
 # added lines on the right of one row, context on both sides, with every
 # input character escaped; a removed line that starts with "--" stays a
-# removed line; binary and renamed files get their own headings; a page goes
-# in an iframe whose sandbox grants nothing; an image is an <img> from /files/.
+# removed line; binary and renamed files get their own headings; a mode
+# change shows under its file's heading; a non-empty diff with no file it can
+# read (a conflict's combined diff) fails; a page goes in an iframe whose
+# sandbox grants nothing; an image is an <img> from /files/.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -46,6 +48,32 @@ has "$T/diff.html" '<h3 class="show-file">logo.png</h3>' "the binary file has a 
 has "$T/diff.html" 'Binary file, not shown.' "a binary file is not rendered"
 has "$T/diff.html" '<h3 class="show-file">old.txt -&gt; new.txt</h3>' "a rename names both paths"
 hasnt "$T/diff.html" '<b>old' "no input HTML survives unescaped"
+
+cat > "$T/mode.diff" <<'EOF'
+diff --git a/tool.sh b/tool.sh
+old mode 100644
+new mode 100755
+EOF
+node "$R" diff "$T/mode.diff" "$T/mode.html"; rc=$?
+if [ "$rc" -eq 0 ]; then pass "a mode-only diff exits 0"; else fail "a mode-only diff exits 0 (rc=$rc)"; fi
+has "$T/mode.html" '<h3 class="show-file">tool.sh</h3>' "a mode-only file has a heading"
+has "$T/mode.html" '<p class="show-mode">mode 100644 -&gt; 100755</p>' "a mode change shows under its file's heading"
+
+cat > "$T/cc.diff" <<'EOF'
+diff --cc f.txt
+index 32efb83,4c0d57e..0000000
+--- a/f.txt
++++ b/f.txt
+@@@ -2,3 -2,3 +2,7 @@@
+  2
+++<<<<<<< HEAD
+ +main5
+++=======
++ side5
+++>>>>>>> side
+EOF
+node "$R" diff "$T/cc.diff" "$T/cc.html" 2>/dev/null; rc=$?
+if [ "$rc" -ne 0 ] && [ ! -e "$T/cc.html" ]; then pass "a non-empty diff with no file it can read fails and writes nothing"; else fail "a non-empty diff with no file it can read fails and writes nothing (rc=$rc)"; fi
 
 printf '<html><body><script>alert(1)</script><p>hi</p></body></html>\n' > "$T/page.html"
 node "$R" page "$T/page.html" "$T/page-screen.html"; rc=$?

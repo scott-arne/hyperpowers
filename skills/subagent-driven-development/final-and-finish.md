@@ -30,22 +30,25 @@ the ledger's deferred-minor lines — and at `tier-skips.md`, if any task
 skipped its per-task gate — so it can triage which must be fixed before
 merge.
 
-If the final whole-branch review returns findings, dispatch ONE fix subagent
-with the complete findings list — not one fixer per finding. Compose the
+**Settle the open items** once the final reviewer returns, before its fix
+wave: follow
+[settle-open-items.md](../finishing-a-development-branch/settle-open-items.md).
+Its items are the deferred minors the reviewer did not mark must-fix, its
+own Minor findings, and owed work the plan or spec names. Each answer is an
+`open item:` ledger line written as it arrives.
+
+If the final whole-branch review returns Critical or Important findings, or settlement chose fix now for any item, dispatch ONE fix subagent with the complete list (the review's Critical and Important findings, which include any deferred minor it marked must-fix, and the items settlement answered fix now; an item answered after, defer or dismiss stays out of it) — not one fixer per finding. A review with only Minor findings, none answered fix now, has no fix wave and no re-review. Compose the
 dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md).
 Per-finding fixers each rebuild context and re-run suites; a real
 session's final-review fix wave cost more than all its tasks combined.
 Then run exactly one scoped re-review of the fix wave
 (`scripts/review-package PLAN_FILE FIX_BASE HEAD` over the fix range,
 [re-review-prompt.md](re-review-prompt.md) using its Final-wave usage note).
-There is no second fix wave: anything the re-review leaves open — and any
-finding that conflicts with the plan's text — goes to your human partner
-with the evidence, as BLOCKED, when finishing-a-development-branch presents
-the options.
+There is no second fix wave: anything the re-review leaves open is a late item, which finishing asks at Step 4 without fix now, and any finding that conflicts with the plan's text goes to your human partner with the evidence, as BLOCKED, when finishing-a-development-branch presents the options.
 
 **Dispatch the decision extractor.** When the ledger has a `Decisions listing:`
 line (and otherwise nothing), once the fix wave and its re-review are
-clean (or the final review returned no findings), take a scratch directory
+done (or there was no fix wave), take a scratch directory
 from `../requesting-code-review/scripts/codex-review-dir`, regenerate the
 full-branch package (`scripts/review-package PLAN_FILE MERGE_BASE HEAD`, so a
 fix wave's commits are in it) and copy it and `<workspace>/progress.md` into
@@ -84,7 +87,7 @@ present, and the tier-skip summary if any task skipped. The final dossier passes
 findings with one fix subagent carrying the complete list, per this
 section's existing guidance, before finishing. After any Codex-triggered
 final-review fix, re-run the final code-reviewer before re-running the final
-Codex gate.
+Codex gate. That re-run does not settle again: its Minor findings are late items.
 
 Unlike the per-task gate, the final gate keeps a ceiling of its own: the
 gate's convergence stop-rule and per-gate backstop bound this loop (code
@@ -94,11 +97,16 @@ looping.
 
 ## Finish
 
-When the final whole-branch review is clean and its fixes are merged:
+When the final whole-branch review is done (its one fix wave and that wave's
+re-review included) and its fixes are merged; a finding the re-review left
+open goes on as a late item and does not hold Finish back:
 
 1. **Read your session line** from the ledger (its `mode`), and copy the
    ledger's `Decisions listing:` and `Decision extractor:` lines (or its
-   skip reason) into the hand-off message you are about to send: the next
+   skip reason), every `open item:` line, and a `late item: <text>` line
+   for each re-review leftover, each Minor finding of a final-reviewer
+   re-run, and each final Codex gate medium or low note, into the hand-off
+   message you are about to send: the next
    step removes the ledger from the working tree, and
    hyperpowers:finishing-a-development-branch takes the mode, the plan, the
    spec and the extractor's task id and output path as its input; after a compaction, that message is what you resume from.

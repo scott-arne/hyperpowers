@@ -25,8 +25,10 @@
 #
 # stdout: one line of space-separated key=value pairs, status= first; sync
 # adds a second line "merge=<command>" on diverged, and board, deps and the
-# refusals of amend and deps --check print their status line and then their lines.
-# exit: 0 ok | 1 offline, offline-no-state, push-failed, conflicts (deps --check,
+# refusals of amend and deps --check print their status line
+# and then their lines.
+# exit: 0 ok | 1 offline, offline-no-state, push-failed,
+#       conflicts (deps --check,
 #       amend) | 2 usage or internal (error, needs-sync, foreign branch,
 #       no-workspace, import-failed, invalid: a plan graph that does not parse,
 #       or for next and claim final a registered plan with no task headings,
@@ -36,10 +38,12 @@
 #       no-lease (lease --closing) |
 #       5 scan-failed | 6 open-claims |
 #       7 plain backend (handoff), blocked | 8 plan-not-committed, conflict |
-#       9 wrong-repo, code-missing, plan-stale, wrong-branch, spec-branch-mismatch |
+#       9 wrong-repo, code-missing, plan-stale, wrong-branch,
+#       spec-branch-mismatch |
 #       10 code-dirty | 11 detached-head, not-holder (finish), no-final-claim |
 #       12 shallow-source, not-approved |
-#       13 checked-out (amend, merge-back), live-jobs (finish, while a tracked job is live) |
+#       13 checked-out (amend, merge-back), live-jobs (finish, while
+#       a tracked job is live) |
 #       14 stale | 15 branch-closing, sibling-open
 set -uo pipefail
 
@@ -182,9 +186,11 @@ code_repo_check() {
 # Reversible, unlike enc: percent first, then space, so "a b" and "a%20b"
 # stay distinct specs.
 enc_spec() { printf '%s' "$1" | sed 's/%/%25/g; s/ /%20/g'; }
-# <ledger> -> "integration=.. code-root=.. plan-ref=.. plan-root=.. spec=.." from the newest plan line, or nothing.
+# <ledger> -> "integration=.. code-root=.. plan-ref=.. plan-root=.. spec=.."
+# from the newest plan line, or nothing.
 # The line on disk keeps the spec path as written; the spec= value is
-# enc_spec-encoded here so that plan_field, which splits on spaces, stays exact.
+# enc_spec-encoded here so that plan_field, which splits on
+# spaces, stays exact.
 plan_line_of() {
   local raw
   raw=$(sed -n '/^plan: integration [^ ]* code-root [^ ]* plan-ref [^ ]* plan-root [^ ]* spec /p' "$1" 2>/dev/null | tail -n 1)
@@ -214,7 +220,8 @@ owner_record() { # <sid> [<task branch> <from sha>]
   # intended name and base.
   [ -z "${2:-}" ] || printf 'branch=%s\nfrom=%s\n' "$2" "$3"
 }
-# Completion is a ledger record that begins with the marker; an amendment or scan
+# Completion is a ledger record that begins with the marker; an
+# amendment or scan
 # line that merely mentions "Task N: complete" must not satisfy a dependency.
 # The one completion reader is ledger_marks_complete below, which also drops
 # the fragments an interrupted write leaves.
@@ -1539,8 +1546,10 @@ $cache/$(hp_key "$PLAN_DIR")/plans/$WS"
           # import_finish reconciles whatever the source gained after it.
           src_ledger_size=$published_prefix_size
           backup="$ref.importing-$$"
-          # The source's root is touched before anything is renamed aside, so the
-          # 14-day reclaim of plain-cache roots does not take the backup with it.
+          # The source's root is touched before anything is
+          # renamed aside, so the
+          # 14-day reclaim of plain-cache roots does not take
+          # the backup with it.
           # A finished import leaves <ref>.imported-<UTC>-<pid>, which the
           # reclaim does take.
           touch "$(dirname "$(dirname "$ref")")" 2>/dev/null || true
@@ -3093,7 +3102,8 @@ cmd_merge_back() {
     # attempts. The check and the read of the head are one read of the ref:
     # a separate rev-parse would follow a ref made symbolic after the check
     # and take the branch it names for the integration head.
-    # Test seam: HYPERPOWERS_TEST_WRITER_AT=merge-back-symref-before-read:<branch>
+    # Test seam:
+    # HYPERPOWERS_TEST_WRITER_AT=merge-back-symref-before-read:<branch>
     # makes the integration ref a symbolic ref to that branch, once, before
     # the read.
     case "${HYPERPOWERS_TEST_WRITER_AT:-}" in merge-back-symref-before-read:*) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; git -C "$code" symbolic-ref "$ref" "refs/heads/${HYPERPOWERS_TEST_WRITER_AT#merge-back-symref-before-read:}"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
@@ -3139,7 +3149,8 @@ cmd_merge_back() {
     # Test seam: HYPERPOWERS_TEST_WRITER_AT=merge-back-before-swap:<sha> moves
     # the integration ref to <sha> after the record and before the swap, once.
     case "${HYPERPOWERS_TEST_WRITER_AT:-}" in merge-back-before-swap:*) git -C "$code" update-ref "$ref" "${HYPERPOWERS_TEST_WRITER_AT#merge-back-before-swap:}" 2>/dev/null; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
-    # Test seam: HYPERPOWERS_TEST_WRITER_AT=merge-back-symref-before-swap:<branch>
+    # Test seam:
+    # HYPERPOWERS_TEST_WRITER_AT=merge-back-symref-before-swap:<branch>
     # makes the integration ref a symbolic ref to refs/heads/<branch> after
     # the check and before the swap, once.
     case "${HYPERPOWERS_TEST_WRITER_AT:-}" in merge-back-symref-before-swap:*) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; git -C "$code" symbolic-ref "$ref" "refs/heads/${HYPERPOWERS_TEST_WRITER_AT#merge-back-symref-before-swap:}"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
@@ -4396,7 +4407,8 @@ apply_target() {
 cmd_sync() {
   local plan="" repo="" code="" assume=0 stamp err rc S R target kind mt tree res had_co created="" ensure url_before url_pin fp_before fp_after n nonce pin_count fetch_ref stale_ref old_remote ledger
   REMOTE_FINISHED=""
-  # remove_verified (Task 6) and recover_apply live in this file; sync, finish, handoff and snapshot share them.
+  # remove_verified (Task 6) and recover_apply live in this file; sync,
+  # finish, handoff and snapshot share them.
   while [ $# -gt 0 ]; do
     case "$1" in
       --assume-absent) assume=1; shift ;;

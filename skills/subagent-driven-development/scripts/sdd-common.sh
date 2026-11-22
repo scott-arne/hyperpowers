@@ -3,7 +3,8 @@
 # executed, by sdd-dir, sdd-state, codex-review-dir, gate-telemetry,
 # ungated-ledger and, read-only, by hooks/session-start. It must stay free of
 # side effects at source time (no set -e, no trap, no output) and bash 3.2
-# compatible. Design: docs/hyperpowers/specs/2026-10-20-portable-sdd-dossiers-design.md.
+# compatible. Design:
+# docs/hyperpowers/specs/2026-10-20-portable-sdd-dossiers-design.md.
 #
 # The key hashes the physical common git directory. Every linked worktree of
 # a clone shares it, so every session on a host resolves to one state
@@ -24,7 +25,7 @@ hp_cache_root() { printf '%s\n' "${XDG_CACHE_HOME:-$HOME/.cache}/hyperpowers"; }
 # Physical absolute path of a directory (symlinks resolved).
 hp_physical_dir() { (cd "$1" 2>/dev/null && pwd -P); }
 
-# --- lookup memo ---------------------------------------------------------------
+# --- lookup memo ------------------------------------------------------------
 # One sdd-state or sdd-dir call asks the same questions about the plan's
 # repository many times: its git and common directories, its top level and
 # its state key. Each answer costs a git process,
@@ -201,7 +202,8 @@ hp_ledger_append() { # <ledger> <line>
     fi
   fi
   if [ -n "${HYPERPOWERS_TEST_FAIL_APPEND:-}" ]; then
-    # 1 cuts the last 15 bytes; a larger number cuts that many (inside the sha).
+    # 1 cuts the last 15 bytes; a larger number cuts that many
+    # (inside the sha).
     case "$HYPERPOWERS_TEST_FAIL_APPEND" in *[!0-9]*|1) cut=15 ;; *) cut=$HYPERPOWERS_TEST_FAIL_APPEND ;; esac
     cut=$(( ${#line} > cut ? ${#line} - cut : 0 ))
     printf '%s' "${line:0:$cut}" >> "$ledger"
@@ -363,11 +365,13 @@ hp_plan_graph() {
   errf=$(mktemp "${TMPDIR:-/tmp}/sdd-graph.XXXXXX") || return 2
   # One program both validates and emits: its END block prints task lines only
   # after every check passes, so stdout is empty on error, and a second copy of
-  # the grammar could drift from the validator and emit a graph it never checked.
+  # the grammar could drift from the validator and emit a graph
+  # it never checked.
   out=$(awk '
     /^(```|~~~)/ { match($0, /^(`+|~+)/); run = substr($0, 1, RLENGTH); if (fence == "") fence = run; else if (substr(run, 1, 1) == substr(fence, 1, 1) && RLENGTH >= length(fence)) fence = ""; next }
     fence != "" { next }
-    # A heading that starts like a task but is not "### Task N:" plus a space or
+    # A heading that starts like a task but is not "### Task
+    # N:" plus a space or
     # the line end would otherwise drop the task silently, or carry shell text
     # into the task id. That holds at every heading level and spacing too:
     # task-brief reads "## Task 1" as a task, and a plan of such headings read
@@ -598,7 +602,8 @@ hp_lock_at() { # <lock-dir>
       return 2
     fi
     # Test seam: record that this call took a wait step, so a test can tell a
-    # caller that blocked from one that merely ran late. Unset, it does nothing.
+    # caller that blocked from one that merely ran late.
+    # Unset, it does nothing.
     [ -z "${HYPERPOWERS_TEST_LOCK_WAITED:-}" ] || : > "$HYPERPOWERS_TEST_LOCK_WAITED"
     sleep 0.2
     waited=$((waited + 1))
@@ -1034,7 +1039,8 @@ hp_ensure_checkout() {
 # descendant when both tips resolve, whatever it holds, so a finish on one
 # side is not undone by a stale copy on the other; when they have diverged
 # and either holds the plan, exit 2 naming both, because choosing one would
-# hide the other's ledger lines or revive a finished dossier. Records the source tip in the backend file. Callers hold the
+# hide the other's ledger lines or revive a finished dossier. Records the
+# source tip in the backend file. Callers hold the
 # repository lock. A plain fallback never starts an empty ledger over
 # branch state: a failed archive leaves no destination, because the
 # workspace is published by one rename from a staging directory. Returns 1

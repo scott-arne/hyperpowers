@@ -7,11 +7,20 @@ description: Use when implementation is complete, all tests pass, and you need t
 
 ## Overview
 
-**Core principle:** Record decisions and verify tests → Detect environment → Present options → Execute choice → Clean up.
+**Core principle:** Settle open items → Record decisions and verify tests → Detect environment → Present options → Execute choice → Clean up.
 
 **Announce at start:** "I'm using the finishing-a-development-branch skill to complete this work."
 
 **REQUIRED SUB-SKILL:** Use hyperpowers:communication for the test-failure report and the PR description. The option menus below are asked through the selection widget, as hyperpowers:communication's asking.md describes, with each option's wording kept.
+
+## Before Step 1: Settle Open Items
+
+Every open item gets a decision before the branch action: follow
+[settle-open-items.md](settle-open-items.md). When this skill was not
+invoked from SDD, settle now; fix-now items are fixed in this session before
+Step 1 runs the suite, and deferred entries are committed. Invoked from SDD,
+settlement already ran in Final Review: carry the hand-off message's
+`open item:` lines into your hand-back, and its `late item:` lines to Step 4.
 
 ## Step 1: Record Decisions and Verify Tests
 
@@ -221,6 +230,11 @@ Confirm before merging: merging into the wrong base is expensive to undo.
 
 ## Step 4: Present Options
 
+**Late items first.** Before the message that presents the options, ask each
+late item (the hand-off's `late item:` lines, and any open item that appeared
+since settlement) per settle-open-items.md, without fix now, and commit any
+deferred entries. The menu is not shown until each has an answer.
+
 **When Step 1 staged records,** your human partner sees the complete staged
 diff over the pathspec file's paths before any option is accepted, opened in
 the same turn as the message that presents the options. From the repository
@@ -377,6 +391,10 @@ human partner explicitly asking for it (see "If your human partner asks to
 discard the work" below).
 
 ## Step 5: Execute Choice
+
+Once the chosen option completes, run the after-the-branch-action items
+(settle-open-items.md, "After the Branch Action"); an option that fails or
+stops on conflicts runs none of them, and the hand-back lists them as owed.
 
 ### Mode current-branch on the default branch
 

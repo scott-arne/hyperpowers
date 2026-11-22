@@ -30,18 +30,21 @@ the ledger's deferred-minor lines — and at `tier-skips.md`, if any task
 skipped its per-task gate — so it can triage which must be fixed before
 merge.
 
-If the final whole-branch review returns findings, dispatch ONE fix subagent
-with the complete findings list — not one fixer per finding. Compose the
+**Settle the open items** once the final reviewer returns, before its fix
+wave: follow
+[settle-open-items.md](../finishing-a-development-branch/settle-open-items.md).
+Its items are the deferred minors the reviewer did not mark must-fix, its
+own Minor findings, and owed work the plan or spec names. Each answer is an
+`open item:` ledger line written as it arrives.
+
+If the final whole-branch review returns findings, or settlement chose fix now for any item, dispatch ONE fix subagent with the complete list (the findings and the fix-now items) — not one fixer per finding. Compose the
 dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md).
 Per-finding fixers each rebuild context and re-run suites; a real
 session's final-review fix wave cost more than all its tasks combined.
 Then run exactly one scoped re-review of the fix wave
 (`scripts/review-package PLAN_FILE FIX_BASE HEAD` over the fix range,
 [re-review-prompt.md](re-review-prompt.md) using its Final-wave usage note).
-There is no second fix wave: anything the re-review leaves open — and any
-finding that conflicts with the plan's text — goes to your human partner
-with the evidence, as BLOCKED, when finishing-a-development-branch presents
-the options.
+There is no second fix wave: anything the re-review leaves open is a late item, which finishing asks at Step 4 without fix now, and any finding that conflicts with the plan's text goes to your human partner with the evidence, as BLOCKED, when finishing-a-development-branch presents the options.
 
 **Dispatch the decision extractor.** When the ledger has a `Decisions listing:`
 line (and otherwise nothing), once the fix wave and its re-review are
@@ -98,7 +101,9 @@ When the final whole-branch review is clean and its fixes are merged:
 
 1. **Read your session line** from the ledger (its `mode`), and copy the
    ledger's `Decisions listing:` and `Decision extractor:` lines (or its
-   skip reason) into the hand-off message you are about to send: the next
+   skip reason), every `open item:` line, and a `late item: <text>` line
+   for each re-review leftover and each final Codex gate medium or low
+   note, into the hand-off message you are about to send: the next
    step removes the ledger from the working tree, and
    hyperpowers:finishing-a-development-branch takes the mode, the plan, the
    spec and the extractor's task id and output path as its input; after a compaction, that message is what you resume from.

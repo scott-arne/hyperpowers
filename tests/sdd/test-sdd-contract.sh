@@ -18,6 +18,7 @@ REREVW="$REPO_ROOT/skills/subagent-driven-development/re-review-prompt.md"
 WPLANS="$REPO_ROOT/skills/writing-plans/SKILL.md"
 FIN="$REPO_ROOT/skills/finishing-a-development-branch/SKILL.md"
 DNP="$REPO_ROOT/skills/finishing-a-development-branch/decision-notes-prompt.md"
+SETTLE="$REPO_ROOT/skills/finishing-a-development-branch/settle-open-items.md"
 
 FAILURES=0
 
@@ -686,6 +687,24 @@ assert_before "$SDD_SETUP" "Read before you settle" "Then settle where the work 
 assert_contains "$SDD" "sync the state branch and find the plan's workspace, settle where the work happens" "the process outline syncs before it settles where the work happens"
 assert_not_contains_sdd "Setup: branch question, sync and workspace" "no process-graph label settles the branch before sync"
 
+# Settlement (spec 2026-11-19-usability-asking-showing-finishing, decisions 7 and 8).
+assert_contains "$SETTLE" "the branch-action menu is not shown until each has one" "settlement blocks the menu until every item is answered"
+assert_contains "$SETTLE" "A BLOCKED task is not an open item" "a BLOCKED task is not settled"
+assert_contains "$SETTLE" "open item: <n> <fix-now|after|defer|dismiss>: <the item in one line>" "the ledger line form"
+assert_contains "$SETTLE" "Late items are offered without fix now" "late items have no fix-now option"
+assert_contains "$SETTLE" "Source: [<spec path>](<spec path>)" "a deferred entry links its spec"
+assert_contains "$SETTLE" "if your human partner declines, ask the item again without defer" "a declined BACKLOG.md re-asks without defer"
+assert_contains "$SETTLE" "git add -- BACKLOG.md && git commit -m \"docs: defer open items to BACKLOG.md\" -- BACKLOG.md" "backlog entries commit alone"
+assert_contains "$SETTLE" "If the merge stops on conflicts or the option fails, the item is not run" "after-the-branch-action items wait for success"
+assert_contains "$SDD_FINAL" "[settle-open-items.md](../finishing-a-development-branch/settle-open-items.md)" "Final Review links settlement"
+assert_before "$SDD_FINAL" "**Settle the open items**" "dispatch ONE fix subagent" "settlement comes before the fix wave"
+assert_contains "$SDD_FINAL" "or settlement chose fix now for any item, dispatch ONE fix subagent with the complete list" "fix-now items ride the one fix wave"
+assert_contains "$SDD_FINAL" "anything the re-review leaves open is a late item" "re-review leftovers are late items"
+assert_contains "$SDD_FINAL" "every \`open item:\` line, and a \`late item: <text>\` line" "Finish carries the settlement lines in the hand-off"
+assert_contains "$FIN" "## Before Step 1: Settle Open Items" "finishing settles before Step 1 outside SDD"
+assert_contains "$FIN" "**Late items first.**" "finishing asks late items at Step 4"
+assert_before "$FIN" "**Late items first.**" "**Normal repo and named-branch worktree" "late items come before the menu"
+assert_contains "$FIN" "run the after-the-branch-action items" "Step 5 runs the after items"
 assert_contains "$DNP" "You write implementation notes for a list of design decisions" "decision-notes-prompt keeps the opening sentence the dispatch guard recognizes the extractor by"
 
 echo

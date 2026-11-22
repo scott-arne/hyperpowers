@@ -4,7 +4,7 @@ You are dispatched for the FINAL-REVIEW fix wave only: the per-task fix loop
 hands rounds 1-3 to an implementer (a fresh foreground one on Claude Code, a
 resume elsewhere), applies a de-minimis fix itself under the carve-out's
 bounds, or dispatches a takeover implementer (rounds 4-5) — it never uses
-this prompt. You fix the final review's blocking findings in one wave;
+this prompt. You fix the final review's blocking findings, and the open items your human partner chose to fix now, in one wave;
 exactly one scoped re-review follows.
 
 ```

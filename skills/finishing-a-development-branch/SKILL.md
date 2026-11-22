@@ -17,7 +17,9 @@ description: Use when implementation is complete, all tests pass, and you need t
 
 Every open item gets a decision before the branch action: follow
 [settle-open-items.md](settle-open-items.md). When this skill was not
-invoked from SDD, settle now; fix-now items are fixed in this session before
+invoked from SDD, find the plan and the spec first (Step 1, item 1), so the
+owed work they name is among the items, then settle; fix-now items are fixed
+in this session before
 Step 1 runs the suite, and deferred entries are committed. Invoked from SDD,
 settlement already ran in Final Review: carry the hand-off message's
 `open item:` lines into your hand-back, and its `late item:` lines to Step 4.

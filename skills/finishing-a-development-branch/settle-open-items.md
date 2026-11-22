@@ -6,7 +6,7 @@ Part of hyperpowers:finishing-a-development-branch. Development is not done whil
 
 - **In an SDD run:** inside Final Review (`subagent-driven-development/final-and-finish.md`), once the final code reviewer returns and before its fix wave, so fix-now items ride that one wave and its re-review, and the extractor, the final Codex gate and the full suite all run after them.
 - **Outside SDD:** before finishing's Step 1, so the suite run and the decision records cover any fix.
-- **Late items:** at finishing's Step 4, before the menu, for items that appeared after settlement: the re-review's leftovers and the final Codex gate's medium and low notes.
+- **Late items:** at finishing's Step 4, before the menu, for items that appeared after settlement: the re-review's leftovers, the Minor findings of a final-reviewer re-run after a Codex-triggered fix, and the final Codex gate's medium and low notes.
 
 ## What Is an Open Item
 
@@ -30,13 +30,19 @@ Up to four items fit one widget call. Late items are offered without fix now: a 
 
 ## Recording the Answers
 
+In an SDD run, before the first question, write the numbered list to the ledger, one line per item, so the items that exist only in the final reviewer's report survive a compaction:
+
+```
+open item listed: <n>: <the item in one line>
+```
+
 In an SDD run, append each answer to the ledger as it arrives, before your next tool call, so a compaction cannot lose it:
 
 ```
 open item: <n> <fix-now|after|defer|dismiss>: <the item in one line>[ (<their note>)]
 ```
 
-After a compaction, `grep '^open item: ' <workspace>/progress.md` shows which items are answered; ask only the rest. Outside SDD, the answers go in the message that ends the settlement, one line each in the same form.
+After a compaction, `grep '^open item' <workspace>/progress.md` shows the list and the answers; ask only the listed items without an answer line. Outside SDD, the answers go in the message that ends the settlement, one line each in the same form.
 
 ## Defer
 
@@ -49,6 +55,8 @@ Append each deferred item to `BACKLOG.md` at the repository root as a new entry,
 
 Source: [<spec path>](<spec path>), <the plan path or the task the item came from>
 ```
+
+Before you append, run `git status --porcelain -- BACKLOG.md`. Any output means the file already holds uncommitted changes, which the commit below would include: ask your human partner whether they go in that commit before you make it.
 
 When `BACKLOG.md` does not exist, ask before creating it (a widget question: create it at the repository root, or not); if your human partner declines, ask the item again without defer. Commit the entries on the branch as soon as the settlement ends, before any fix wave and before the records commit, with only that file in the commit:
 

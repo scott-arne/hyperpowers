@@ -705,6 +705,20 @@ assert_contains "$FIN" "## Before Step 1: Settle Open Items" "finishing settles 
 assert_contains "$FIN" "**Late items first.**" "finishing asks late items at Step 4"
 assert_before "$FIN" "**Late items first.**" "**Normal repo and named-branch worktree" "late items come before the menu"
 assert_contains "$FIN" "run the after-the-branch-action items" "Step 5 runs the after items"
+# Settlement fixes (Task 11, Codex gate round 1).
+assert_contains "$SDD_FINAL" "an item answered after, defer or dismiss stays out of it" "the fix wave leaves out items not answered fix now"
+assert_not_contains "$SDD_FINAL" "(the findings and the fix-now items)" "the fix wave no longer takes the findings wholesale"
+assert_contains "$FIXP" "and the open items your human partner chose to fix now, in one wave" "the fixer takes fix-now items"
+assert_contains "$REREVW" "carries the final review's findings list and the items settlement answered fix now" "the final-wave re-review verdicts fix-now items"
+assert_contains "$SDD_FINAL" "clean (or there was no fix wave)" "the extractor waits for a settlement-only fix wave"
+assert_not_contains "$SDD_FINAL" "(or the final review returned no findings)" "the extractor no longer starts before a settlement-only fix wave"
+assert_contains "$SETTLE" "open item listed: <n>: <the item in one line>" "the item list is ledgered before the first question"
+assert_contains "$SETTLE" "ask only the listed items without an answer line" "a resume asks only the unanswered listed items"
+assert_contains "$SETTLE" "the Minor findings of a final-reviewer re-run after a Codex-triggered fix" "re-run Minors are late items"
+assert_contains "$SDD_FINAL" "That re-run does not settle again: its Minor findings are late items." "the post-Codex re-run does not reopen settlement"
+assert_contains "$SDD_FINAL" "each Minor finding of a final-reviewer re-run" "Finish hands re-run Minors over as late items"
+assert_contains "$SETTLE" "git status --porcelain -- BACKLOG.md" "uncommitted BACKLOG.md changes are asked about before the commit"
+assert_contains "$FIN" "find the plan and the spec first (Step 1, item 1)" "non-SDD settlement finds the plan and spec first"
 assert_contains "$DNP" "You write implementation notes for a list of design decisions" "decision-notes-prompt keeps the opening sentence the dispatch guard recognizes the extractor by"
 
 echo

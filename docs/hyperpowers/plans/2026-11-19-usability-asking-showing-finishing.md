@@ -5913,6 +5913,107 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "fix(finishing): fix only what settlement chose, keep the item list across compaction, find the plan first"
 ```
 
+- [ ] **Step 8: Fix round 2 (Codex gate round 2)**
+
+Correction (2026-11-21), decision 7 (Every open item gets a disposition before the branch action): "after the branch action" is offered only for an item that changes no code on the branch (a release, a live check, a follow-up outside the repository). A code change made once the merge, push or pull request is done would land without the final review, for the same reason decision 7 already gives late items no fix now; a code item is offered fix now, defer or dismiss (a late code item, defer or dismiss). Evidence: the per-task Codex gate's round 2 on Task 11 (contracts lens, "After-action code work bypasses the reviewed branch result"). Decided by the human partner, 2026-11-21.
+
+The same round found three more gaps, which the human partner also chose to fix (2026-11-21): (A) Step 7 narrowed the fix wave's list but left its trigger at "returns findings", so a review with only Minor findings, none answered fix now, dispatched a fixer with an empty list and the scoped re-review's `review-package` exited 3 on the empty range; (B) the re-review's leftovers are late items, but the extractor and Finish waited for a "clean" review, so the hand-off that carries them could be held back; (D) a declined question about uncommitted `BACKLOG.md` changes had no next step.
+
+In `tests/sdd/test-sdd-contract.sh`, replace the line
+
+```bash
+assert_contains "$SDD_FINAL" "clean (or there was no fix wave)" "the extractor waits for a settlement-only fix wave"
+```
+
+with
+
+```bash
+assert_contains "$SDD_FINAL" "once the fix wave and its re-review are done (or there was no fix wave)" "the extractor waits for the fix wave, not a clean re-review"
+```
+
+and after the line `assert_contains "$FIN" "find the plan and the spec first (Step 1, item 1)" "non-SDD settlement finds the plan and spec first"`, add:
+
+```bash
+# Settlement fixes (Task 11, Codex gate round 2).
+assert_contains "$SDD_FINAL" "If the final whole-branch review returns Critical or Important findings, or settlement chose fix now for any item" "the fix wave starts only with something to fix"
+assert_contains "$SDD_FINAL" "has no fix wave and no re-review" "a Minor-only review answered without fix now has no fix wave"
+assert_not_contains "$SDD_FINAL" "When the final whole-branch review is clean and its fixes are merged" "Finish does not wait for a clean re-review"
+assert_contains "$SDD_FINAL" "a finding the re-review left open goes on as a late item and does not hold Finish back" "re-review leftovers reach finishing"
+assert_contains "$SETTLE" "Offered only for an item that changes no code on the branch" "after the branch action is for items that change no code"
+assert_contains "$SETTLE" "which never changes code on the branch" "an after item changes no code"
+assert_contains "$SETTLE" "If they say no, leave \`BACKLOG.md\` as it is and ask each deferred item again without defer." "a declined dirty BACKLOG.md re-asks without defer"
+```
+
+Run: `bash tests/sdd/test-sdd-contract.sh`
+Expected: FAIL on 8 checks only: the replaced extractor check and the 7 new ones.
+
+In `skills/subagent-driven-development/final-and-finish.md`:
+
+Replace `If the final whole-branch review returns findings, or settlement chose fix now for any item,` with `If the final whole-branch review returns Critical or Important findings, or settlement chose fix now for any item,`.
+
+Replace `— not one fixer per finding. Compose the` with `— not one fixer per finding. A review with only Minor findings, none answered fix now, has no fix wave and no re-review. Compose the`.
+
+Replace
+
+```
+line (and otherwise nothing), once the fix wave and its re-review are
+clean (or there was no fix wave), take a scratch directory
+```
+
+with
+
+```
+line (and otherwise nothing), once the fix wave and its re-review are
+done (or there was no fix wave), take a scratch directory
+```
+
+Replace
+
+```
+When the final whole-branch review is clean and its fixes are merged:
+```
+
+with
+
+```
+When the final whole-branch review is done (its one fix wave and that wave's
+re-review included) and its fixes are merged; a finding the re-review left
+open goes on as a late item and does not hold Finish back:
+```
+
+In `skills/finishing-a-development-branch/settle-open-items.md`:
+
+Replace `- **After the branch action:** done once the chosen branch option completes.` with `- **After the branch action:** done once the chosen branch option completes. Offered only for an item that changes no code on the branch (a release, a live check, a follow-up outside the repository): a code change made after the merge, push or pull request would land without the final review.`
+
+Replace `An after-the-branch-action item runs once the chosen option completes:` with `An after-the-branch-action item, which never changes code on the branch, runs once the chosen option completes:`.
+
+Replace `ask your human partner whether they go in that commit before you make it.` with ``ask your human partner whether they go in that commit before you make it. If they say no, leave `BACKLOG.md` as it is and ask each deferred item again without defer.``
+
+Nothing else in these files changes.
+
+Run: `bash tests/sdd/test-sdd-contract.sh`
+Expected: `STATUS: PASSED`.
+
+Run: `bash tests/sdd/test-sdd-layout.sh`
+Expected: `ALL PASS`.
+
+Run: `bash tests/sdd/test-compaction-reread.sh`
+Expected: pass.
+
+Run: `bash tests/packaging/test-no-orphan-skill-files.sh`
+Expected: exit 0.
+
+Run: `bash tests/codex-review-gate/test-gate-contract.sh`
+Expected: pass.
+
+Commit:
+
+```bash
+git add skills/finishing-a-development-branch/settle-open-items.md skills/subagent-driven-development/final-and-finish.md tests/sdd/test-sdd-contract.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "fix(finishing): no empty fix wave, leftovers reach Step 4, after only for items that change no code"
+```
+
 ### Task 12: One spec in parts, one plan in stages
 
 **Risk tier:** standard — brainstorming's decomposition rule is tuned text that the boundary regression measures

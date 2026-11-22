@@ -6260,6 +6260,60 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(sdd): run a brainstorm checkpoint, amend the plan, and continue"
 ```
 
+- [ ] **Step 7: Fix round 1 (task review)**
+
+Correction (2026-11-22): the task reviewer found that step 6 of `checkpoint.md` as written above reads `amend`'s `--base` when it publishes (`--base "$(git rev-parse <plan ref>:<plan path>)"`), not when it copies. The base then always equals the current plan blob, so `amend`'s stale check (`sdd-state`, `status=stale`) never fires, and an amendment another session publishes while this one edits its copy is overwritten without an error. The base must be the blob the copy was taken from, and it has to outlive a compaction between the copy and the publish, because a base read afresh after one brings the same loss back. The human partner chose to fix it (2026-11-22). No spec decision changes.
+
+In `tests/sdd/test-sdd-contract.sh`, replace the line
+
+```bash
+assert_contains "$SDD_CHECKPOINT" "--base \"\$(git rev-parse <plan ref>:<plan path>)\"" "the amend names the full plan blob"
+```
+
+with
+
+```bash
+assert_contains "$SDD_CHECKPOINT" "git show <blob> > <workspace>/amend-checkpoint-<N>.md" "the copy is taken from the blob amend checks against"
+assert_contains "$SDD_CHECKPOINT" "Task <N>: checkpoint amend base <blob>" "the copy's base is ledgered before the copy is edited"
+assert_contains "$SDD_CHECKPOINT" "--base <blob>" "amend's base is the copied blob"
+assert_not_contains "$SDD_CHECKPOINT" "--base \"\$(git rev-parse" "the base is not read at publish time"
+assert_contains "$SDD_CHECKPOINT" "\`status=stale\` means another session amended the plan after your copy" "a stale base takes a fresh copy"
+assert_contains "$SDD_CHECKPOINT" "publish that copy with that base, never with a newly read one" "a compaction mid-step 6 keeps the copy's base"
+```
+
+Run: `bash tests/sdd/test-sdd-contract.sh`
+Expected: FAIL on 6 checks only: the 6 above.
+
+In `skills/subagent-driven-development/checkpoint.md`, replace step 6 (the whole item that begins `6. **Add the stage's tasks:**`) with:
+
+```
+6. **Add the stage's tasks:** run `git rev-parse <plan ref>:<plan path>` and append the blob it prints to the ledger, `Task <N>: checkpoint amend base <blob>`, before you edit anything: that blob is the base `amend` checks the plan against, and the line keeps it across a compaction. Copy that blob into the workspace, `git show <blob> > <workspace>/amend-checkpoint-<N>.md`, and write the stage's tasks into the copy under the stage heading, numbered after the plan's last task, each in writing-plans' task format and each with `**Depends on:** Task <N>` plus any other task it needs. Publish them: `scripts/sdd-state amend PLAN_FILE --from <workspace>/amend-checkpoint-<N>.md --base <blob> --message "plan: checkpoint Task <N> adds Tasks <first>-<last>"`, with the blob from the ledger line. `status=amended` continues; `status=invalid` means the graph does not parse, so fix the copy and run it again; `status=conflicts` lists new tasks that share a path with no order between them, so add the missing `Depends on:` edge to the copy and run it again; `status=stale` means another session amended the plan after your copy, so start this step again: read the new blob, append a new `checkpoint amend base` line, copy that blob, write the stage's tasks into the new copy numbered after its last task, and publish with the new blob; any other status stops you: report it to your human partner with its line.
+```
+
+In the same file, in the paragraph that begins `After a compaction mid-checkpoint,`, replace `and the new tasks on the plan ref (step 6), and resume at the first one missing;` with ``and the new tasks on the plan ref (step 6), and resume at the first one missing; mid-step 6, the newest `checkpoint amend base` line names the base of the copy already in the workspace: publish that copy with that base, never with a newly read one;``.
+
+Nothing else in these files changes.
+
+Run: `bash tests/sdd/test-sdd-contract.sh`
+Expected: `STATUS: PASSED`.
+
+Run: `bash tests/sdd/test-sdd-layout.sh`
+Expected: `ALL PASS`.
+
+Run: `bash tests/sdd/test-compaction-reread.sh`
+Expected: pass.
+
+Run: `bash tests/packaging/test-no-orphan-skill-files.sh`
+Expected: exit 0.
+
+Commit:
+
+```bash
+git add skills/subagent-driven-development/checkpoint.md tests/sdd/test-sdd-contract.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "fix(sdd): a checkpoint amends against the blob it copied, and retries a stale base"
+```
+
 ### Task 14: Stage 3 live evaluation
 
 **Risk tier:** standard — three new SDD scenarios, the boundary regression, and a 200-session campaign

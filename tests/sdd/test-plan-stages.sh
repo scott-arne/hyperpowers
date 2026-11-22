@@ -177,8 +177,8 @@ base=$(git -C "$R" rev-parse main:docs/plan.md)
 { printf '%s' "$STAGED"; printf '\n### Task 4: C\n\n**Depends on:** Task 3\n\n### Task 5: D\n\n**Depends on:** Task 4\n'; } > "$WS/amend-checkpoint-3.md"
 out=$(run_state "$R" amend docs/plan.md --from "$WS/amend-checkpoint-3.md" --base "$base" --message "plan: checkpoint Task 3 adds Tasks 4-5" 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=amended" ] && git -C "$R" show main:docs/plan.md | grep -q '^### Task 5: D$'; then pass "an amendment adds the stage's tasks behind the checkpoint"; else fail "amend (rc=$rc: $out)"; fi
-out=$(run_state "$R" next docs/plan.md --session s2 2>/dev/null)
-case "$out" in *"tasks=4"*) fail "Task 4 is offered before the checkpoint completes ($out)" ;; *) pass "the stage's tasks wait for the checkpoint" ;; esac
+out=$(run_state "$R" next docs/plan.md --session s2 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=none reason=held held=3@s1 waiting=4,5" ]; then pass "the stage's tasks wait for the checkpoint"; else fail "Task 4 must wait for the checkpoint (rc=$rc: $out)"; fi
 run_state "$R" complete docs/plan.md 3 --commits 3333333..4444444 >/dev/null 2>&1
 out=$(run_state "$R" next docs/plan.md --session s2 2>/dev/null)
 case "$out" in "status=next tasks=4 "*|"status=next tasks=4") pass "the checkpoint's completion releases the stage's first task" ;; *) fail "release ($out)" ;; esac

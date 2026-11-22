@@ -18,6 +18,7 @@ REREVW="$REPO_ROOT/skills/subagent-driven-development/re-review-prompt.md"
 WPLANS="$REPO_ROOT/skills/writing-plans/SKILL.md"
 FIN="$REPO_ROOT/skills/finishing-a-development-branch/SKILL.md"
 DNP="$REPO_ROOT/skills/finishing-a-development-branch/decision-notes-prompt.md"
+BRAIN="$REPO_ROOT/skills/brainstorming/SKILL.md"
 SETTLE="$REPO_ROOT/skills/finishing-a-development-branch/settle-open-items.md"
 
 FAILURES=0
@@ -727,6 +728,16 @@ assert_contains "$SDD_FINAL" "a finding the re-review left open goes on as a lat
 assert_contains "$SETTLE" "Offered only for an item that changes no code on the branch" "after the branch action is for items that change no code"
 assert_contains "$SETTLE" "which never changes code on the branch" "an after item changes no code"
 assert_contains "$SETTLE" "If they say no, leave \`BACKLOG.md\` as it is and ask each deferred item again without defer." "a declined dirty BACKLOG.md re-asks without defer"
+# Stages and checkpoints (decisions 9 and 10).
+assert_contains "$BRAIN" "The parts stay in one spec, one section each, and become the stages of one plan that runs start to finish." "brainstorming keeps a large design in one spec"
+assert_not_contains "$BRAIN" "Each sub-project gets its own spec → plan → implementation cycle." "brainstorming no longer splits into separate cycles"
+assert_contains "$BRAIN" "A large design is split into parts of this spec, one plan stage each" "the spec self-review scope check matches"
+assert_contains "$WPLANS" "write one plan in stages: a \`## Stage N: <name>\` heading per part" "writing-plans writes one staged plan"
+assert_not_contains "$WPLANS" "suggest breaking this into separate plans" "writing-plans no longer suggests separate plans"
+assert_contains "$WPLANS" "Write one only where the spec calls for one, or where your human partner asks for one while you write the plan; never add one on your own." "checkpoints only where the spec or the human partner calls for them"
+assert_contains "$WPLANS" "**Kind:** checkpoint" "writing-plans shows the checkpoint kind line"
+assert_contains "$WPLANS" "**Asks:**" "writing-plans shows the checkpoint's questions line"
+
 assert_contains "$DNP" "You write implementation notes for a list of design decisions" "decision-notes-prompt keeps the opening sentence the dispatch guard recognizes the extractor by"
 
 echo

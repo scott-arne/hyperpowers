@@ -23,13 +23,12 @@
 #   sdd-state wait PLAN_FILE --session SID (--kind KIND [--task N|final] --note TEXT | --clear) [--code-repo DIR]
 #   sdd-state board PLAN_FILE [--code-repo DIR]      (or: board --repo DIR)
 #
-# stdout: one line of space-separated key=value pairs, status= first; sync
-# adds a second line "merge=<command>" on diverged, and board, deps and the
-# refusals of amend and deps --check print their status line
-# and then their lines.
+# stdout: one line of space-separated key=value pairs, status= first; sync adds
+# a second line "merge=<command>" on diverged, and board, deps and the refusals
+# of amend and deps --check print their status line and then their lines.
 # exit: 0 ok | 1 offline, offline-no-state, push-failed,
-#       conflicts (deps --check,
-#       amend) | 2 usage or internal (error, needs-sync, foreign branch,
+#       conflicts (deps --check, amend) |
+#       2 usage or internal (error, needs-sync, foreign branch,
 #       no-workspace, import-failed, invalid: a plan graph that does not parse,
 #       or for next and claim final a registered plan with no task headings,
 #       complete's unknown-task) |
@@ -42,8 +41,8 @@
 #       spec-branch-mismatch |
 #       10 code-dirty | 11 detached-head, not-holder (finish), no-final-claim |
 #       12 shallow-source, not-approved |
-#       13 checked-out (amend, merge-back), live-jobs (finish, while
-#       a tracked job is live) |
+#       13 checked-out (amend, merge-back),
+#       live-jobs (finish, while a tracked job is live) |
 #       14 stale | 15 branch-closing, sibling-open
 set -uo pipefail
 
@@ -187,10 +186,9 @@ code_repo_check() {
 # stay distinct specs.
 enc_spec() { printf '%s' "$1" | sed 's/%/%25/g; s/ /%20/g'; }
 # <ledger> -> "integration=.. code-root=.. plan-ref=.. plan-root=.. spec=.."
-# from the newest plan line, or nothing.
-# The line on disk keeps the spec path as written; the spec= value is
-# enc_spec-encoded here so that plan_field, which splits on
-# spaces, stays exact.
+# from the newest plan line, or nothing. The line on disk keeps the spec path
+# as written; the spec= value is enc_spec-encoded here so that plan_field,
+# which splits on spaces, stays exact.
 plan_line_of() {
   local raw
   raw=$(sed -n '/^plan: integration [^ ]* code-root [^ ]* plan-ref [^ ]* plan-root [^ ]* spec /p' "$1" 2>/dev/null | tail -n 1)
@@ -220,11 +218,10 @@ owner_record() { # <sid> [<task branch> <from sha>]
   # intended name and base.
   [ -z "${2:-}" ] || printf 'branch=%s\nfrom=%s\n' "$2" "$3"
 }
-# Completion is a ledger record that begins with the marker; an
-# amendment or scan
-# line that merely mentions "Task N: complete" must not satisfy a dependency.
-# The one completion reader is ledger_marks_complete below, which also drops
-# the fragments an interrupted write leaves.
+# Completion is a ledger record that begins with the marker; an amendment or
+# scan line that merely mentions "Task N: complete" must not satisfy a
+# dependency. The one completion reader is ledger_marks_complete below, which
+# also drops the fragments an interrupted write leaves.
 ledger_task_complete() { ledger_marks_complete "$@"; }
 claim_task_branch_name() { # <integration> <ws8> <N> [<k>] -> <integration>.<ws8>.task-<N>[.<k>]
   printf '%s.%s.task-%s%s' "$1" "$2" "$3" "${4:+.$4}"
@@ -1546,12 +1543,10 @@ $cache/$(hp_key "$PLAN_DIR")/plans/$WS"
           # import_finish reconciles whatever the source gained after it.
           src_ledger_size=$published_prefix_size
           backup="$ref.importing-$$"
-          # The source's root is touched before anything is
-          # renamed aside, so the
-          # 14-day reclaim of plain-cache roots does not take
-          # the backup with it.
-          # A finished import leaves <ref>.imported-<UTC>-<pid>, which the
-          # reclaim does take.
+          # The source's root is touched before anything is renamed aside, so
+          # the 14-day reclaim of plain-cache roots does not take the backup
+          # with it. A finished import leaves <ref>.imported-<UTC>-<pid>, which
+          # the reclaim does take.
           touch "$(dirname "$(dirname "$ref")")" 2>/dev/null || true
           mv "$ref" "$backup" 2>/dev/null || { hp_unlock; echo "status=import-failed from=$(enc "$c")"; return 2; }
           import_finish "$c" "$backup" "$ref"; return $?

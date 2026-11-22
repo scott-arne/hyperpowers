@@ -22,7 +22,7 @@ Outside SDD the items are whatever you would otherwise list as still open in you
 Number the items 1, 2, 3 in the order you ask them. Ask each per hyperpowers:communication's asking.md: a context paragraph that says what the item is, where it came from and what fixing it now would touch, then a widget question with these options, your recommendation first and labelled "(Recommended)":
 
 - **Fix now:** it joins the fix wave (SDD) or is fixed before Step 1 (outside SDD).
-- **After the branch action:** done once the chosen branch option completes.
+- **After the branch action:** done once the chosen branch option completes. Offered only for an item that changes no code on the branch (a release, a live check, a follow-up outside the repository): a code change made after the merge, push or pull request would land without the final review.
 - **Defer:** appended to `BACKLOG.md` for a later cycle.
 - **Dismiss:** dropped, with your human partner's reason.
 
@@ -56,7 +56,7 @@ Append each deferred item to `BACKLOG.md` at the repository root as a new entry,
 Source: [<spec path>](<spec path>), <the plan path or the task the item came from>
 ```
 
-Before you append, run `git status --porcelain -- BACKLOG.md`. Any output means the file already holds uncommitted changes, which the commit below would include: ask your human partner whether they go in that commit before you make it.
+Before you append, run `git status --porcelain -- BACKLOG.md`. Any output means the file already holds uncommitted changes, which the commit below would include: ask your human partner whether they go in that commit before you make it. If they say no, leave `BACKLOG.md` as it is and ask each deferred item again without defer.
 
 When `BACKLOG.md` does not exist, ask before creating it (a widget question: create it at the repository root, or not); if your human partner declines, ask the item again without defer. Commit the entries on the branch as soon as the settlement ends, before any fix wave and before the records commit, with only that file in the commit:
 
@@ -68,7 +68,7 @@ In an SDD run that commit lands on the integration branch before you record the 
 
 ## After the Branch Action
 
-An after-the-branch-action item runs once the chosen option completes: after the local merge and its test run, after the pull request is opened, after the push, or at once for keep-as-is. If the merge stops on conflicts or the option fails, the item is not run and the hand-back lists it as still owed. On discard it is not run, and the hand-back says so.
+An after-the-branch-action item, which never changes code on the branch, runs once the chosen option completes: after the local merge and its test run, after the pull request is opened, after the push, or at once for keep-as-is. If the merge stops on conflicts or the option fails, the item is not run and the hand-back lists it as still owed. On discard it is not run, and the hand-back says so.
 
 ## In the Hand-back
 

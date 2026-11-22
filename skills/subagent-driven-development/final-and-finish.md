@@ -37,7 +37,7 @@ Its items are the deferred minors the reviewer did not mark must-fix, its
 own Minor findings, and owed work the plan or spec names. Each answer is an
 `open item:` ledger line written as it arrives.
 
-If the final whole-branch review returns findings, or settlement chose fix now for any item, dispatch ONE fix subagent with the complete list (the review's Critical and Important findings, which include any deferred minor it marked must-fix, and the items settlement answered fix now; an item answered after, defer or dismiss stays out of it) — not one fixer per finding. Compose the
+If the final whole-branch review returns Critical or Important findings, or settlement chose fix now for any item, dispatch ONE fix subagent with the complete list (the review's Critical and Important findings, which include any deferred minor it marked must-fix, and the items settlement answered fix now; an item answered after, defer or dismiss stays out of it) — not one fixer per finding. A review with only Minor findings, none answered fix now, has no fix wave and no re-review. Compose the
 dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md).
 Per-finding fixers each rebuild context and re-run suites; a real
 session's final-review fix wave cost more than all its tasks combined.
@@ -48,7 +48,7 @@ There is no second fix wave: anything the re-review leaves open is a late item, 
 
 **Dispatch the decision extractor.** When the ledger has a `Decisions listing:`
 line (and otherwise nothing), once the fix wave and its re-review are
-clean (or there was no fix wave), take a scratch directory
+done (or there was no fix wave), take a scratch directory
 from `../requesting-code-review/scripts/codex-review-dir`, regenerate the
 full-branch package (`scripts/review-package PLAN_FILE MERGE_BASE HEAD`, so a
 fix wave's commits are in it) and copy it and `<workspace>/progress.md` into
@@ -97,7 +97,9 @@ looping.
 
 ## Finish
 
-When the final whole-branch review is clean and its fixes are merged:
+When the final whole-branch review is done (its one fix wave and that wave's
+re-review included) and its fixes are merged; a finding the re-review left
+open goes on as a late item and does not hold Finish back:
 
 1. **Read your session line** from the ledger (its `mode`), and copy the
    ledger's `Decisions listing:` and `Decision extractor:` lines (or its

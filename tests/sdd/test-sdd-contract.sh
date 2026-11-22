@@ -710,7 +710,7 @@ assert_contains "$SDD_FINAL" "an item answered after, defer or dismiss stays out
 assert_not_contains "$SDD_FINAL" "(the findings and the fix-now items)" "the fix wave no longer takes the findings wholesale"
 assert_contains "$FIXP" "and the open items your human partner chose to fix now, in one wave" "the fixer takes fix-now items"
 assert_contains "$REREVW" "carries the final review's findings list and the items settlement answered fix now" "the final-wave re-review verdicts fix-now items"
-assert_contains "$SDD_FINAL" "clean (or there was no fix wave)" "the extractor waits for a settlement-only fix wave"
+assert_contains "$SDD_FINAL" "once the fix wave and its re-review are done (or there was no fix wave)" "the extractor waits for the fix wave, not a clean re-review"
 assert_not_contains "$SDD_FINAL" "(or the final review returned no findings)" "the extractor no longer starts before a settlement-only fix wave"
 assert_contains "$SETTLE" "open item listed: <n>: <the item in one line>" "the item list is ledgered before the first question"
 assert_contains "$SETTLE" "ask only the listed items without an answer line" "a resume asks only the unanswered listed items"
@@ -719,6 +719,14 @@ assert_contains "$SDD_FINAL" "That re-run does not settle again: its Minor findi
 assert_contains "$SDD_FINAL" "each Minor finding of a final-reviewer re-run" "Finish hands re-run Minors over as late items"
 assert_contains "$SETTLE" "git status --porcelain -- BACKLOG.md" "uncommitted BACKLOG.md changes are asked about before the commit"
 assert_contains "$FIN" "find the plan and the spec first (Step 1, item 1)" "non-SDD settlement finds the plan and spec first"
+# Settlement fixes (Task 11, Codex gate round 2).
+assert_contains "$SDD_FINAL" "If the final whole-branch review returns Critical or Important findings, or settlement chose fix now for any item" "the fix wave starts only with something to fix"
+assert_contains "$SDD_FINAL" "has no fix wave and no re-review" "a Minor-only review answered without fix now has no fix wave"
+assert_not_contains "$SDD_FINAL" "When the final whole-branch review is clean and its fixes are merged" "Finish does not wait for a clean re-review"
+assert_contains "$SDD_FINAL" "a finding the re-review left open goes on as a late item and does not hold Finish back" "re-review leftovers reach finishing"
+assert_contains "$SETTLE" "Offered only for an item that changes no code on the branch" "after the branch action is for items that change no code"
+assert_contains "$SETTLE" "which never changes code on the branch" "an after item changes no code"
+assert_contains "$SETTLE" "If they say no, leave \`BACKLOG.md\` as it is and ask each deferred item again without defer." "a declined dirty BACKLOG.md re-asks without defer"
 assert_contains "$DNP" "You write implementation notes for a list of design decisions" "decision-notes-prompt keeps the opening sentence the dispatch guard recognizes the extractor by"
 
 echo

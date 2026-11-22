@@ -264,7 +264,7 @@ record_publish() {
   # Test seam: HYPERPOWERS_TEST_WRITER_AT=record-publish-after-check makes a
   # directory at the destination after the check above, once.
   case "${HYPERPOWERS_TEST_WRITER_AT:-}" in record-publish-after-check) [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"; mkdir "$dest"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
-  node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){if(["EISDIR","ENOTEMPTY","EEXIST","ENOTDIR"].includes(e.code))process.exit(4);process.stderr.write("sdd-state: could not publish "+process.argv[2]+": "+e.code+"\n");process.exit(2);}' "$t" "$dest"; rc=$?
+  hp_rename "$t" "$dest" "sdd-state: could not publish $dest"; rc=$?
   [ "$rc" -ne 0 ] || return 0
   rm -f "$t"
   [ "$rc" -ne 4 ] || echo "sdd-state: $dest is not a regular file; refusing to replace it" >&2
@@ -1699,7 +1699,7 @@ restore_tomb() {
   # Test seam: HYPERPOWERS_TEST_WRITER_AT=restore-tomb-before-rename:<relpath>
   # recreates the path with that file between the check and the rename, once.
   case "${HYPERPOWERS_TEST_WRITER_AT:-}" in restore-tomb-before-rename:*) mkdir -p "$dir"; printf 'written before restore\n' > "$dir/${HYPERPOWERS_TEST_WRITER_AT#*:}"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
-  node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.exit(["EISDIR","ENOTEMPTY","EEXIST","ENOTDIR"].includes(e.code)?4:2);}' "$tomb" "$dir" 2>/dev/null || rc=$?
+  hp_rename "$tomb" "$dir" 2>/dev/null || rc=$?
   case $rc in
     0) return 0 ;;
     4) echo "sdd-state: $dir was recreated during its removal; the removed copy is at $tomb" >&2; return 1 ;;
@@ -1751,7 +1751,7 @@ restore_removed_copy() {
       # took the path since the check, so the copy never nests; an empty
       # directory is replaced, which loses nothing.
       local rc=0
-      node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.exit(["EISDIR","ENOTEMPTY","EEXIST","ENOTDIR"].includes(e.code)?4:2);}' "$t" "$WSDIR" 2>/dev/null || rc=$?
+      hp_rename "$t" "$WSDIR" 2>/dev/null || rc=$?
       case $rc in
         0) restored=1; continue ;;
         4) echo "sdd-state: a copy from an interrupted removal remains at $t; move its files back into $WSDIR or delete it" >&2; return 3 ;;

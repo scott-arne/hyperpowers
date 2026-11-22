@@ -455,6 +455,22 @@ if [ "$poisoned" = "$expected" ]; then pass "an HP_MEMO inherited from the envir
 printf 'Task 1: report DONE a\nTask 2: x\000y\nTask 3: report DONE c\n' > "$TEST_ROOT/nul-ledger"
 nul_out=$(hp_ledger_records "$TEST_ROOT/nul-ledger" 2>"$TEST_ROOT/nul.err"); rc=$?
 if [ "$rc" -eq 0 ] && [ ! -s "$TEST_ROOT/nul.err" ] && [ "$nul_out" = "$(printf 'Task 1: report DONE a\nTask 2: xy\nTask 3: report DONE c')" ]; then pass "a NUL byte in the ledger is dropped without a warning and its lines stay records"; else fail "a NUL byte in the ledger is dropped without a warning and its lines stay records (rc=$rc: $(tr '\n' '|' < "$TEST_ROOT/nul.err"))"; fi
+# --- one rename(2) ---------------------------------------------------------
+# hp_rename answers 0 for a rename, 4 when the destination refuses it as
+# occupied, and 2 for any other refusal, which names the caller's prefix and
+# the error code; without a prefix it prints nothing.
+rn="$TEST_ROOT/rn"; mkdir -p "$rn/full" "$rn/dir" "$rn/ro"; printf 'a\n' > "$rn/src"; : > "$rn/full/x"; printf 'b\n' > "$rn/file"
+hp_rename "$rn/src" "$rn/dst" 2>"$TEST_ROOT/rn.err"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$rn/dst" 2>/dev/null)" = a ] && [ ! -e "$rn/src" ] && [ ! -s "$TEST_ROOT/rn.err" ]; then pass "hp_rename renames a file and answers 0"; else fail "hp_rename renames a file and answers 0 (rc=$rc: $(tr '\n' '|' < "$TEST_ROOT/rn.err"))"; fi
+hp_rename "$rn/dir" "$rn/full" "sdd-test: could not move" 2>"$TEST_ROOT/rn.err"; rc=$?
+if [ "$rc" -eq 4 ] && [ -d "$rn/dir" ] && [ -f "$rn/full/x" ] && [ ! -e "$rn/full/dir" ] && [ ! -s "$TEST_ROOT/rn.err" ]; then pass "hp_rename refuses a directory onto a non-empty directory with 4, nesting nothing and printing nothing"; else fail "hp_rename refuses a directory onto a non-empty directory with 4, nesting nothing and printing nothing (rc=$rc: $(tr '\n' '|' < "$TEST_ROOT/rn.err"))"; fi
+hp_rename "$rn/file" "$rn/full" 2>"$TEST_ROOT/rn.err"; rc=$?
+if [ "$rc" -eq 4 ] && [ -f "$rn/file" ] && [ ! -e "$rn/full/file" ]; then pass "hp_rename refuses a file onto a directory with 4"; else fail "hp_rename refuses a file onto a directory with 4 (rc=$rc)"; fi
+chmod 555 "$rn/ro"
+hp_rename "$rn/file" "$rn/ro/file" "sdd-test: could not move $rn/file" 2>"$TEST_ROOT/rn.err"; rc=$?
+hp_rename "$rn/file" "$rn/ro/file" 2>"$TEST_ROOT/rn2.err"; rc2=$?
+chmod 755 "$rn/ro"
+if [ "$rc" -eq 2 ] && [ "$(cat "$TEST_ROOT/rn.err")" = "sdd-test: could not move $rn/file: EACCES" ] && [ "$rc2" -eq 2 ] && [ ! -s "$TEST_ROOT/rn2.err" ] && [ -f "$rn/file" ]; then pass "hp_rename answers 2 for EACCES, naming the prefix and the code, and prints nothing without a prefix"; else fail "hp_rename answers 2 for EACCES, naming the prefix and the code, and prints nothing without a prefix (rc=$rc rc2=$rc2: $(tr '\n' '|' < "$TEST_ROOT/rn.err"))"; fi
 echo ""
 if [ "$failures" -gt 0 ]; then echo "STATUS: FAILED ($failures failures)"; exit 1; fi
 echo "STATUS: PASSED"

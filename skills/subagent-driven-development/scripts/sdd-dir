@@ -330,7 +330,7 @@ if [ "$backend" = plain ] || [ ! -d "$dir" ]; then
     # recreates the workspace with that file between the check and the
     # rename, once.
     case "${HYPERPOWERS_TEST_WRITER_AT:-}" in sdd-dir-before-restore:*) mkdir -p "$dir"; printf 'written before restore\n' > "$dir/${HYPERPOWERS_TEST_WRITER_AT#*:}"; HYPERPOWERS_TEST_WRITER_AT="" ;; esac
-    node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.exit(2);}' "$t" "$dir" 2>/dev/null && continue
+    hp_rename "$t" "$dir" 2>/dev/null && continue
     hp_unlock
     echo "sdd-dir: a copy from an interrupted removal remains at $t and could not be put back at $dir; move its files back into $dir or delete the copy" >&2
     exit 2

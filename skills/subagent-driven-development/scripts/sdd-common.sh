@@ -660,6 +660,19 @@ hp_lease_key() {
   printf '%s.final-%s\n' "$c" "$ref12"
 }
 
+# --- one rename(2) ----------------------------------------------------------
+# <src> <dest> [<prefix>]: move src to dest with one rename(2), through
+# node's renameSync. Where mv moves src inside a directory at dest, rename(2)
+# refuses a non-empty directory, a file onto a directory and a directory
+# onto a file or a link, so nothing nests; it replaces a file or a link with
+# a file, and an empty directory with a directory. 0 when renamed; 4 when
+# dest refused it that way (EISDIR, ENOTEMPTY, EEXIST, ENOTDIR), printing
+# nothing; 2 on any other error, printing "<prefix>: <code>" on stderr when
+# a prefix is given (the error's message when it carries no code).
+hp_rename() { # <src> <dest> [<prefix>]
+  node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){if(["EISDIR","ENOTEMPTY","EEXIST","ENOTDIR"].includes(e.code))process.exit(4);if(process.argv[3])process.stderr.write(process.argv[3]+": "+(e.code||e.message)+"\n");process.exit(2);}' "$1" "$2" "${3:-}"
+}
+
 # --- containment ------------------------------------------------------------
 # <root> <relative path>: 0 when every component of the path, from <root>
 # down, is a real entry rather than a symbolic link. The dossier writers

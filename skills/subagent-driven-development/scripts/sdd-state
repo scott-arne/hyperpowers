@@ -3236,7 +3236,7 @@ board_sessions() {
 }
 cmd_board() {
   local plan="" code="" repo="" syncs out err syncerr="" sync_ok=1 clserr="" rc ensure ledger line integ spec now frontier sessions count=0 waiting=0 rows=""
-  local sid d n task since host chost l rest wt br rec wkind wsince note act ts silence quiet ws8 b other
+  local sid d n task since host chost l rest wt br rec wkind wsince note act ts silence quiet ws8 b other cpl meta pair tmp kindf
   while [ $# -gt 0 ]; do
     case "$1" in
       --repo) [ $# -ge 2 ] || usage; repo=$2; shift 2 ;;
@@ -3363,11 +3363,21 @@ cmd_board() {
   [ -z "$clserr" ] || printf '%s\n' "$clserr" | sed '/^$/d' >&2
   echo "status=board sync=$syncs sessions=$count waiting=$waiting frontier=$frontier"
   printf '%s' "$rows"
+  # A held checkpoint task is run by the controller itself (checkpoint.md),
+  # so its held line names the kind. An unreadable plan leaves the field out.
+  cpl=" "
+  if pair=$(authoritative_plan_blob 2>/dev/null); then
+    tmp=${pair#* }
+    meta=$(hp_plan_graph --meta "$tmp" 2>/dev/null)
+    rm -f "$tmp"
+    cpl=" $(printf '%s\n' "$meta" | sed -n 's/^task=\([0-9]*\) .* kind=checkpoint .*/\1/p' | tr '\n' ' ')"
+  fi
   for d in "$WSDIR"/claims/task-*; do
     [ -f "$d/owner" ] || continue
     n=${d##*/task-}
     case "$n" in ''|*[!0-9]*) continue ;; esac
-    ledger_task_complete "$ledger" "$n" || echo "held task=$n owner=$(board_field "$d/owner" session) since=$(board_field "$d/owner" time)"
+    case "$cpl" in *" $n "*) kindf=" kind=checkpoint" ;; *) kindf="" ;; esac
+    ledger_task_complete "$ledger" "$n" || echo "held task=$n owner=$(board_field "$d/owner" session) since=$(board_field "$d/owner" time)$kindf"
   done
   # A task branch is a leftover once its task is complete or its claim names
   # another branch (a takeover's .<k> branch, or no claim at all). Deleting

@@ -354,15 +354,31 @@ hp_ws_name_of_rel() {
 # graph lie is a parse error here rather than a surprise at claim time.
 # A fenced code block is text: an implementation plan embeds fixture plans in
 # its steps, and their headings must not become tasks of the plan itself.
+# "## Stage N: <name>" headings group tasks for the board and are not an
+# ordering: a task's order comes from its Depends on line alone. A task whose
+# heading reads "### Task N: Checkpoint: <question>" carries "**Kind:**
+# checkpoint", and the controller runs it itself (checkpoint.md). With
+# --meta each line also carries kind=<task|checkpoint> and stage=<n|none>;
+# without it the output is exactly the graph, which claim, next, complete,
+# deps and amend parse.
 hp_plan_graph() {
-  local f=$1 errf out rc
+  local meta=0 f errf out rc
+  if [ "${1:-}" = --meta ]; then meta=1; shift; fi
+  f=$1
   errf=$(mktemp "${TMPDIR:-/tmp}/sdd-graph.XXXXXX") || return 2
   # One program both validates and emits: its END block prints task lines only
   # after every check passes, so stdout is empty on error, and a second copy of
   # the grammar could drift from the validator and emit a graph it never checked.
-  out=$(awk '
+  out=$(awk -v meta="$meta" '
     /^(```|~~~)/ { match($0, /^(`+|~+)/); run = substr($0, 1, RLENGTH); if (fence == "") fence = run; else if (substr(run, 1, 1) == substr(fence, 1, 1) && RLENGTH >= length(fence)) fence = ""; next }
     fence != "" { next }
+    # A heading that names a numbered stage must be "## Stage N: <name>"; a
+    # stage heading resets the current task, so a line between it and the
+    # next task heading belongs to no task. The stage number is "sn", not
+    # "s": the END block already uses "s" as an array, and awk refuses a
+    # name used both ways.
+    /^#+[ \t]+Stage[ \t]+[0-9]/ && !/^## Stage [0-9]+: [^ \t]/ { printf "malformed stage heading: %s\n", $0 > "/dev/stderr"; bad = 1; exit 2 }
+    /^## Stage [0-9]+: / { sn = $0; sub(/^## Stage /, "", sn); sub(/:.*$/, "", sn); if (sn in sseen) { printf "duplicate stage: %s\n", sn > "/dev/stderr"; bad = 1; exit 2 } sseen[sn] = 1; stage = sn; cur = ""; next }
     # A heading that starts like a task but is not "### Task N:" plus a space or
     # the line end would otherwise drop the task silently, or carry shell text
     # into the task id. That holds at every heading level and spacing too:
@@ -375,7 +391,11 @@ hp_plan_graph() {
     # as "### Tasks overview" or "### Task-runner notes", is prose.
     /^### Task([ \t]*(:|$)|[ \t]+[^0-9 \t])/ { printf "malformed task heading: %s\n", $0 > "/dev/stderr"; bad = 1; exit 2 }
     /^### Task [0-9]/ { if ($0 !~ /^### Task [0-9]+:([ \t]|$)/) { printf "malformed task heading: %s\n", $0 > "/dev/stderr"; bad = 1; exit 2 }
-      n = $0; sub(/^### Task /, "", n); sub(/:.*$/, "", n); if (n in seen) { printf "duplicate heading: task %s\n", n > "/dev/stderr"; bad = 1; exit 2 } seen[n] = 1; order[++k] = n; cur = n; next }
+      n = $0; sub(/^### Task /, "", n); sub(/:.*$/, "", n); if (n in seen) { printf "duplicate heading: task %s\n", n > "/dev/stderr"; bad = 1; exit 2 } seen[n] = 1; order[++k] = n; cur = n; tstage[n] = (stage == "" ? "none" : stage); cpt[n] = ($0 ~ /^### Task [0-9]+: Checkpoint:/); next }
+    cur != "" && /^\*\*Kind:\*\*/ {
+      kv = $0; sub(/^\*\*Kind:\*\*[ \t]*/, "", kv); gsub(/[ \t]+$/, "", kv)
+      if (kv != "checkpoint" || (cur in kind)) { printf "malformed kind line: task %s: %s\n", cur, kv > "/dev/stderr"; bad = 1; exit 2 }
+      kind[cur] = kv; next }
     cur != "" && /^\*\*Depends on:\*\*/ {
       line = $0; sub(/^\*\*Depends on:\*\*[ \t]*/, "", line); gsub(/[ \t]+$/, "", line)
       # Validate the raw text before normalizing it: a typo must be an error,
@@ -391,6 +411,9 @@ hp_plan_graph() {
       gsub(/Task[ \t]*/, "", line); gsub(/[ \t]/, "", line); dep[cur] = line; next }
     END {
       if (bad) exit 2
+      for (i = 1; i <= k; i++) { t = order[i]
+        if (cpt[t] && !(t in kind)) { printf "checkpoint heading without a kind line: task %s\n", t > "/dev/stderr"; exit 2 }
+        if ((t in kind) && !cpt[t]) { printf "kind checkpoint without a Checkpoint: heading: task %s\n", t > "/dev/stderr"; exit 2 } }
       annotated = 0; for (i = 1; i <= k; i++) if (has[order[i]]) annotated++
       if (annotated > 0 && annotated < k) {
         printf "mixed annotation: tasks without a Depends on line:" > "/dev/stderr"; sep = " "
@@ -408,7 +431,9 @@ hp_plan_graph() {
       if (done < k) { first = ""; for (i = 1; i <= k; i++) if (!(order[i] in out)) { first = order[i]; break }
         path = first; t = first; for (g = 0; g < k; g++) { m = split(dep[t], parts, ","); nxt = ""; for (p = 1; p <= m; p++) if (parts[p] != "" && !(parts[p] in out)) { nxt = parts[p]; break } if (nxt == "") break; path = path " -> " nxt; if (nxt == first) break; t = nxt }
         printf "cycle: %s\n", path > "/dev/stderr"; exit 2 }
-      for (i = 1; i <= k; i++) printf "task=%s depends=%s\n", order[i], (dep[order[i]] == "" ? "none" : dep[order[i]])
+      for (i = 1; i <= k; i++) { t = order[i]; d = (dep[t] == "" ? "none" : dep[t])
+        if (meta) printf "task=%s depends=%s kind=%s stage=%s\n", t, d, ((t in kind) ? "checkpoint" : "task"), tstage[t]
+        else printf "task=%s depends=%s\n", t, d }
     }' "$f" 2>"$errf")
   rc=$?
   if [ "$rc" -ne 0 ] || [ -s "$errf" ]; then cat "$errf" >&2; rm -f "$errf"; return 2; fi

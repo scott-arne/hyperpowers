@@ -33,6 +33,8 @@ For each task:
 4. **Review after each task or at natural checkpoints** - use hyperpowers:requesting-code-review to catch issues before they compound
 5. Mark as completed
 
+**Checkpoint tasks.** A task headed `### Task N: Checkpoint:` with a `**Kind:** checkpoint` line is a brainstorm, not code. Ask its `**Asks:**` questions per hyperpowers:communication's asking.md, present a short design for the stage and wait for approval, then append the design to the spec under its `**Spec section:**` heading and its decisions after the last item of the spec's `## Decisions` list, and commit. Write the stage's tasks into the plan file itself, under the stage heading, numbered after the plan's last task and each depending on the checkpoint, and commit the plan. Then continue with the next task without stopping.
+
 ### Step 3: Complete Development
 
 After all tasks complete and verified:

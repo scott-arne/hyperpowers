@@ -19,6 +19,8 @@ WPLANS="$REPO_ROOT/skills/writing-plans/SKILL.md"
 FIN="$REPO_ROOT/skills/finishing-a-development-branch/SKILL.md"
 DNP="$REPO_ROOT/skills/finishing-a-development-branch/decision-notes-prompt.md"
 BRAIN="$REPO_ROOT/skills/brainstorming/SKILL.md"
+SDD_CHECKPOINT="$REPO_ROOT/skills/subagent-driven-development/checkpoint.md"
+EXECP="$REPO_ROOT/skills/executing-plans/SKILL.md"
 SETTLE="$REPO_ROOT/skills/finishing-a-development-branch/settle-open-items.md"
 
 FAILURES=0
@@ -738,6 +740,17 @@ assert_contains "$WPLANS" "Write one only where the spec calls for one, or where
 assert_contains "$WPLANS" "**Kind:** checkpoint" "writing-plans shows the checkpoint kind line"
 assert_contains "$WPLANS" "**Asks:**" "writing-plans shows the checkpoint's questions line"
 
+assert_contains "$SDD_CHECKPOINT" "There is no implementer and no task reviewer: your human partner approves the design in step 3." "a checkpoint has no implementer"
+assert_contains "$SDD_CHECKPOINT" "scripts/sdd-state handback PLAN_FILE --reason \"checkpoint Task <N>: <the question>\"" "a text question at a checkpoint is a recorded hand-back"
+assert_contains "$SDD_CHECKPOINT" "Task <N>: checkpoint approved: <your human partner's words, one line>" "the approval is a ledger line"
+assert_contains "$SDD_CHECKPOINT" "--base \"\$(git rev-parse <plan ref>:<plan path>)\"" "the amend names the full plan blob"
+assert_contains "$SDD_CHECKPOINT" "Run \`next\` and claim the first in the same turn" "the plan continues without another prompt"
+assert_before "$SDD_CHECKPOINT" "Refresh the decisions listing" "Add the stage's tasks" "the listing is refreshed before the tasks are added"
+assert_before "$SDD_CHECKPOINT" "Add the stage's tasks" "Complete the task" "the tasks are added before completion releases them"
+assert_contains "$SDD" "| this session holds a task whose board \`held\` line ends \`kind=checkpoint\`; this row wins over the task rows below | [checkpoint.md](checkpoint.md) |" "the step table sends a held checkpoint to checkpoint.md"
+assert_contains "$SDD_TASK_LOOP" "**A checkpoint task is not dispatched.**" "the task loop does not dispatch a checkpoint"
+assert_contains "$EXECP" "**Checkpoint tasks.**" "executing-plans runs checkpoints inline"
+assert_contains "$EXECP" "Write the stage's tasks into the plan file itself" "inline runs edit the plan in place"
 assert_contains "$DNP" "You write implementation notes for a list of design decisions" "decision-notes-prompt keeps the opening sentence the dispatch guard recognizes the extractor by"
 
 echo

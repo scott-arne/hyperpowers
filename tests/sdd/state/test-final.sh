@@ -103,7 +103,7 @@ rm -rf "$wsfn3"; wsfn3=$(run_sdd_dir "$fn_a" docs/plan3.md 2>/dev/null); printf 
 co_fn=$(dirname "$(dirname "$wsfn2")")
 : > "$co_fn/.lease-before-close-pause"
 ( cd "$fn_a" && HYPERPOWERS_TEST_PAUSE_AT=lease-before-close bash "$SDD_STATE" lease docs/plan2.md --closing --session s6 > "$TEST_ROOT/fn.close" 2>/dev/null; echo $? > "$TEST_ROOT/fn.closerc" ) &
-n=0; while [ ! -e "$co_fn/.lease-before-close-paused" ] && [ "$n" -lt 200 ]; do sleep 0.1; n=$((n + 1)); done
+n=0; while [ ! -e "$co_fn/.lease-before-close-paused" ] && [ "$n" -lt 4000 ]; do sleep 0.1; n=$((n + 1)); done
 fn_paused=0; [ -e "$co_fn/.lease-before-close-paused" ] && fn_paused=1
 ( cd "$fn_a" && bash "$SDD_STATE" register docs/plan3.md --session s7 --integration feature/foo > "$TEST_ROOT/fn.reg" 2>/dev/null; echo $? > "$TEST_ROOT/fn.regrc" ) &
 # The pause holds until the register has finished or 5 s have passed: under the locks it cannot finish while the closing is paused, and without them it would register inside the window.

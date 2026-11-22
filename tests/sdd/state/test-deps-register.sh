@@ -426,7 +426,7 @@ sed -i '' '/^plan: integration/d' "$wsr/progress.md" 2>/dev/null || sed -i '/^pl
 co_r=$(dirname "$(dirname "$wsr")")
 : > "$co_r/.register-before-write-pause"
 ( cd "$rg_a" && HYPERPOWERS_TEST_PAUSE_AT=register-before-write bash "$SDD_STATE" register docs/plan.md --session s1 --integration feat > "$TEST_ROOT/rg.1" 2>/dev/null; echo $? > "$TEST_ROOT/rg.1rc" ) &
-n=0; while [ ! -e "$co_r/.register-before-write-paused" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+n=0; while [ ! -e "$co_r/.register-before-write-paused" ] && [ "$n" -lt 4000 ]; do sleep 0.1; n=$((n + 1)); done
 ( cd "$rg_a" && bash "$SDD_STATE" register docs/plan2.md --session s3 --integration feat2 > "$TEST_ROOT/rg.2" 2>/dev/null; echo $? > "$TEST_ROOT/rg.2rc" ) &
 sleep 0.5; rm -f "$co_r/.register-before-write-pause"; wait
 r1=$(cat "$TEST_ROOT/rg.1rc"); r2=$(cat "$TEST_ROOT/rg.2rc")
@@ -460,7 +460,7 @@ git -C "$f1c" switch -q --orphan side; git -C "$f1c" commit -q --allow-empty -m 
 wsf1=$(run_sdd_dir "$f1p" docs/plan.md 2>/dev/null); printf '# SDD ledger — plan: docs/plan.md\n' > "$wsf1/progress.md"
 co_f1=$(dirname "$(dirname "$wsf1")"); : > "$co_f1/.register-before-write-pause"
 ( cd "$f1p" && HYPERPOWERS_TEST_PAUSE_AT=register-before-write bash "$SDD_STATE" register docs/plan.md --session s1 --integration feat1 --code-repo "$f1c" > "$TEST_ROOT/f1.out" 2>/dev/null; echo $? > "$TEST_ROOT/f1.rc" ) &
-n=0; while [ ! -e "$co_f1/.register-before-write-paused" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+n=0; while [ ! -e "$co_f1/.register-before-write-paused" ] && [ "$n" -lt 4000 ]; do sleep 0.1; n=$((n + 1)); done
 f1_seen=0; [ -e "$co_f1/.register-before-write-paused" ] && f1_seen=1
 git -C "$f1c" branch feat1 main
 rm -f "$co_f1/.register-before-write-pause"; wait

@@ -5524,6 +5524,8 @@ git commit -m "feat(sdd): read stage headings and checkpoint tasks in the plan g
 - Create: `skills/finishing-a-development-branch/settle-open-items.md`
 - Modify: `skills/subagent-driven-development/final-and-finish.md:28-44`, `:99-104`
 - Modify: `skills/finishing-a-development-branch/SKILL.md:10` (core principle), before `:16` (a new section), Step 4 opening, Step 5 opening
+- Modify: `skills/subagent-driven-development/fix-subagent-prompt.md:7` (Step 7)
+- Modify: `skills/subagent-driven-development/re-review-prompt.md` ("Final-wave usage", Step 7)
 - Test: `tests/sdd/test-sdd-contract.sh`
 
 **Interfaces:**
@@ -5758,6 +5760,157 @@ Expected: exit 0.
 git add skills/finishing-a-development-branch/settle-open-items.md skills/finishing-a-development-branch/SKILL.md skills/subagent-driven-development/final-and-finish.md tests/sdd/test-sdd-contract.sh
 git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "feat(finishing): settle every open item before the branch action"
+```
+
+- [ ] **Step 7: Fix round 1 (Codex gate round 1)**
+
+Correction (2026-11-21): the per-task Codex gate's round 1 found five gaps in the settlement text above, and the human partner chose to fix all five (2026-11-21). (1) The fix wave received "the findings" wholesale, so a Minor answered after, defer or dismiss could still be fixed, while the fixer prompt and the final-wave re-review knew only the review's findings. (2) Only answers reached the ledger, so the final reviewer's Minor findings, which exist only in its report, could be lost to a compaction partway through settlement. (3) Minor findings from the final reviewer's re-run after a Codex-triggered fix were neither settled nor carried as late items. (4) The BACKLOG.md commit would include uncommitted changes already in the file. (5) Outside SDD, settlement ran before Step 1 finds the plan and the spec whose owed work it must list. Two gaps the task reviewer deferred belong to (1) and are fixed with it: the re-review template's final-wave note and the extractor's start condition. These carry out decisions 7 and 8; neither decision changes. This step also modifies `skills/subagent-driven-development/fix-subagent-prompt.md` (line 7) and `skills/subagent-driven-development/re-review-prompt.md` ("Final-wave usage").
+
+In `tests/sdd/test-sdd-contract.sh`, after the line `assert_contains "$FIN" "run the after-the-branch-action items" "Step 5 runs the after items"`, add:
+
+```bash
+# Settlement fixes (Task 11, Codex gate round 1).
+assert_contains "$SDD_FINAL" "an item answered after, defer or dismiss stays out of it" "the fix wave leaves out items not answered fix now"
+assert_not_contains "$SDD_FINAL" "(the findings and the fix-now items)" "the fix wave no longer takes the findings wholesale"
+assert_contains "$FIXP" "and the open items your human partner chose to fix now, in one wave" "the fixer takes fix-now items"
+assert_contains "$REREVW" "carries the final review's findings list and the items settlement answered fix now" "the final-wave re-review verdicts fix-now items"
+assert_contains "$SDD_FINAL" "clean (or there was no fix wave)" "the extractor waits for a settlement-only fix wave"
+assert_not_contains "$SDD_FINAL" "(or the final review returned no findings)" "the extractor no longer starts before a settlement-only fix wave"
+assert_contains "$SETTLE" "open item listed: <n>: <the item in one line>" "the item list is ledgered before the first question"
+assert_contains "$SETTLE" "ask only the listed items without an answer line" "a resume asks only the unanswered listed items"
+assert_contains "$SETTLE" "the Minor findings of a final-reviewer re-run after a Codex-triggered fix" "re-run Minors are late items"
+assert_contains "$SDD_FINAL" "That re-run does not settle again: its Minor findings are late items." "the post-Codex re-run does not reopen settlement"
+assert_contains "$SDD_FINAL" "each Minor finding of a final-reviewer re-run" "Finish hands re-run Minors over as late items"
+assert_contains "$SETTLE" "git status --porcelain -- BACKLOG.md" "uncommitted BACKLOG.md changes are asked about before the commit"
+assert_contains "$FIN" "find the plan and the spec first (Step 1, item 1)" "non-SDD settlement finds the plan and spec first"
+```
+
+Run: `bash tests/sdd/test-sdd-contract.sh`
+Expected: FAIL on the 13 new checks only; every other check passes.
+
+In `skills/subagent-driven-development/final-and-finish.md`:
+
+Replace `(the findings and the fix-now items)` with `(the review's Critical and Important findings, which include any deferred minor it marked must-fix, and the items settlement answered fix now; an item answered after, defer or dismiss stays out of it)`.
+
+Replace
+
+```
+clean (or the final review returned no findings), take a scratch directory
+```
+
+with
+
+```
+clean (or there was no fix wave), take a scratch directory
+```
+
+Replace
+
+```
+final-review fix, re-run the final code-reviewer before re-running the final
+Codex gate.
+```
+
+with
+
+```
+final-review fix, re-run the final code-reviewer before re-running the final
+Codex gate. That re-run does not settle again: its Minor findings are late items.
+```
+
+Replace
+
+```
+   for each re-review leftover and each final Codex gate medium or low
+   note, into the hand-off message you are about to send: the next
+```
+
+with
+
+```
+   for each re-review leftover, each Minor finding of a final-reviewer
+   re-run, and each final Codex gate medium or low note, into the hand-off
+   message you are about to send: the next
+```
+
+In `skills/subagent-driven-development/fix-subagent-prompt.md`, replace `You fix the final review's blocking findings in one wave;` with `You fix the final review's blocking findings, and the open items your human partner chose to fix now, in one wave;`.
+
+In `skills/subagent-driven-development/re-review-prompt.md`, "Final-wave usage", replace
+
+```
+There `[BRIEF_FILE]` carries the plan file, `[FINDINGS]` carries the final
+review's findings list, and the description reads "Re-review final fix wave".
+```
+
+with
+
+```
+There `[BRIEF_FILE]` carries the plan file, `[FINDINGS]` carries the final
+review's findings list and the items settlement answered fix now, and the
+description reads "Re-review final fix wave".
+```
+
+In `skills/finishing-a-development-branch/settle-open-items.md`:
+
+Replace `the re-review's leftovers and the final Codex gate's medium and low notes.` with `the re-review's leftovers, the Minor findings of a final-reviewer re-run after a Codex-triggered fix, and the final Codex gate's medium and low notes.`
+
+Directly before the paragraph that begins `In an SDD run, append each answer to the ledger as it arrives`, insert:
+
+````
+In an SDD run, before the first question, write the numbered list to the ledger, one line per item, so the items that exist only in the final reviewer's report survive a compaction:
+
+```
+open item listed: <n>: <the item in one line>
+```
+
+````
+
+Replace ``After a compaction, `grep '^open item: ' <workspace>/progress.md` shows which items are answered; ask only the rest.`` with ``After a compaction, `grep '^open item' <workspace>/progress.md` shows the list and the answers; ask only the listed items without an answer line.``
+
+Directly before the paragraph that begins ``When `BACKLOG.md` does not exist, ask before creating it``, insert:
+
+```
+Before you append, run `git status --porcelain -- BACKLOG.md`. Any output means the file already holds uncommitted changes, which the commit below would include: ask your human partner whether they go in that commit before you make it.
+
+```
+
+In `skills/finishing-a-development-branch/SKILL.md`, "Before Step 1: Settle Open Items", replace
+
+```
+invoked from SDD, settle now; fix-now items are fixed in this session before
+```
+
+with
+
+```
+invoked from SDD, find the plan and the spec first (Step 1, item 1), so the
+owed work they name is among the items, then settle; fix-now items are fixed
+in this session before
+```
+
+Nothing else in these files changes.
+
+Run: `bash tests/sdd/test-sdd-contract.sh`
+Expected: `STATUS: PASSED`.
+
+Run: `bash tests/sdd/test-sdd-layout.sh`
+Expected: `ALL PASS`.
+
+Run: `bash tests/sdd/test-compaction-reread.sh`
+Expected: pass.
+
+Run: `bash tests/packaging/test-no-orphan-skill-files.sh`
+Expected: exit 0.
+
+Run: `bash tests/codex-review-gate/test-gate-contract.sh`
+Expected: pass (its check on "After any Codex-triggered final-review fix, re-run the final code-reviewer before re-running the final Codex gate." still holds).
+
+Commit:
+
+```bash
+git add skills/finishing-a-development-branch/settle-open-items.md skills/finishing-a-development-branch/SKILL.md skills/subagent-driven-development/final-and-finish.md skills/subagent-driven-development/fix-subagent-prompt.md skills/subagent-driven-development/re-review-prompt.md tests/sdd/test-sdd-contract.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "fix(finishing): fix only what settlement chose, keep the item list across compaction, find the plan first"
 ```
 
 ### Task 12: One spec in parts, one plan in stages

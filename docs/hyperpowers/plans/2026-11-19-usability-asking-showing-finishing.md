@@ -6484,6 +6484,60 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "fix(sdd): checkpoints run in a split layout and append the decisions listing"
 ```
 
+- [ ] **Step 9: Fix round 3 (Codex gate round 2)**
+
+Correction (2026-11-23): the per-task Codex gate's round 2 found that two checkpoint tasks claimable at the same time can lose each other's spec edits in the split layout: each commits the spec in the one plan checkout every session shares, with no lock and no task branch between them, and nothing in the plan format orders checkpoints. With one repository the same pair conflicts at merge-back on the spec's `## Decisions` list, which is caught but has to be resolved by hand. The human partner chose (2026-11-23) to run checkpoints one at a time: writing-plans makes each checkpoint after the first depend on the checkpoint before it, and `checkpoint.md` says why. This step also modifies `skills/writing-plans/SKILL.md` ("Checkpoint Tasks"). No spec decision changes.
+
+In `tests/sdd/test-sdd-contract.sh`, after the line `assert_contains "$WPLANS" "**Asks:**" "writing-plans shows the checkpoint's questions line"`, add:
+
+```bash
+assert_contains "$WPLANS" "A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once" "checkpoints run one at a time"
+assert_contains "$WPLANS" "Task <the previous checkpoint, when the plan has one>" "the checkpoint template names the previous checkpoint"
+```
+
+and after the line `assert_not_contains "$SDD_FINAL" "replace the ledger's \`Decisions listing:\`" "the final review does not rewrite the ledger"`, add:
+
+```bash
+assert_contains "$SDD_CHECKPOINT" "Checkpoints run one at a time:" "checkpoint.md says why checkpoints are ordered"
+```
+
+Run: `bash tests/sdd/test-sdd-contract.sh`
+Expected: FAIL on 3 checks only: the 3 above.
+
+In `skills/writing-plans/SKILL.md`, "Checkpoint Tasks":
+
+Replace `The checkpoint is the stage's only task when you write the plan: SDD's checkpoint step adds the stage's other tasks, each depending on it.` with ``The checkpoint is the stage's only task when you write the plan: SDD's checkpoint step adds the stage's other tasks, each depending on it. A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once: each appends to the spec's `## Decisions` list, and when the plan lives in another repository than the code, each commits the spec in the one plan checkout every session shares.``
+
+In the template below it, replace `**Depends on:** Task <the earlier task whose result the design needs>` with `**Depends on:** Task <the earlier task whose result the design needs>, Task <the previous checkpoint, when the plan has one>`.
+
+In `skills/subagent-driven-development/checkpoint.md`, at the end of the paragraph that begins `` `<plan repo>` is the repository that holds the plan file``, append this sentence (after `to every \`sdd-state\` call.`, separated by one space):
+
+```
+Checkpoints run one at a time: writing-plans makes each checkpoint depend on the one before it, because each appends to the spec's `## Decisions` list and, in the split layout, commits the spec in the one plan checkout every session shares, where two at once would lose each other's edits.
+```
+
+Nothing else in these files changes.
+
+Run: `bash tests/sdd/test-sdd-contract.sh`
+Expected: `STATUS: PASSED`.
+
+Run: `bash tests/sdd/test-sdd-layout.sh`
+Expected: `ALL PASS`.
+
+Run: `bash tests/sdd/test-compaction-reread.sh`
+Expected: pass.
+
+Run: `bash tests/packaging/test-no-orphan-skill-files.sh`
+Expected: exit 0.
+
+Commit:
+
+```bash
+git add skills/writing-plans/SKILL.md skills/subagent-driven-development/checkpoint.md tests/sdd/test-sdd-contract.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "fix(planning): checkpoints run one at a time, each depending on the one before"
+```
+
 ### Task 14: Stage 3 live evaluation
 
 **Risk tier:** standard — three new SDD scenarios, the boundary regression, and a 200-session campaign

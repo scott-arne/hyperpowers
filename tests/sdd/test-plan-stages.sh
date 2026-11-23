@@ -183,5 +183,36 @@ run_state "$R" complete docs/plan.md 3 --commits 3333333..4444444 >/dev/null 2>&
 out=$(run_state "$R" next docs/plan.md --session s2 2>/dev/null)
 case "$out" in "status=next tasks=4 "*|"status=next tasks=4") pass "the checkpoint's completion releases the stage's first task" ;; *) fail "release ($out)" ;; esac
 
+echo "split layout: the plan in one repository, the code in another"
+SP="$TEST_ROOT/sp"; SC="$TEST_ROOT/sc"; make_repo "$SP"; make_repo "$SC"
+# Two repositories made in the same second would share a root commit id, and the root is what identifies the code repository.
+git -C "$SC" commit -q --amend --allow-empty -m "code root"
+mkdir -p "$SP/docs"; printf '# Spec\n' > "$SP/docs/spec.md"; printf '%s' "$STAGED" > "$SP/docs/plan.md"
+git -C "$SP" add docs; git -C "$SP" commit -qm plan; git -C "$SP" switch -q -c plans
+git -C "$SC" switch -q -c feat
+PF="$SP/docs/plan.md"
+WSS=$(run_sdd_dir "$SP" docs/plan.md 2>/dev/null); printf '# SDD ledger — plan: docs/plan.md\n' > "$WSS/progress.md"
+run_state "$SC" register "$PF" --session s1 --integration feat >/dev/null 2>&1
+run_state "$SC" complete "$PF" 1 --commits 1111111..2222222 --code-repo "$SC" >/dev/null 2>&1
+run_state "$SC" complete "$PF" 2 --commits 2222222..3333333 --code-repo "$SC" >/dev/null 2>&1
+out=$(run_state "$SC" claim "$PF" 3 --session s1 --code-repo "$SC" 2>/dev/null)
+br=$(printf '%s\n' "$out" | sed -n 's/.* branch=\([^ ]*\).*/\1/p')
+if [ "${out%% *}" = "status=claimed" ] && [ -n "$br" ] && git -C "$SC" rev-parse -q --verify "refs/heads/$br" >/dev/null; then pass "the checkpoint's task branch is made in the code repository"; else fail "split claim ($out)"; fi
+git -C "$SC" switch -q "$br"; cbase=$(git -C "$SC" rev-parse HEAD)
+printf '# Spec\n\n## Stage 2 design\n' > "$SP/docs/spec.md"
+git -C "$SP" commit -qm "docs: checkpoint Task 3 design for Report" -- docs/spec.md
+pb=$(git -C "$SP" rev-parse plans:docs/plan.md)
+{ git -C "$SP" show "$pb"; printf '\n### Task 4: C\n\n**Depends on:** Task 3\n'; } > "$WSS/amend-checkpoint-3.md"
+out=$(run_state "$SC" amend "$PF" --from "$WSS/amend-checkpoint-3.md" --base "$pb" --message "plan: checkpoint Task 3 adds Task 4" --code-repo "$SC" 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=amended" ] && git -C "$SP" show plans:docs/plan.md | grep -q '^### Task 4: C$' && git -C "$SP" show plans:docs/spec.md | grep -q '^## Stage 2 design$' && [ -z "$(git -C "$SP" status --porcelain)" ]; then pass "the spec commit and the amendment both land on the plan ref"; else fail "split amend (rc=$rc: $out)"; fi
+printf 'Task 3: approved %s\n' "$cbase" >> "$WSS/progress.md"
+out=$(run_state "$SC" merge-back "$PF" 3 --session s1 --commit "$cbase" --code-repo "$SC" 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=3 head=${cbase:0:7} already=1" ] && [ "$(git -C "$SC" rev-parse feat)" = "$cbase" ]; then pass "merge-back of the commitless code task branch moves nothing"; else fail "split merge-back (rc=$rc: $out)"; fi
+git -C "$SC" switch -q --detach feat; git -C "$SC" branch -q -d "$br"
+out=$(run_state "$SC" complete "$PF" 3 --commits "${cbase:0:7}..${cbase:0:7}" --session s1 --code-repo "$SC" 2>/dev/null); rc=$?
+case "$out" in "status=complete task=3 "*) pass "the checkpoint completes with the range BASE..BASE" ;; *) fail "split complete (rc=$rc: $out)" ;; esac
+out=$(run_state "$SC" next "$PF" --session s1 --code-repo "$SC" 2>/dev/null)
+case "$out" in "status=next tasks=4 "*|"status=next tasks=4") pass "the completion releases the stage's task in the split layout" ;; *) fail "split release ($out)" ;; esac
+
 echo
 if [ "$failures" -eq 0 ]; then echo "STATUS: PASSED"; exit 0; else echo "STATUS: FAILED ($failures)"; exit 1; fi

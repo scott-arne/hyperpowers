@@ -7,7 +7,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SDD_DIR="$REPO_ROOT/skills/subagent-driven-development"
-STEPS="setup.md task-loop.md review-and-complete.md fix-loop.md final-and-finish.md"
+STEPS="setup.md task-loop.md review-and-complete.md fix-loop.md final-and-finish.md checkpoint.md"
 
 FAILURES=0
 pass() { echo "  [PASS] $1"; }

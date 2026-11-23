@@ -55,7 +55,7 @@ fix wave's commits are in it) and copy it and `<workspace>/progress.md` into
 it, and dispatch the
 extractor in the background, composed from
 `../finishing-a-development-branch/decision-notes-prompt.md` with those two
-copies, the plan, the spec, the `Decisions listing:` from the ledger, the
+copies, the plan, the spec, the newest `Decisions listing:` block from the ledger, the
 index (`decisions/README.md` beside the spec's directory) when it exists, and
 `<dir>/decision-notes.md` as its output path. Record it in the ledger:
 `Decision extractor: <task id> -> <dir>/decision-notes.md`. The dispatch is
@@ -71,8 +71,9 @@ fix changes code after the dispatch: stop the extractor (TaskStop); when the
 fix altered one of the spec's decisions, settle that first (show your human
 partner the change you would write into the `## Decisions` item, write and
 commit it on the branch with their approval; without it the item stands and
-the change is raised again at the menu); re-run the dry run and replace the
-ledger's `Decisions listing:`; regenerate the full-branch package and copy
+the change is raised again at the menu); re-run the dry run and append its
+listing as a new `Decisions listing:` block (the newest block is the one in
+force; never edit the earlier one); regenerate the full-branch package and copy
 it, with the current `<workspace>/progress.md`, into the scratch directory,
 replacing the earlier copies; compose the replacement dispatch from those
 copies; then dispatch the extractor again and replace the
@@ -102,7 +103,7 @@ re-review included) and its fixes are merged; a finding the re-review left
 open goes on as a late item and does not hold Finish back:
 
 1. **Read your session line** from the ledger (its `mode`), and copy the
-   ledger's `Decisions listing:` and `Decision extractor:` lines (or its
+   ledger's newest `Decisions listing:` block, its `Decision extractor:` line (or its
    skip reason), every `open item:` line, and a `late item: <text>` line
    for each re-review leftover, each Minor finding of a final-reviewer
    re-run, and each final Codex gate medium or low note, into the hand-off

@@ -471,6 +471,12 @@ hp_rename "$rn/file" "$rn/ro/file" "sdd-test: could not move $rn/file" 2>"$TEST_
 hp_rename "$rn/file" "$rn/ro/file" 2>"$TEST_ROOT/rn2.err"; rc2=$?
 chmod 755 "$rn/ro"
 if [ "$rc" -eq 2 ] && [ "$(cat "$TEST_ROOT/rn.err")" = "sdd-test: could not move $rn/file: EACCES" ] && [ "$rc2" -eq 2 ] && [ ! -s "$TEST_ROOT/rn2.err" ] && [ -f "$rn/file" ]; then pass "hp_rename answers 2 for EACCES, naming the prefix and the code, and prints nothing without a prefix"; else fail "hp_rename answers 2 for EACCES, naming the prefix and the code, and prints nothing without a prefix (rc=$rc rc2=$rc2: $(tr '\n' '|' < "$TEST_ROOT/rn.err"))"; fi
+# An error that carries no code is named by its message, where it printed
+# "undefined"; a preloaded module makes renameSync throw one.
+printf 'require("fs").renameSync=function(){throw new Error("no code here");};\n' > "$TEST_ROOT/rn-nocode.js"
+printf 'c\n' > "$rn/nc"
+NODE_OPTIONS="--require $TEST_ROOT/rn-nocode.js" hp_rename "$rn/nc" "$rn/nc2" "sdd-test: could not move" 2>"$TEST_ROOT/rn3.err"; rc=$?
+if [ "$rc" -eq 2 ] && [ "$(cat "$TEST_ROOT/rn3.err")" = "sdd-test: could not move: no code here" ] && [ -f "$rn/nc" ] && [ ! -e "$rn/nc2" ]; then pass "hp_rename names an error without a code by its message"; else fail "hp_rename names an error without a code by its message (rc=$rc: $(tr '\n' '|' < "$TEST_ROOT/rn3.err"))"; fi
 echo ""
 if [ "$failures" -gt 0 ]; then echo "STATUS: FAILED ($failures failures)"; exit 1; fi
 echo "STATUS: PASSED"

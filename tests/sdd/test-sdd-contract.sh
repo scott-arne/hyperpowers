@@ -739,6 +739,8 @@ assert_not_contains "$WPLANS" "suggest breaking this into separate plans" "writi
 assert_contains "$WPLANS" "Write one only where the spec calls for one, or where your human partner asks for one while you write the plan; never add one on your own." "checkpoints only where the spec or the human partner calls for them"
 assert_contains "$WPLANS" "**Kind:** checkpoint" "writing-plans shows the checkpoint kind line"
 assert_contains "$WPLANS" "**Asks:**" "writing-plans shows the checkpoint's questions line"
+assert_contains "$WPLANS" "A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once" "checkpoints run one at a time"
+assert_contains "$WPLANS" "Task <the previous checkpoint, when the plan has one>" "the checkpoint template names the previous checkpoint"
 
 assert_contains "$SDD_CHECKPOINT" "There is no implementer and no task reviewer: your human partner approves the design in step 3." "a checkpoint has no implementer"
 assert_contains "$SDD_CHECKPOINT" "scripts/sdd-state handback PLAN_FILE --reason \"checkpoint Task <N>: <the question>\"" "a text question at a checkpoint is a recorded hand-back"
@@ -760,6 +762,7 @@ assert_not_contains "$SDD_CHECKPOINT" "replace the ledger's \`Decisions listing:
 assert_contains "$SDD_FINAL" "the newest \`Decisions listing:\` block from the ledger" "the extractor gets the newest listing"
 assert_contains "$SDD_FINAL" "append its listing as a new \`Decisions listing:\` block" "the final refresh appends"
 assert_not_contains "$SDD_FINAL" "replace the ledger's \`Decisions listing:\`" "the final review does not rewrite the ledger"
+assert_contains "$SDD_CHECKPOINT" "Checkpoints run one at a time:" "checkpoint.md says why checkpoints are ordered"
 assert_contains "$SDD_CHECKPOINT" "Run \`next\` and claim the first in the same turn" "the plan continues without another prompt"
 assert_before "$SDD_CHECKPOINT" "Refresh the decisions listing" "Add the stage's tasks" "the listing is refreshed before the tasks are added"
 assert_before "$SDD_CHECKPOINT" "Add the stage's tasks" "Complete the task" "the tasks are added before completion releases them"

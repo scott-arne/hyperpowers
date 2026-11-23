@@ -202,8 +202,8 @@ hp_ledger_append() { # <ledger> <line>
     fi
   fi
   if [ -n "${HYPERPOWERS_TEST_FAIL_APPEND:-}" ]; then
-    # 1 cuts the last 15 bytes; a larger
-    # number cuts that many (inside the sha).
+    # 1 cuts the last 15 bytes;
+    # a larger number cuts that many (inside the sha).
     case "$HYPERPOWERS_TEST_FAIL_APPEND" in *[!0-9]*|1) cut=15 ;; *) cut=$HYPERPOWERS_TEST_FAIL_APPEND ;; esac
     cut=$(( ${#line} > cut ? ${#line} - cut : 0 ))
     printf '%s' "${line:0:$cut}" >> "$ledger"
@@ -600,9 +600,9 @@ hp_lock_at() { # <lock-dir>
       echo "$HP_PROG: lock held: $(hp_lock_owner_text "$lock" | tr '\n' ' ')" >&2
       return 2
     fi
-    # Test seam: record that this call took a wait step, so a test can
-    # tell a caller that blocked from one that merely ran late. Unset,
-    # it does nothing.
+    # Test seam: record that this call took a wait step,
+    # so a test can tell a caller that blocked from one that
+    # merely ran late. Unset, it does nothing.
     [ -z "${HYPERPOWERS_TEST_LOCK_WAITED:-}" ] || : > "$HYPERPOWERS_TEST_LOCK_WAITED"
     sleep 0.2
     waited=$((waited + 1))
@@ -1032,19 +1032,20 @@ hp_ensure_checkout() {
 }
 
 # <repo-dir> <ws> <dest-dir>: under the plain backend, copy the plan's
-# workspace out of the state branch when the destination has no ledger yet.
-# The local branch and the remote-tracking branch are both candidates and each
-# must carry the sentinel (a foreign tip is exit 2). The source is the
-# descendant when both tips resolve, whatever it holds, so a finish on one side
-# is not undone by a stale copy on the other; when they have diverged and
-# either holds the plan, exit 2 naming both, because choosing one would hide
-# the other's ledger lines or revive a finished dossier. Records the source tip
-# in the backend file. Callers hold the repository lock. A plain fallback never
-# starts an empty ledger over branch state: a failed archive leaves no
-# destination, because the workspace is published by one rename from a staging
-# directory. Returns 1 for a failure it did not report, 2 after printing its
-# own refusal; the backend is recorded only after the ledger is verified at the
-# destination.
+# workspace out of the state branch when the destination has no ledger
+# yet. The local branch and the remote-tracking branch are both
+# candidates and each must carry the sentinel (a foreign tip is exit
+# 2). The source is the descendant when both tips resolve, whatever it
+# holds, so a finish on one side is not undone by a stale copy on the
+# other; when they have diverged and either holds the plan, exit 2
+# naming both, because choosing one would hide the other's ledger lines
+# or revive a finished dossier. Records the source tip in the backend
+# file. Callers hold the repository lock. A plain fallback never starts
+# an empty ledger over branch state: a failed archive leaves no
+# destination, because the workspace is published by one rename from a
+# staging directory. Returns 1 for a failure it did not report, 2 after
+# printing its own refusal; the backend is recorded only after the
+# ledger is verified at the destination.
 hp_materialize_plain() {
   local repo=$1 ws=$2 dest=$3 br remote local_tip remote_tip tip root staging archive_rc tar_rc local_has remote_has rc refusal rest
   [ -f "$dest/progress.md" ] && return 0

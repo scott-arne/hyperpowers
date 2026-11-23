@@ -6314,6 +6314,176 @@ git diff --cached | python3 ~/.claude/scripts/realval-scan.py
 git commit -m "fix(sdd): a checkpoint amends against the blob it copied, and retries a stale base"
 ```
 
+- [ ] **Step 8: Fix round 2 (Codex gate round 1)**
+
+Correction (2026-11-22): the per-task Codex gate's round 1 found two gaps in `checkpoint.md`, both in the plan's text above, and the human partner chose to fix both (2026-11-22). (A) Step 5 said to replace the ledger's `Decisions listing:` line. The ledger is only appended to (`task-loop.md`, "append ledger lines with a quoted heredoc"; `sdd-common.sh`, `hp_ledger_append`), because a read-modify-write drops a line another session appended in between, and other sessions can be running tasks while a checkpoint runs. A refresh now appends a new block and the newest block is in force; `final-and-finish.md`, whose own refresh after a Codex-gate fix had the same wording, reads the newest block and appends too. (B) The step ran its plan and spec git commands in the code checkout and committed the spec on the code task branch, which fails when the plan lives in another repository than the code (`setup.md`'s `--code-repo` layout). The human partner approved this design (2026-11-22): the plan and spec commands run as `git -C <plan repo>`, every `sdd-state` call passes `--code-repo` in that layout, the spec commit lands on the plan ref in the plan repository, and the commitless code task branch completes through merge-back's `already=1` path with the range `<BASE7>..<BASE7>`. A probe on two scratch repositories ran that flow with the scripts as they are (claim, spec commit on the plan ref, `amend --code-repo`, `merge-back` `already=1`, `complete`, `next` releasing the stage's task), so no script changes. No spec decision changes.
+
+In `tests/sdd/test-sdd-contract.sh`, replace the line
+
+```bash
+assert_contains "$SDD_FINAL" "ledger's \`Decisions listing:\` and \`Decision extractor:\` lines (or its" "hand-off captured before the workspace is deleted"
+```
+
+with
+
+```bash
+assert_contains "$SDD_FINAL" "ledger's newest \`Decisions listing:\` block, its \`Decision extractor:\` line (or its" "hand-off captured before the workspace is deleted"
+```
+
+replace the line
+
+```bash
+assert_contains "$SDD_CHECKPOINT" "git show <blob> > <workspace>/amend-checkpoint-<N>.md" "the copy is taken from the blob amend checks against"
+```
+
+with
+
+```bash
+assert_contains "$SDD_CHECKPOINT" "git -C <plan repo> show <blob> > <workspace>/amend-checkpoint-<N>.md" "the copy is taken from the blob amend checks against, in the plan repository"
+```
+
+and after the line `assert_contains "$SDD_CHECKPOINT" "publish that copy with that base, never with a newly read one" "a compaction mid-step 6 keeps the copy's base"`, add:
+
+```bash
+# Split layout and the append-only ledger (Task 13, Codex gate round 1).
+assert_contains "$SDD_CHECKPOINT" "\`<plan repo>\` is the repository that holds the plan file" "a checkpoint names the plan repository"
+assert_contains "$SDD_CHECKPOINT" "pass \`--code-repo <code toplevel>\` to every \`sdd-state\` call" "a split-layout checkpoint passes --code-repo"
+assert_contains "$SDD_CHECKPOINT" "git -C <plan repo> commit -m \"docs: checkpoint Task <N> design for <stage name>\" -- <spec path>" "the spec is committed in the plan repository"
+assert_contains "$SDD_CHECKPOINT" "in the split layout it lands on the plan ref in \`<plan repo>\`" "a split-layout spec commit lands on the plan ref"
+assert_contains "$SDD_CHECKPOINT" "merge-back reports \`already=1\`, and the completion range is \`<BASE7>..<BASE7>\`" "a commitless code task branch completes"
+assert_contains "$SDD_CHECKPOINT" "append its output to the ledger as a new \`Decisions listing:\` block" "the listing refresh appends"
+assert_not_contains "$SDD_CHECKPOINT" "replace the ledger's \`Decisions listing:\` line" "a checkpoint does not rewrite the ledger"
+assert_contains "$SDD_FINAL" "the newest \`Decisions listing:\` block from the ledger" "the extractor gets the newest listing"
+assert_contains "$SDD_FINAL" "append its listing as a new \`Decisions listing:\` block" "the final refresh appends"
+assert_not_contains "$SDD_FINAL" "replace the ledger's \`Decisions listing:\`" "the final review does not rewrite the ledger"
+```
+
+Run: `bash tests/sdd/test-sdd-contract.sh`
+Expected: FAIL on 12 checks only: the 2 replaced checks and the 10 new ones.
+
+In `tests/sdd/test-plan-stages.sh`, directly before the blank `echo` line that precedes the final `STATUS` line, add:
+
+```bash
+echo "split layout: the plan in one repository, the code in another"
+SP="$TEST_ROOT/sp"; SC="$TEST_ROOT/sc"; make_repo "$SP"; make_repo "$SC"
+# Two repositories made in the same second would share a root commit id, and the root is what identifies the code repository.
+git -C "$SC" commit -q --amend --allow-empty -m "code root"
+mkdir -p "$SP/docs"; printf '# Spec\n' > "$SP/docs/spec.md"; printf '%s' "$STAGED" > "$SP/docs/plan.md"
+git -C "$SP" add docs; git -C "$SP" commit -qm plan; git -C "$SP" switch -q -c plans
+git -C "$SC" switch -q -c feat
+PF="$SP/docs/plan.md"
+WSS=$(run_sdd_dir "$SP" docs/plan.md 2>/dev/null); printf '# SDD ledger — plan: docs/plan.md\n' > "$WSS/progress.md"
+run_state "$SC" register "$PF" --session s1 --integration feat >/dev/null 2>&1
+run_state "$SC" complete "$PF" 1 --commits 1111111..2222222 --code-repo "$SC" >/dev/null 2>&1
+run_state "$SC" complete "$PF" 2 --commits 2222222..3333333 --code-repo "$SC" >/dev/null 2>&1
+out=$(run_state "$SC" claim "$PF" 3 --session s1 --code-repo "$SC" 2>/dev/null)
+br=$(printf '%s\n' "$out" | sed -n 's/.* branch=\([^ ]*\).*/\1/p')
+if [ "${out%% *}" = "status=claimed" ] && [ -n "$br" ] && git -C "$SC" rev-parse -q --verify "refs/heads/$br" >/dev/null; then pass "the checkpoint's task branch is made in the code repository"; else fail "split claim ($out)"; fi
+git -C "$SC" switch -q "$br"; cbase=$(git -C "$SC" rev-parse HEAD)
+printf '# Spec\n\n## Stage 2 design\n' > "$SP/docs/spec.md"
+git -C "$SP" commit -qm "docs: checkpoint Task 3 design for Report" -- docs/spec.md
+pb=$(git -C "$SP" rev-parse plans:docs/plan.md)
+{ git -C "$SP" show "$pb"; printf '\n### Task 4: C\n\n**Depends on:** Task 3\n'; } > "$WSS/amend-checkpoint-3.md"
+out=$(run_state "$SC" amend "$PF" --from "$WSS/amend-checkpoint-3.md" --base "$pb" --message "plan: checkpoint Task 3 adds Task 4" --code-repo "$SC" 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=amended" ] && git -C "$SP" show plans:docs/plan.md | grep -q '^### Task 4: C$' && git -C "$SP" show plans:docs/spec.md | grep -q '^## Stage 2 design$' && [ -z "$(git -C "$SP" status --porcelain)" ]; then pass "the spec commit and the amendment both land on the plan ref"; else fail "split amend (rc=$rc: $out)"; fi
+printf 'Task 3: approved %s\n' "$cbase" >> "$WSS/progress.md"
+out=$(run_state "$SC" merge-back "$PF" 3 --session s1 --commit "$cbase" --code-repo "$SC" 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=3 head=${cbase:0:7} already=1" ] && [ "$(git -C "$SC" rev-parse feat)" = "$cbase" ]; then pass "merge-back of the commitless code task branch moves nothing"; else fail "split merge-back (rc=$rc: $out)"; fi
+git -C "$SC" switch -q --detach feat; git -C "$SC" branch -q -d "$br"
+out=$(run_state "$SC" complete "$PF" 3 --commits "${cbase:0:7}..${cbase:0:7}" --session s1 --code-repo "$SC" 2>/dev/null); rc=$?
+case "$out" in "status=complete task=3 "*) pass "the checkpoint completes with the range BASE..BASE" ;; *) fail "split complete (rc=$rc: $out)" ;; esac
+out=$(run_state "$SC" next "$PF" --session s1 --code-repo "$SC" 2>/dev/null)
+case "$out" in "status=next tasks=4 "*|"status=next tasks=4") pass "the completion releases the stage's task in the split layout" ;; *) fail "split release ($out)" ;; esac
+```
+
+Run: `bash tests/sdd/test-plan-stages.sh`
+Expected: `STATUS: PASSED`. These checks pass before the text change: they show the scripts already support the flow the new text describes, and they guard it.
+
+In `skills/subagent-driven-development/checkpoint.md`:
+
+Directly after the paragraph that begins `A task headed \`### Task N: Checkpoint: <question>\``, insert this paragraph (with a blank line before and after it):
+
+```
+`<plan repo>` is the repository that holds the plan file (`git -C "$(dirname PLAN_FILE)" rev-parse --show-toplevel`), `<plan ref>` is the `plan-ref` field of the ledger's `plan:` line, and `<plan path>` is the plan file's path inside `<plan repo>`. With the plan and the code in one repository, these are the code repository, the integration branch and the plan's path. When the plan lives in another repository than the code (setup.md's split layout), the git commands on the plan and the spec run in `<plan repo>`, as the steps below write them, and you pass `--code-repo <code toplevel>` to every `sdd-state` call.
+```
+
+Replace step 4 (the whole item that begins `4. **Write it into the spec**`) with:
+
+```
+4. **Write it into the spec**: the design as a new section under the `**Spec section:**` heading, and each decision it made as a new item after the last item of the spec's `## Decisions` list, never inserted, in the list's form. Commit only the spec: `git -C <plan repo> commit -m "docs: checkpoint Task <N> design for <stage name>" -- <spec path>`. With one repository that commit lands on the task branch, and merge-back carries it to the integration branch; in the split layout it lands on the plan ref in `<plan repo>` (registration requires that checkout to be on the plan ref), and the code task branch gets no commit.
+```
+
+Replace step 5 (the whole item that begins `5. **Refresh the decisions listing:**`) with:
+
+```
+5. **Refresh the decisions listing:** re-run the dry run ([setup.md](setup.md), `decisions-compile <spec> --dry-run`) and append its output to the ledger as a new `Decisions listing:` block, the line and the listing under it, with a quoted heredoc. The newest block is the one in force. Never edit or remove the earlier block: the ledger is only appended to, and another session may be appending to it while you work.
+```
+
+In step 6, replace `` run `git rev-parse <plan ref>:<plan path>` `` with `` run `git -C <plan repo> rev-parse <plan ref>:<plan path>` ``, and replace `` `git show <blob> > <workspace>/amend-checkpoint-<N>.md` `` with `` `git -C <plan repo> show <blob> > <workspace>/amend-checkpoint-<N>.md` ``.
+
+In step 7, replace ``append `Task <N>: approved <full id>` for the spec commit (`git rev-parse HEAD` on the task branch), run `merge-back`,`` with ``append `Task <N>: approved <full id>` for the task branch's head (`git rev-parse HEAD` on the task branch: with one repository, the spec commit; in the split layout the branch has no commit of its own, so its head is BASE, merge-back reports `already=1`, and the completion range is `<BASE7>..<BASE7>`), run `merge-back`,``.
+
+In the paragraph that begins `After a compaction mid-checkpoint,`, replace ``look for the spec commit on the task branch (step 4), the refreshed `Decisions listing:` line (step 5),`` with ``look for the spec commit (step 4: on the task branch with one repository, on the plan ref in `<plan repo>` in the split layout), a `Decisions listing:` block after the `checkpoint approved` line (step 5),``.
+
+In `skills/subagent-driven-development/final-and-finish.md`:
+
+Replace ``copies, the plan, the spec, the `Decisions listing:` from the ledger, the`` with ``copies, the plan, the spec, the newest `Decisions listing:` block from the ledger, the``.
+
+Replace
+
+```
+the change is raised again at the menu); re-run the dry run and replace the
+ledger's `Decisions listing:`; regenerate the full-branch package and copy
+```
+
+with
+
+```
+the change is raised again at the menu); re-run the dry run and append its
+listing as a new `Decisions listing:` block (the newest block is the one in
+force; never edit the earlier one); regenerate the full-branch package and copy
+```
+
+Replace
+
+```
+   ledger's `Decisions listing:` and `Decision extractor:` lines (or its
+```
+
+with
+
+```
+   ledger's newest `Decisions listing:` block, its `Decision extractor:` line (or its
+```
+
+Nothing else in these files changes.
+
+Run: `bash tests/sdd/test-sdd-contract.sh`
+Expected: `STATUS: PASSED`.
+
+Run: `bash tests/sdd/test-plan-stages.sh`
+Expected: `STATUS: PASSED`.
+
+Run: `bash tests/sdd/test-sdd-layout.sh`
+Expected: `ALL PASS`.
+
+Run: `bash tests/sdd/test-compaction-reread.sh`
+Expected: pass.
+
+Run: `bash tests/packaging/test-no-orphan-skill-files.sh`
+Expected: exit 0.
+
+Run: `bash tests/codex-review-gate/test-gate-contract.sh`
+Expected: pass.
+
+Commit:
+
+```bash
+git add skills/subagent-driven-development/checkpoint.md skills/subagent-driven-development/final-and-finish.md tests/sdd/test-sdd-contract.sh tests/sdd/test-plan-stages.sh
+git diff --cached | python3 ~/.claude/scripts/realval-scan.py
+git commit -m "fix(sdd): checkpoints run in a split layout and append the decisions listing"
+```
+
 ### Task 14: Stage 3 live evaluation
 
 **Risk tier:** standard — three new SDD scenarios, the boundary regression, and a 200-session campaign

@@ -306,4 +306,19 @@ out=$(run_state "$lw" lease "$lw/docs/plans/w.md" --closing --session s1 2>"$TES
 if [ ! -d "$lw_w" ] && [ -n "$lease_lw" ] && [ "$rc" -eq 0 ] && [ "$out" = "status=closing" ] && [ "$(sed -n 's/^closing=//p' "$lease_lw")" = 1 ]; then pass "closing through the main checkout finds a removed worktree's lease"; else fail "closing after the worktree's removal (rc=$rc: $out; $(cat "$TEST_ROOT/lw.err"))"; fi
 
 
+# A file where the final claim's directory goes, while a sibling plan's final holds the branch lease, is an error that leaves the file as it was, never a wait on the sibling.
+make_pair fq; fq_a=$PAIR_A
+mkdir -p "$fq_a/docs"; : > "$fq_a/docs/spec.md"
+printf '# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$fq_a/docs/plan.md"
+printf '# Q\n\n**Spec:** docs/spec.md\n\n### Task 1: B\n\n**Risk tier:** standard\n\n**Depends on:** none\n' > "$fq_a/docs/plan2.md"
+git -C "$fq_a" add docs; git -C "$fq_a" commit -qm plans; git -C "$fq_a" push -q origin main 2>/dev/null; git -C "$fq_a" switch -q -c feature/fq
+run_state "$fq_a" sync docs/plan.md >/dev/null 2>&1; wsfq=$(run_sdd_dir "$fq_a" docs/plan.md 2>/dev/null); wsfq2=$(run_sdd_dir "$fq_a" docs/plan2.md 2>/dev/null)
+printf '# SDD ledger — plan: docs/plan.md\nTask 1: complete (commits 1111111..2222222, review clean)\n' > "$wsfq/progress.md"
+printf '# SDD ledger — plan: docs/plan2.md\nTask 1: complete (commits 1111111..2222222, review clean)\n' > "$wsfq2/progress.md"
+run_state "$fq_a" register docs/plan.md --session s1 --integration feature/fq >/dev/null; run_state "$fq_a" register docs/plan2.md --session s2 --integration feature/fq >/dev/null
+run_state "$fq_a" claim docs/plan2.md final --session s2 >/dev/null 2>&1
+[ -d "$wsfq2/claims/final" ] || fail "precondition: the sibling plan's final claim was published"
+mkdir -p "$wsfq/claims"; printf 'not a claim\n' > "$wsfq/claims/final"
+out=$(run_state "$fq_a" claim docs/plan.md final --session s1 2>/dev/null); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$(cat "$wsfq/claims/final")" = "not a claim" ]; then pass "a file where the final claim's directory goes is an error beside a sibling's lease and stays as it was"; else fail "a file where the final claim's directory goes is an error beside a sibling's lease and stays as it was (rc=$rc: $out)"; fi
 state_suite_status

@@ -325,4 +325,20 @@ out=$(cd "$i20" && HYPERPOWERS_TEST_DEST_APPEND='Task 9: complete (commits 77777
 if [ "$rc" -eq 2 ] && [ "${out%% *}" = "status=import-failed" ] && grep -q '^Task 9: complete' "$ws20/progress.md" && grep -q '^Task 1: complete' "$ws20/progress.md"; then pass "a ledger line written into the destination during the recovery is neither replaced nor deleted"; else fail "a ledger line written into the destination during the recovery is neither replaced nor deleted (rc=$rc: $out: $(cat "$ws20/progress.md" | tr '\n' '|'))"; fi
 if [ -f "$legacy20/progress.md" ] && grep -q '^Task 2: complete' "$legacy20/progress.md" && ! ls -d "$legacy20.importing-"* >/dev/null 2>&1; then pass "the legacy source is put back whole for the next import"; else fail "the legacy source is put back whole for the next import"; fi
 
+# A file where the workspace goes refuses the import with nothing on stderr, and the file and the legacy workspace stay as they were.
+i40="$TEST_ROOT/i40"; make_repo "$i40"
+mkdir -p "$i40/docs"; : > "$i40/docs/plan.md"; git -C "$i40" add docs; git -C "$i40" commit -qm plan
+wsi40=$(ws_path "$i40" "$i40/docs/plan.md"); mkdir -p "$(dirname "$wsi40")"; printf 'not a workspace\n' > "$wsi40"
+legacy_i40="$XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$i40")/plans/$(basename "$wsi40")"
+mkdir -p "$legacy_i40"; printf '# SDD ledger — plan: %s/docs/plan.md\nTask 1: complete (commits 1111111..2222222, review clean)\n' "$i40" > "$legacy_i40/progress.md"; printf 'report\n' > "$legacy_i40/task-1-report.md"
+out=$(run_state "$i40" import docs/plan.md 2>"$TEST_ROOT/i40.err"); rc=$?
+if [ "$rc" -eq 2 ] && [ "${out%% *}" = "status=import-failed" ] && [ ! -s "$TEST_ROOT/i40.err" ] && [ "$(cat "$wsi40")" = "not a workspace" ] && [ -f "$legacy_i40/progress.md" ] && [ -f "$legacy_i40/task-1-report.md" ]; then pass "an import onto a file where the workspace goes fails quietly and moves nothing"; else fail "an import onto a file where the workspace goes fails quietly and moves nothing (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/i40.err"))"; fi
+# A symbolic link to a directory outside the state tree, where the workspace goes, refuses the import with nothing on stderr: nothing is written through the link, and the link and the legacy workspace stay as they were.
+i41="$TEST_ROOT/i41"; make_repo "$i41"
+mkdir -p "$i41/docs"; : > "$i41/docs/plan.md"; git -C "$i41" add docs; git -C "$i41" commit -qm plan
+wsi41=$(ws_path "$i41" "$i41/docs/plan.md"); mkdir -p "$(dirname "$wsi41")" "$TEST_ROOT/i41-outside"; printf 'theirs\n' > "$TEST_ROOT/i41-outside/keep"; ln -s "$TEST_ROOT/i41-outside" "$wsi41"
+legacy_i41="$XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$i41")/plans/$(basename "$wsi41")"
+mkdir -p "$legacy_i41"; printf '# SDD ledger — plan: %s/docs/plan.md\nTask 1: complete (commits 1111111..2222222, review clean)\n' "$i41" > "$legacy_i41/progress.md"; printf 'report\n' > "$legacy_i41/task-1-report.md"
+out=$(run_state "$i41" import docs/plan.md 2>"$TEST_ROOT/i41.err"); rc=$?
+if [ "$rc" -eq 2 ] && [ "${out%% *}" = "status=import-failed" ] && [ ! -s "$TEST_ROOT/i41.err" ] && [ "$(ls -A "$TEST_ROOT/i41-outside")" = keep ] && [ "$(readlink "$wsi41")" = "$TEST_ROOT/i41-outside" ] && [ ! -L "$legacy_i41" ] && [ -f "$legacy_i41/progress.md" ] && [ -f "$legacy_i41/task-1-report.md" ]; then pass "an import onto a link to an outside directory fails quietly and writes nothing through it"; else fail "an import onto a link to an outside directory fails quietly and writes nothing through it (rc=$rc: $out: outside=$(ls -A "$TEST_ROOT/i41-outside" | tr '\n' ' '))"; fi
 state_suite_status

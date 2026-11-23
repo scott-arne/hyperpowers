@@ -274,6 +274,18 @@ record_publish() {
   [ "$rc" -ne 4 ] || echo "sdd-state: $dest is not a regular file; refusing to replace it" >&2
   return 1
 }
+# <src-dir> <dest>: publish a directory onto a path only a directory may
+# take, with hp_rename. hp_rename answers 4 for a file or a link at dest too
+# (ENOTDIR); these callers read 4 as "a directory stands there" and go on to
+# read its records, so a 4 counts only when a real directory, not a link to
+# one, is at dest, and anything else stays the error it always was.
+publish_dir() { # <src-dir> <dest>
+  local rc=0
+  hp_rename "$1" "$2" || rc=$?
+  if [ "$rc" -eq 4 ] && { [ ! -d "$2" ] || [ -L "$2" ]; }; then rc=2; fi
+  return "$rc"
+}
+
 write_activity() { # <sid>
   record_publish "plans/$WS/activity" "$1" "$(hp_utc_now)"
 }
@@ -836,7 +848,7 @@ cmd_claim() {
     mkdir -p "$claims" || return 1
     tmpl=$(mktemp -d "$claims/.tmp-XXXXXX") || return 1
     owner_record "$sid" > "$tmpl/owner" || { rm -rf "$tmpl"; return 1; }
-    node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.exit(e.code==="ENOTEMPTY"||e.code==="EEXIST"?4:2);}' "$tmpl" "$target"; prc=$?
+    publish_dir "$tmpl" "$target"; prc=$?
     [ "$prc" -eq 0 ] || rm -rf "$tmpl"
     [ "$prc" -eq 0 ] || [ "$prc" -eq 4 ]
   }
@@ -985,7 +997,7 @@ cmd_claim() {
   fi
   tmp=$(mktemp -d "$claims/.tmp-XXXXXX") || { hp_unlock; echo "status=error"; return 2; }
   if ! owner_record "$sid" "$ref" "$from" > "$tmp/owner"; then rm -rf "$tmp"; hp_unlock; echo "status=error"; return 2; fi
-  node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.exit(e.code==="ENOTEMPTY"||e.code==="EEXIST"?4:2);}' "$tmp" "$target"; rc=$?
+  publish_dir "$tmp" "$target"; rc=$?
   if [ "$rc" -eq 0 ]; then
     if [ "$(sed -n 's/^session=//p' "$target/owner" 2>/dev/null)" != "$sid" ]; then hp_unlock; echo "status=error"; return 2; fi
     if [ "${HYPERPOWERS_TEST_CRASH_AT:-}" = claim-after-rename ]; then hp_unlock; exit 99; fi
@@ -1597,7 +1609,7 @@ $cache/$(hp_key "$PLAN_DIR")/plans/$WS"
     # atomically and refuses a non-empty one, so the stage can never land
     # inside a destination that filled up meanwhile (a shell mv would move
     # it in); a refusal takes the per-entry path.
-    node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.exit(e.code==="ENOTEMPTY"||e.code==="EEXIST"?4:2);}' "$stage" "$dest"; rc=$?
+    publish_dir "$stage" "$dest"; rc=$?
     if [ "$rc" -eq 0 ]; then
       [ -f "$dest/progress.md" ] || { import_abort "$c" "$backup" "$ref" "" whole; return 2; }
     elif [ "$rc" -eq 4 ]; then

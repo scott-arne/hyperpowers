@@ -184,4 +184,9 @@ out=$(run_state "$clf" claim docs/plan.md 2 --session s1 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=held task=2 owner=s1 own=1 branch=${refclf%-1}-2 from=$fromclf" ] && [ "$(tail -n 1 "$wsclf/progress.md")" = "Task 2: branch ${refclf%-1}-2 from $fromclf" ] && [ "$(tail -c 1 "$wsclf/progress.md" | od -An -c | tr -d ' ')" = '\n' ]; then pass "the owner's retry after a cut-short branch line lands the line as a record"; else fail "the owner's retry after a cut-short branch line lands the line (rc=$rc: $out: $(tail -n 2 "$wsclf/progress.md" | tr '\n\t' '|>'))"; fi
 
 
+# A file where a task's claim directory goes is an error that leaves the file as it was, never a claim held by nobody (pins today's answer: no variant of the publish turns it red, because the claim reads the owner record after a refusal).
+mkreg cfile; cfile=$MR_REPO; wscfile=$MR_WS
+mkdir -p "$wscfile/claims"; printf 'not a claim\n' > "$wscfile/claims/task-1"
+out=$(run_state "$cfile" claim docs/plan.md 1 --session s1 2>/dev/null); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$(cat "$wscfile/claims/task-1")" = "not a claim" ]; then pass "a file where a task's claim directory goes is an error and stays as it was"; else fail "a file where a task's claim directory goes is an error and stays as it was (rc=$rc: $out)"; fi
 state_suite_status

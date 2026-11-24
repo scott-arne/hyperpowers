@@ -74,19 +74,13 @@ if [ "$rc" -eq 0 ]; then pass "an added executable exits 0"; else fail "an added
 has "$T/newexec.html" '<h3 class="show-file">run.sh</h3>' "an added executable has a heading"
 has "$T/newexec.html" '<p class="show-mode">new file mode 100755</p>' "an added file's mode shows under its heading"
 
-cat > "$T/cc.diff" <<'EOF'
-diff --cc f.txt
-index 32efb83,4c0d57e..0000000
---- a/f.txt
-+++ b/f.txt
-@@@ -2,3 -2,3 +2,7 @@@
-  2
-++<<<<<<< HEAD
- +main5
-++=======
-+ side5
-++>>>>>>> side
-EOF
+# The conflict marker is assembled from parts: the heredoc fence in
+# tests/hooks/test-no-heredocs-in-hooks.sh reads three '<' in a row as a
+# here-string.
+open_marker="<<""<<""<<""<"
+printf '%s\n' 'diff --cc f.txt' 'index 32efb83,4c0d57e..0000000' '--- a/f.txt' '+++ b/f.txt' \
+  '@@@ -2,3 -2,3 +2,7 @@@' '  2' "++$open_marker HEAD" ' +main5' '++=======' '+ side5' \
+  '++>>>>>>> side' > "$T/cc.diff"
 node "$R" diff "$T/cc.diff" "$T/cc.html" 2>/dev/null; rc=$?
 if [ "$rc" -ne 0 ] && [ ! -e "$T/cc.html" ]; then pass "a non-empty diff with no file it can read fails and writes nothing"; else fail "a non-empty diff with no file it can read fails and writes nothing (rc=$rc)"; fi
 

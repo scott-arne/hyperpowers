@@ -1938,17 +1938,24 @@ refresh_receipt() { # <src>
 # reported as the receipt under its staging name.
 RECEIPT_PATH=""; RECEIPT_STAGED=""
 # publish_receipt: the rename that turns the staging into a receipt. It goes
-# through node because rename(2) refuses to replace a non-empty directory,
-# where a shell mv on macOS moves the staging inside it; the name another
-# repository's finish took in this same second is left alone and this
-# receipt takes the next numeric suffix, which is the name reported.
+# through hp_rename because rename(2) refuses to replace a non-empty
+# directory, where a shell mv on macOS moves the staging inside it; the name
+# another repository's finish took in this same second is left alone and
+# this receipt takes the next numeric suffix, which is the name reported.
 publish_receipt() {
   local target=$RECEIPT_FINAL n=2
   # Test hook: another finish holds the name this one computed.
-  if [ -n "${HYPERPOWERS_TEST_OCCUPY_RECEIPT:-}" ]; then mkdir -p "$RECEIPT_FINAL" 2>/dev/null; printf 'theirs\n' > "$RECEIPT_FINAL/progress.md" 2>/dev/null; fi
+  if [ "${HYPERPOWERS_TEST_OCCUPY_RECEIPT:-}" = 1 ]; then mkdir -p "$RECEIPT_FINAL" 2>/dev/null; printf 'theirs\n' > "$RECEIPT_FINAL/progress.md" 2>/dev/null; fi
   while [ "$n" -le 10 ]; do
-    if [ ! -e "$target" ] && node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$RECEIPT_STAGING" "$target" 2>/dev/null; then
-      RECEIPT_PATH=$target; return 0
+    if [ ! -e "$target" ]; then
+      # Test hook: HYPERPOWERS_TEST_OCCUPY_RECEIPT=after-check makes another
+      # finish take this name after the check above, once.
+      if [ "${HYPERPOWERS_TEST_OCCUPY_RECEIPT:-}" = after-check ]; then
+        mkdir -p "$target" && printf 'theirs\n' > "$target/progress.md"
+        [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || printf '%s\n' "$target" > "$HYPERPOWERS_TEST_SEAM_MARK"
+        HYPERPOWERS_TEST_OCCUPY_RECEIPT=""
+      fi
+      if hp_rename "$RECEIPT_STAGING" "$target"; then RECEIPT_PATH=$target; return 0; fi
     fi
     target="$RECEIPT_FINAL-$n"; n=$((n + 1))
   done
@@ -2918,10 +2925,12 @@ amend_refresh_one() {
       esac
       HYPERPOWERS_TEST_WRITER_AT="" ;;
   esac
-  # One exact rename(2): it replaces a file or a link at the aside name (the
-  # link itself, never what it points to) and fails on a directory, where mv
-  # would move the plan inside it and could overwrite a file of that name.
-  if ! rerr=$(node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){process.stdout.write(String(e.code));process.exit(2);}' "$p" "$aside" 2>/dev/null); then
+  # One exact rename(2), through hp_rename: it replaces a file or a link at
+  # the aside name (the link itself, never what it points to) and fails on a
+  # directory, where mv would move the plan inside it and could overwrite a
+  # file of that name. With codes it names the error code of every failure.
+  if ! rerr=$(hp_rename "$p" "$aside" rename codes 2>&1); then
+    rerr=${rerr#rename: }
     # Only the empty file this call created is removed, never a directory or
     # a link another process put there.
     if [ -f "$aside" ] && [ ! -L "$aside" ] && [ ! -s "$aside" ]; then rm -f "$aside"; fi

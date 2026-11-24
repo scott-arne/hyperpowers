@@ -219,11 +219,12 @@ sweep_group() { # TERM, grace, then KILL while any member survives
 stop_group() { RUN_STOPPED=1; sweep_group; } # the same sweep, marking the job stopped
 # publish_exit <code>: the exit file, written to an exact destination. A shell
 # mv would move the file *into* an "exit" directory the command could have
-# made through TRACKED_JOB_DIR and report success; rename(2) refuses that, and
-# the result is read back before it counts as published.
+# made through TRACKED_JOB_DIR and report success; rename(2), through
+# hp_rename, refuses that, and the result is read back before it counts as
+# published.
 publish_exit() {
   printf '%s\n' "$1" > "$RUN_DIR/exit.tmp" 2>/dev/null || return 1
-  node -e 'require("fs").renameSync(process.argv[1],process.argv[2])' "$RUN_DIR/exit.tmp" "$RUN_DIR/exit" 2>/dev/null || return 1
+  hp_rename "$RUN_DIR/exit.tmp" "$RUN_DIR/exit" || return 1
   [ -f "$RUN_DIR/exit" ] && [ "$(cat "$RUN_DIR/exit" 2>/dev/null)" = "$1" ]
 }
 finish_run() { # <code>

@@ -116,6 +116,17 @@ hold_final "$ws" s6
 out=$(cd "$repo" && HYPERPOWERS_TEST_OCCUPY_RECEIPT=1 bash "$SDD_STATE" finish docs/plan.md --session s6); rc=$?
 r=$(printf '%s' "$out" | sed -n 's/.*receipt=\([^ ]*\).*/\1/p')
 if [ "$rc" -eq 0 ] && [ "${r%-2}" != "$r" ] && [ -f "$r/FINISHED" ] && grep -q '^session s6' "$r/progress.md" && [ "$(cat "${r%-2}/progress.md")" = "theirs" ]; then pass "a receipt whose name is taken is published beside it under a numeric suffix"; else fail "a receipt whose name is taken is published beside it under a numeric suffix (rc=$rc: $out)"; fi
+# another repository's finish takes the final name after this one checked it
+# and before the rename: the rename refuses the occupied name, which keeps
+# only its owner's ledger, nothing nested, and the receipt takes the next
+# free name.
+ws=$(run_sdd_dir "$repo" docs/plan.md 2>/dev/null)
+printf '# SDD ledger — plan: docs/plan.md\nsession s6b: mode worktree on main at %s started 2026-10-23T00:00:00Z\n' "$repo" > "$ws/progress.md"
+hold_final "$ws" s6b
+rm -f "$TEST_ROOT/occupied.mark"
+out=$(cd "$repo" && HYPERPOWERS_TEST_OCCUPY_RECEIPT=after-check HYPERPOWERS_TEST_SEAM_MARK="$TEST_ROOT/occupied.mark" bash "$SDD_STATE" finish docs/plan.md --session s6b); rc=$?
+r=$(printf '%s' "$out" | sed -n 's/.*receipt=\([^ ]*\).*/\1/p'); occ=$(cat "$TEST_ROOT/occupied.mark" 2>/dev/null)
+if [ "$rc" -eq 0 ] && [ -n "$occ" ] && [ -n "$r" ] && [ "$r" != "$occ" ] && [ -f "$r/FINISHED" ] && grep -q '^session s6b' "$r/progress.md" && [ "$(ls -A "$occ")" = progress.md ] && [ "$(cat "$occ/progress.md")" = "theirs" ]; then pass "a receipt name taken after the check is refused by the rename and the receipt takes the next free name"; else fail "a receipt name taken after the check is refused by the rename and the receipt takes the next free name (rc=$rc: $out: occupied=${occ:-none}: $(ls -A "$occ" 2>/dev/null | tr '\n' ' '))"; fi
 # a plan name with a space: one token on the line, decoded with the script's %20 convention
 mkdir -p "$repo/docs"; printf '# Plan\n\n### Task 1: one\n' > "$repo/docs/my plan.md"
 git -C "$repo" add "docs/my plan.md"; git -C "$repo" commit -qm "plan with a space"

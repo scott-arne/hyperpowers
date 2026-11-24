@@ -665,16 +665,17 @@ hp_lease_key() {
 }
 
 # --- one rename(2) ----------------------------------------------------------
-# <src> <dest> [<prefix>]: move src to dest with one rename(2), through
-# node's renameSync. Where mv moves src inside a directory at dest, rename(2)
-# refuses a non-empty directory, a file onto a directory and a directory
-# onto a file or a link, so nothing nests; it replaces a file or a link with
-# a file, and an empty directory with a directory. 0 when renamed; 4 when
-# dest refused it that way (EISDIR, ENOTEMPTY, EEXIST, ENOTDIR), printing
-# nothing; 2 on any other error, printing "<prefix>: <code>" on stderr when
-# a prefix is given (the error's message when it carries no code).
-hp_rename() { # <src> <dest> [<prefix>]
-  node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){if(["EISDIR","ENOTEMPTY","EEXIST","ENOTDIR"].includes(e.code))process.exit(4);if(process.argv[3])process.stderr.write(process.argv[3]+": "+(e.code||e.message)+"\n");process.exit(2);}' "$1" "$2" "${3:-}"
+# <src> <dest> [<prefix> [codes]]: move src to dest with one rename(2),
+# through node's renameSync. Where mv moves src inside a directory at dest,
+# rename(2) refuses a non-empty directory, a file onto a directory and a
+# directory onto a file or a link, so nothing nests; it replaces a file or a
+# link with a file, and an empty directory with a directory. 0 when renamed;
+# 4 when dest refused it that way (EISDIR, ENOTEMPTY, EEXIST, ENOTDIR); 2 on
+# any other error. A 2 prints "<prefix>: <code>" on stderr when a prefix is
+# given (the error's message when it carries no code); a 4 prints nothing,
+# unless the fourth argument is codes, when it prints the same line.
+hp_rename() { # <src> <dest> [<prefix> [codes]]
+  node -e 'const fs=require("fs");try{fs.renameSync(process.argv[1],process.argv[2]);}catch(e){const p=process.argv[3];if(["EISDIR","ENOTEMPTY","EEXIST","ENOTDIR"].includes(e.code)){if(p&&process.argv[4]==="codes")process.stderr.write(p+": "+e.code+"\n");process.exit(4);}if(p)process.stderr.write(p+": "+(e.code||e.message)+"\n");process.exit(2);}' "$1" "$2" "${3:-}" "${4:-}"
 }
 
 # --- containment ------------------------------------------------------------
@@ -1111,12 +1112,12 @@ hp_materialize_plain() {
   # would then vouch for a workspace that is not there.
   # Test hook: the destination appears, with content, right before the rename.
   case "${HYPERPOWERS_TEST_WRITER_AT:-}" in materialize-before-publish:*) mkdir -p "$root/plans/${HYPERPOWERS_TEST_WRITER_AT#materialize-before-publish:}" && : > "$root/plans/${HYPERPOWERS_TEST_WRITER_AT#materialize-before-publish:}/stray" ;; esac
-  # Nothing at the destination is ever cleared by the helper. rename(2)
-  # replaces an empty directory atomically and refuses one that holds
-  # anything (ENOTEMPTY) or that is not a directory; BSD mv would nest the
-  # staged copy inside it. What a human or another tool left there stays
-  # for them to remove.
-  if ! node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$staging/plans/$ws" "$dest" 2>/dev/null; then rm -rf "$staging"; return 1; fi
+  # Nothing at the destination is ever cleared by the helper. rename(2),
+  # through hp_rename, replaces an empty directory atomically and refuses
+  # one that holds anything (ENOTEMPTY) or that is not a directory; BSD mv
+  # would nest the staged copy inside it. What a human or another tool left
+  # there stays for them to remove.
+  if ! hp_rename "$staging/plans/$ws" "$dest"; then rm -rf "$staging"; return 1; fi
   if [ ! -f "$dest/progress.md" ] || [ -e "$dest/$ws" ]; then rm -rf "$staging"; return 1; fi
   rm -rf "$staging"
   hp_write_backend "$repo" "plain source=$tip"

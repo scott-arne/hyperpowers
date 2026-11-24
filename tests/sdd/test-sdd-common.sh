@@ -464,6 +464,9 @@ hp_rename "$rn/src" "$rn/dst" 2>"$TEST_ROOT/rn.err"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(cat "$rn/dst" 2>/dev/null)" = a ] && [ ! -e "$rn/src" ] && [ ! -s "$TEST_ROOT/rn.err" ]; then pass "hp_rename renames a file and answers 0"; else fail "hp_rename renames a file and answers 0 (rc=$rc: $(tr '\n' '|' < "$TEST_ROOT/rn.err"))"; fi
 hp_rename "$rn/dir" "$rn/full" "sdd-test: could not move" 2>"$TEST_ROOT/rn.err"; rc=$?
 if [ "$rc" -eq 4 ] && [ -d "$rn/dir" ] && [ -f "$rn/full/x" ] && [ ! -e "$rn/full/dir" ] && [ ! -s "$TEST_ROOT/rn.err" ]; then pass "hp_rename refuses a directory onto a non-empty directory with 4, nesting nothing and printing nothing"; else fail "hp_rename refuses a directory onto a non-empty directory with 4, nesting nothing and printing nothing (rc=$rc: $(tr '\n' '|' < "$TEST_ROOT/rn.err"))"; fi
+# With codes after the prefix, a refusing destination is named too: one line.
+hp_rename "$rn/dir" "$rn/full" "sdd-test: could not move" codes 2>"$TEST_ROOT/rn.err"; rc=$?
+if [ "$rc" -eq 4 ] && [ -d "$rn/dir" ] && [ ! -e "$rn/full/dir" ] && grep -Eqx 'sdd-test: could not move: (ENOTEMPTY|EEXIST)' "$TEST_ROOT/rn.err" && [ "$(wc -l < "$TEST_ROOT/rn.err" | tr -d ' ')" = 1 ]; then pass "hp_rename names the code of a destination that refuses it when asked with codes"; else fail "hp_rename names the code of a destination that refuses it when asked with codes (rc=$rc: $(tr '\n' '|' < "$TEST_ROOT/rn.err"))"; fi
 hp_rename "$rn/file" "$rn/full" 2>"$TEST_ROOT/rn.err"; rc=$?
 if [ "$rc" -eq 4 ] && [ -f "$rn/file" ] && [ ! -e "$rn/full/file" ]; then pass "hp_rename refuses a file onto a directory with 4"; else fail "hp_rename refuses a file onto a directory with 4 (rc=$rc)"; fi
 chmod 555 "$rn/ro"

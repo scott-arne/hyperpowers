@@ -55,7 +55,7 @@ The skill exists to make skill use automatic. Its table answers each excuse the 
 - The full skill text is injected each time the hook runs, whether or not a skill ends up applying.
 - The 1% bar means the agent invokes skills in cases where one turns out not to fit. The skill accepts this and tells the agent it need not follow a skill that does not apply.
 - Even a quick question can pick up a skill check before the agent answers.
-- The asking and showing rules add two paragraphs to the text injected each time, and they name Claude Code's widget; another harness relies on {doc}`communication` for its own widget name.
+- The asking and showing rules add two paragraphs to the text injected each time, and they name only Claude Code's widget (AskUserQuestion); on another harness they say to use the harness's selection widget without naming it, and a numbered list only where it has none.
 - The injected text uses forceful wording ("YOU MUST", "not negotiable") that sets a strict tone from the first message.
 
 ## Skipping or overriding

@@ -19,7 +19,7 @@ Outside SDD the items are whatever you would otherwise list as still open in you
 
 ## Asking
 
-Number the items 1, 2, 3 in the order you ask them. Ask each per hyperpowers:communication's asking.md: a context paragraph that says what the item is, where it came from and what fixing it now would touch, then a widget question with these options, your recommendation first and labelled "(Recommended)":
+Number the items 1, 2, 3 in the order you ask them. Ask each per hyperpowers:communication's asking.md: a widget question whose text says what the item is, where it came from and what fixing it now would touch, with these options, your recommendation first and labelled "(Recommended)":
 
 - **Fix now:** it joins the fix wave (SDD) or is fixed before Step 1 (outside SDD).
 - **After the branch action:** done once the chosen branch option completes. Offered only for an item that changes no code on the branch (a release, a live check, a follow-up outside the repository): a code change made after the merge, push or pull request would land without the final review.

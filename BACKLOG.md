@@ -59,3 +59,9 @@ Source: [docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-de
 Nine items in the evals repository: tally.py does not add a refused fourth grader-void row to its replacement set, so a later same-origin row escapes the repeated-origin check; a test_tally test name no longer matches its assertion; archive-runs.sh `shape()` knows three run shapes and refuses stopped, pre-check and runner-exception runs; `comm/todo-*.txt` scratch is committed; `check_reasons` accepts setup-void for a no-record launch; the usability evidence README omits the transcript-less control router p8; `task-5-runs/probe.md` names only the nohup decision, not the 250 ms polling one; a short reflowed comment line in finish-records-diff-viewer's checks.sh; `check-transcript skill-called` reads only its first argument.
 
 Source: [docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md](docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md), hyperpowers-evals `evidence/2026-11-19-usability/` (Tasks 3, 4, 5, 9, 14)
+
+# 2026-11-24: Re-measure the usability fix wave at the final head
+
+The final review's fix wave (3203d902..9517c6ff) changed skill text after the last live campaign. Re-run sdd-final-settles-open-items, sdd-checkpoint-amends-and-continues, show-screenshot-companion and finish-records-diff-viewer at the final head, 10 treatment sessions each, against the bars of decision 11, before the next release, alongside the b1 attribution run above.
+
+Source: [docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md](docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md), docs/hyperpowers/plans/2026-11-19-usability-asking-showing-finishing.md (final review, Codex final gate)

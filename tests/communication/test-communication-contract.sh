@@ -44,10 +44,12 @@ assert_not_contains() {
 
 # dt_sha FILE: sha256 of the Deciding Together section in FILE, from its
 # heading through its last line, each line with its newline; "missing" when
-# either end is absent.
+# the file or either end is absent.
 dt_sha() {
   node -e '
-    const t = require("fs").readFileSync(process.argv[1], "utf8").split("\n");
+    const fs = require("fs");
+    if (!fs.existsSync(process.argv[1])) { console.log("missing"); process.exit(0); }
+    const t = fs.readFileSync(process.argv[1], "utf8").split("\n");
     const a = t.indexOf("## Deciding Together");
     const b = a < 0 ? -1 : t.indexOf("wording — ask directly. There is nothing to compare.", a);
     if (a < 0 || b < 0) { console.log("missing"); process.exit(0); }

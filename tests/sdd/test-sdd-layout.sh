@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SDD's step text lives in five files beside SKILL.md. Each must stay small
+# SDD's step text lives in six files beside SKILL.md. Each must stay small
 # enough to re-read whole in one Read after a compaction, SKILL.md must link
 # each one, and every relative link in the skill's files must resolve from
 # the file that holds it.

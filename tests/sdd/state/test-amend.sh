@@ -378,19 +378,19 @@ if command -v chflags >/dev/null 2>&1; then
 else
   echo "  [SKIP] a plan the refresh cannot rename is named with the rename's error, not an aside to remove: chflags is not available"
 fi
-# A warning node prints on stderr before hp_rename's code line stays out of the refresh's message: the rename's error is still named by its code alone. The node shim on PATH prints one warning line for the rename helper's script and runs the real node.
+# A warning node prints on stderr before hp_rename's code line stays out of the refresh's message: the rename's error is still named by its code alone. The node shim on PATH prints one warning line and creates a marker only for the refresh's own rename (its arguments end with the plan path, the aside, "rename codes"), then runs the real node; the marker proves the shim ran, and the warning's absence from aw.err proves the refresh captured it.
 if command -v chflags >/dev/null 2>&1; then
-  mkdir -p "$TEST_ROOT/aw-shim"
+  mkdir -p "$TEST_ROOT/aw-shim"; rm -f "$TEST_ROOT/aw-shim.fired"
   cat > "$TEST_ROOT/aw-shim/node" <<SHIM
 #!/usr/bin/env bash
-case "\$*" in *renameSync*) echo "(node:1) Warning: a test warning" >&2 ;; esac
+case "\$*" in *renameSync*" $awt/docs/plan.md "*" rename codes") : > "$TEST_ROOT/aw-shim.fired"; echo "(node:1) Warning: a test warning" >&2 ;; esac
 exec "$(command -v node)" "\$@"
 SHIM
   chmod +x "$TEST_ROOT/aw-shim/node"
   aw_amend uchgwarn HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:uchg "PATH=$TEST_ROOT/aw-shim:$PATH"
   chflags nouchg "$awt/docs/plan.md" 2>/dev/null
   n_aw=$(git -C "$aw" hash-object "$TEST_ROOT/aw.uchgwarn")
-  if [ -f "$seam_aw" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -f "$awt/docs/plan.md" ] && [ "$(aw_asides)" = 0 ] && [ ! -e "$aw_jn" ] && grep -qF "renaming $awt/docs/plan.md failed (EPERM); the plan was left in place" "$TEST_ROOT/aw.err" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a node warning on stderr stays out of the refresh's rename error message"; else fail "a node warning on stderr stays out of the refresh's rename error message (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
+  if [ -f "$seam_aw" ] && [ -f "$TEST_ROOT/aw-shim.fired" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -f "$awt/docs/plan.md" ] && [ "$(aw_asides)" = 0 ] && [ ! -e "$aw_jn" ] && grep -qF "renaming $awt/docs/plan.md failed (EPERM); the plan was left in place" "$TEST_ROOT/aw.err" && ! grep -qF "a test warning" "$TEST_ROOT/aw.err" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a node warning on stderr stays out of the refresh's rename error message"; else fail "a node warning on stderr stays out of the refresh's rename error message (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) shim=$([ -f "$TEST_ROOT/aw-shim.fired" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
   aw_retry uchgwarn
 else
   echo "  [SKIP] a node warning on stderr stays out of the refresh's rename error message: chflags is not available"

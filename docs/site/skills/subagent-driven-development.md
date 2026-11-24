@@ -1,6 +1,6 @@
 ---
 sources: skills/subagent-driven-development hooks/sdd-stop-guard hooks/lib/stop-guard.mjs skills/writing-plans/SKILL.md skills/finishing-a-development-branch/settle-open-items.md docs/hyperpowers/specs/2026-10-20-portable-sdd-dossiers-design.md docs/hyperpowers/specs/2026-08-09-risk-tiering-prompt-hygiene-design.md hooks/sdd-dispatch-guard hooks/lib/dispatch-guard.mjs
-source-digest: b322f93aff79
+source-digest: e4d0e7d5e80a
 ---
 # subagent-driven-development
 
@@ -45,7 +45,7 @@ The controller (your main session) coordinates and leaves implementation to suba
 
 **Turn ends.** While the plan has tasks left, the controller ends its turn only for a BLOCKED status it cannot resolve, a question only you can answer, or, on a harness that cannot wait in the foreground, tracked work still running. It records a question, a BLOCKED report, or your request to stop with `scripts/sdd-state handback`. On Claude Code it waits for subagents and commands in the foreground, and it runs a command that may take longer than 10 minutes as a tracked job through `scripts/tracked-job`. A Stop hook, the SDD stop guard, refuses a turn end it can prove is premature, at most twice in a row per plan. It allows the end of a turn in which the session posted its own waiting record. {doc}`../advanced/sdd-internals` describes the guard.
 
-**Finish.** The controller copies the ledger's newest `Decisions listing:` block, the extractor line, every `open item:` answer and a `late item:` line for each late item into its hand-off message, removes the plan's workspace with `scripts/sdd-state finish`, which only the holder of the final train may run, verifies it is gone, and invokes {doc}`finishing-a-development-branch` with the mode, the plan, and the spec. Finish refuses while a tracked job is still live, and it leaves the branch lease for {doc}`finishing-a-development-branch` to release. It leaves a receipt under your user cache, a copy of the ledger, the stop guard's log, and the job records, and the controller names its path in the closing message.
+**Finish.** The controller copies the ledger's newest `Decisions listing:` block, the newest extractor line, every `open item:` answer and a `late item:` line for each late item into its hand-off message, removes the plan's workspace with `scripts/sdd-state finish`, which only the holder of the final train may run, verifies it is gone, and invokes {doc}`finishing-a-development-branch` with the mode, the plan, and the spec. Finish refuses while a tracked job is still live, and it leaves the branch lease for {doc}`finishing-a-development-branch` to release. It leaves a receipt under your user cache, a copy of the ledger, the stop guard's log, and the job records, and the controller names its path in the closing message.
 
 **Model selection.** The controller names a model for every dispatch, because an omitted model inherits the session's, usually the most expensive. A mid-tier model is the floor for reviewers and for implementers working from prose. The cheapest tier is for transcription, where the task text carries the complete code. The final review takes the most capable model. {source}`skills/subagent-driven-development/model-selection.md` has the per-role guidance.
 

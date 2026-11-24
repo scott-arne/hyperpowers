@@ -1,6 +1,6 @@
 ---
 sources: skills/subagent-driven-development hooks/session-start hooks/hooks.json hooks/sdd-stop-guard hooks/lib/stop-guard.mjs skills/finishing-a-development-branch/settle-open-items.md docs/hyperpowers/specs/2026-10-20-portable-sdd-dossiers-design.md docs/hyperpowers/specs/2026-10-23-sdd-stop-guard-design.md hooks/sdd-dispatch-guard hooks/lib/dispatch-guard.mjs docs/hyperpowers/specs/2026-11-10-sdd-dispatch-guard-design.md
-source-digest: 5f679e8d0f3e
+source-digest: b53c3a8a821a
 ---
 # How subagent-driven development keeps its place
 
@@ -43,7 +43,7 @@ The ledger is the recovery map. The skill says that after compaction the control
 - For each task: the implementer's agent identity with its model, session, worktree, and branch, a `report` line when the implementer's report arrives, a `review` line with the verdict and the reviewer's id after each task review or scoped re-review, a `codex gate round` line after each per-task Codex gate round, each fix round (`Task N: fix round R/5 (...)`), deferred minor findings (`Task N: minor (deferred): ...`), the task's gate directory when a Codex gate ran, an `approved <full id>` line for the head the reviewers saw, a `merged` line once the task is on the integration branch, and the completion line (`Task N: complete (commits <base7>..<head7>, review clean)`).
 - A `jobdir=` line for each tracked job, written by `tracked-job new`.
 - A hand-back line for each turn ended by a question, a BLOCKED report, or your request to stop, written by `sdd-state handback`.
-- A `Decisions listing:` block and a `Decision extractor:` line when the plan has a spec. A checkpoint task, or a final-review fix that alters a decision, appends a new `Decisions listing:` block; the newest block is the one in force, and an earlier one is never edited.
+- A `Decisions listing:` block and a `Decision extractor:` line when the plan has a spec. A checkpoint task, or a final-review fix that alters a decision, appends a new `Decisions listing:` block, and an extractor dispatched again after a Codex final-gate fix appends a new `Decision extractor:` line; the newest block or line is the one in force, and an earlier one is never edited.
 - For a checkpoint task, a `Task N: checkpoint approved: <your words>` line and a `Task N: checkpoint amend base <blob>` line naming the plan blob its amendment was written against.
 - In Final Review, an `open item listed: <n>: ...` line per open item before the first question, and an `open item: <n> <fix-now|after|defer|dismiss>: ...` line per answer as it arrives, so a compaction loses neither.
 - Tier lines, described below.

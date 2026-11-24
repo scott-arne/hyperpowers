@@ -321,4 +321,14 @@ run_state "$fq_a" claim docs/plan2.md final --session s2 >/dev/null 2>&1
 mkdir -p "$wsfq/claims"; printf 'not a claim\n' > "$wsfq/claims/final"
 out=$(run_state "$fq_a" claim docs/plan.md final --session s1 2>/dev/null); rc=$?
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$(cat "$wsfq/claims/final")" = "not a claim" ]; then pass "a file where the final claim's directory goes is an error beside a sibling's lease and stays as it was"; else fail "a file where the final claim's directory goes is an error beside a sibling's lease and stays as it was (rc=$rc: $out)"; fi
+# A symbolic link where the final claim's directory goes is refused by claim final and by finish, and finish leaves the workspace: a finish that read the holder through the link removed the workspace on an owner record kept outside the state tree.
+mkreg flink; flink=$MR_REPO; wsflink=$MR_WS
+printf 'Task %s: complete (commits 1111111..2222222, review clean)\n' 1 2 3 >> "$wsflink/progress.md"
+run_state "$flink" claim docs/plan.md final --session s1 >/dev/null 2>&1
+[ -f "$wsflink/claims/final/owner" ] || fail "precondition: s1 published the final claim"
+mv "$wsflink/claims/final" "$TEST_ROOT/flink.outside"; ln -s "$TEST_ROOT/flink.outside" "$wsflink/claims/final"
+out=$(run_state "$flink" claim docs/plan.md final --session s1 2> "$TEST_ROOT/flink.err"); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qF "claims/final is or lies under a symbolic link; refusing to use it as a claim" "$TEST_ROOT/flink.err"; then pass "claim final refuses a symbolic link at the final claim path"; else fail "claim final refuses a symbolic link at the final claim path (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/flink.err"))"; fi
+out=$(run_state "$flink" finish docs/plan.md --session s1 2> "$TEST_ROOT/flink2.err"); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qF "claims/final is or lies under a symbolic link; refusing to use it as a claim" "$TEST_ROOT/flink2.err" && [ -f "$wsflink/progress.md" ] && [ "$(readlink "$wsflink/claims/final")" = "$TEST_ROOT/flink.outside" ] && [ "$(ls -A "$TEST_ROOT/flink.outside")" = owner ]; then pass "finish refuses a symbolic link at the final claim path and keeps the workspace"; else fail "finish refuses a symbolic link at the final claim path and keeps the workspace (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/flink2.err") workspace=$([ -f "$wsflink/progress.md" ] && echo present || echo gone))"; fi
 state_suite_status

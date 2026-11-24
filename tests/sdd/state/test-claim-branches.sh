@@ -189,4 +189,13 @@ mkreg cfile; cfile=$MR_REPO; wscfile=$MR_WS
 mkdir -p "$wscfile/claims"; printf 'not a claim\n' > "$wscfile/claims/task-1"
 out=$(run_state "$cfile" claim docs/plan.md 1 --session s1 2>/dev/null); rc=$?
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$(cat "$wscfile/claims/task-1")" = "not a claim" ]; then pass "a file where a task's claim directory goes is an error and stays as it was"; else fail "a file where a task's claim directory goes is an error and stays as it was (rc=$rc: $out)"; fi
+# A symbolic link where a task's claim directory goes is refused by claim and by a takeover, and nothing is read or written through it: the state branch never carries a link, so one at a claim path is foreign, and a takeover through it wrote the new owner record into the directory the link named and made a task branch.
+mkreg clink; clink=$MR_REPO; wsclink=$MR_WS
+mkdir -p "$TEST_ROOT/clink.outside" "$wsclink/claims"
+printf 'session=s0\ntime=2026-01-01T00:00:00Z\nworktree=/x\n' > "$TEST_ROOT/clink.outside/owner"
+ln -s "$TEST_ROOT/clink.outside" "$wsclink/claims/task-1"
+out=$(run_state "$clink" claim docs/plan.md 1 --session s1 2> "$TEST_ROOT/clink.err"); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qF "claims/task-1 is or lies under a symbolic link; refusing to use it as a claim" "$TEST_ROOT/clink.err"; then pass "a symbolic link where a task's claim directory goes is refused by claim"; else fail "a symbolic link where a task's claim directory goes is refused by claim (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/clink.err"))"; fi
+out=$(run_state "$clink" claim docs/plan.md 1 --session s1 --takeover 2>/dev/null); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$(ls -A "$TEST_ROOT/clink.outside")" = owner ] && [ "$(sed -n 's/^session=//p' "$TEST_ROOT/clink.outside/owner")" = s0 ] && [ "$(readlink "$wsclink/claims/task-1")" = "$TEST_ROOT/clink.outside" ] && [ -z "$(git -C "$clink" branch --list '*task-1*')" ]; then pass "a takeover through a symbolic link at a task's claim path is refused and writes nothing"; else fail "a takeover through a symbolic link at a task's claim path is refused and writes nothing (rc=$rc: $out: outside=$(ls -A "$TEST_ROOT/clink.outside" | tr '\n' ' ') branches=$(git -C "$clink" branch --list '*task-1*' | tr '\n' ' '))"; fi
 state_suite_status

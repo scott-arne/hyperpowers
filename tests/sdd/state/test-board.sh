@@ -116,4 +116,11 @@ for sid_bad in 'a b' 'x:y'; do
   out2=$(run_state "$bd_a" wait docs/plan.md --session "$sid_bad" --kind question --note sid 2>>"$TEST_ROOT/bd.sid.err"); rc2=$?
   if [ "$rc1" -eq 2 ] && [ "$out1" = "status=error" ] && [ "$rc2" -eq 2 ] && [ "$out2" = "status=error" ] && [ "$(grep -c 'a session id must be one path entry without whitespace, a colon or control characters' "$TEST_ROOT/bd.sid.err")" = 2 ] && [ ! -e "$wsbd/waiting/$sid_bad" ] && [ ! -e "$wsbd/activity/$sid_bad" ]; then pass "register and wait refuse the session id '$sid_bad'"; else fail "register and wait refuse the session id '$sid_bad' (register rc=$rc1: $out1; wait rc=$rc2: $out2: $(tr '\n' '|' < "$TEST_ROOT/bd.sid.err"))"; fi
 done
+# A symbolic link where a task's claim directory goes is a classifier failure for the board, never a frontier computed through it: the board still prints and exits 0, with frontier=none, and repeats next's refusal on stderr (today it printed frontier=2,3, reading task 1 as held through the link).
+mkreg bdl; bdl=$MR_REPO; wsbdl=$MR_WS
+mkdir -p "$TEST_ROOT/bdl.outside" "$wsbdl/claims"
+printf 'session=s1\ntime=2026-01-01T00:00:00Z\nworktree=/x\n' > "$TEST_ROOT/bdl.outside/owner"
+ln -s "$TEST_ROOT/bdl.outside" "$wsbdl/claims/task-1"
+out=$(run_state "$bdl" board docs/plan.md 2> "$TEST_ROOT/bdl.err"); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | sed -n 1p | grep -q ' frontier=none$' && [ "$(grep -cx 'status=error' "$TEST_ROOT/bdl.err")" = 1 ] && [ "$(grep -c 'claims/task-1 is or lies under a symbolic link; refusing to use it as a claim' "$TEST_ROOT/bdl.err")" = 1 ]; then pass "the board reads a symbolic link at a task's claim path as a classifier failure"; else fail "the board reads a symbolic link at a task's claim path as a classifier failure (rc=$rc: $(printf '%s\n' "$out" | sed -n 1p) :: $(tr '\n' '|' < "$TEST_ROOT/bdl.err"))"; fi
 state_suite_status

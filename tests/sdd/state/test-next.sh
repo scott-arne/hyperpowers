@@ -146,4 +146,11 @@ grep -q '^plan: integration feat ' "$NH_WS/progress.md" || fail "the headingless
 nh_refused "a registered plan with no task headings" 'no task headings'
 
 
+# A symbolic link where a task's claim directory goes is an error for next, never a claim read through it: one whose owner record names the caller offered the task to it as its own claim.
+mkreg nxl; nxl=$MR_REPO; wsnxl=$MR_WS
+mkdir -p "$TEST_ROOT/nxl.outside" "$wsnxl/claims"
+printf 'session=s1\ntime=2026-01-01T00:00:00Z\nworktree=/x\n' > "$TEST_ROOT/nxl.outside/owner"
+ln -s "$TEST_ROOT/nxl.outside" "$wsnxl/claims/task-1"
+out=$(run_state "$nxl" next docs/plan.md --session s1 2> "$TEST_ROOT/nxl.err"); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qF "claims/task-1 is or lies under a symbolic link; refusing to use it as a claim" "$TEST_ROOT/nxl.err"; then pass "next refuses a symbolic link at a task's claim path"; else fail "next refuses a symbolic link at a task's claim path (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/nxl.err"))"; fi
 state_suite_status

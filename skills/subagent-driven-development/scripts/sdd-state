@@ -286,6 +286,18 @@ publish_dir() { # <src-dir> <dest>
   return "$rc"
 }
 
+# <leaf>: a claim path, task-N or final, before anything reads or writes
+# it. A claim is a directory sdd-state publishes itself, and a state branch
+# carrying a link is refused when fetched (hp_tree_refusal), so a link at
+# or above a claim path was made on this host; an owner record read through
+# it would decide who holds a task or may remove the workspace, and a
+# takeover would write through it.
+claim_path_ok() {
+  hp_contained "$ROOT" "plans/$WS/claims/$1" 2>/dev/null && return 0
+  echo "sdd-state: $WSDIR/claims/$1 is or lies under a symbolic link; refusing to use it as a claim" >&2
+  return 1
+}
+
 write_activity() { # <sid>
   record_publish "plans/$WS/activity" "$1" "$(hp_utc_now)"
 }
@@ -907,6 +919,7 @@ cmd_claim() {
     if [ "$n" = final ] && [ "$takeover" -eq 1 ]; then claim_final_orphan; return $?; fi
     hp_unlock; echo "status=no-workspace task=$n"; return 2
   fi
+  claim_path_ok "${target##*/}" || { hp_unlock; echo "status=error"; return 2; }
   # final is no numbered task: none of the checks below apply to it.
   if [ "$n" = final ]; then claim_final; return $?; fi
   ledger_task_complete "$WSDIR/progress.md" "$n"; rc=$?
@@ -1100,6 +1113,7 @@ next_classify() {
     if [ "$rc" -eq 0 ]; then map_set CLASS "$t" complete; continue; fi
     if [ "$rc" -ne 1 ]; then echo "sdd-state: cannot read $WSDIR/progress.md" >&2; echo "status=error"; return 2; fi
     open_any=1
+    claim_path_ok "task-$t" || { echo "status=error"; return 2; }
     if [ -e "$WSDIR/claims/task-$t" ]; then
       # A claim directory whose owner cannot be read is no claim at all to
       # this code, yet claim refuses the task, so it must not be offered.
@@ -2042,6 +2056,7 @@ cmd_finish() {
   # never bypasses that. The claim is read here, under the lock and after a
   # copy an interrupted removal left has been put back, so the restored
   # copy's own claim counts and a finish that has nothing left says none.
+  claim_path_ok final || { hp_unlock; echo "status=error"; return 2; }
   if [ ! -d "$WSDIR/claims/final" ]; then hp_unlock; echo "status=no-final-claim"; return 11; fi
   owner=$(sed -n 's/^session=//p' "$WSDIR/claims/final/owner" 2>/dev/null | head -n 1)
   if [ -z "$owner" ]; then hp_unlock; echo "sdd-state: claim owner unreadable or without a session: $WSDIR/claims/final/owner" >&2; echo "status=error"; return 2; fi
@@ -3035,6 +3050,7 @@ cmd_merge_back() {
   # The preconditions, in the spec's order. An owner record that exists but
   # names no session has no holder to compare; it is an error, never an
   # unclaimed task.
+  claim_path_ok "task-$n" || { hp_unlock; echo "status=error"; return 2; }
   owner_f="$WSDIR/claims/task-$n/owner"; owner=""
   if [ -e "$owner_f" ]; then
     owner=$(sed -n 's/^session=//p' "$owner_f" 2>/dev/null | head -n 1)

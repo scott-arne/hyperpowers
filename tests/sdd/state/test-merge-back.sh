@@ -254,4 +254,12 @@ printf 'Task 1: approved %s re-review clean\n' "$s2c" >> "$ws2r/progress.md"
 out=$(run_state "$s2r" merge-back docs/plan.md 1 --session s1 --commit "$s2c" 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=1 head=${s2c:0:7}" ] && [ "$(git -C "$s2r" rev-parse feat)" = "$s2c" ]; then pass "in a SHA-256 repository the 64-digit id merges"; else fail "in a SHA-256 repository the 64-digit id merges (rc=$rc: $out)"; fi
 
+# A symbolic link where a task's claim directory goes is an error for merge-back, never a holder read through it, and the integration branch does not move.
+mkreg mbl; mbl=$MR_REPO; wsmbl=$MR_WS
+mkdir -p "$TEST_ROOT/mbl.outside" "$wsmbl/claims"
+printf 'session=s1\ntime=2026-01-01T00:00:00Z\nworktree=/x\n' > "$TEST_ROOT/mbl.outside/owner"
+ln -s "$TEST_ROOT/mbl.outside" "$wsmbl/claims/task-1"
+hmbl=$(git -C "$mbl" rev-parse main); printf 'Task 1: approved %s\n' "$hmbl" >> "$wsmbl/progress.md"
+out=$(run_state "$mbl" merge-back docs/plan.md 1 --session s1 --commit "$hmbl" 2> "$TEST_ROOT/mbl.err"); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -qF "claims/task-1 is or lies under a symbolic link; refusing to use it as a claim" "$TEST_ROOT/mbl.err" && [ "$(git -C "$mbl" rev-parse main)" = "$hmbl" ]; then pass "merge-back refuses a symbolic link at a task's claim path"; else fail "merge-back refuses a symbolic link at a task's claim path (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/mbl.err"))"; fi
 state_suite_status

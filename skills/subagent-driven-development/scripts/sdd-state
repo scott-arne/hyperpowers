@@ -291,10 +291,17 @@ publish_dir() { # <src-dir> <dest>
 # carrying a link is refused when fetched (hp_tree_refusal), so a link at
 # or above a claim path was made on this host; an owner record read through
 # it would decide who holds a task or may remove the workspace, and a
-# takeover would write through it.
+# takeover would write through it. hp_contained's 2, a malformed path, gets
+# a message of its own: no input makes one today, since the workspace name
+# is computed.
 claim_path_ok() {
-  hp_contained "$ROOT" "plans/$WS/claims/$1" 2>/dev/null && return 0
-  echo "sdd-state: $WSDIR/claims/$1 is or lies under a symbolic link; refusing to use it as a claim" >&2
+  local rc=0
+  hp_contained "$ROOT" "plans/$WS/claims/$1" 2>/dev/null || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    1) echo "sdd-state: $WSDIR/claims/$1 is or lies under a symbolic link; refusing to use it as a claim" >&2 ;;
+    *) echo "sdd-state: $WSDIR/claims/$1 is not a valid claim path; refusing to use it as a claim" >&2 ;;
+  esac
   return 1
 }
 

@@ -2935,9 +2935,12 @@ amend_refresh_one() {
   # One exact rename(2), through hp_rename: it replaces a file or a link at
   # the aside name (the link itself, never what it points to) and fails on a
   # directory, where mv would move the plan inside it and could overwrite a
-  # file of that name. With codes it names the error code of every failure.
+  # file of that name. With codes it names the error code of every failure,
+  # on the last line it writes; node may print a warning before it, so only
+  # that line is kept.
   if ! rerr=$(hp_rename "$p" "$aside" rename codes 2>&1); then
-    rerr=${rerr#rename: }
+    rerr=${rerr##*$'\n'}
+    case "$rerr" in "rename: "*) rerr=${rerr#rename: } ;; *) rerr="" ;; esac
     # Only the empty file this call created is removed, never a directory or
     # a link another process put there.
     if [ -f "$aside" ] && [ ! -L "$aside" ] && [ ! -s "$aside" ]; then rm -f "$aside"; fi

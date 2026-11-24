@@ -378,6 +378,23 @@ if command -v chflags >/dev/null 2>&1; then
 else
   echo "  [SKIP] a plan the refresh cannot rename is named with the rename's error, not an aside to remove: chflags is not available"
 fi
+# A warning node prints on stderr before hp_rename's code line stays out of the refresh's message: the rename's error is still named by its code alone. The node shim on PATH prints one warning line for the rename helper's script and runs the real node.
+if command -v chflags >/dev/null 2>&1; then
+  mkdir -p "$TEST_ROOT/aw-shim"
+  cat > "$TEST_ROOT/aw-shim/node" <<SHIM
+#!/usr/bin/env bash
+case "\$*" in *renameSync*) echo "(node:1) Warning: a test warning" >&2 ;; esac
+exec "$(command -v node)" "\$@"
+SHIM
+  chmod +x "$TEST_ROOT/aw-shim/node"
+  aw_amend uchgwarn HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:uchg "PATH=$TEST_ROOT/aw-shim:$PATH"
+  chflags nouchg "$awt/docs/plan.md" 2>/dev/null
+  n_aw=$(git -C "$aw" hash-object "$TEST_ROOT/aw.uchgwarn")
+  if [ -f "$seam_aw" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -f "$awt/docs/plan.md" ] && [ "$(aw_asides)" = 0 ] && [ ! -e "$aw_jn" ] && grep -qF "renaming $awt/docs/plan.md failed (EPERM); the plan was left in place" "$TEST_ROOT/aw.err" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a node warning on stderr stays out of the refresh's rename error message"; else fail "a node warning on stderr stays out of the refresh's rename error message (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
+  aw_retry uchgwarn
+else
+  echo "  [SKIP] a node warning on stderr stays out of the refresh's rename error message: chflags is not available"
+fi
 # The exact rename replaces a link at the aside name and never follows it: the refresh goes through and the directory the link led to is left alone.
 aw_amend dirlink HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:dirlink
 if [ -f "$seam_aw" ] && [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=amended" ] && [ "$(git -C "$awt" hash-object docs/plan.md)" = "$(git -C "$aw" rev-parse feat:docs/plan.md)" ] && [ -d "$awt/docs/racer" ] && [ -z "$(ls -A "$awt/docs/racer")" ] && [ -z "$(git -C "$awt" status --porcelain)" ] && [ "$(aw_asides)" = 0 ] && [ ! -e "$aw_jn" ]; then pass "a link to a directory at the aside name is replaced by the copy, not followed, and the refresh goes through"; else fail "a link to a directory at the aside name is replaced by the copy, not followed, and the refresh goes through (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi

@@ -3,8 +3,9 @@
 # difftool, code, zed, none), no viewer for an unresolved conflict and only
 # the companion for a mode change or an added or deleted executable, editor
 # files materialized from git objects for every argument form, a crafted ".."
-# path refused before anything is written, cleanup and its refusals, and the
-# age sweep. Every viewer is a stub on a PATH holding only the tools show
+# path refused before anything is written, the companion page's file names
+# under diff.noprefix and diff.mnemonicPrefix, a modified symlink's target
+# written as git stores it, cleanup and its refusals, and the age sweep. Every viewer is a stub on a PATH holding only the tools show
 # needs.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -98,6 +99,26 @@ if [ "$RC" -eq 0 ] && [ "$(field viewer)" = companion ] && grep -Fqs '<p class="
 run_show "$M" diff "$MADD" "$MDEL"
 dkey=${OUT##*key=}
 if [ "$RC" -eq 0 ] && [ "$(field viewer)" = companion ] && grep -Fqs '<p class="show-mode">deleted file mode 100755</p>' "$COMP/$dkey/content"/show-*.html; then pass "the companion page shows a deleted executable's mode"; else fail "deleted executable in the companion (rc=$RC: $OUT)"; fi
+echo "diff prefixes"
+# diff.noprefix and diff.mnemonicPrefix change the a/ and b/ the companion page
+# reads its file names from; a binary entry has no ---/+++ lines to fall back on.
+P="$T/prefixes"; git init -q -b main "$P"
+git -C "$P" config user.name t; git -C "$P" config user.email t@example.com
+seq 1 60 > "$P/notes.txt"; printf '\000\001bin' > "$P/picture.bin"
+git -C "$P" add -A; git -C "$P" commit -qm base; PBASE=$(git -C "$P" rev-parse HEAD)
+seq 61 120 > "$P/notes.txt"; printf '\000\002bin2' > "$P/picture.bin"
+git -C "$P" add -A; git -C "$P" commit -qm change; PHEAD=$(git -C "$P" rev-parse HEAD)
+git -C "$P" config diff.noprefix true
+run_show "$P" diff "$PBASE" "$PHEAD"
+pkey=${OUT##*key=}
+ppage=$(ls -t "$COMP/$pkey/content"/show-*.html 2>/dev/null | head -n 1)
+if [ "$RC" -eq 0 ] && [ -n "$ppage" ] && grep -Fq '<h3 class="show-file">picture.bin</h3>' "$ppage" && grep -Fq '<h3 class="show-file">notes.txt</h3>' "$ppage"; then pass "with diff.noprefix the companion page still names a binary file"; else fail "diff.noprefix page names (rc=$RC: $OUT)"; fi
+git -C "$P" config --unset diff.noprefix; git -C "$P" config diff.mnemonicPrefix true
+seq 121 180 > "$P/notes.txt"
+run_show "$P" diff
+pkey=${OUT##*key=}
+ppage=$(ls -t "$COMP/$pkey/content"/show-*.html 2>/dev/null | head -n 1)
+if [ "$RC" -eq 0 ] && [ -n "$ppage" ] && grep -Fq '<h3 class="show-file">notes.txt</h3>' "$ppage"; then pass "with diff.mnemonicPrefix the companion page names files without i/ or w/"; else fail "diff.mnemonicPrefix page names (rc=$RC: $OUT)"; fi
 # From here on no companion answers or starts, so the later viewers are reached.
 : > "$T/live-urls"; export STUB_START_FAIL=1
 run_show "$M" diff "$MBASE" "$MHEAD"
@@ -159,6 +180,21 @@ d=$(field cleanup)
 if [ "$RC" -eq 0 ] && cmp -s "$T/index-copy" "$d/old/modified.txt" && cmp -s "$R/modified.txt" "$d/new/modified.txt"; then pass "no revision reads the index and the working tree"; else fail "index vs worktree (rc=$RC: $OUT)"; fi
 [ -z "$d" ] || run_show "$R" cleanup "$d"
 git -C "$R" reset -q --hard "$HEAD1"
+
+echo "symlink"
+# A modified symbolic link reaches the editors (its mode does not change), and
+# its working-tree side is the link's target, written as git stores it: with
+# no trailing newline.
+S="$T/symlink"; git init -q -b main "$S"
+git -C "$S" config user.name t; git -C "$S" config user.email t@example.com
+seq 1 60 > "$S/big.txt"; ln -s target-one "$S/link"
+git -C "$S" add -A; git -C "$S" commit -qm base
+seq 61 120 > "$S/big.txt"; rm "$S/link"; ln -s target-two "$S/link"
+run_show "$S" diff HEAD
+d=$(field cleanup)
+printf 'target-two' > "$T/link-expected"
+if [ "$RC" -eq 0 ] && [ "$(field viewer)" = code ] && cmp -s "$T/link-expected" "$d/new/link" && printf 'target-one' | cmp -s - "$d/old/link"; then pass "a modified symlink's working-tree side is its target with no trailing newline"; else fail "symlink sides (rc=$RC: $OUT)"; fi
+[ -z "$d" ] || run_show "$S" cleanup "$d"
 
 echo "zed and none"
 make_stub code 1; make_stub zed 0

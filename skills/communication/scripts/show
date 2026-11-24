@@ -203,7 +203,8 @@ put() {
   case "$side" in
     EMPTY) : > "$dest" ;;
     INDEX) git cat-file blob ":0:$p" > "$dest" ;;
-    WORKTREE) if [ -L "$TOP/$p" ]; then readlink "$TOP/$p" > "$dest"; else cat -- "$TOP/$p" > "$dest"; fi ;;
+    # git stores a link's target with no trailing newline; readlink adds one.
+    WORKTREE) if [ -L "$TOP/$p" ]; then printf '%s' "$(readlink "$TOP/$p")" > "$dest"; else cat -- "$TOP/$p" > "$dest"; fi ;;
     *) git cat-file blob "$side:$p" > "$dest" ;;
   esac
 }
@@ -293,7 +294,9 @@ cmd_diff() {
   TOP=$(git rev-parse --show-toplevel) || exit 1
   out=$(mktemp "${TMPDIR:-/tmp}/show-diff.XXXXXX") || exit 1
   TMPS+=("$out")
-  git diff --no-color --no-ext-diff -M "$@" > "$out" || exit 1
+  # render-screen reads file names after a/ and b/, which diff.noprefix and
+  # diff.mnemonicPrefix would change.
+  git diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -M "$@" > "$out" || exit 1
   n=$(wc -l < "$out" | tr -d ' ')
   if [ "$n" -le "$INLINE_MAX" ]; then echo "viewer=inline"; cat "$out"; exit 0; fi
   # An unmerged path has no single old and new side: git prints a combined

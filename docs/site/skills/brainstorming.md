@@ -1,6 +1,6 @@
 ---
-sources: skills/brainstorming skills/requesting-code-review/codex-review-gate.md skills/using-hyperpowers/SKILL.md docs/hyperpowers/specs/2026-07-10-codex-design-collaboration-design.md
-source-digest: c3edcd2fbe51
+sources: skills/brainstorming skills/communication/asking.md skills/communication/showing.md skills/requesting-code-review/codex-review-gate.md skills/using-hyperpowers/SKILL.md docs/hyperpowers/specs/2026-07-10-codex-design-collaboration-design.md
+source-digest: 1047efe0a62c
 ---
 # brainstorming
 
@@ -32,14 +32,16 @@ When the agent is unsure between two paths it takes the heavier one. If hidden c
 
 Every path ends with your approval before implementation. The skill states this as a hard gate: no implementation skill, no code, no scaffolding until you have been told what the agent intends and have approved it. The ceremony scales with the task, and the approval does not.
 
-On the bounded and architectural paths the agent reads the project's current state, including the decisions index when one exists, and asks questions one per message. When the options differ in what happens afterward (an interface, a stored format, a default, a dependency, work that would be redone), it first posts a comparison in chat: the fork in one sentence, one line per option with what it buys and costs, and a recommendation. Then it asks you to choose. The skill calls this "Deciding Together".
+On the bounded and architectural paths the agent reads the project's current state, including the decisions index when one exists, and asks questions one per message. When the options differ in what happens afterward (an interface, a stored format, a default, a dependency, work that would be redone), the comparison has to reach you before you answer: the fork, what each option buys, costs and rules out later, and a recommendation with its reason. The rules for this, called "Deciding Together", now live in the `asking.md` file of {doc}`communication`: the comparison goes in a selection widget that stands on its own, the question naming the fork and each option's description carrying its part, or in a chat message first when it does not fit there.
+
+When a request is too large to design in one pass, the agent helps you split it into parts, and the parts stay in one spec, one section each, designed in build order. They become the stages of one plan that runs start to finish. Where a later part cannot be designed until an earlier one is built, its section says so, and the plan gets a brainstorm checkpoint there (see {doc}`writing-plans`). Separate specs and plans are for when you ask for them or want parts run in parallel sessions.
 
 Two optional steps can fire on any path:
 
-- **Visual companion.** When a question would be clearer shown than described (a layout, a diagram, side-by-side options), the agent starts a local server and opens a browser tab, telling you in the same message. It decides per question: text questions stay in the terminal. The agent warns that the companion is token-intensive and drops it if you ask.
+- **Visual companion.** When a question would be clearer shown than described (a layout, a diagram, side-by-side options), the agent starts a local server with `--open` and opens a browser tab, telling you in the same message, the way `showing.md` in {doc}`communication` describes under "Starting the Companion". It decides per question: text questions stay in the terminal. The agent warns that the companion is token-intensive and drops it if you ask.
 - **Codex approach consultation.** On Claude Code, when the design space has real architectural, algorithmic, or data-model alternatives, or when you ask for Codex input, the agent gives Codex your idea, your answers, and codebase facts, but not its own candidate approaches. Codex proposes two or three approaches once, and the agent merges them into its own with provenance tags such as `(Codex)` and `(both converged)`. If the Codex plugin is absent, the agent says so once and continues.
 
-On the architectural path the agent then proposes two or three approaches with a recommendation, presents the design in sections and asks after each, and writes a spec to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md`. The spec has a `## Decisions` section with one list item per decision. The agent commits the spec, checks it for placeholders, contradictions, scope, and ambiguity, runs the Codex spec review on Claude Code, and then asks you to review the written spec. After you approve, it invokes {doc}`writing-plans`. That is the only skill it invokes next.
+On the architectural path the agent then proposes two or three approaches with a recommendation, presents the design in sections and asks after each, and writes a spec to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md`. The spec has a `## Decisions` section with one list item per decision. The agent commits the spec, checks it for placeholders, contradictions, scope, and ambiguity (a large design is split into parts of this spec, one plan stage each, not into separate specs), runs the Codex spec review on Claude Code, and then asks you to review the written spec. After you approve, it invokes {doc}`writing-plans`. That is the only skill it invokes next.
 
 After a context compaction, Claude Code re-attaches the skill cut to its first 20,000 characters, which ends before the spec-writing steps. The skill tells the agent to re-read its full text after every compaction before its next action.
 
@@ -71,7 +73,7 @@ Tell the agent the path you want: "treat this as a spike", "skip the spec, a sho
 
 - {doc}`using-hyperpowers` loads this skill when your request looks like creative work.
 - {doc}`writing-plans` is the next step on the architectural path.
-- {doc}`communication` governs everything you read from the agent during brainstorming: the questions, the comparison, the design, and the spec.
+- {doc}`communication` governs everything you read from the agent during brainstorming: the questions, the comparison, the design, and the spec. Its `asking.md` holds Deciding Together, and its `show` script runs this skill's server as a display-only companion under its own project directory.
 - {doc}`requesting-code-review` holds the Codex review gate that checks the spec before you see it.
 
 ## Under the hood
@@ -79,5 +81,5 @@ Tell the agent the path you want: "treat this as a spike", "skip the spec, a sho
 - {source}`skills/brainstorming/SKILL.md` holds the three paths, the checklists, and the spec steps.
 - {source}`skills/brainstorming/codex-approach-gate.md` defines the one-shot Codex consultation: when it fires, the blind handoff, and how approaches are merged.
 - {source}`skills/brainstorming/visual-companion.md` is the guide the agent reads before opening the companion.
-- {source}`skills/brainstorming/scripts/start-server.sh` and {source}`skills/brainstorming/scripts/stop-server.sh` start and stop the companion's local server; `server.cjs`, `helper.js`, and `frame-template.html` in the same directory serve the pages.
+- {source}`skills/brainstorming/scripts/start-server.sh` and {source}`skills/brainstorming/scripts/stop-server.sh` start and stop the companion's local server; `server.cjs`, `helper.js`, and `frame-template.html` in the same directory serve the pages. `start-server.sh` takes `--detached-only` (refuse to start where detached processes are reaped) and `--no-owner-watch` (only the idle timeout stops the server), which communication's `show` uses. `server.cjs` serves `/files/` responses under a `sandbox` Content-Security-Policy, so a file opened in its own tab runs no script on the companion's origin, and it falls back to reading the screen directory on a timer when `fs.watch` fails, as it does in Claude Code's Bash sandbox on macOS.
 - {source}`skills/requesting-code-review/codex-review-gate.md` is the shared Codex gate the spec review follows.

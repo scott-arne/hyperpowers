@@ -1,6 +1,6 @@
 ---
 sources: skills/writing-skills skills/using-hyperpowers/SKILL.md skills/test-driven-development/writing-good-tests.md
-source-digest: 1ed61c856925
+source-digest: cdd285434c81
 ---
 # writing-skills
 

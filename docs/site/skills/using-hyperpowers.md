@@ -1,6 +1,6 @@
 ---
 sources: skills/using-hyperpowers hooks/session-start hooks/session-start-codex hooks/hooks.json hooks/hooks-codex.json hooks/hooks-cursor.json hooks/run-hook.cmd .cursor-plugin/plugin.json .codex-plugin/plugin.json skills/executing-plans/SKILL.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md skills/writing-skills/SKILL.md skills/requesting-code-review/scripts/ungated-ledger skills/subagent-driven-development/scripts/sdd-common.sh .claude-plugin/plugin.json README.md RELEASE-NOTES.md
-source-digest: 56cc4a1a2af6
+source-digest: a7537f537d97
 ---
 # using-hyperpowers
 
@@ -30,6 +30,8 @@ Example situations:
 
 **Priority.** When several skills apply, process skills come first because they set the approach, and implementation skills carry it out. "Let's build X" goes to {doc}`brainstorming`, "fix this bug" goes to {doc}`systematic-debugging`, and writing for you (a summary, a finding, a design, a plan, a recommendation, or any reply longer than a few sentences) goes to {doc}`communication` before the agent writes it.
 
+**Asking and showing.** The skill states the communication skill's asking rules in short form, so they reach every session from the start. When you have a choice to make, the agent asks with the harness's selection widget (AskUserQuestion in Claude Code), and a numbered list is only for a harness without one. The context goes in the question itself, written for someone who did not follow the work, because while the widget is open it may be all you can see. Each option's description says what it buys and what it costs, and the recommended option comes first, its label ending "(Recommended)" and its description opening with the reason. When you should look at an image or a rendered page or read a diff, the agent loads {doc}`communication` and runs its `scripts/show file` or `scripts/show diff` without asking first. Its chat text says what you are looking at and names the viewer, with the URL as a link and, for a diff, the `git diff --stat` output, written before any widget about it because a link inside the widget cannot be clicked. A widget question about a diff carries the stat's summary line, a sentence on what changed and the viewer's name. {doc}`communication` keeps the detail.
+
 **Red flags.** A table lists twelve thoughts that mean the agent is rationalizing, among them "I need more context first", "let me explore the codebase first", "the skill is overkill", and "I remember this skill". Each has a one-line answer. For "I remember this skill" the answer is that skills evolve, so the agent reads the current version.
 
 **Platform adaptation.** For Codex, Pi, and Antigravity, the skill points to a reference file with that harness's special instructions.
@@ -53,6 +55,7 @@ The skill exists to make skill use automatic. Its table answers each excuse the 
 - The full skill text is injected each time the hook runs, whether or not a skill ends up applying.
 - The 1% bar means the agent invokes skills in cases where one turns out not to fit. The skill accepts this and tells the agent it need not follow a skill that does not apply.
 - Even a quick question can pick up a skill check before the agent answers.
+- The asking and showing rules add two paragraphs to the text injected each time, and they name Claude Code's widget; another harness relies on {doc}`communication` for its own widget name.
 - The injected text uses forceful wording ("YOU MUST", "not negotiable") that sets a strict tone from the first message.
 
 ## Skipping or overriding
@@ -63,7 +66,7 @@ You can tell the agent to skip a skill. The skill says user instructions take pr
 
 - {doc}`brainstorming` is the first stop for "let's build X" and before entering plan mode.
 - {doc}`systematic-debugging` is the first stop for "fix this bug".
-- {doc}`communication` is invoked before writing a summary, finding, design, plan, recommendation, or any reply longer than a few sentences.
+- {doc}`communication` is invoked before writing a summary, finding, design, plan, recommendation, or any reply longer than a few sentences, and it holds the detail behind the short asking and showing rules.
 - {doc}`executing-plans` points to this skill's references directory for per-platform tool notes. {doc}`subagent-driven-development` and {doc}`writing-skills` each point to its `codex-tools.md` file.
 
 This skill is the entry point for the rest: it names three skills, and its rule applies to all of them.

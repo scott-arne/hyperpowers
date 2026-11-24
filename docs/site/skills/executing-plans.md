@@ -1,6 +1,6 @@
 ---
 sources: skills/executing-plans skills/writing-plans/SKILL.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md
-source-digest: 472644e92d54
+source-digest: 8f2e08f9b29b
 ---
 # executing-plans
 
@@ -27,7 +27,7 @@ The agent announces that it is using the skill, then tells you something the ski
 The process has three steps.
 
 1. **Load and review the plan.** The agent settles where the work happens through {doc}`using-git-worktrees`, which detects an existing worktree or asks you to choose between the current branch, a new branch in place, and a worktree. It reads the plan and reviews it critically. If it has concerns, it raises them with you before starting. If not, it creates todos for the plan items and proceeds.
-2. **Execute the tasks.** For each task it marks the task in progress, follows each step exactly, runs the verifications the plan specifies, reviews after each task or at natural checkpoints using {doc}`requesting-code-review`, and marks the task completed.
+2. **Execute the tasks.** For each task it marks the task in progress, follows each step exactly, runs the verifications the plan specifies, reviews after each task or at natural checkpoints using {doc}`requesting-code-review`, and marks the task completed. A checkpoint task (headed `### Task N: Checkpoint:` with a `**Kind:** checkpoint` line, see {doc}`writing-plans`) is a brainstorm and not code: the agent asks its `**Asks:**` questions as `asking.md` in {doc}`communication` describes, presents a short design for the stage and waits for your approval, then appends the design to the spec under its `**Spec section:**` heading and its decisions after the last item of the spec's `## Decisions` list, and commits. It writes the stage's tasks into the plan file itself, in place, under the stage heading, numbered after the plan's last task and each depending on the checkpoint, commits the plan, and continues with the next task without stopping.
 3. **Complete the development.** It announces {doc}`finishing-a-development-branch`, passes along the mode {doc}`using-git-worktrees` reported, and follows that skill to verify tests and present your options.
 
 The skill lists when to stop immediately and ask: a blocker such as a missing dependency, a failing test, or an unclear instruction; critical gaps in the plan; an instruction the agent does not understand; or verification that fails repeatedly. It says to ask rather than guess. It sends the agent back to the review step when you update the plan or when the approach needs rethinking. It never starts implementation on main or master without your explicit consent.
@@ -62,7 +62,7 @@ To use this skill, ask for inline execution or execution in this session without
 - {doc}`using-git-worktrees` settles where the work happens in step 1.
 - {doc}`requesting-code-review` is the review the agent runs after tasks or at checkpoints.
 - {doc}`finishing-a-development-branch` closes out the work in step 3.
-- {doc}`communication` governs the concerns the agent raises before starting and the completion report.
+- {doc}`communication` governs the concerns the agent raises before starting and the completion report, and its `asking.md` shapes a checkpoint task's questions.
 
 ## Under the hood
 

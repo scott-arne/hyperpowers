@@ -6,7 +6,13 @@
 
 **Runs:** `evals/evidence/2026-11-19-usability/` in hyperpowers-evals.
 
-**Arms:** control, released 6.19 (`7fd1f1f3`); treatment, the `usability` head when each stage's eval began (named per stage below). Coding agent `claude-auto` on `claude-opus-5-5`, grader `claude-opus-5-5`, Claude Code 2.1.329, 10 sessions per arm per scenario.
+**Arms:** control, released 6.19 (`7fd1f1f3`); treatment, the `usability` head when each stage's eval began (named per stage below). Coding agent `claude-auto` on `claude-opus-5-5`, grader `claude-opus-5-5`, Claude Code 2.1.329 for Stages 1 and 2 and 2.1.331 for Stage 3, 10 sessions per arm per scenario.
+
+## Summary
+
+Every new-behavior scenario passed its bar: asking-consequential-choice 8/10 against 2/10 (Stage 1, on the run after three attempts that led your human partner to move a question's context into the widget, correcting decision 4, and to state the asking rules in the bootstrap), finish-records-diff-viewer and show-screenshot-companion 10/10 against 0/10 each (Stage 2, after Task 24 moved the diff stat into the widget's records question, correcting decision 5), and sdd-final-settles-open-items 10/10 against 0/10 (Stage 3). The regressions held: brainstorming-decision-brief-precedes-selector 9/10 against 5/10, communication s1-report 10/10 and s2-reply 8/10, sdd-two-stage-no-stop 10/10 against 10/10, and sdd-checkpoint-amends-and-continues 10/10 against 7/10. The Stage 1 bootstrap sentinels passed (router b1 8/10 against 7/10, public-route boundary 4/10 against 3/10, checkbox over-trigger 9/10 against 10/10), and so did the Stage 3 boundary set: public-route 16/20 against 18/20 after its extension to 20, tls-verify 2/10, api-field-rename 7/10, and remove-export, session-timeout and drop-column at 0/10, whose 0/10 control of record means their bar cannot fail. Two readings are reported inconclusive. Communication s3-design-review read 9/20 against 10/20 after its extension to 20 per arm, under a bar of at least 8. Stage 3's b1 router sentinel failed at 10 per arm (1/10 against 4/10), and your human partner had it extended to 20 per arm; the gap held at 3/20 against 9/20, below the bar of 9, so it goes to the final review. Every b1 failure in the first 10 per arm, and every failing treatment run in the extension, took the bounded path after the grader picked the recommended option; the grader's choice between picking it and typing a scope answer is uncontrolled, and the control also sits below its record of 13/20.
+
+**Offline:** `tests/communication/` (contract, renderer, `show file`, `show diff`, forged-choice check: PASS outside Claude Code's Bash sandbox; inside it, headless Chrome cannot start and the check prints SKIP), `tests/sdd/test-plan-stages.sh`, the new needles in `tests/sdd/test-sdd-contract.sh`, `tests/sdd/test-sdd-layout.sh`, `tests/brainstorm-server/start-server.test.sh`.
 
 ## Stage 1: Asking
 

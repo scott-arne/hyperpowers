@@ -1,6 +1,6 @@
 ---
 sources: skills/optimizing-performance skills/profiling-performance/SKILL.md skills/communication/SKILL.md
-source-digest: 113146df236e
+source-digest: 8d19c397dc78
 ---
 # optimizing-performance
 

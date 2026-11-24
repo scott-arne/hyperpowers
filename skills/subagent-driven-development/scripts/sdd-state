@@ -2937,10 +2937,14 @@ amend_refresh_one() {
   # directory, where mv would move the plan inside it and could overwrite a
   # file of that name. With codes it names the error code of every failure,
   # on the last line it writes; node may print a warning before it, so only
-  # that line is kept.
+  # that line is kept. A last line without the prefix means node failed
+  # before its catch ran (missing, or killed), so all of stderr is kept, on
+  # one line.
   if ! rerr=$(hp_rename "$p" "$aside" rename codes 2>&1); then
-    rerr=${rerr##*$'\n'}
-    case "$rerr" in "rename: "*) rerr=${rerr#rename: } ;; *) rerr="" ;; esac
+    case "${rerr##*$'\n'}" in
+      "rename: "*) rerr=${rerr##*$'\n'}; rerr=${rerr#rename: } ;;
+      *) rerr=${rerr//$'\n'/; } ;;
+    esac
     # Only the empty file this call created is removed, never a directory or
     # a link another process put there.
     if [ -f "$aside" ] && [ ! -L "$aside" ] && [ ! -s "$aside" ]; then rm -f "$aside"; fi

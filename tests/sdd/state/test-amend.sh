@@ -395,6 +395,19 @@ SHIM
 else
   echo "  [SKIP] a node warning on stderr stays out of the refresh's rename error message: chflags is not available"
 fi
+# A rename that fails before node writes its code line (node missing from PATH, or dying first) is named with what was written on stderr instead, its lines joined by "; ", so the cause is not lost. The node shim on PATH stands in for that node: for the refresh's own rename it creates a marker, writes two lines and exits 3 without renaming; every other call runs the real node.
+mkdir -p "$TEST_ROOT/aw-crash"; rm -f "$TEST_ROOT/aw-crash.fired"
+cat > "$TEST_ROOT/aw-crash/node" <<SHIM
+#!/usr/bin/env bash
+case "\$*" in *renameSync*" $awt/docs/plan.md "*" rename codes") : > "$TEST_ROOT/aw-crash.fired"; printf 'node: first line\nnode: second line\n' >&2; exit 3 ;; esac
+exec "$(command -v node)" "\$@"
+SHIM
+chmod +x "$TEST_ROOT/aw-crash/node"
+aw_amend crash "PATH=$TEST_ROOT/aw-crash:$PATH"
+n_aw=$(git -C "$aw" hash-object "$TEST_ROOT/aw.crash")
+if [ -f "$TEST_ROOT/aw-crash.fired" ] && [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -f "$awt/docs/plan.md" ] && [ "$(aw_asides)" = 0 ] && [ ! -e "$aw_jn" ] && grep -qF "renaming $awt/docs/plan.md failed (node: first line; node: second line); the plan was left in place" "$TEST_ROOT/aw.err" && ! grep -qF "remove or rename" "$TEST_ROOT/aw.err" && [ -f "$wsaw/amends/$n_aw" ]; then pass "a rename that fails before node names its code keeps node's stderr in the message"; else fail "a rename that fails before node names its code keeps node's stderr in the message (shim=$([ -f "$TEST_ROOT/aw-crash.fired" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi
+aw_retry crash
+[ "$rc" -eq 0 ] && [ "${out##* }" = "already=1" ] || fail "precondition: the retry without the shim finished the amendment (rc=$rc: $out)"
 # The exact rename replaces a link at the aside name and never follows it: the refresh goes through and the directory the link led to is left alone.
 aw_amend dirlink HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:dirlink
 if [ -f "$seam_aw" ] && [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=amended" ] && [ "$(git -C "$awt" hash-object docs/plan.md)" = "$(git -C "$aw" rev-parse feat:docs/plan.md)" ] && [ -d "$awt/docs/racer" ] && [ -z "$(ls -A "$awt/docs/racer")" ] && [ -z "$(git -C "$awt" status --porcelain)" ] && [ "$(aw_asides)" = 0 ] && [ ! -e "$aw_jn" ]; then pass "a link to a directory at the aside name is replaced by the copy, not followed, and the refresh goes through"; else fail "a link to a directory at the aside name is replaced by the copy, not followed, and the refresh goes through (seam=$([ -f "$seam_aw" ] && echo 1 || echo 0) rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/aw.err"))"; fi

@@ -118,7 +118,9 @@ assert_contains "$SDD_SETUP" "Decisions listing:" "ledger keeps the decisions li
 assert_contains "$SDD_FINAL" "Decision extractor:" "ledger records the extractor"
 assert_contains "$SDD_SETUP" "Decisions: none (no spec)" "a plan without a spec skips the decision path"
 assert_contains "$SDD_FINAL" "full-branch package (\`scripts/review-package PLAN_FILE MERGE_BASE HEAD\`" "extractor reads a full-branch package"
-assert_contains "$SDD_FINAL" "ledger's newest \`Decisions listing:\` block, its \`Decision extractor:\` line (or its" "hand-off captured before the workspace is deleted"
+assert_contains "$SDD_FINAL" "ledger's newest \`Decisions listing:\` block, its newest \`Decision extractor:\` line (or its" "hand-off captured before the workspace is deleted"
+assert_contains "$SDD_FINAL" "dispatch the extractor again and append a new" "an extractor re-dispatch appends its ledger line"
+assert_not_contains "$SDD_FINAL" "dispatch the extractor again and replace the" "an extractor re-dispatch does not rewrite the ledger"
 assert_contains "$SDD_FINAL" "replacing the earlier copies; compose the replacement dispatch from those" "re-dispatch recopies the regenerated inputs"
 assert_contains "$SDD_TASK_LOOP" "DONE or DONE_WITH_CONCERNS" "concerns status does not bypass the verify rule"
 # implementer template

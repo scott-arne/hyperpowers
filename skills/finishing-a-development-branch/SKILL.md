@@ -16,13 +16,16 @@ description: Use when implementation is complete, all tests pass, and you need t
 ## Before Step 1: Settle Open Items
 
 Every open item gets a decision before the branch action: follow
-[settle-open-items.md](settle-open-items.md). When this skill was not
-invoked from SDD, find the plan and the spec first (Step 1, item 1), so the
-owed work they name is among the items, then settle; fix-now items are fixed
-in this session before
-Step 1 runs the suite, and deferred entries are committed. Invoked from SDD,
-settlement already ran in Final Review: carry the hand-off message's
-`open item:` lines into your hand-back, and its `late item:` lines to Step 4.
+[settle-open-items.md](settle-open-items.md).
+
+When this skill was not invoked from SDD, find the plan and the spec first
+(Step 1, item 1), so the owed work they name is among the items. Then settle.
+Fix-now items are fixed in this session before Step 1 runs the suite, and
+deferred entries are committed.
+
+Invoked from SDD, settlement already ran in Final Review. Carry the hand-off
+message's `open item:` lines into your hand-back, and its `late item:` lines
+to Step 4.
 
 ## Step 1: Record Decisions and Verify Tests
 
@@ -281,9 +284,11 @@ widget, in one call when the questions fit its four: one question per
 proposal (add it to the spec, or dismiss it), one question for the records
 (commit them, or skip them for this branch), and the menu as the last
 question; with more, ask in calls of at most four questions: the proposals
-first, and the records question and the menu in the final call. Each question names what it decides (the proposal itself, or the records), because the widget may be all they see while it is open. On a harness
-without a widget they answer once, in text. An answer that names an option but leaves any proposal without a
-disposition is incomplete: ask for the missing dispositions and wait; nothing
+first, and the records question and the menu in the final call. Each question
+names what it decides (the proposal itself, or the records), because the
+widget may be all they see while it is open. On a harness without a widget
+they answer once, in text. An answer that names an option but leaves any
+proposal without a disposition is incomplete: ask for the missing dispositions and wait; nothing
 is written or committed until every proposal has one. A skip is settled
 before any accepted proposal is written: an answer that both accepts a
 proposal and skips is incomplete, so ask which they mean. Unless they chose
@@ -305,10 +310,10 @@ path's tool). If they change their mind to a skip at that point, first take
 the accepted proposal back out of the spec and stage the spec again
 (`GIT_LITERAL_PATHSPECS=1 git add -- <spec>`), so `--undo` sees no later edit; record the proposal's
 text in the hand-back, so their words are not lost; then follow the skip
-path. A skip ends the records for this branch:
-run `bash <this skill's directory>/scripts/decisions-compile --undo <spec> --plan <plan>` (without `--plan` when there
-is none), record it in their words, make no commit, and run the option they
-chose. Otherwise commit:
+path. A skip ends the records for this branch: run
+`bash <this skill's directory>/scripts/decisions-compile --undo <spec> --plan <plan>`
+(without `--plan` when there is none), record it in their words, make no
+commit, and run the option they chose. Otherwise commit:
 
 ```bash
 GIT_LITERAL_PATHSPECS=1 git commit --pathspec-from-file=<dir>/records.paths --pathspec-file-nul -m "docs: record decisions for <spec filename without -design.md>"
@@ -340,9 +345,10 @@ another open plan whose `integration=` is this branch, the merge option is
 withheld. The withheld-merge line replaces option 1 only in a menu that
 offers a merge: present the three-option menu with option 1 replaced by the
 line `1. (merge withheld: plan <ws> is still open on this branch)` and
-accept only options 2 and 3. In the widget, that line goes in the question, and the widget offers options 2 and 3 alone. The two-option menus (mode `current-branch` on
-the default branch, and a detached HEAD) have no merge option and are shown
-unchanged. In every menu, say which plan is open, and a pull request's
+accept only options 2 and 3. In the widget, that line goes in the question,
+and the widget offers options 2 and 3 alone. The two-option menus (mode
+`current-branch` on the default branch, and a detached HEAD) have no merge
+option and are shown unchanged. In every menu, say which plan is open, and a pull request's
 description states that another plan is still open on the branch.
 
 **Normal repo and named-branch worktree — present exactly these 3 options:**

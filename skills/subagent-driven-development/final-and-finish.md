@@ -76,8 +76,9 @@ listing as a new `Decisions listing:` block (the newest block is the one in
 force; never edit the earlier one); regenerate the full-branch package and copy
 it, with the current `<workspace>/progress.md`, into the scratch directory,
 replacing the earlier copies; compose the replacement dispatch from those
-copies; then dispatch the extractor again and replace the
-`Decision extractor:` line.
+copies; then dispatch the extractor again and append a new
+`Decision extractor:` line (the newest line is the one in force; never edit
+the earlier one).
 
 **Codex Review Gate — final whole-branch (Claude Code only).** After the final code-reviewer
 subagent and its fix wave, and before hyperpowers:finishing-a-development-branch,
@@ -103,7 +104,7 @@ re-review included) and its fixes are merged; a finding the re-review left
 open goes on as a late item and does not hold Finish back:
 
 1. **Read your session line** from the ledger (its `mode`), and copy the
-   ledger's newest `Decisions listing:` block, its `Decision extractor:` line (or its
+   ledger's newest `Decisions listing:` block, its newest `Decision extractor:` line (or its
    skip reason), every `open item:` line, and a `late item: <text>` line
    for each re-review leftover, each Minor finding of a final-reviewer
    re-run, and each final Codex gate medium or low note, into the hand-off

@@ -2888,7 +2888,7 @@ amend_settle_asides() {
 # -T, and node's linkSync follows a link on macOS), so this is a known
 # limit.
 amend_refresh_one() {
-  local w=$1 p="$1/$rel" e aside why lt rerr
+  local w=$1 p="$1/$rel" e aside why rerr
   e=$(amend_wt_index "$w")
   [ -n "$e" ] || { amend_refresh_differs "$w"; return 1; }
   amend_settle_asides "$w" "$2" "$3" "$e" || return 1
@@ -2911,12 +2911,9 @@ amend_refresh_one() {
   amend_journal_add "$w" "$aside" || { rm -f "$aside"; echo "sdd-state: the plan ref $ref carries the amendment, but the worktree $w could not be refreshed to it: the refresh journal could not be written; run the same amend again" >&2; return 1; }
   # Test seam: HYPERPOWERS_TEST_WRITER_AT=amend-refresh-before-rename:<act>
   # deletes the plan file (delete), flips its executable bit (chmod), sets
-  # its user-immutable flag with BSD chflags (uchg), replaces a symbolic
-  # link with a regular file holding its target text (unlink), or turns the
-  # reserved aside name into an empty directory (dir), a directory holding
-  # a file named like the plan (dirfull), a link to a directory beside it
-  # (dirlink), or a link to one outside the worktree that holds such a
-  # file (linkext), right before the rename aside, once.
+  # its user-immutable flag with BSD chflags (uchg), or turns the reserved
+  # aside name into an empty directory (dir) or a link to a directory
+  # beside it (dirlink), right before the rename aside, once.
   case "${HYPERPOWERS_TEST_WRITER_AT:-}" in
     amend-refresh-before-rename:*)
       [ -z "${HYPERPOWERS_TEST_SEAM_MARK:-}" ] || : > "$HYPERPOWERS_TEST_SEAM_MARK"
@@ -2924,11 +2921,8 @@ amend_refresh_one() {
         delete) rm -f "$w/$rel" ;;
         chmod) if [ -x "$w/$rel" ]; then chmod -x "$w/$rel"; else chmod +x "$w/$rel"; fi ;;
         uchg) chflags uchg "$w/$rel" ;;
-        unlink) lt=$(readlink "$w/$rel"); rm -f "$w/$rel"; printf '%s' "$lt" > "$w/$rel" ;;
         dir) rm -f "$aside"; mkdir "$aside" ;;
         dirlink) rm -f "$aside"; mkdir "$(dirname "$aside")/racer"; ln -s racer "$aside" ;;
-        dirfull) rm -f "$aside"; mkdir "$aside"; printf 'racer content\n' > "$aside/$(basename "$w/$rel")" ;;
-        linkext) rm -f "$aside"; mkdir "$w.outside"; printf 'outside content\n' > "$w.outside/$(basename "$w/$rel")"; ln -s "$w.outside" "$aside" ;;
       esac
       HYPERPOWERS_TEST_WRITER_AT="" ;;
   esac

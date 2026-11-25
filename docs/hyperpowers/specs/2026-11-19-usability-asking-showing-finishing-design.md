@@ -1,5 +1,7 @@
 # Usability: Asking, Showing, and Finishing the Work: Design
 
+**Outcome:** implemented 2026-11-25 (2026-11-19-usability-asking-showing-finishing.md); 13 decisions under docs/hyperpowers/decisions/.
+
 Date: 2026-11-19. Status: draft for review. Six usability requests from the
 human partner, designed together and built as one plan in three stages.
 
@@ -193,6 +195,25 @@ The human partner reported six frictions in daily use, on 2026-11-19:
     (communication's core principle, brainstorming's decomposition rule,
     finishing's diff rule) and a regression there would hide inside a small
     sample. Decided by the human partner, 2026-11-19.
+12. **The companion starts and refreshes where the sandbox blocks `nohup`
+    and `fs.watch`.** `start-server.sh` launches the server without `nohup`
+    when `nohup` cannot detach, and `server.cjs` reads its screen directory
+    every 250 ms when `fs.watch` fails. Both change brainstorming's
+    companion as well as the one `show` starts. Task 5's sandbox probe found
+    that macOS `nohup` exits 127 in the Claude Code sandbox without running
+    its command, and that `fs.watch` fails there with `EMFILE`, so the
+    companion neither started nor refreshed. Decided by the human partner,
+    2026-11-20; recorded at finish, 2026-11-25.
+13. **Checkpoint tasks run one at a time.** writing-plans makes each
+    checkpoint after a plan's first depend on the checkpoint before it, and
+    `checkpoint.md` says why: each checkpoint appends to the spec's
+    `## Decisions` list, and when the plan lives in another repository than
+    the code, each commits the spec in the one plan checkout every session
+    shares, where two at once would lose each other's edits. Rejected:
+    letting checkpoints run in parallel and resolving the spec conflict at
+    merge-back, which works with one repository but loses edits in the split
+    layout. Decided by the human partner, 2026-11-23; recorded at finish,
+    2026-11-25.
 
 ## Design
 

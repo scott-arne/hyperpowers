@@ -2939,11 +2939,14 @@ amend_refresh_one() {
   # on the last line it writes; node may print a warning before it, so only
   # that line is kept. A last line without the prefix means node failed
   # before its catch ran (missing, or killed), so all of stderr is kept, on
-  # one line.
+  # one line; empty lines are dropped first, so none leaves an empty "; "
+  # segment.
   if ! rerr=$(hp_rename "$p" "$aside" rename codes 2>&1); then
     case "${rerr##*$'\n'}" in
       "rename: "*) rerr=${rerr##*$'\n'}; rerr=${rerr#rename: } ;;
-      *) rerr=${rerr//$'\n'/; } ;;
+      *)
+        while [[ $rerr == *$'\n\n'* ]]; do rerr=${rerr//$'\n\n'/$'\n'}; done
+        rerr=${rerr#$'\n'}; rerr=${rerr//$'\n'/; } ;;
     esac
     # Only the empty file this call created is removed, never a directory or
     # a link another process put there.

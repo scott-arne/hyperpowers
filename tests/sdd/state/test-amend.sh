@@ -395,11 +395,11 @@ SHIM
 else
   echo "  [SKIP] a node warning on stderr stays out of the refresh's rename error message: chflags is not available"
 fi
-# A rename that fails before node writes its code line (node missing from PATH, or dying first) is named with what was written on stderr instead, its lines joined by "; ", so the cause is not lost. The node shim on PATH stands in for that node: for the refresh's own rename it creates a marker, writes two lines and exits 3 without renaming; every other call runs the real node.
+# A rename that fails before node writes its code line (node missing from PATH, or dying first) is named with what was written on stderr instead, its non-empty lines joined by "; ", so the cause is not lost and an empty line leaves no empty segment. The node shim on PATH stands in for that node: for the refresh's own rename it creates a marker, writes an empty line, a line, another empty line and a second line, and exits 3 without renaming; every other call runs the real node.
 mkdir -p "$TEST_ROOT/aw-crash"; rm -f "$TEST_ROOT/aw-crash.fired"
 cat > "$TEST_ROOT/aw-crash/node" <<SHIM
 #!/usr/bin/env bash
-case "\$*" in *renameSync*" $awt/docs/plan.md "*" rename codes") : > "$TEST_ROOT/aw-crash.fired"; printf 'node: first line\nnode: second line\n' >&2; exit 3 ;; esac
+case "\$*" in *renameSync*" $awt/docs/plan.md "*" rename codes") : > "$TEST_ROOT/aw-crash.fired"; printf '\nnode: first line\n\nnode: second line\n' >&2; exit 3 ;; esac
 exec "$(command -v node)" "\$@"
 SHIM
 chmod +x "$TEST_ROOT/aw-crash/node"

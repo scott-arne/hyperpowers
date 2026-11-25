@@ -1,6 +1,6 @@
 ---
 sources: skills/using-hyperpowers hooks .opencode/plugins .pi/extensions .kimi-plugin/plugin.json skills/writing-skills/SKILL.md .cursor-plugin/plugin.json .codex-plugin/plugin.json scripts/claude-skill-root.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md README.md tests/antigravity/test-antigravity-tools.sh RELEASE-NOTES.md docs/porting-to-a-new-harness.md docs/README.kimi.md
-source-digest: 57b67407031e
+source-digest: d838ac4497ce
 ---
 # How skills trigger
 
@@ -53,6 +53,10 @@ Each skill also has a `description` in its front matter. {source}`skills/writing
 The bootstrap orders skills when several apply. Process skills go first because they set the approach, and implementation skills carry it out. A build request goes to {doc}`../skills/brainstorming` first, a bug report to {doc}`../skills/systematic-debugging` first, and any writing for you (a summary, a finding, a design, a plan, a recommendation, or a reply longer than a few sentences) to {doc}`../skills/communication` before the agent writes it.
 
 Your own instructions come before all of it. The bootstrap says that instructions in CLAUDE.md, AGENTS.md, GEMINI.md, and direct requests take precedence over skills, and that the agent skips a skill workflow only when you have explicitly said to. A subagent dispatched to execute a specific task ignores the bootstrap, because the skill opens with a block that says so.
+
+## Asking and showing
+
+The bootstrap also carries the communication skill's asking and showing rules in short form, because a choice or a diff can come up in any session, before any skill has loaded. When you have a choice to make, the agent asks with the harness's selection widget (AskUserQuestion in Claude Code, a numbered list only where there is none), puts the context in the question itself, gives each option what it buys and what it costs, and lists its recommended option first with the reason. When you should look at an image, a rendered page or a diff, it runs the communication skill's `scripts/show` without asking first, says in chat what you are looking at and which viewer opened it, and puts a diff's stat summary in any widget question about that diff. The detail stays in {doc}`../skills/communication`. {source}`scripts/claude-skill-root.md` carries the same two paragraphs for the Claude Desktop and claude.ai bundle, pointing at the communication skill's file in that bundle.
 
 ## After compaction
 

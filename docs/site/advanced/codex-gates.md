@@ -1,6 +1,6 @@
 ---
 sources: skills/requesting-code-review skills/brainstorming/codex-approach-gate.md skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md skills/subagent-driven-development/risk-tiers.md hooks/session-start scripts/claude-skill-root.md
-source-digest: b0631e793fb8
+source-digest: 4c9a28004632
 ---
 # Codex reviews
 
@@ -20,7 +20,7 @@ The shared gate text is {source}`skills/requesting-code-review/codex-review-gate
 
 **Per-task gate.** In {doc}`../skills/subagent-driven-development`, after the task reviewer approves and before the completion line is written, a code review runs over the task's range from the base commit recorded before the implementer was dispatched. Codex receives the task brief, the implementer report, the review package, and the global constraints as file paths.
 
-**Final gate.** After the whole-branch reviewer and its fix wave, and before finishing, a code review runs over the branch from its merge base. It receives the branch review package, the plan or requirements, the minor-findings ledger when one exists, and the tier-skip summary when any task skipped its gate. An ad-hoc code review through {doc}`../skills/requesting-code-review` uses the same machinery over the range the Claude reviewer used.
+**Final gate.** After the whole-branch reviewer, the settlement of open items, and the fix wave when there is one, and before finishing, a code review runs over the branch from its merge base. It receives the branch review package, the plan or requirements, the minor-findings ledger when one exists, and the tier-skip summary when any task skipped its gate. The final gate's medium and low notes, and the Minor findings of the final-reviewer re-run that follows a Codex-triggered fix, are late items: {doc}`../skills/finishing-a-development-branch` asks you about each before its menu, offering defer, dismiss, or (for an item that changes no code) after the branch action, but not fix now. An ad-hoc code review through {doc}`../skills/requesting-code-review` uses the same machinery over the range the Claude reviewer used.
 
 ## Round one: lenses
 

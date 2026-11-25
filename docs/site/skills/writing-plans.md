@@ -1,6 +1,6 @@
 ---
 sources: skills/writing-plans skills/brainstorming/SKILL.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md docs/hyperpowers/specs/2026-08-09-risk-tiering-prompt-hygiene-design.md
-source-digest: 0da77834993a
+source-digest: ed35db913114
 ---
 # writing-plans
 
@@ -30,6 +30,28 @@ Every plan starts with a header: a pointer to the spec, the goal, the architectu
 
 Each task also declares a `**Depends on:**` line naming the tasks whose completion lines must exist before it may be claimed, `none` when there are none. The line says nothing about files, and the pre-flight scan checks declared independence against file and interface overlap separately. A plan with no such line on any task is read as serial. The Global Constraints section can name merge-expected files, such as a changelog every task touches, so two tasks that share only those are not counted as a conflict. A task without the line is a placeholder failure in the self-review.
 
+A spec with several parts or subsystems becomes one plan in stages, not one plan per part: a `## Stage N: <name>` heading per part, in build order, with tasks numbered across the whole plan (Stage 2's first task follows Stage 1's last) and `**Depends on:**` lines that may cross stages. Each stage ends with working, testable software and its own verification task, and {doc}`subagent-driven-development` runs the stages start to finish without a stop between them. Separate plans are for when you ask for them or want stages run in parallel sessions.
+
+A stage whose design waits on what an earlier stage teaches can open with a checkpoint task, a brainstorm in the middle of the plan. The agent writes one only where the spec calls for it, or where you ask for one while it writes the plan, never on its own. When the plan is written, the checkpoint is the stage's only task; the checkpoint step at execution adds the stage's other tasks, each depending on it. A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once: each appends to the spec's `## Decisions` list, and when the plan lives in another repository than the code, each commits the spec in the one plan checkout every session shares. The format:
+
+````markdown
+## Stage N: <name>
+
+### Task N: Checkpoint: <the question the stage's design turns on>
+
+**Kind:** checkpoint
+
+**Risk tier:** low — no code: the controller runs the brainstorm with your human partner
+
+**Depends on:** Task <the earlier task whose result the design needs>, Task <the previous checkpoint, when the plan has one>
+
+**Asks:** <one question for your human partner>
+
+**Asks:** <the next question, one line each>
+
+**Spec section:** <the spec heading the stage's design is appended under>
+````
+
 Each task also declares a risk tier on the line under its heading:
 
 - **high:** approval-authority code, concurrency or locking, security surfaces, destructive git operations, or durable-record writers.
@@ -51,6 +73,7 @@ An implementer who lacks context fills the gaps with guesses. A plan with exact 
 ## Pros
 
 - Each task is self-contained, so a fresh subagent can implement it from its own text.
+- A large spec runs as one plan in stages, so the work does not stop between parts, and a checkpoint lets a later stage's design use what the earlier stages built.
 - The dependency lines let several sessions work independent tasks of one plan at the same time.
 - Citations to real code keep implementers from imitating patterns that are not in the repository.
 - Risk tiers let mechanical tasks skip the per-task Codex review while risky ones keep it.
@@ -61,6 +84,7 @@ An implementer who lacks context fills the gaps with guesses. A plan with exact 
 
 - Plans are long. A plan with complete code and exact commands for every step takes real time and tokens to write and to read.
 - Writing the plan is itself a stage before any code runs, and the Codex plan review adds rounds on Claude Code.
+- A stage behind a checkpoint has no tasks until the checkpoint runs, so its size and cost are unknown when the plan is reviewed.
 - A plan written in detail can go stale if the codebase moves before execution, and its citations then point at old line ranges.
 - The tier is a judgment call, and a mis-tiered task either gets a review it did not need or skips one it did. The Codex plan review exists partly to catch this.
 - For a change small enough to hold in your head, the plan is overhead.
@@ -79,5 +103,5 @@ Tell the agent where to save the plan if you do not want the default `docs/hyper
 
 ## Under the hood
 
-- {source}`skills/writing-plans/SKILL.md` holds the plan header, the risk tier rubric, the task structure, the no-placeholder rules, and the handoff.
+- {source}`skills/writing-plans/SKILL.md` holds the plan header, the stages and the checkpoint task format, the risk tier rubric, the task structure, the no-placeholder rules, and the handoff.
 - {source}`skills/writing-plans/scripts/docs-allowlist` writes the allowlist `.gitignore` for the planning directory and leaves an existing one alone.

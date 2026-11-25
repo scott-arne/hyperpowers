@@ -251,6 +251,39 @@ else
   fail "router precedence sentence not found in Environment Adaptations"
 fi
 
+# Test 17a: router carries the bootstrap's asking section
+asking_missing=""
+for needle in \
+  '## Asking Your Human Partner' \
+  "ask it with your harness's selection widget (AskUserQuestion in Claude Code); a numbered list is only for a harness without one." \
+  'your recommended option comes first, its label ending "(Recommended)" and its description opening with the reason you recommend it.'; do
+  if ! grep -qF -- "$needle" "$SKILL_MD"; then
+    asking_missing="$asking_missing [$needle]"
+  fi
+done
+if [ -z "$asking_missing" ]; then
+  pass "router carries the bootstrap's asking section"
+else
+  fail "router is missing asking-section text:$asking_missing"
+fi
+
+# Test 17b: router carries the bootstrap's showing section
+showing_missing=""
+for needle in \
+  '## Showing Your Human Partner' \
+  'run its `scripts/show file <path>` or `scripts/show diff <git diff arguments>`, without asking first.' \
+  'Write it before any selection widget about it, because a link inside the widget cannot be clicked.' \
+  "When a selection widget asks about a diff, its question carries the stat's summary line, a sentence on what changed and the viewer's name instead: tool output reaches your human partner collapsed, if at all, and the widget is read in full."; do
+  if ! grep -qF -- "$needle" "$SKILL_MD"; then
+    showing_missing="$showing_missing [$needle]"
+  fi
+done
+if [ -z "$showing_missing" ]; then
+  pass "router carries the bootstrap's showing section"
+else
+  fail "router is missing showing-section text:$showing_missing"
+fi
+
 # Test 18: router does NOT reference skills/using-hyperpowers/SKILL.md
 if grep -q "skills/using-hyperpowers/SKILL.md" "$SKILL_MD"; then
   fail "router still references skills/using-hyperpowers/SKILL.md (should be removed)"

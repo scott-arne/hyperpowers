@@ -7,7 +7,7 @@ description: Use when writing prose a person will read - a report, summary, or r
 
 ## Overview
 
-Write for one reader who already has the context. Say the specific thing in the words they would use.
+Write for one reader: give them the context they lack and nothing they already have. Say the specific thing in the words they would use.
 
 **Core principle:** every sentence gives the reader something they did not have, in plain words. A sentence that only adds weight, rhythm, or decoration comes out.
 
@@ -17,6 +17,7 @@ A model's default sentence fits the widest range of readers, so it stages a poin
 
 - Before sending a report, summary, finding, or recommendation to your human partner
 - Replying to a question they asked in the session
+- Before asking them to choose between options
 - Writing a PR description, commit message, comment block, README, or design note
 - When asked to humanize, de-AI, or tighten text someone pasted
 - Any message longer than a few sentences
@@ -31,6 +32,24 @@ Not for code, data, commit trailers, or quoted text. Instructions your human par
 4. It states what is true. It does not frame a point as what it is not, announce that the point is coming, or close by saying the point was made.
 5. It ends on the last fact. A question at the end appears only when the reader has a decision to make, and it names the decision.
 6. It is shaped for a terminal: plain paragraphs, a list only for parallel items, headings only in a document, no bold labels.
+
+## Asking Your Human Partner
+
+When your human partner has a choice to make:
+
+1. Ask it with the harness's selection widget (AskUserQuestion in Claude Code). A numbered list is only for a harness without one; [asking.md](asking.md) names each harness's widget.
+2. Put the context in the question itself. Say what is being decided and what they need to know to decide it, without assuming they followed the steps that led here. While the widget is open it may be all they can see, and what you write in your thinking may never reach them.
+3. Give every option its consequence in its description: what it buys and what it costs.
+4. List your recommended option first, end its label with "(Recommended)", and open its description with the reason you recommend it.
+
+Notes attached to an answer are part of the answer. A question with no options to choose from is asked in plain text. [asking.md](asking.md) has the detail: the comparison for a consequential choice, open questions, notes, and more than four questions.
+
+## Showing Your Human Partner
+
+- A diff they have to read goes through `scripts/show diff <git diff arguments>` from this skill's directory. `viewer=inline` means 40 lines or fewer: the diff it printed goes in the message. Any other viewer means your chat text carries the `git diff --stat` output and a sentence on what changed, and names the viewer. When a selection widget asks about the diff, its question carries the stat's summary line, that sentence and the viewer's name instead: your human partner sees tool output collapsed, if at all, and reads the widget in full. `viewer=none` (exit 3): the full diff goes in the message.
+- An image or an HTML page you want them to look at (a screenshot, a rendered report, a chart) opens in the browser companion without asking: run `scripts/show file <path>` and give the URL it prints as a link.
+
+[showing.md](showing.md) has both forms, what they print, the companion, and cleanup.
 
 ## Jargon: Name the Thing
 

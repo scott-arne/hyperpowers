@@ -432,7 +432,14 @@ function handleRequest(req, res) {
     }
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    res.writeHead(200, securityHeaders({ 'Content-Type': contentType }));
+    // Opened in its own tab, a file (an SVG, say) would run its script on this
+    // origin, where the session cookie lets it open the WebSocket and send a
+    // choice. CSP sandbox takes away its script and origin. A CSP binds only
+    // the document it arrives with, so an <img> or a stylesheet is unaffected.
+    res.writeHead(200, securityHeaders({
+      'Content-Type': contentType,
+      'Content-Security-Policy': "sandbox; frame-ancestors 'none'"
+    }));
     res.end(fs.readFileSync(filePath));
   } else {
     res.writeHead(404, securityHeaders());
@@ -573,6 +580,9 @@ function touchActivity() {
 // ========== File Watching ==========
 
 const debounceTimers = new Map();
+// How often the screen directory is read when fs.watch is unavailable. Short
+// enough that a reader waiting half a second sees a new screen announced.
+const SCREEN_POLL_MS = 250;
 
 // ========== Server Startup ==========
 
@@ -590,7 +600,7 @@ function startServer() {
   const server = http.createServer(handleRequest);
   server.on('upgrade', handleUpgrade);
 
-  const watcher = fs.watch(CONTENT_DIR, (eventType, filename) => {
+  function onScreenChange(filename) {
     if (!filename || filename.startsWith('.') || !filename.endsWith('.html')) return;
 
     if (debounceTimers.has(filename)) clearTimeout(debounceTimers.get(filename));
@@ -613,8 +623,45 @@ function startServer() {
 
       broadcast({ type: 'reload' });
     }, 100));
-  });
-  watcher.on('error', (err) => console.error('fs.watch error:', err.message));
+  }
+
+  // Claude Code's Bash sandbox refuses fs.watch on macOS (EMFILE), and the
+  // browser opens and reloads only from onScreenChange, so a failed watcher
+  // hands over to reading the directory on a timer. A screen not yet known
+  // when that starts is announced on the first tick.
+  function screenMtimes() {
+    const mtimes = new Map();
+    for (const f of fs.readdirSync(CONTENT_DIR)) {
+      try { mtimes.set(f, fs.statSync(path.join(CONTENT_DIR, f)).mtimeMs); } catch (e) { /* removed meanwhile */ }
+    }
+    return mtimes;
+  }
+  let poller = null;
+  function startPolling() {
+    if (poller) return;
+    let seen = new Map([...screenMtimes()].filter(([f]) => knownFiles.has(f)));
+    poller = setInterval(() => {
+      let now;
+      try { now = screenMtimes(); } catch (e) { return; }
+      for (const [f, m] of now) {
+        if (seen.get(f) !== m) onScreenChange(f);
+      }
+      seen = now;
+    }, SCREEN_POLL_MS);
+  }
+
+  let watcher = null;
+  try {
+    watcher = fs.watch(CONTENT_DIR, (eventType, filename) => onScreenChange(filename));
+    watcher.on('error', (err) => {
+      console.error('fs.watch error:', err.message);
+      try { watcher.close(); } catch (e) { /* already closed */ }
+      startPolling();
+    });
+  } catch (err) {
+    console.error('fs.watch error:', err.message);
+    startPolling();
+  }
 
   function shutdown(reason) {
     console.log(JSON.stringify({ type: 'server-stopped', reason }));
@@ -624,7 +671,8 @@ function startServer() {
       path.join(STATE_DIR, 'server-stopped'),
       JSON.stringify({ reason, timestamp: Date.now() }) + '\n'
     );
-    watcher.close();
+    if (watcher) { try { watcher.close(); } catch (e) { /* closed after an error */ } }
+    if (poller) clearInterval(poller);
     clearInterval(lifecycleCheck);
     // Close any upgraded WebSocket sockets so server.close() can complete and
     // the process actually exits instead of lingering on an open connection.

@@ -23,7 +23,29 @@ Assume they are a skilled developer, but know almost nothing about our toolset o
 
 ## Scope Check
 
-If the spec covers multiple independent subsystems, it should have been broken into sub-project specs during brainstorming. If it wasn't, suggest breaking this into separate plans — one per subsystem. Each plan should produce working, testable software on its own.
+If the spec covers several parts or subsystems, write one plan in stages: a `## Stage N: <name>` heading per part, in build order, with tasks numbered across the whole plan (Stage 2's first task follows Stage 1's last) and the usual `**Depends on:**` lines, which may cross stages. Each stage ends with working, testable software and its own verification task. SDD runs the stages start to finish without a stop between them. Write separate plans only when your human partner asks for them or wants stages run in parallel sessions.
+
+### Checkpoint Tasks
+
+A checkpoint is a brainstorm in the middle of a plan, for a stage whose design waits on what an earlier stage teaches. Write one only where the spec calls for one, or where your human partner asks for one while you write the plan; never add one on your own. The checkpoint is the stage's only task when you write the plan: SDD's checkpoint step adds the stage's other tasks, each depending on it. A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once: each appends to the spec's `## Decisions` list, and when the plan lives in another repository than the code, each commits the spec in the one plan checkout every session shares.
+
+````markdown
+## Stage N: <name>
+
+### Task N: Checkpoint: <the question the stage's design turns on>
+
+**Kind:** checkpoint
+
+**Risk tier:** low — no code: the controller runs the brainstorm with your human partner
+
+**Depends on:** Task <the earlier task whose result the design needs>, Task <the previous checkpoint, when the plan has one>
+
+**Asks:** <one question for your human partner>
+
+**Asks:** <the next question, one line each>
+
+**Spec section:** <the spec heading the stage's design is appended under>
+````
 
 ## File Structure
 

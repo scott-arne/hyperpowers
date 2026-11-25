@@ -213,9 +213,9 @@ is the whole process.
 - Check out the current project state first (files, docs, recent commits)
 - Read the decisions index when it exists: `decisions/README.md` beside the specs directory this session writes to (`docs/hyperpowers/decisions/README.md` by default). Open the current records it links for the area in hand, not only the index: each is a constraint on the design. A design that reverses one is architectural work and gets a spec, never the bounded path (bounded work has no spec and cannot supersede), and it says so in its spec item with a `Supersedes:` line naming the record.
 - Before asking detailed questions, assess scope: if the request describes multiple independent subsystems (e.g., "build a platform with chat, file storage, billing, and analytics"), flag this immediately. Don't spend questions refining details of a project that needs to be decomposed first.
-- If the project is too large for a single spec, help the user decompose into sub-projects: what are the independent pieces, how do they relate, what order should they be built? Then brainstorm the first sub-project through the normal design flow. Each sub-project gets its own spec → plan → implementation cycle.
+- If the project is too large to design in one pass, help the user decompose it into parts: what are the independent pieces, how do they relate, what order should they be built? The parts stay in one spec, one section each, and become the stages of one plan that runs start to finish. Design the parts in build order through the normal design flow. Where a later part cannot be designed until an earlier one is built, say so in its section: the plan gets a brainstorm checkpoint there. Separate specs and plans are for when your human partner asks for them or wants parts run in parallel sessions.
 - For appropriately-scoped projects, ask questions one at a time to refine the idea
-- Prefer multiple choice questions when possible, but open-ended is fine too. When the options differ in what happens afterward, the comparison goes in chat before you ask — see Deciding Together below
+- Prefer multiple choice questions when possible, but open-ended is fine too. When the options differ in what happens afterward, the comparison has to reach them before they answer — see Deciding Together below
 - Only one question per message - if a topic needs more exploration, break it into multiple questions
 - Focus on understanding: purpose, constraints, success criteria
 
@@ -251,35 +251,13 @@ is the whole process.
 
 ## Deciding Together
 
-Five-word labels with a line of description each are plenty for "which of
-these do you prefer" and nowhere near enough for a choice your human partner
-has to live with. Whenever the options differ in what happens afterward — an
-interface, a stored format, a default, a dependency, work that would have to
-be redone — the comparison goes in chat, before you ask.
-
-That message has three parts, in this order:
-
-1. **The fork**, in one sentence: what actually differs between the options,
-   not what they are named.
-2. **One line per option**: what it buys, what it costs, and what it rules
-   out later. Say which choices are cheap to change afterward and which are
-   not.
-3. **Your recommendation**, and the reason you hold it.
-
-Send that message. Then ask with the normal selection widget — short labels,
-one line of description each, your recommended option first. The message is
-how they decide; the widget is how they answer. You send both, and you fold
-neither into the other.
-
-If the options differ only in what they are called — a name, an ordering, a
-wording — ask directly. There is nothing to compare.
+When the options differ in what happens afterward, ask the way hyperpowers:communication's [asking.md](../communication/asking.md) says under "Deciding Together": the comparison and your recommendation in a selection widget that stands on its own, or in chat first when they do not fit in it.
 
 ## Visual Companion
 
 A browser-based companion for showing mockups, diagrams, and visual options during brainstorming. Available as a tool — not a mode, and not a path. Having it open means it's available for questions that benefit from visual treatment; it does NOT mean every question goes through the browser.
 
-**Using the companion (just-in-time):** Do NOT open it upfront. Wait until a question would genuinely be clearer shown than told — a real mockup / layout / diagram question, not merely a UI *topic*. The first time that happens, just use it: start the server with `--open` so the user's browser opens to the first screen, and tell them what you're doing in the same message — no separate approval gate.
-> "I'll sketch this in a browser tab so it's easier to see — opening it now at <URL>. (It's token-intensive, so say the word if you'd rather keep things in the terminal.)"
+**Using the companion (just-in-time):** Do NOT open it upfront. Wait until a question would genuinely be clearer shown than told — a real mockup / layout / diagram question, not merely a UI *topic*. The first time that happens, just use it, the way hyperpowers:communication's [showing.md](../communication/showing.md) says under "Starting the Companion".
 
 If a visual question never arises, never open it. If the user asks to stop using it, continue text-only and don't reopen it unless they raise it again.
 
@@ -313,7 +291,7 @@ After writing the spec document, look at it with fresh eyes:
 
 1. **Placeholder scan:** Any "TBD", "TODO", incomplete sections, or vague requirements? Fix them.
 2. **Internal consistency:** Do any sections contradict each other? Does the architecture match the feature descriptions?
-3. **Scope check:** Is this focused enough for a single implementation plan, or does it need decomposition?
+3. **Scope check:** Is this focused enough for a single implementation plan? A large design is split into parts of this spec, one plan stage each, not into separate specs, unless your human partner asked for separate plans.
 4. **Ambiguity check:** Could any requirement be interpreted two different ways? If so, pick one and make it explicit.
 
 Fix any issues inline. No need to re-review — just fix and move on.

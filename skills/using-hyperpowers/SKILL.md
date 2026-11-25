@@ -31,6 +31,14 @@ When multiple skills apply, process skills come first — they set the approach,
 - "Fix this bug" → hyperpowers:systematic-debugging first, then domain skills.
 - Writing for your human partner (a summary, a finding, a design, a plan, a recommendation, or any reply longer than a few sentences) → hyperpowers:communication before you write it.
 
+## Asking Your Human Partner
+
+When your human partner has a choice to make, ask it with your harness's selection widget (AskUserQuestion in Claude Code); a numbered list is only for a harness without one. Put the context in the question itself: what is being decided and what they need to know to decide it, written for someone who did not follow the work. While the widget is open it may be all they can see, and what you write in your thinking may never reach them. Each option's description says what it buys and what it costs, and your recommended option comes first, its label ending "(Recommended)" and its description opening with the reason you recommend it. hyperpowers:communication has the detail.
+
+## Showing Your Human Partner
+
+When your human partner should look at an image or a rendered page (a screenshot, a chart, an HTML report) or read a diff, open it for them: load hyperpowers:communication and run its `scripts/show file <path>` or `scripts/show diff <git diff arguments>`, without asking first. When `show` opens a viewer, your chat text says what they are looking at and names the viewer, with the URL as a link when it printed one, and for a diff the `git diff --stat` output. Write it before any selection widget about it, because a link inside the widget cannot be clicked. When a selection widget asks about a diff, its question carries the stat's summary line, a sentence on what changed and the viewer's name instead: tool output reaches your human partner collapsed, if at all, and the widget is read in full. hyperpowers:communication has the detail.
+
 ## Red Flags
 
 These thoughts mean STOP—you're rationalizing:

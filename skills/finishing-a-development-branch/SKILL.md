@@ -7,11 +7,25 @@ description: Use when implementation is complete, all tests pass, and you need t
 
 ## Overview
 
-**Core principle:** Record decisions and verify tests → Detect environment → Present options → Execute choice → Clean up.
+**Core principle:** Settle open items → Record decisions and verify tests → Detect environment → Present options → Execute choice → Clean up.
 
 **Announce at start:** "I'm using the finishing-a-development-branch skill to complete this work."
 
-**REQUIRED SUB-SKILL:** Use hyperpowers:communication for the test-failure report and the PR description. The option menus below are presented exactly as written.
+**REQUIRED SUB-SKILL:** Use hyperpowers:communication for the test-failure report and the PR description. The option menus below are asked through the selection widget, as hyperpowers:communication's asking.md describes, with each option's wording kept.
+
+## Before Step 1: Settle Open Items
+
+Every open item gets a decision before the branch action: follow
+[settle-open-items.md](settle-open-items.md).
+
+When this skill was not invoked from SDD, find the plan and the spec first
+(Step 1, item 1), so the owed work they name is among the items. Then settle.
+Fix-now items are fixed in this session before Step 1 runs the suite, and
+deferred entries are committed.
+
+Invoked from SDD, settlement already ran in Final Review. Carry the hand-off
+message's `open item:` lines into your hand-back, and its `late item:` lines
+to Step 4.
 
 ## Step 1: Record Decisions and Verify Tests
 
@@ -221,21 +235,43 @@ Confirm before merging: merging into the wrong base is expensive to undo.
 
 ## Step 4: Present Options
 
-**When Step 1 staged records,** the message that presents the options, from
-the repository root as in Step 1, opens
-with the complete staged diff over the pathspec file's paths (`git diff` has
-no pathspec-file option, so the NUL-delimited file is read into an array; a
-path with a space survives, and the variable makes the entries literal, as
-the compiler's own git calls are, so a bracket or star in a spec name
-matches only itself):
+**Late items first.** Before the message that presents the options, ask each
+late item (the hand-off's `late item:` lines, and any open item that appeared
+since settlement) per settle-open-items.md, without fix now, and commit any
+deferred entries. The menu is not shown until each has an answer.
+
+**When Step 1 staged records,** your human partner sees the complete staged
+diff over the pathspec file's paths before any option is accepted, opened in
+the same turn as the message that presents the options. From the repository
+root as in Step 1 (`git diff` has no pathspec-file option, so the
+NUL-delimited file is read into an array; a path with a space survives, and
+the variable makes the entries literal, as the compiler's own git calls are,
+so a bracket or star in a spec name matches only itself):
 
 ```bash
 PATHS_FILE=<dir>/records.paths
 paths=(); while IFS= read -r -d '' p; do paths+=("$p"); done < "$PATHS_FILE"
-GIT_LITERAL_PATHSPECS=1 git diff --cached -- "${paths[@]}"
+if [ "${#paths[@]}" -gt 0 ]; then
+  GIT_LITERAL_PATHSPECS=1 git diff --cached --stat -- "${paths[@]}"
+  GIT_LITERAL_PATHSPECS=1 bash <this skill's directory>/../communication/scripts/show diff --cached -- "${paths[@]}"
+else
+  echo "no records staged"
+fi
 ```
 
-The message carries that command's output itself, verbatim; a summary, a
+When the block prints `no records staged`, Step 1 staged no records (an empty
+`records.paths`): this branch takes the no-records path below, and no diff is
+shown.
+
+`show` opens the diff in a viewer (hyperpowers:communication's showing.md).
+The records question in the options widget carries the stat's summary line
+(`<N> files changed, <N> insertions(+), <N> deletions(-)`), a sentence on
+which records, index and plan changes the diff holds, and the viewer it opened.
+Your human partner sees a tool's output collapsed, if at all, and reads the
+widget in full, so a stat left in the tool result has not been shown.
+On `viewer=inline` or `viewer=none`, chat text sent before the options carries the diff itself,
+verbatim (for `viewer=none`, the output of
+`GIT_LITERAL_PATHSPECS=1 git diff --cached -- "${paths[@]}"`); a summary, a
 list of paths or a pointer to a tool result is not the diff, and no option is
 accepted until the diff has been shown. Then the extractor's proposals from
 its notes file, each with the question
@@ -243,9 +279,16 @@ it needs: an undocumented decision (add it to the spec's `## Decisions`
 list, or dismiss it); a proposed supersession (add a
 `Supersedes: <record path>` line to the item that reverses that record, or
 dismiss it); then one line offering to skip the records for this branch; and
-only then the menu text exactly as written below. Your human partner answers
-once. An answer that names an option but leaves any proposal without a
-disposition is incomplete: ask for the missing dispositions and wait; nothing
+only then the menu below. Your human partner answers through the selection
+widget, in one call when the questions fit its four: one question per
+proposal (add it to the spec, or dismiss it), one question for the records
+(commit them, or skip them for this branch), and the menu as the last
+question; with more, ask in calls of at most four questions: the proposals
+first, and the records question and the menu in the final call. Each question
+names what it decides (the proposal itself, or the records), because the
+widget may be all they see while it is open. On a harness without a widget
+they answer once, in text. An answer that names an option but leaves any
+proposal without a disposition is incomplete: ask for the missing dispositions and wait; nothing
 is written or committed until every proposal has one. A skip is settled
 before any accepted proposal is written: an answer that both accepts a
 proposal and skips is incomplete, so ask which they mean. Unless they chose
@@ -256,7 +299,8 @@ numbers the notes use stay with their records; an accepted supersession is a
 then re-run the compiler with the same arguments (it stages the spec,
 carrying the proposal and the Outcome line, with the records and the index),
 and because the staged set
-changed, show the new complete staged diff and ask only for its approval,
+changed, show the new complete staged diff the same way (the stat, and `show diff`
+for the diff) and ask only for its approval,
 not the dispositions again; record a dismissal in the hand-back in their
 words. An approval leads to the one records commit below, which takes the
 spec too through the pathspec file; a withheld approval commits nothing,
@@ -266,10 +310,10 @@ path's tool). If they change their mind to a skip at that point, first take
 the accepted proposal back out of the spec and stage the spec again
 (`GIT_LITERAL_PATHSPECS=1 git add -- <spec>`), so `--undo` sees no later edit; record the proposal's
 text in the hand-back, so their words are not lost; then follow the skip
-path. A skip ends the records for this branch:
-run `bash <this skill's directory>/scripts/decisions-compile --undo <spec> --plan <plan>` (without `--plan` when there
-is none), record it in their words, make no commit, and run the option they
-chose. Otherwise commit:
+path. A skip ends the records for this branch: run
+`bash <this skill's directory>/scripts/decisions-compile --undo <spec> --plan <plan>`
+(without `--plan` when there is none), record it in their words, make no
+commit, and run the option they chose. Otherwise commit:
 
 ```bash
 GIT_LITERAL_PATHSPECS=1 git commit --pathspec-from-file=<dir>/records.paths --pathspec-file-nul -m "docs: record decisions for <spec filename without -design.md>"
@@ -285,6 +329,10 @@ index conflict, anything), show the failure, stop, and run the same commit
 again once the cause is cleared; nothing is merged or pushed while the
 records and the plan's deletion are merely staged.
 
+Once your human partner has answered, run
+`bash <this skill's directory>/../communication/scripts/show cleanup <dir>`
+for each `cleanup=` directory `show` printed.
+
 Then run the option they chose. A branch with no records shows the menu as it
 always did.
 
@@ -297,9 +345,10 @@ another open plan whose `integration=` is this branch, the merge option is
 withheld. The withheld-merge line replaces option 1 only in a menu that
 offers a merge: present the three-option menu with option 1 replaced by the
 line `1. (merge withheld: plan <ws> is still open on this branch)` and
-accept only options 2 and 3. The two-option menus (mode `current-branch` on
-the default branch, and a detached HEAD) have no merge option and are shown
-unchanged. In every menu, say which plan is open, and a pull request's
+accept only options 2 and 3. In the widget, that line goes in the question,
+and the widget offers options 2 and 3 alone. The two-option menus (mode
+`current-branch` on the default branch, and a detached HEAD) have no merge
+option and are shown unchanged. In every menu, say which plan is open, and a pull request's
 description states that another plan is still open on the branch.
 
 **Normal repo and named-branch worktree — present exactly these 3 options:**
@@ -336,13 +385,24 @@ Implementation complete. You're on a detached HEAD (externally managed workspace
 Which option?
 ```
 
-Present the menu exactly as written — concise, with every option coming
+Ask the menu through the selection widget: the menu's first line is the
+question, and each numbered line is one option, with its wording kept and
+its number dropped. The widget stands on its own, as communication's asking
+rules say: the question also says what they need to choose (the branch, the
+base, the test result), each option's description says what it buys and
+what it costs, and in the widget the recommended option comes first,
+labelled "(Recommended)", its description opening with the reason. The
+integration decision stays theirs: wait for their answer. On a harness
+without a widget, present the menu exactly as written. Every option comes
 from the list above. Discarding the work happens only in response to your
 human partner explicitly asking for it (see "If your human partner asks to
-discard the work" below). Wait for their answer; the integration decision
-is theirs.
+discard the work" below).
 
 ## Step 5: Execute Choice
+
+Once the chosen option completes, run the after-the-branch-action items
+(settle-open-items.md, "After the Branch Action"); an option that fails or
+stops on conflicts runs none of them, and the hand-back lists them as owed.
 
 ### Mode current-branch on the default branch
 

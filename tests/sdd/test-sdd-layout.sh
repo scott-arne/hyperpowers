@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SDD's step text lives in five files beside SKILL.md. Each must stay small
+# SDD's step text lives in six files beside SKILL.md. Each must stay small
 # enough to re-read whole in one Read after a compaction, SKILL.md must link
 # each one, and every relative link in the skill's files must resolve from
 # the file that holds it.
@@ -7,7 +7,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SDD_DIR="$REPO_ROOT/skills/subagent-driven-development"
-STEPS="setup.md task-loop.md review-and-complete.md fix-loop.md final-and-finish.md"
+STEPS="setup.md task-loop.md review-and-complete.md fix-loop.md final-and-finish.md checkpoint.md"
 
 FAILURES=0
 pass() { echo "  [PASS] $1"; }

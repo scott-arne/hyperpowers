@@ -79,8 +79,12 @@ function startServer() {
   });
 }
 
-function assertSecurityHeaders(headers) {
-  for (const [name, value] of Object.entries(EXPECTED_SECURITY_HEADERS)) {
+// /files responses also sandbox the file: opened in its own tab, an SVG would
+// otherwise run its script on the companion origin.
+const FILES_CSP = "sandbox; frame-ancestors 'none'";
+
+function assertSecurityHeaders(headers, overrides = {}) {
+  for (const [name, value] of Object.entries({ ...EXPECTED_SECURITY_HEADERS, ...overrides })) {
     assert.strictEqual(headers[name], value, `${name} should be ${value}`);
   }
 }
@@ -128,6 +132,8 @@ async function runTests() {
   fs.mkdirSync(CONTENT_DIR, { recursive: true });
   fs.writeFileSync(path.join(CONTENT_DIR, 'screen.html'), '<h2>Secret screen</h2>');
   fs.writeFileSync(path.join(CONTENT_DIR, 'asset.txt'), 'secret asset');
+  fs.writeFileSync(path.join(CONTENT_DIR, 'drawing.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg"><script>new WebSocket("ws://" + location.host + "/")</script></svg>');
 
   const server = startServer();
   let stdoutAccum = '';
@@ -236,7 +242,17 @@ async function runTests() {
     await test('/files responses include leak-reduction and anti-framing headers', async () => {
       const res = await get('/files/asset.txt', { key: TOKEN });
       assert.strictEqual(res.status, 200);
-      assertSecurityHeaders(res.headers);
+      assertSecurityHeaders(res.headers, { 'content-security-policy': FILES_CSP });
+    });
+
+    await test('an SVG from /files is sandboxed, so opened in its own tab its script cannot run', async () => {
+      const res = await get('/files/drawing.svg', { key: TOKEN });
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(res.headers['content-type'], 'image/svg+xml');
+      const csp = res.headers['content-security-policy'] || '';
+      const directives = csp.split(';').map(d => d.trim());
+      assert(directives.includes('sandbox'), `CSP should carry a bare sandbox directive, got: ${csp}`);
+      assert(directives.includes("frame-ancestors 'none'"), `CSP should keep frame-ancestors 'none', got: ${csp}`);
     });
 
     console.log('\n--- WebSocket gate ---');

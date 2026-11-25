@@ -117,6 +117,11 @@ sessions merge.
   and retry the same claim once its cause is fixed; `sync` is still not the
   answer. Any other status stops the dispatch until `claim` succeeds; show
   its stderr line.
+- **A checkpoint task is not dispatched.** When the task you claimed is
+  headed `### Task N: Checkpoint:` and carries `**Kind:** checkpoint` (its
+  board `held` line ends `kind=checkpoint`), read
+  [checkpoint.md](checkpoint.md) and run it yourself: no brief and no
+  implementer.
 - Record the implementer's agent identity from the dispatch result in the
   ledger's task entry
   (`Task <N>: implementer <agent-id-or-name> (model <model>, session <sid>, worktree <path>, branch <name>)`) —

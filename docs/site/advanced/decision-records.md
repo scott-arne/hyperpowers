@@ -1,6 +1,6 @@
 ---
 sources: skills/finishing-a-development-branch skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md docs/hyperpowers/specs/2026-10-21-decision-records-design.md
-source-digest: 6e94fe4994f1
+source-digest: 6d49deb847fd
 ---
 # How decision records are made
 
@@ -12,7 +12,7 @@ The source of every record is the spec. The brainstorming skill requires the spe
 
 An item may carry a line `Supersedes: <repository-relative record path>`. That line says this decision reverses an existing record. Brainstorming reads the decisions index when it exists and opens the current records for the area in hand, because each one is a constraint on the new design. A design that reverses a record is architectural work and gets a spec, since bounded work has no spec and cannot supersede.
 
-During execution, a plan paragraph that changes one of the spec's decisions names it as `Correction (<date>), decision <N> (<title>):`. The extractor reads those paragraphs. The numbers stay valid because the list is append-only once execution starts: the finishing skill appends an accepted new decision after the last item and never inserts one.
+During execution, a plan paragraph that changes one of the spec's decisions names it as `Correction (<date>), decision <N> (<title>):`. The extractor reads those paragraphs. The numbers stay valid because the list is append-only once execution starts: a checkpoint task in a staged plan appends the decisions its stage's design made, and the finishing skill appends an accepted new decision, each after the last item, never inserted.
 
 ## What the compiler writes
 
@@ -34,7 +34,7 @@ The spec is the only source of a record's title and decision text. A re-run refr
 
 Sibling plans of one spec finish one after another, and each finish recompiles the spec. A second finish keeps the first plan on the record's `Recorded` line and adds its own, so the line names every plan once, in order. When both plans bring notes, each plan's notes are a paragraph that opens `From <plan file name>: `, and a later finish replaces only its own paragraph, so a re-run of either finish leaves the notes as they were. The compiler reserves that opening, and ignores a decision's note that starts a paragraph with it. Plans are told apart by whole file name, so the compiler refuses, before writing anything, a plan whose file name is one the spec already records for another plan. It also refuses notes that would replace another finish's notes: notes from a run without `--plan` for a record that already names a plan, and a plan's notes for a record whose notes came from a finish without a plan. A record that gets no note in the run never causes a refusal. The compiler validates every input before it writes anything, and it never commits. It stages the records, the index, the spec, and the plan's deletion, and it writes the list of changed paths to the file named by `--paths-file`, which the finishing skill then commits in one records commit. Exit code 2 means an input problem and nothing was written. Exit code 3 means a write or git operation failed after validation, and the finishing skill reports the git failure and runs the same command again once the failure is cleared.
 
-`--dry-run` reports what would be written. Under subagent-driven development, the controller runs it at the start of a run, where the skill says it costs no cycle time, and writes the numbered listing into the ledger for the extractor's later dispatch. `--undo` backs out a compile when you choose to skip the records for a branch.
+`--dry-run` reports what would be written. Under subagent-driven development, the controller runs it at the start of a run, where the skill says it costs no cycle time, and writes the numbered listing into the ledger for the extractor's later dispatch. A checkpoint task that adds decisions, or a final-review fix that alters one, appends a fresh `Decisions listing:` block from a new dry run; the newest block is the one in force, and the extractor is given that one. `--undo` backs out a compile when you choose to skip the records for a branch.
 
 ## The extractor's notes
 

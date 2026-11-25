@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start the brainstorm server and output connection info
-# Usage: start-server.sh [--project-dir <path>] [--host <bind-host>] [--url-host <display-host>] [--foreground] [--background]
+# Usage: start-server.sh [--project-dir <path>] [--host <bind-host>] [--url-host <display-host>] [--foreground] [--background] [--detached-only] [--no-owner-watch]
 #
 # Starts server on a random high port, outputs JSON with URL.
 # Each session gets its own directory to avoid conflicts.
@@ -16,6 +16,14 @@
 #                         after the user approves the visual companion).
 #   --foreground          Run server in the current terminal (no backgrounding).
 #   --background          Force background mode (overrides Codex auto-foreground).
+#   --detached-only       Background mode, but where start-server would
+#                         auto-foreground (CODEX_CI, Windows-like shells),
+#                         print an error and exit 1 without starting (for
+#                         callers that must return at once, such as
+#                         communication's show).
+#   --no-owner-watch      Do not watch the parent process; only the idle timeout
+#                         stops the server (for callers that start it from a
+#                         short-lived script, such as communication's show).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
@@ -23,6 +31,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR=""
 FOREGROUND="false"
 FORCE_BACKGROUND="false"
+DETACHED_ONLY="false"
+NO_OWNER_WATCH="false"
 BIND_HOST="127.0.0.1"
 URL_HOST=""
 IDLE_TIMEOUT_MINUTES=""
@@ -54,6 +64,14 @@ while [[ $# -gt 0 ]]; do
       ;;
     --background|--daemon)
       FORCE_BACKGROUND="true"
+      shift
+      ;;
+    --detached-only)
+      DETACHED_ONLY="true"
+      shift
+      ;;
+    --no-owner-watch)
+      NO_OWNER_WATCH="true"
       shift
       ;;
     *)
@@ -93,6 +111,23 @@ is_windows_like_shell() {
   esac
   return 1
 }
+
+# Where detached processes are reaped, a caller that cannot wait on a
+# foreground server gets an error instead: a background start there passes
+# the alive check below and then dies once this script exits. This runs
+# before the session directory is made, so a refusal leaves nothing behind.
+if [[ "$DETACHED_ONLY" == "true" ]]; then
+  if [[ -n "${CODEX_CI:-}" ]]; then
+    echo '{"error": "--detached-only: CODEX_CI is set, and that environment reaps detached processes. Start the server with --foreground in a persistent terminal."}'
+    exit 1
+  fi
+  if is_windows_like_shell; then
+    echo '{"error": "--detached-only: this is a Windows-like shell (Git Bash, MSYS2, Cygwin), which reaps detached processes. Start the server with --foreground in a persistent terminal."}'
+    exit 1
+  fi
+  FOREGROUND="false"
+  FORCE_BACKGROUND="true"
+fi
 
 # Some environments reap detached/background processes. Auto-foreground when detected.
 if [[ -n "${CODEX_CI:-}" && "$FOREGROUND" != "true" && "$FORCE_BACKGROUND" != "true" ]]; then
@@ -167,6 +202,13 @@ if is_windows_like_shell; then
   OWNER_PID=""
 fi
 
+# A caller that starts the server from a short-lived script has no
+# long-lived parent to watch: the grandparent ps reports is the shell that
+# ran the caller, which exits at once. The idle timeout alone stops it.
+if [[ "$NO_OWNER_WATCH" == "true" ]]; then
+  OWNER_PID=""
+fi
+
 # Foreground mode for environments that reap detached/background processes.
 if [[ "$FOREGROUND" == "true" ]]; then
   env BRAINSTORM_DIR="$SESSION_DIR" BRAINSTORM_HOST="$BIND_HOST" BRAINSTORM_URL_HOST="$URL_HOST" BRAINSTORM_OWNER_PID="$OWNER_PID" node server.cjs "--brainstorm-server-id=$SERVER_ID" &
@@ -176,9 +218,17 @@ if [[ "$FOREGROUND" == "true" ]]; then
   exit $?
 fi
 
-# Start server, capturing output to log file
-# Use nohup to survive shell exit; disown to remove from job table
-nohup env BRAINSTORM_DIR="$SESSION_DIR" BRAINSTORM_HOST="$BIND_HOST" BRAINSTORM_URL_HOST="$URL_HOST" BRAINSTORM_OWNER_PID="$OWNER_PID" node server.cjs "--brainstorm-server-id=$SERVER_ID" > "$LOG_FILE" 2>&1 &
+# Start server, capturing output to log file. nohup shields it from a hangup
+# and disown removes it from the job table. macOS nohup exits 127 without
+# running its command when it cannot detach from the console, as in Claude
+# Code's Bash sandbox; the server then starts without it, and still outlives
+# this script there (Task 5's probe, 2026-11-20).
+LAUNCHER="nohup"
+if ! nohup true >/dev/null 2>&1; then
+  LAUNCHER=""
+fi
+# shellcheck disable=SC2086 # an empty LAUNCHER must expand to no word at all
+$LAUNCHER env BRAINSTORM_DIR="$SESSION_DIR" BRAINSTORM_HOST="$BIND_HOST" BRAINSTORM_URL_HOST="$URL_HOST" BRAINSTORM_OWNER_PID="$OWNER_PID" node server.cjs "--brainstorm-server-id=$SERVER_ID" > "$LOG_FILE" 2>&1 &
 SERVER_PID=$!
 disown "$SERVER_PID" 2>/dev/null
 echo "$SERVER_PID" > "$PID_FILE"

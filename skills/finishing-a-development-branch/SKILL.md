@@ -240,9 +240,9 @@ late item (the hand-off's `late item:` lines, and any open item that appeared
 since settlement) per settle-open-items.md, without fix now, and commit any
 deferred entries. The menu is not shown until each has an answer.
 
-**When Step 1 staged records,** your human partner sees the complete staged
-diff over the pathspec file's paths before any option is accepted, opened in
-the same turn as the message that presents the options. From the repository
+**When Step 1 staged records,** your human partner sees what the staged diff
+over the pathspec file's paths holds before any option is accepted, in the
+same turn as the message that presents the options. From the repository
 root as in Step 1 (`git diff` has no pathspec-file option, so the
 NUL-delimited file is read into an array; a path with a space survives, and
 the variable makes the entries literal, as the compiler's own git calls are,
@@ -252,7 +252,6 @@ so a bracket or star in a spec name matches only itself):
 PATHS_FILE=<dir>/records.paths
 paths=(); while IFS= read -r -d '' p; do paths+=("$p"); done < "$PATHS_FILE"
 if [ "${#paths[@]}" -gt 0 ]; then
-  GIT_LITERAL_PATHSPECS=1 git diff --cached --stat -- "${paths[@]}"
   GIT_LITERAL_PATHSPECS=1 bash <this skill's directory>/../communication/scripts/show diff --cached -- "${paths[@]}"
 else
   echo "no records staged"
@@ -263,17 +262,17 @@ When the block prints `no records staged`, Step 1 staged no records (an empty
 `records.paths`): this branch takes the no-records path below, and no diff is
 shown.
 
-`show` opens the diff in a viewer (hyperpowers:communication's showing.md).
-The records question in the options widget carries the stat's summary line
-(`<N> files changed, <N> insertions(+), <N> deletions(-)`), a sentence on
-which records, index and plan changes the diff holds, and the viewer it opened.
+`show` reports the diff (hyperpowers:communication's showing.md).
+The records question in the options widget carries `show`'s `stat=` summary
+line (`<N> files changed, <N> insertions(+), <N> deletions(-)`), a sentence on
+which records, index and plan changes the diff holds, and every `path=` line
+as a path of its own.
 Your human partner sees a tool's output collapsed, if at all, and reads the
 widget in full, so a stat left in the tool result has not been shown.
-On `viewer=inline` or `viewer=none`, chat text sent before the options carries the diff itself,
-verbatim (for `viewer=none`, the output of
-`GIT_LITERAL_PATHSPECS=1 git diff --cached -- "${paths[@]}"`); a summary, a
-list of paths or a pointer to a tool result is not the diff, and no option is
-accepted until the diff has been shown. Then the extractor's proposals from
+On `viewer=inline` the diff was 40 lines or fewer, and chat text sent before
+the options carries it verbatim. A longer diff is not pasted anywhere: the
+paths are what your human partner opens, and no option is accepted until they
+have been given them. Then the extractor's proposals from
 its notes file, each with the question
 it needs: an undocumented decision (add it to the spec's `## Decisions`
 list, or dismiss it); a proposed supersession (add a
@@ -299,8 +298,8 @@ numbers the notes use stay with their records; an accepted supersession is a
 then re-run the compiler with the same arguments (it stages the spec,
 carrying the proposal and the Outcome line, with the records and the index),
 and because the staged set
-changed, show the new complete staged diff the same way (the stat, and `show diff`
-for the diff) and ask only for its approval,
+changed, report the new staged diff the same way (`show diff` again, and its
+stat and paths in the question) and ask only for its approval,
 not the dispositions again; record a dismissal in the hand-back in their
 words. An approval leads to the one records commit below, which takes the
 spec too through the pathspec file; a withheld approval commits nothing,
@@ -328,10 +327,6 @@ The option runs only after that commit succeeds. If it fails (a hook, an
 index conflict, anything), show the failure, stop, and run the same commit
 again once the cause is cleared; nothing is merged or pushed while the
 records and the plan's deletion are merely staged.
-
-Once your human partner has answered, run
-`bash <this skill's directory>/../communication/scripts/show cleanup <dir>`
-for each `cleanup=` directory `show` printed.
 
 Then run the option they chose. A branch with no records shows the menu as it
 always did.

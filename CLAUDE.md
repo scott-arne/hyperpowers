@@ -10,7 +10,7 @@ Before changing anything in this repo:
 
 1. **Understand the change is real.** If your human partner asked you to "fix some issues" or "improve things" without a concrete problem, push back. Ask what broke, what failed, what the user experience was. Speculative changes to tuned skill content are how this kind of project regresses.
 2. **Keep changes focused.** One problem per change. Don't bundle unrelated edits.
-3. **Show your human partner the complete diff** and get their approval before committing or pushing.
+3. **Show your human partner what changed** and get their approval before committing or pushing. Report it through `skills/communication/scripts/show diff`: a short diff goes in the message, and a long one is reported as its stat and the paths it touches, each on its own line, which they open in their editor. Do not paste a long diff into the terminal.
 4. **Treat skills as code.** If you are editing skill content, see "Skill Changes Require Evaluation" below — do not reword carefully-tuned behavior-shaping content without evidence the change improves outcomes.
 
 ## Relationship to Upstream

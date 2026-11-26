@@ -271,9 +271,10 @@ fi
 showing_missing=""
 for needle in \
   '## Showing Your Human Partner' \
-  'run its `scripts/show file <path>` or `scripts/show diff <git diff arguments>`, without asking first.' \
-  'Write it before any selection widget about it, because a link inside the widget cannot be clicked.' \
-  "When a selection widget asks about a diff, its question carries the stat's summary line, a sentence on what changed and the viewer's name instead: tool output reaches your human partner collapsed, if at all, and the widget is read in full."; do
+  'run its `scripts/show file <path>`, without asking first.' \
+  'written before any selection widget about it, because a link inside the widget cannot be clicked.' \
+  'A long diff never goes into the message whole.' \
+  'When a selection widget asks about a diff, its question carries the summary, that sentence and the paths instead: tool output reaches your human partner collapsed, if at all, and the widget is read in full.'; do
   if ! grep -qF -- "$needle" "$SKILL_MD"; then
     showing_missing="$showing_missing [$needle]"
   fi

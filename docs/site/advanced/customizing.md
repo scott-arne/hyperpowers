@@ -1,6 +1,6 @@
 ---
 sources: skills/writing-skills CLAUDE.md docs/testing.md
-source-digest: 5db5d7a56dc0
+source-digest: df961d79de98
 ---
 # Customizing skills in your own fork
 

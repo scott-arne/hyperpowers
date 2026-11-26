@@ -1,6 +1,6 @@
 # A diff longer than 40 lines opens in a viewer and the chat carries its stat
 
-- Status: accepted
+- Status: superseded by docs/hyperpowers/decisions/2026-11-25-a-diff-longer-than-40-lines-is-reported-not-opened-show-diff.md
 - Spec: docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md (decision 5)
 - Recorded: 2026-11-25; notes from the branch diff by a subagent at finish; plan docs/hyperpowers/plans/2026-11-19-usability-asking-showing-finishing.md removed at finish
 

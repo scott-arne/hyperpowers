@@ -1,5 +1,7 @@
 # Reporting a Diff Instead of Opening One: Design
 
+**Outcome:** implemented 2026-11-25; 5 decisions under docs/hyperpowers/decisions/.
+
 Date: 2026-11-25. Status: draft for review. One correction to the showing
 rules the 2026-11-19 usability work shipped.
 

@@ -1,6 +1,6 @@
 # Records are mandatory for a branch that has a spec, and the compiler is the only writer
 
-- Status: accepted
+- Status: superseded by docs/hyperpowers/decisions/2026-11-25-the-repository-s-own-rule-changes-with-the-skills.md
 - Spec: docs/hyperpowers/specs/2026-10-21-decision-records-design.md (decision 10)
 - Recorded: 2026-10-22; notes from the branch diff by a subagent at finish; plan docs/hyperpowers/plans/2026-10-21-decision-records.md removed at finish
 

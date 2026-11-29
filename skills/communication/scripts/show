@@ -8,13 +8,17 @@
 #
 # A diff of 40 lines or fewer prints viewer=inline and the diff, which goes in
 # the message. A longer one opens nothing on its own: it prints viewer=files,
-# a stat= line with git's summary, and one path= line per changed file, and
-# the message carries those paths for your human partner to open in their own
-# editor. The one exception is a git difftool your human partner configured
-# themselves (diff.tool): it runs, and the first line is viewer=difftool with
-# the same stat= and path= lines. A terminal tool such as vimdiff would draw
-# nowhere they are looking, so it is skipped, and a diff with an unresolved
-# merge conflict has no single old and new side, so no difftool runs for it.
+# a stat= line with git's summary, one path= line per changed file that is
+# there to open, and one deleted= line per file the diff removes, and the
+# message carries those paths for your human partner to open in their own
+# editor. A name holding a newline is C-quoted, as git quotes it, so one path
+# is always one line. The one exception to opening nothing is a git difftool
+# your human partner configured themselves (diff.tool): it runs, and the first
+# line is viewer=difftool with the same stat=, path= and deleted= lines, which
+# are taken before it runs so that a tool held open over a changing tree
+# cannot shift them. A terminal tool such as vimdiff would draw nowhere they
+# are looking, so it is skipped, and a diff with an unresolved merge conflict
+# has no single old and new side, so no difftool runs for it.
 # The full diff never goes in the message for a long diff; the paths do.
 #
 # file prints viewer=companion url=<url>, or viewer=none (exit 3) when no
@@ -139,8 +143,22 @@ difftool() {
   git difftool --dir-diff --no-prompt --trust-exit-code "$@" </dev/null >/dev/null 2>&1
 }
 
+# emit <field> <path>: one <field>=<path> line. git allows a newline or a
+# carriage return in a name, which would split the line and give the caller
+# two paths where there is one, so such a name is C-quoted the way git's own
+# unquoted output quotes it.
+emit() {
+  local p=$2
+  case "$p" in
+    *$'\n'*|*$'\r'*)
+      p=${p//\\/\\\\}; p=${p//\"/\\\"}; p=${p//$'\n'/\\n}; p=${p//$'\r'/\\r}
+      printf '%s="%s"\n' "$1" "$p" ;;
+    *) printf '%s=%s\n' "$1" "$p" ;;
+  esac
+}
+
 cmd_diff() {
-  local out n rc conflicts shortstat p
+  local out names n rc conflicts shortstat s p d
   check_args "$@" || exit 2
   out=$(mktemp "${TMPDIR:-/tmp}/show-diff.XXXXXX") || exit 1
   TMPS+=("$out")
@@ -148,21 +166,40 @@ cmd_diff() {
   [ "$rc" -eq 0 ] || exit 1
   n=$(wc -l < "$out" | tr -d ' ')
   if [ "$n" -le "$INLINE_MAX" ]; then echo "viewer=inline"; cat "$out"; exit 0; fi
+  # The summary and the names are taken here, before any difftool runs. A
+  # difftool that waits for its window holds the call for as long as it is
+  # open, and the tree can change while it is (from that very window), so
+  # reading them afterwards would report a diff nobody was shown. A failing
+  # query is a git failure, not a report with the summary or the paths
+  # silently missing.
+  shortstat=$(git diff --shortstat -M "$@") || exit 1
+  names=$(mktemp "${TMPDIR:-/tmp}/show-names.XXXXXX") || exit 1
+  TMPS+=("$names")
+  git diff --name-status -z -M "$@" > "$names" || exit 1
   # An unmerged path has no single old and new side, so a difftool has
   # nothing to compare; the paths are reported as for any other long diff.
   conflicts=$(git diff --name-only --diff-filter=U "$@") || exit 1
   if [ -z "$conflicts" ] && difftool "$@"; then echo "viewer=difftool"; else echo "viewer=files"; fi
-  shortstat=$(git diff --shortstat -M "$@" 2>/dev/null) || shortstat=""
   # Leading spaces are git's; the caller puts this line in a message.
   shortstat=${shortstat#"${shortstat%%[![:space:]]*}"}
   [ -z "$shortstat" ] || echo "stat=$shortstat"
-  # An unmerged path appears once per stage pair, so each path prints once.
-  local seen="|"
-  while IFS= read -r -d '' p; do
-    case "$seen" in *"|$p|"*) continue ;; esac
-    seen="$seen$p|"
-    echo "path=$p"
-  done < <(git diff --name-only -z -M "$@")
+  # A path line is something to open, so a file the diff removes is reported
+  # as deleted= instead. An unmerged path appears once per stage pair, and a
+  # name can hold any byte but NUL, so each list is deduplicated by comparing
+  # whole names rather than against a delimited string.
+  local -a seen=() gone=()
+  while IFS= read -r -d '' s; do
+    IFS= read -r -d '' p || break
+    # A rename or a copy carries the old name and then the new one.
+    case "$s" in R*|C*) IFS= read -r -d '' p || break ;; esac
+    for d in ${seen[@]+"${seen[@]}"}; do [ "$d" = "$p" ] && continue 2; done
+    seen+=("$p")
+    case "$s" in
+      D*) gone+=("$p") ;;
+      *) emit path "$p" ;;
+    esac
+  done < "$names"
+  for d in ${gone[@]+"${gone[@]}"}; do emit deleted "$d"; done
   exit 0
 }
 

@@ -266,7 +266,8 @@ shown.
 The records question in the options widget carries `show`'s `stat=` summary
 line (`<N> files changed, <N> insertions(+), <N> deletions(-)`), a sentence on
 which records, index and plan changes the diff holds, and every `path=` line
-as a path of its own.
+as a path of its own. The plan's removal comes back as a `deleted=` line
+rather than a path: name it as the plan this commit deletes.
 Your human partner sees a tool's output collapsed, if at all, and reads the
 widget in full, so a stat left in the tool result has not been shown.
 On `viewer=inline` the diff was 40 lines or fewer, and chat text sent before

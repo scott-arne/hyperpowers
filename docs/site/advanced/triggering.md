@@ -1,6 +1,6 @@
 ---
 sources: skills/using-hyperpowers hooks .opencode/plugins .pi/extensions .kimi-plugin/plugin.json skills/writing-skills/SKILL.md .cursor-plugin/plugin.json .codex-plugin/plugin.json scripts/claude-skill-root.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md README.md tests/antigravity/test-antigravity-tools.sh RELEASE-NOTES.md docs/porting-to-a-new-harness.md docs/README.kimi.md
-source-digest: 2611f64bb60e
+source-digest: 84568a281ce8
 ---
 # How skills trigger
 
@@ -56,7 +56,7 @@ Your own instructions come before all of it. The bootstrap says that instruction
 
 ## Asking and showing
 
-The bootstrap also carries the communication skill's asking and showing rules in short form, because a choice or a diff can come up in any session, before any skill has loaded. When you have a choice to make, the agent asks with the harness's selection widget (AskUserQuestion in Claude Code, a numbered list only where there is none), puts the context in the question itself, gives each option what it buys and what it costs, and lists its recommended option first with the reason. When you should look at an image or a rendered page, it runs the communication skill's `scripts/show file` without asking first and says in chat what you are looking at, with the URL as a link. A diff goes through `scripts/show diff`, which opens nothing: the chat text carries its stat summary and the changed paths, and so does any widget question about that diff. The detail stays in {doc}`../skills/communication`. {source}`scripts/claude-skill-root.md` carries the same two paragraphs for the Claude Desktop and claude.ai bundle, pointing at the communication skill's file in that bundle.
+The bootstrap also carries the communication skill's asking and showing rules in short form, because a choice or a diff can come up in any session, before any skill has loaded. When you have a choice to make, the agent asks with the harness's selection widget (AskUserQuestion in Claude Code, a numbered list only where there is none), puts the context in the question itself, gives each option what it buys and what it costs, and lists its recommended option first with the reason. When you should look at an image or a rendered page, it runs the communication skill's `scripts/show file` without asking first and says in chat what you are looking at, with the URL as a link. A diff goes through `scripts/show diff`, which opens nothing on its own: the chat text carries its stat summary, the changed paths, and any file the change removes named as deleted, and so does any widget question about that diff. The detail stays in {doc}`../skills/communication`. {source}`scripts/claude-skill-root.md` carries the same two paragraphs for the Claude Desktop and claude.ai bundle, pointing at the communication skill's file in that bundle.
 
 ## After compaction
 

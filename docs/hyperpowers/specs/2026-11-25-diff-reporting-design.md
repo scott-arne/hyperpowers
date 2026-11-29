@@ -2,8 +2,8 @@
 
 **Outcome:** implemented 2026-11-25; 5 decisions under docs/hyperpowers/decisions/.
 
-Date: 2026-11-25. Status: draft for review. One correction to the showing
-rules the 2026-11-19 usability work shipped.
+Date: 2026-11-25. One correction to the showing rules the 2026-11-19 usability
+work shipped.
 
 ## Problem
 
@@ -86,6 +86,10 @@ editor shows the diff in its own view.
    partner, 2026-11-25.
 
 ## What changes
+
+These are the implementation surfaces. The decision records the Outcome line
+declares are written by `decisions-compile` at finish, not by hand, and are not
+listed here.
 
 - `skills/communication/scripts/show`: `cmd_diff` reports instead of opening;
   `sides`, `materialize`, `put`, `is_binary`, `plain_path`, `editor`,

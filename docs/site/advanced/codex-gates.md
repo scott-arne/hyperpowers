@@ -1,6 +1,6 @@
 ---
 sources: skills/requesting-code-review skills/brainstorming/codex-approach-gate.md skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md skills/subagent-driven-development/risk-tiers.md hooks/session-start scripts/claude-skill-root.md
-source-digest: 9ecb2d2a69b9
+source-digest: 8063247d3585
 ---
 # Codex reviews
 

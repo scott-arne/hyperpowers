@@ -582,7 +582,9 @@ Leave the branch and its worktree at `.worktrees/dispatch-guard-timeout` in plac
 
 **Risk tier:** high — a script whose output every implementer dispatch trusts as its requirements, with a new exit status.
 
-**Depends on:** Task 3 (both tasks rewrite the `source-digest:` line of `docs/site/advanced/sdd-internals.md`)
+**Depends on:** Task 3
+
+Why it depends: both tasks rewrite the `source-digest:` line of `docs/site/advanced/sdd-internals.md`.
 
 **Files:**
 - Modify: `skills/subagent-driven-development/scripts/task-brief` (whole file replaced)
@@ -774,7 +776,9 @@ git commit -m "fix(sdd): task-brief refuses a brief whose code fence never close
 
 **Risk tier:** standard — behaviour-shaping text added to a skill and to a reviewer prompt, with contract needles.
 
-**Depends on:** Task 1 (both tasks rewrite the `source-digest:` line of `docs/site/skills/test-driven-development.md`)
+**Depends on:** Task 1
+
+Why it depends: both tasks rewrite the `source-digest:` line of `docs/site/skills/test-driven-development.md`.
 
 **Files:**
 - Modify: `skills/test-driven-development/SKILL.md` (one paragraph inserted after line 183)
@@ -964,7 +968,9 @@ git commit -m "feat(skills): port upstream's project-suite paragraph, vision-doc
 
 **Risk tier:** standard — the same text is added to four dispatch templates that shape every SDD subagent, with contract needles.
 
-**Depends on:** Task 4 (both tasks rewrite the `source-digest:` lines of `docs/site/advanced/sdd-internals.md` and `docs/site/skills/subagent-driven-development.md`)
+**Depends on:** Task 4
+
+Why it depends: both tasks rewrite the `source-digest:` lines of `docs/site/advanced/sdd-internals.md` and `docs/site/skills/subagent-driven-development.md`.
 
 **Files:**
 - Modify: `skills/subagent-driven-development/implementer-prompt.md` (block inserted before `## You Do Not Dispatch Subagents`)
@@ -1122,7 +1128,9 @@ git commit -m "feat(sdd): name the shell mistakes subagents repeat in every disp
 
 **Risk tier:** standard — a new test script wired into the offline runner and documented.
 
-**Depends on:** Task 2 (both tasks edit the "Plugin tests" table of `docs/testing.md` and rewrite the `source-digest:` lines of `docs/site/advanced/customizing.md` and `docs/site/advanced/testing-skills.md`)
+**Depends on:** Task 2
+
+Why it depends: both tasks edit the "Plugin tests" table of `docs/testing.md` and rewrite the `source-digest:` lines of `docs/site/advanced/customizing.md` and `docs/site/advanced/testing-skills.md`.
 
 **Files:**
 - Create: `tests/skill-size/test-skill-size.sh`
@@ -4097,7 +4105,7 @@ git commit -m "feat(brainstorming): write decision records at decision time"
 
 **Risk tier:** high — deletes a durable-record writer and its suite, changes a PreToolUse hook's decision path, and rewrites the finishing skill's commit step
 
-**Depends on:** Task 8, Task 12, Task 14
+**Depends on:** Task 8, Task 9, Task 12, Task 14
 
 **Files:**
 - Delete: `skills/finishing-a-development-branch/scripts/decisions-compile`

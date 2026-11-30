@@ -71,7 +71,7 @@ if [ -n "${CHANGELOG_VERSION_ROOT:-}" ]; then
   exit $?
 fi
 
-TEST_ROOT="$(mktemp -d)"
+TEST_ROOT="$(mktemp -d)" || { echo "mktemp failed" >&2; exit 1; }
 cleanup() { rm -rf "${TEST_ROOT:?}"; }
 trap cleanup EXIT
 

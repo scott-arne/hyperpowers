@@ -1,6 +1,6 @@
 ---
 sources: skills/systematic-debugging skills/using-hyperpowers/SKILL.md
-source-digest: edd4f25e4e1f
+source-digest: 543c0320bc30
 ---
 # systematic-debugging
 

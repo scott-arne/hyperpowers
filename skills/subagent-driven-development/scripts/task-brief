@@ -7,6 +7,9 @@
 # Default OUTFILE: <sdd-dir PLAN_FILE>/task-<N>-brief.md — unique per plan,
 # so concurrent sessions cannot collide. The scratch dir comes from the
 # sdd-dir helper (off any protected path); see that script for why.
+#
+# exit: 0 brief written | 2 usage or no plan file | 3 task not found |
+#       4 a code fence that never closes hides the end of the task
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -29,13 +32,36 @@ else
   out="$dir/task-${n}-brief.md"
 fi
 
-awk -v n="$n" '
-  /^```/ { infence = !infence }
+# A fence that never closes hides every Task heading after it. When it hides
+# one while the requested task is being captured, the task's end cannot be
+# found and the brief would run on through every later task: refuse (exit 4)
+# rather than hand an implementer several tasks as its requirements. When it
+# hides the requested heading itself, say so before the not-found error. A
+# stray fence that hides no Task heading leaves the brief complete, so the
+# brief is written with a warning. The plan path goes through ENVIRON, not
+# -v, which would rewrite a backslash in it.
+rc=0
+TASK_BRIEF_PLAN="$plan" awk -v n="$n" '
+  /^```/ { infence = !infence; if (infence) { fence_line = NR; hidden = 0 } }
+  infence && /^#+[ \t]+Task[ \t]+[0-9]+/ { hidden = 1 }
   !infence && /^#+[ \t]+Task[ \t]+[0-9]+/ {
     intask = ($0 ~ ("^#+[ \t]+Task[ \t]+" n "([^0-9]|$)"))
   }
-  intask { print }
-' "$plan" > "$out"
+  intask { print; found = 1 }
+  END {
+    where = "the code fence opened at line " fence_line " of " ENVIRON["TASK_BRIEF_PLAN"] " never closes"
+    if (infence && hidden && (intask || !found)) {
+      print "task-brief: " where ", so no Task heading after it can be seen; close that fence in the plan and rerun" | "cat >&2"
+      if (intask) exit 4
+    } else if (infence && intask) {
+      print "task-brief: warning: " where "; it hides no Task heading, so this brief is complete" | "cat >&2"
+    }
+  }
+' "$plan" > "$out" || rc=$?
+if [ "$rc" -ne 0 ]; then
+  rm -f "${out:?}"
+  exit "$rc"
+fi
 
 if [ ! -s "$out" ]; then
   echo "task ${n} not found in ${plan} (no heading matching 'Task ${n}')" >&2

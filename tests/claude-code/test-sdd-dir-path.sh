@@ -130,6 +130,31 @@ else
     fail "task-brief honors an explicit OUTFILE override"
 fi
 
+# 9b. A code fence that never closes hides every Task heading after it. The
+# brief for a task that runs into one would carry every later task as well,
+# so task-brief refuses it; a fence that hides no heading only warns.
+fence_dir="$TEST_ROOT/fence"; mkdir -p "$fence_dir"
+fence_out="$TEST_ROOT/fence-brief.md"
+printf '%s\n' '# Plan' '' '### Task 1: First' '' 'BODY-1' '' '```bash' 'echo never closed' '' '### Task 2: Second' '' 'BODY-2' > "$fence_dir/unclosed.md"
+rc=0
+fence_err=$(bash "$TASK_BRIEF" "$fence_dir/unclosed.md" 1 "$fence_out" 2>&1 >/dev/null) || rc=$?
+if [ "$rc" -eq 4 ] && [ ! -e "$fence_out" ] && printf '%s' "$fence_err" | grep -q 'line 7 of .*unclosed.md never closes'; then pass "task-brief refuses a task that runs into an unclosed fence (exit 4, names the line, leaves no brief)"; else fail "task-brief refuses a task that runs into an unclosed fence (rc=$rc: $fence_err)"; fi
+rc=0
+fence_err=$(bash "$TASK_BRIEF" "$fence_dir/unclosed.md" 2 "$fence_out" 2>&1 >/dev/null) || rc=$?
+if [ "$rc" -eq 3 ] && printf '%s' "$fence_err" | grep -q 'never closes' && printf '%s' "$fence_err" | grep -q 'task 2 not found'; then pass "task-brief names the unclosed fence when it hides the requested heading (exit 3)"; else fail "task-brief names the unclosed fence when it hides the requested heading (rc=$rc: $fence_err)"; fi
+printf '%s\n' '### Task 1: First' '' 'CLEAN-MARKER' '' '### Task 2: Second' '' '```bash' 'echo never closed' '' '### Task 3: Third' > "$fence_dir/later.md"
+rc=0
+fence_err=$(bash "$TASK_BRIEF" "$fence_dir/later.md" 1 "$fence_out" 2>&1 >/dev/null) || rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$fence_err" ] && grep -q CLEAN-MARKER "$fence_out" && ! grep -q 'Task 2' "$fence_out"; then pass "an unclosed fence in a later task leaves an earlier task's brief alone"; else fail "an unclosed fence in a later task leaves an earlier task's brief alone (rc=$rc: $fence_err)"; fi
+printf '%s\n' '### Task 1: First' '' 'BODY-1' '' '### Task 2: Second' '' 'BODY-2' '' '```' > "$fence_dir/stray.md"
+rc=0
+fence_err=$(bash "$TASK_BRIEF" "$fence_dir/stray.md" 2 "$fence_out" 2>&1 >/dev/null) || rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$fence_err" | grep -q 'warning: the code fence opened at line 9 of .*stray.md never closes' && grep -q BODY-2 "$fence_out" && ! grep -q BODY-1 "$fence_out"; then pass "a stray fence that hides no Task heading briefs the task and warns"; else fail "a stray fence that hides no Task heading briefs the task and warns (rc=$rc: $fence_err)"; fi
+printf '%s\n' '### Task 1: First' '' '```bash' 'echo closed' '```' '' '### Task 2: Second' '' 'BODY-2' > "$fence_dir/closed.md"
+rc=0
+fence_err=$(bash "$TASK_BRIEF" "$fence_dir/closed.md" 1 "$fence_out" 2>&1 >/dev/null) || rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$fence_err" ] && grep -q 'echo closed' "$fence_out" && ! grep -q BODY-2 "$fence_out"; then pass "a plan whose fences all close briefs as before, with nothing on stderr"; else fail "a plan whose fences all close briefs as before (rc=$rc: $fence_err)"; fi
+
 # 10. review-package honors an explicit OUTFILE override.
 override_review="$TEST_ROOT/custom-review.diff"
 git -C "$repo_a" commit --allow-empty -m "initial commit" >/dev/null

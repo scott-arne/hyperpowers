@@ -32,7 +32,7 @@ CI. `bash tests/run-offline.sh` runs the documented offline set, one script per
 | `tests/communication/` | the communication skill's asking and showing rules and the skills that point at them (`test-communication-contract.sh`, including the move of Deciding Together from brainstorming to `asking.md`), and the `show` script: page rendering (`test-render-screen.sh`), `show file` (`test-show-file.sh`), `show diff`'s inline threshold, stat and path lines and configured-difftool case (`test-show-diff.sh`), and the forged-choice check (`test-show-forge.sh` drives headless Chrome against a real companion and prints SKIP where Chrome cannot start) | each `test-*.sh`, one per `bash` call |
 | `tests/explicit-skill-requests/` | Haiku-specific, multi-turn, and skill-name-prompted behavior (live) | `tests/explicit-skill-requests/run-all.sh` |
 | `tests/shell-lint/` | shellcheck over the repo's shell scripts | `bash tests/shell-lint/test-lint-shell.sh` |
-| `tests/docs/` | the documentation site: every skill has a page, the skills index links it, each page's `source-digest` matches its `sources`, skill pages keep the template, no dollar amounts; plus the checker's own fixture test | each `test-*.sh`, one per `bash` call |
+| `tests/docs/` | the documentation site: every skill has a page, the skills index links it, each page's `source-digest` matches its `sources`, skill pages keep the template, no dollar amounts; plus the checker's own fixture test; and the changelog check (`test-changelog-version.sh`: the newest `## X.Y.Z` heading in `CHANGELOG.md` is the version every manifest in `vrzn.toml` carries) | each `test-*.sh`, one per `bash` call |
 
 Run one suite directly:
 
@@ -89,7 +89,7 @@ uv run --python 3.13 --with-requirements docs/site/requirements.txt \
 `bash tests/docs/docs-check.sh --digest <page>` prints the digest a page's
 `source-digest:` should hold after its sources change.
 
-After a version bump, run `bash tests/docs/docs-check.sh`: `vrzn` rewrites the plugin manifests, which are sources of the using-hyperpowers and triggering pages, so their digests must be re-taken (`--digest <page>`) before the release commit.
+After a version bump, run `bash tests/docs/docs-check.sh`: `vrzn` rewrites the plugin manifests, which are sources of the using-hyperpowers and triggering pages, so their digests must be re-taken (`--digest <page>`) before the release commit. Write a release's changelog entry under a `## Unreleased` heading while the work is in flight, and rename that heading to `## X.Y.Z (YYYY-MM-DD)` in the release commit: `bash tests/docs/test-changelog-version.sh` fails while the manifests carry a version that the newest versioned heading in `CHANGELOG.md` does not.
 
 ## Skill behavior evals
 

@@ -1,6 +1,6 @@
 ---
 sources: skills/writing-skills docs/testing.md CLAUDE.md
-source-digest: df961d79de98
+source-digest: 6bc8112a44c1
 ---
 # How skills are tested
 

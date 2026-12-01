@@ -625,6 +625,49 @@ for template in "$IMPL" "$REVW" "$REREVW" "$FIXP"; do
 done
 assert_contains "$CODEREVW" 'run_in_background: false # Claude Code: dispatch in the foreground (subagent-driven-development task-loop.md "Waiting on subagents and long commands"); omit on harnesses without the flag' \
   "the code-reviewer.md dispatch block carries the foreground flag"
+# --- shell rules: one block, identical in every subagent template ---------
+# A subagent does not see session memory, so the shell mistakes subagents
+# repeat are named in the prompt it does see. The four copies must stay
+# byte-identical: each template's span from `## Shell Rules` to the next
+# heading is compared with the implementer's.
+extract_shell_rules() {
+  awk '
+    started && /^    ## / { exit }
+    $(0) == "    ## Shell Rules" { started = 1 }
+    started
+  ' "${1}"
+}
+shell_rules_scratch="$(mktemp -d)"
+extract_shell_rules "$IMPL" > "$shell_rules_scratch/implementer"
+shell_rules_words="$(wc -w < "$shell_rules_scratch/implementer" | tr -d ' ')"
+if [ "$shell_rules_words" -gt 0 ] && [ "$shell_rules_words" -lt 120 ]; then
+  pass "the shell rules block is under 120 words ($shell_rules_words)"
+else
+  fail "the shell rules block is under 120 words ($shell_rules_words)"
+fi
+for template in "$IMPL" "$REVW" "$REREVW" "$FIXP"; do
+  template_name="$(basename "$template")"
+  assert_contains "$template" 'Print no separator lines such as `echo ====`: zsh expands a word that starts with `=` and aborts the command.' \
+    "$template_name forbids echo separator lines"
+  assert_contains "$template" 'block on `wait-exit <file> --max-ms <N>`, or on `tracked-job wait <jobdir> --max-ms <N>` for a tracked job' \
+    "$template_name waits with wait-exit or tracked-job wait"
+  assert_contains "$template" 'Never `sleep N; cat`.' \
+    "$template_name forbids sleep-then-cat polling"
+  assert_contains "$template" 'Scratch files go in the plan workspace, the directory that holds [REPORT_FILE], never in the repository.' \
+    "$template_name puts scratch in the plan workspace"
+  assert_contains "$template" '`rm` on a path built from a variable uses `"${VAR:?}"`' \
+    "$template_name guards rm on a variable path"
+  assert_contains "$template" "Load a deferred tool's schema before you call it." \
+    "$template_name loads a deferred tool's schema first"
+  extract_shell_rules "$template" > "$shell_rules_scratch/copy"
+  if [ -s "$shell_rules_scratch/copy" ] && diff -u "$shell_rules_scratch/implementer" "$shell_rules_scratch/copy" >/dev/null 2>&1; then
+    pass "$template_name carries the shell rules block byte-identical to the implementer's"
+  else
+    fail "$template_name carries the shell rules block byte-identical to the implementer's"
+  fi
+done
+rm -rf "${shell_rules_scratch:?}"
+
 assert_contains "$SDD_TASK_LOOP" "capped at the harness's maximum background lifetime (7200000 ms on Claude Code)" \
   "the watch budget is capped at the background lifetime"
 assert_contains "$SDD_RATIONALIZATIONS" "I've said what's next; I'll pick it up on the next turn" \

@@ -57,6 +57,20 @@ Subagent (general-purpose):
     temporary directory (e.g. `git worktree add /tmp/review-[SHA] [SHA]`) —
     never move HEAD on this checkout.
 
+    ## Shell Rules
+
+    - Print no separator lines such as `echo ====`: zsh expands a word that
+      starts with `=` and aborts the command. Use `echo "--- <label>"`.
+    - To wait on a long command, have it write its exit status to a file and
+      block on `wait-exit <file> --max-ms <N>`, or on
+      `tracked-job wait <jobdir> --max-ms <N>` for a tracked job (both under
+      this plugin's `skills/*/scripts/`). Never `sleep N; cat`.
+    - Scratch files go in the plan workspace, the directory that holds
+      [REPORT_FILE], never in the repository.
+    - `rm` on a path built from a variable uses `"${VAR:?}"`, so an empty
+      variable stops the command.
+    - Load a deferred tool's schema before you call it.
+
     ## You Do Not Dispatch Subagents
 
     Do all of this review yourself. Never spawn a subagent to review part

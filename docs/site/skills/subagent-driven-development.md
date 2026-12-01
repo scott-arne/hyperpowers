@@ -1,6 +1,6 @@
 ---
 sources: skills/subagent-driven-development hooks/sdd-stop-guard hooks/lib/stop-guard.mjs skills/writing-plans/SKILL.md skills/finishing-a-development-branch/settle-open-items.md docs/hyperpowers/specs/2026-10-20-portable-sdd-dossiers-design.md docs/hyperpowers/specs/2026-08-09-risk-tiering-prompt-hygiene-design.md hooks/sdd-dispatch-guard hooks/lib/dispatch-guard.mjs
-source-digest: 0c3ac56f4a83
+source-digest: 479edffcd243
 ---
 # subagent-driven-development
 
@@ -90,7 +90,7 @@ If you want one agent to do the work in your session, say "execute inline" and t
 ## Under the hood
 
 - {source}`skills/subagent-driven-development/SKILL.md` is the controller: the process outline, the step table a resumed session reads, and the rules that hold in every step. {source}`skills/subagent-driven-development/setup.md`, {source}`skills/subagent-driven-development/task-loop.md`, {source}`skills/subagent-driven-development/review-and-complete.md`, {source}`skills/subagent-driven-development/fix-loop.md`, {source}`skills/subagent-driven-development/final-and-finish.md`, and {source}`skills/subagent-driven-development/checkpoint.md` hold the setup, the task loop, the task review and completion, the fix loop, the final review and finish, and the checkpoint steps.
-- {source}`skills/subagent-driven-development/implementer-prompt.md`, {source}`skills/subagent-driven-development/task-reviewer-prompt.md`, {source}`skills/subagent-driven-development/re-review-prompt.md`, and {source}`skills/subagent-driven-development/fix-subagent-prompt.md` are the dispatch templates.
+- {source}`skills/subagent-driven-development/implementer-prompt.md`, {source}`skills/subagent-driven-development/task-reviewer-prompt.md`, {source}`skills/subagent-driven-development/re-review-prompt.md`, and {source}`skills/subagent-driven-development/fix-subagent-prompt.md` are the dispatch templates. Each carries the same short Shell Rules block, which names the shell mistakes subagents repeat: `echo ====` separator lines, polling with `sleep`, scratch files outside the plan workspace, `rm` on an unguarded variable path, and calling a deferred tool before loading its schema.
 - {source}`skills/subagent-driven-development/risk-tiers.md` has the escalation triggers and the ledger line shapes.
 - {source}`skills/subagent-driven-development/model-selection.md` is the per-role model guidance.
 - {source}`skills/subagent-driven-development/common-rationalizations.md` lists the shortcuts that show up mid-run and why they fail.

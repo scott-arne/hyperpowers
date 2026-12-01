@@ -65,3 +65,81 @@ Source: [docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-de
 The final review's fix wave (3203d902..9517c6ff) changed skill text after the last live campaign. Re-run sdd-final-settles-open-items, sdd-checkpoint-amends-and-continues and show-screenshot-companion at the final head, 10 treatment sessions each, against the bars of decision 11, before the next release, alongside the b1 attribution run above.
 
 Source: [docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md](docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md), docs/hyperpowers/plans/2026-11-19-usability-asking-showing-finishing.md (final review, Codex final gate)
+
+# 2026-12-01: Changelog check reads one vrzn.toml form
+
+`tests/docs/test-changelog-version.sh` finds the manifests through `file = "..."` lines only; another TOML form for the same key (single quotes, a trailing comment) would be read as no file and fail the check.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 2)
+
+# 2026-12-01: Skill-size exception list can grow back
+
+`tests/skill-size/test-skill-size.sh` fails a listed skill that drops under 20,000 bytes, but nothing stops a new name being added to the exception list instead of shrinking the skill.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 7)
+
+# 2026-12-01: run-quick log directory removal is untested
+
+`tests/run-quick.sh` removes the log directory it made itself after an all-pass run; no case in `tests/run-quick/test-run-quick-run.sh` checks that it does.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 11)
+
+# 2026-12-01: Duplicate quick-map rules have no comment
+
+`tests/quick-map.tsv` carries two pairs of rules for the same paths (the `.codex-plugin/*` and `package.json` lines); rules union, so it is harmless, but no comment says the duplication is deliberate.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 11)
+
+# 2026-12-01: Stale suite log in a reused run-quick OUT
+
+When `tests/run-quick.sh` is pointed at an output directory a previous run used, a suite that is not selected this time leaves its old `<suite>.log` beside the new records.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 11)
+
+# 2026-12-01: RUN_QUICK_JOBS=00 passes the check
+
+`tests/run-quick.sh` accepts `RUN_QUICK_JOBS=00` as a job count; the check should reject zero written with leading zeros.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 11)
+
+# 2026-12-01: Full suite runs twice when run-quick falls back
+
+When `bash tests/run-quick.sh --list` selects `tests/run-offline.sh` (a path no map rule covers), an implementer following the SDD templates runs the full suite per task and the controller runs it again at finish. Plan B rewrites the SDD process.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 12)
+
+# 2026-12-01: Full suite line is not a resume guard
+
+A resumed SDD Final Review does not check for an existing `Full suite: green at <HEAD sha>` ledger line and can run the full suite again. Plan B rewrites the SDD process.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 12)
+
+# 2026-12-01: docs-check --refresh drops a page's file mode
+
+`tests/docs/docs-check.sh --refresh` writes a temporary file and moves it over the page, so the page takes the default mode instead of its own. Site pages are 644, so it is cosmetic today.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 13)
+
+# 2026-12-01: The --refresh fixture can mask a failed refresh
+
+The `--refresh` case in `tests/docs/test-docs-check.sh` does not fail on a non-zero refresh exit and does not prove every stale page in the fixture was rewritten.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 13)
+
+# 2026-12-01: Record layout is not spelled out in brainstorming
+
+Brainstorming's record instruction says a title and one paragraph but does not state the `# <title>` line, blank line, paragraph layout the eleven records follow.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (Task 14)
+
+# 2026-12-01: task-loop does not point task-brief exit 4 at amend
+
+`task-brief` now exits 4 on an unclosed code fence and tells the caller to fix the plan; under SDD fixing the plan means `sdd-state amend`, and `task-loop.md` does not say so. Plan B rewrites `sdd-state`.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (final review, Minor 5)
+
+# 2026-12-01: Full suite runs in the sandboxed background
+
+SDD's final review runs the full suite through the tracked background option, which is sandboxed on this host, while `docs/testing.md` says the brainstorm-server suite needs an unsandboxed shell; an environment failure can then start a fix round. Plan B rewrites the SDD process.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (final review, Minor 6)

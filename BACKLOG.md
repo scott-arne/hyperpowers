@@ -30,10 +30,6 @@ Now when the user is posed a question when using hyperpowers in Zed, it looks as
 
 Status (2026-11-16): closed, not a hyperpowers problem. Investigated with Fable 5.2: Zed's dot does not signal a question to the user; it means something else. Next steps are outside this repo: update Zed, and file an issue with the Zed developers.
 
-# Decision records say "by a subagent" (2026-11-19)
-
-Every record that `decisions-compile` writes ends its Recorded line with "notes from the branch diff by a subagent at finish" (`skills/finishing-a-development-branch/scripts/decisions-compile`, line 424). I don't allow committed files to say or imply that AI wrote them, so on every finish I strip "by a subagent" from each record by hand before the records commit. Please change the phrase to something neutral, such as "notes from the branch diff at finish", or make the provenance phrase configurable so a project can leave it out. `tests/claude-code/test-decisions-compile.sh` checks the current wording and would change with it.
-
 # 2026-11-24: Attribute the b1 router sentinel drop
 
 The brainstorming-router-escalates-b1-userid-param sentinel read 3/20 against a control of 9/20 in the usability plan's Stage 3 (bar 9; Stage 1 had passed 8/10 against 7/10). Every failure took the bounded path after the grader picked the agent's recommended option, and the control is also below its record of 13/20. Run b1 on the Stage 1 treatment head (`62954a1b`) under Claude Code 2.1.331: near 3/20 points to the asking rules plus the CLI version, near 9/20 to the Stage 2 or Stage 3 text. Due before the next release.
@@ -52,9 +48,9 @@ Six gaps, none a known bug: tests/communication/test-show-forge.sh has a narrow 
 
 Source: [docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md](docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md), docs/hyperpowers/plans/2026-11-19-usability-asking-showing-finishing.md (Tasks 6, 7, 10, 13)
 
-# 2026-11-24: show and finishing edge cases needing a probe
+# 2026-11-24: show edge case needing a probe
 
-With `diff.tool` set, `skills/communication/scripts/show` runs `git difftool --dir-diff` before its `plain_path` check, so a crafted tree with `..` paths reaches difftool; a probe hung in difftool for over five minutes and the case is unverified. In finishing-a-development-branch, the skip-records path runs the chosen branch option before the show-companion cleanup paragraph; the daily sweep removes the leftover screen.
+With `diff.tool` set, `skills/communication/scripts/show` runs `git difftool --dir-diff` before its `plain_path` check, so a crafted tree with `..` paths reaches difftool; a probe hung in difftool for over five minutes and the case is unverified.
 
 Source: [docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md](docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md), docs/hyperpowers/plans/2026-11-19-usability-asking-showing-finishing.md (Tasks 7, 8)
 
@@ -66,6 +62,6 @@ Source: [docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-de
 
 # 2026-11-24: Re-measure the usability fix wave at the final head
 
-The final review's fix wave (3203d902..9517c6ff) changed skill text after the last live campaign. Re-run sdd-final-settles-open-items, sdd-checkpoint-amends-and-continues, show-screenshot-companion and finish-records-diff-viewer at the final head, 10 treatment sessions each, against the bars of decision 11, before the next release, alongside the b1 attribution run above.
+The final review's fix wave (3203d902..9517c6ff) changed skill text after the last live campaign. Re-run sdd-final-settles-open-items, sdd-checkpoint-amends-and-continues and show-screenshot-companion at the final head, 10 treatment sessions each, against the bars of decision 11, before the next release, alongside the b1 attribution run above.
 
 Source: [docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md](docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md), docs/hyperpowers/plans/2026-11-19-usability-asking-showing-finishing.md (final review, Codex final gate)

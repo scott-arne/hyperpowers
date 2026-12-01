@@ -1,6 +1,6 @@
 ---
 sources: skills/using-git-worktrees skills/executing-plans/SKILL.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md skills/writing-plans/SKILL.md skills/finishing-a-development-branch/SKILL.md
-source-digest: bcd3fd24142e
+source-digest: 96ca9cfeed1a
 ---
 # using-git-worktrees
 

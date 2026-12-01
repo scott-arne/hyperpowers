@@ -2,6 +2,24 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## Unreleased
+
+An audit of this repository's own workflow since 6.15.0 found it correct and slow. This release is the first of three under `docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md`: corrections, a quick test set, and a smaller decision-record practice.
+
+- **A decision record is written when the decision is made, and only when it earns one.** Brainstorming writes a record for a decision that is hard to reverse, surprising without context and the result of a real trade-off: a title and one paragraph in `docs/hyperpowers/decisions/YYYY-MM-DD-<slug>.md`, committed with the spec. The session that reverses a decision deletes its record. Brainstorming reads the directory before designing; there is no index file.
+- **The decision compiler is removed.** `decisions-compile`, its suite, the extractor's prompt template, finishing's records step with its proposal questions, SDD's decisions listing and extractor dispatch, and the dispatch guard's exemption for the extractor are gone. The spec's `## Decisions` list stays as the spec's own, and no Outcome line is written into a spec.
+- **Finishing removes the plan in a commit of its own.** Once the full suite is green, Step 1 removes the plan file with `git rm` and commits `docs: remove finished plan <name>` before the menu. It never forces the removal.
+- **The existing records were pruned once.** Each was classified against the three tests; those that pass were rewritten as one paragraph, and the rest were deleted with the generated index. Git history keeps them.
+- **A quick test set.** `tests/run-quick.sh` runs shell lint, frontmatter, packaging and the size test, plus the suites `tests/quick-map.tsv` selects for the changed paths, in parallel, with one pass or fail line per suite. Any doubt (an unmatched path, a map line that does not parse, a suite that is not a file, a range git cannot resolve) runs the full offline set. SDD's implementer and reviewer templates name it as the per-task check, and the full offline suite runs once, at finish, through `tracked-job`.
+- **A stale site digest warns until release.** `docs-check` reports a stale `source-digest:` as a warning in ordinary runs and fails on it with `--release`; the release step refreshes every digest. Re-reading a page when its sources change is still the rule.
+- **A size test for skills.** `tests/skill-size/test-skill-size.sh` fails any `SKILL.md` of 20,000 bytes or more, the length Claude Code re-attaches after a compaction. Finishing, writing-skills and brainstorming are listed exceptions, and an exception that drops under the limit fails until it is taken off the list.
+- **Shell rules in the subagent prompt templates.** The implementer, reviewer and fix templates carry one short block for mistakes subagents repeat: no `echo ====` separators, wait with `wait-exit` or `tracked-job wait`, scratch files go in the plan workspace, `rm` on a variable path uses `"${VAR:?}"`, and a deferred tool's schema is loaded before the tool is called.
+- **`task-brief` refuses a brief whose code fence never closes.** Ported from upstream Superpowers 7.0.2.
+- **Upstream text.** test-driven-development gains the paragraph that the project's suite defines green, with one added clause for a project that names a quick check for a task; the code-reviewer prompt gains "The spec is a vision document" and the "Declined to judge" list. Both from upstream Superpowers 7.0.2. This fork adds that the caller rules on each item of that list, in requesting-code-review step 3 and in SDD's final review, which records each ruling in the ledger.
+- **The debugging example no longer prints a secret's value.** systematic-debugging's diagnostic example reports whether the variable is set, as upstream's corrected example does.
+- **The dispatch guard's hook timeout is 30 seconds.** It was 10.
+- **The changelog is checked against the version.** A check under `tests/docs` fails when the newest version heading in this file differs from the version `vrzn` manages; 6.20.0 was tagged without an entry, which is now added below.
+
 ## 6.20.0 (2026-11-26)
 
 This entry was written on 2026-11-30. 6.20.0 was tagged without one.

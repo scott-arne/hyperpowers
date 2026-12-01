@@ -1,6 +1,6 @@
 ---
 sources: skills/finishing-a-development-branch skills/requesting-code-review/scripts/codex-review-dir skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md skills/executing-plans/SKILL.md skills/using-git-worktrees/SKILL.md skills/communication/showing.md docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md
-source-digest: c74c2fdb2c16
+source-digest: 929154f9c994
 ---
 # finishing-a-development-branch
 

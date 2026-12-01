@@ -2,7 +2,7 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
-## Unreleased
+## 6.21.0 (2026-12-01)
 
 An audit of this repository's own workflow since 6.15.0 found it correct and slow. This release is the first of three under `docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md`: corrections, a quick test set, and a smaller decision-record practice.
 

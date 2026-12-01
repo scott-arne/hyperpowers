@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# Proves the execution mode of tests/run-quick.sh: the selected suites run in
+# parallel, each gets one PASS or FAIL line, a failure keeps its log and names
+# the log directory, and the exit status is non-zero when any suite failed.
+# The suites are stubs in a fixture repository; nothing of this repository's
+# own suites is run.
+#
+# Fixture files are written with printf (heredocs under tests/ can deadlock
+# on small macOS pipes).
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+QUICK="$REPO_ROOT/tests/run-quick.sh"
+
+failures=0
+TEST_ROOT=$(mktemp -d) || { echo "mktemp failed" >&2; exit 1; }
+[ -n "$TEST_ROOT" ] && [ -d "$TEST_ROOT" ] || { echo "no temporary directory" >&2; exit 1; }
+TEST_ROOT=$(cd "$TEST_ROOT" && pwd -P) || exit 1
+case "$TEST_ROOT" in "" | / | "$REPO_ROOT" | "$REPO_ROOT"/*) echo "refusing temporary root $TEST_ROOT" >&2; exit 1 ;; esac
+cleanup() {
+  case "$TEST_ROOT" in "" | / | "$REPO_ROOT" | "$REPO_ROOT"/*) return ;; esac
+  rm -rf "$TEST_ROOT"
+}
+trap cleanup EXIT
+
+# A caller's log directory or job count must not reach the runs below.
+unset OUT RUN_QUICK_JOBS
+
+pass() { echo "  [PASS] ${1}"; }
+fail() { echo "  [FAIL] ${1}"; failures=$((failures + 1)); }
+
+ALWAYS="tests/shell-lint/test-lint-shell.sh tests/packaging/test-skill-frontmatter.sh tests/packaging/test-package-skill.sh tests/packaging/test-no-orphan-skill-files.sh tests/skill-size/test-skill-size.sh"
+
+# make_fixture NAME: print the path of a fresh repository on branch main whose
+# always-run suites pass, with these suites and one rule for each:
+#   src/ok.txt    -> tests/ok.sh       passes
+#   src/bad.txt   -> tests/bad.sh      prints "boom" and exits 3
+#   src/node.txt  -> tests/node.mjs    passes under node
+#   src/npm.txt   -> pkg/package.json  `npm test` passes
+#   src/pair.txt  -> tests/left.sh tests/right.sh, which pass only when both
+#                    are running at the same time
+#   src/none.txt  -> no rule, so the full set
+# and a tests/run-offline.sh that prints "stub offline set ran" and exits 7.
+make_fixture() {
+  local dir="$TEST_ROOT/${1}" suite name
+  mkdir -p "$dir/src" "$dir/tests" "$dir/pkg"
+  for suite in $ALWAYS tests/ok.sh; do
+    mkdir -p "$dir/$(dirname "$suite")"
+    printf '%s\n' '#!/usr/bin/env bash' 'echo fine' > "$dir/$suite"
+  done
+  printf '%s\n' '#!/usr/bin/env bash' 'echo boom' 'exit 3' > "$dir/tests/bad.sh"
+  printf '%s\n' 'console.log("node ran");' > "$dir/tests/node.mjs"
+  printf '%s\n' '{ "name": "fixture", "version": "1.0.0", "scripts": { "test": "node -e \"console.log(1)\"" } }' > "$dir/pkg/package.json"
+  # Each of the pair announces itself, then waits up to 60 seconds for the
+  # other's announcement: run one after the other, the first one times out.
+  printf '%s\n' '#!/usr/bin/env bash' \
+    'here=$(cd "$(dirname "$0")" && pwd)' \
+    ': > "$here/left.started"' \
+    'n=0' \
+    'while [ ! -f "$here/right.started" ]; do n=$((n + 1)); [ "$n" -lt 300 ] || exit 1; sleep 0.2; done' \
+    > "$dir/tests/left.sh"
+  printf '%s\n' '#!/usr/bin/env bash' \
+    'here=$(cd "$(dirname "$0")" && pwd)' \
+    ': > "$here/right.started"' \
+    'n=0' \
+    'while [ ! -f "$here/left.started" ]; do n=$((n + 1)); [ "$n" -lt 300 ] || exit 1; sleep 0.2; done' \
+    > "$dir/tests/right.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "stub offline set ran"' 'exit 7' > "$dir/tests/run-offline.sh"
+  for name in ok bad node npm pair none; do printf '%s\n' "$name" > "$dir/src/$name.txt"; done
+  printf '%s\t%s\n' \
+    'src/ok.txt' 'tests/ok.sh' \
+    'src/bad.txt' 'tests/bad.sh' \
+    'src/node.txt' 'tests/node.mjs' \
+    'src/npm.txt' 'pkg/package.json' \
+    'src/pair.txt' 'tests/left.sh tests/right.sh' \
+    > "$dir/tests/quick-map.tsv"
+  printf '%s\n' '*.started' > "$dir/.gitignore"
+  git init -q -b main "$dir"
+  git -C "$dir" config user.email test@example.com
+  git -C "$dir" config user.name test
+  git -C "$dir" add -A
+  git -C "$dir" commit -q -m fixture
+  git -C "$dir" switch -q -c work
+  printf '%s\n' "$dir"
+}
+
+# run_quick DIR [ARGS...]: run the script on the fixture; its output lands in
+# $out and its exit status in $status. OUT is unset unless the caller set it.
+run_quick() {
+  local dir="${1}"
+  shift
+  status=0
+  out="$(bash "$QUICK" --root "$dir" "$@" 2>&1)" || status=$?
+}
+
+# has_line TEXT PREFIX: TEXT has a line that starts with PREFIX.
+has_line() {
+  local nl='
+'
+  case "$nl${1}" in *"$nl${2}"*) return 0 ;; *) return 1 ;; esac
+}
+
+# check LABEL COMMAND...: pass when the command succeeds; print $out when not.
+check() {
+  local label="${1}"
+  shift
+  if "$@"; then
+    pass "$label"
+  else
+    fail "$label"
+    printf '%s\n' "$out" | sed 's/^/      /'
+  fi
+}
+
+echo "=== run-quick execution ==="
+
+d="$(make_fixture all-pass)"
+printf 'changed\n' >> "$d/src/ok.txt"
+run_quick "$d"
+check "every suite passing exits 0" [ "$status" -eq 0 ]
+check "a passing suite gets a PASS line" has_line "$out" "PASS tests/ok.sh ("
+for suite in $ALWAYS; do
+  check "the always-run suite $suite gets a PASS line" has_line "$out" "PASS $suite ("
+done
+check "the summary counts the suites" has_line "$out" "run-quick: 6 suites, 0 failed"
+check "there is one line per suite and one summary line" [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" -eq 7 ]
+
+d="$(make_fixture one-fails)"
+printf 'changed\n' >> "$d/src/ok.txt"
+printf 'changed\n' >> "$d/src/bad.txt"
+OUT="$TEST_ROOT/logs-one-fails" run_quick "$d"
+check "a failing suite makes the exit status 1" [ "$status" -eq 1 ]
+check "the failing suite gets a FAIL line with its exit status" has_line "$out" "FAIL tests/bad.sh (exit 3, "
+check "the FAIL line names the suite's log" grep -Fq "log: $TEST_ROOT/logs-one-fails/tests_bad.sh.log)" < <(printf '%s\n' "$out")
+check "the suites beside it still get their PASS lines" has_line "$out" "PASS tests/ok.sh ("
+check "the summary counts the failure and names the log directory" has_line "$out" "run-quick: 7 suites, 1 failed (logs: $TEST_ROOT/logs-one-fails)"
+check "the failing suite's output is in its log" grep -qx boom "$TEST_ROOT/logs-one-fails/tests_bad.sh.log"
+
+d="$(make_fixture temp-logs)"
+printf 'changed\n' >> "$d/src/bad.txt"
+run_quick "$d"
+logdir="$(printf '%s\n' "$out" | sed -n 's/^run-quick: .* failed (logs: \(.*\))$/\1/p')"
+check "without OUT a failure prints a log directory that exists" test -d "${logdir:-/nonexistent}"
+check "that directory holds the failing suite's log" grep -qx boom "$logdir/tests_bad.sh.log"
+# Only a directory the script made for itself is removed here.
+case "$logdir" in */quick-logs.*) rm -rf "$logdir" ;; esac
+
+d="$(make_fixture node-suite)"
+printf 'changed\n' >> "$d/src/node.txt"
+OUT="$TEST_ROOT/logs-node" run_quick "$d"
+check "a .mjs suite runs under node" has_line "$out" "PASS tests/node.mjs ("
+check "its output is in its log" grep -qx "node ran" "$TEST_ROOT/logs-node/tests_node.mjs.log"
+
+if command -v npm > /dev/null 2>&1; then
+  d="$(make_fixture npm-suite)"
+  printf 'changed\n' >> "$d/src/npm.txt"
+  run_quick "$d"
+  check "a package.json suite runs npm test in its directory" has_line "$out" "PASS pkg/package.json ("
+else
+  echo "  [SKIP] a package.json suite runs npm test in its directory (no npm on PATH)"
+fi
+
+d="$(make_fixture parallel)"
+printf 'changed\n' >> "$d/src/pair.txt"
+RUN_QUICK_JOBS=8 run_quick "$d"
+check "two suites that need each other running both pass" has_line "$out" "PASS tests/left.sh ("
+check "the second of the pair passes too" has_line "$out" "PASS tests/right.sh ("
+check "the parallel run exits 0" [ "$status" -eq 0 ]
+
+d="$(make_fixture bad-jobs)"
+RUN_QUICK_JOBS=0 run_quick "$d"
+check "RUN_QUICK_JOBS=0 is a usage error" [ "$status" -eq 2 ]
+RUN_QUICK_JOBS=many run_quick "$d"
+check "a RUN_QUICK_JOBS that is not a number is a usage error" [ "$status" -eq 2 ]
+
+d="$(make_fixture full-set)"
+printf 'changed\n' >> "$d/src/none.txt"
+run_quick "$d"
+check "a doubt runs the full set's runner" has_line "$out" "stub offline set ran"
+check "the reason is printed" has_line "$out" "run-quick: full offline set: no rule matches src/none.txt"
+check "the runner's exit status is the script's" [ "$status" -eq 7 ]
+
+echo
+if [ "$failures" -gt 0 ]; then
+  echo "FAILED: $failures"
+  exit 1
+fi
+echo "All run-quick execution tests passed"

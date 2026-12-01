@@ -15,8 +15,104 @@
 # are the slowest in the repository. Only rules for paths under
 # skills/subagent-driven-development/scripts/ and tests/sdd/ may name them.
 
+# Skills. Every skill file is a source of a docs/site page.
+skills/*	tests/docs/test-docs-skills.sh
+skills/brainstorming/*.md	tests/codex-review-gate/test-gate-contract.sh tests/sdd/test-compaction-reread.sh tests/sdd/test-sdd-contract.sh tests/communication/test-communication-contract.sh
+skills/brainstorming/scripts/*	tests/brainstorm-server/package.json tests/brainstorm-server/windows-lifecycle.test.sh tests/communication/test-show-forge.sh
+skills/communication/*	tests/communication/test-communication-contract.sh tests/communication/test-render-screen.sh tests/communication/test-show-diff.sh tests/communication/test-show-file.sh tests/communication/test-show-forge.sh
+skills/executing-plans/*	tests/sdd/test-sdd-contract.sh
+skills/finishing-a-development-branch/*	tests/sdd/test-sdd-contract.sh tests/sdd/test-compaction-reread.sh tests/communication/test-communication-contract.sh tests/claude-code/test-worktree-path-policy.sh tests/hooks/test-sdd-dispatch-guard.sh
+skills/finishing-a-development-branch/scripts/wait-exit	tests/claude-code/test-wait-exit.sh
+skills/finishing-a-development-branch/scripts/decisions-compile	tests/claude-code/test-decisions-compile.sh
+skills/receiving-code-review/*	tests/codex-review-gate/test-gate-topology.sh tests/sdd/test-sdd-contract.sh
+skills/requesting-code-review/*.md	tests/codex-review-gate/test-assemble-gate.sh tests/codex-review-gate/test-gate-contract.sh tests/codex-review-gate/test-gate-placement.sh tests/codex-review-gate/test-gate-split-lossless.sh tests/codex-review-gate/test-gate-topology.sh tests/sdd/test-sdd-contract.sh
+skills/requesting-code-review/scripts/*	tests/codex-review-gate/test-assemble-gate.sh tests/codex-review-gate/test-base-ref-ok.sh tests/codex-review-gate/test-broker-health.sh tests/codex-review-gate/test-broker-state-dir.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-broker-sweep.sh tests/codex-review-gate/test-codex-preflight.sh tests/codex-review-gate/test-gate-contract.sh tests/codex-review-gate/test-gate-placement.sh tests/codex-review-gate/test-gate-round.sh tests/codex-review-gate/test-gate-split-lossless.sh tests/codex-review-gate/test-gate-telemetry.sh tests/codex-review-gate/test-gate-topology.sh tests/codex-review-gate/test-gate-wait.sh tests/codex-review-gate/test-review-dossier.sh tests/codex-review-gate/test-sweep-toolchain.sh tests/codex-review-gate/test-ungated-ledger.sh tests/codex-review-gate/test-verdict-normalize.sh tests/hooks/test-broker-janitor.sh tests/hooks/test-session-start.sh tests/hooks/test-ungated-notice.sh tests/claude-code/test-codex-review-dir-path.sh
+skills/subagent-driven-development/*.md	tests/sdd/test-sdd-contract.sh tests/sdd/test-sdd-layout.sh tests/sdd/test-compaction-reread.sh tests/codex-review-gate/test-gate-contract.sh tests/communication/test-communication-contract.sh tests/hooks/test-sdd-dispatch-guard.sh tests/hooks/test-sdd-stop-guard.sh
+skills/subagent-driven-development/scripts/sdd-*	tests/sdd/test-sdd-common.sh tests/sdd/test-plan-stages.sh tests/sdd/test-sdd-state.sh tests/sdd/test-sdd-state-finish-receipt.sh tests/sdd/test-tracked-job.sh tests/sdd/test-sdd-contract.sh tests/claude-code/test-sdd-dir-path.sh tests/hooks/test-sdd-stop-guard.sh tests/hooks/test-sdd-dispatch-guard.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-gate-telemetry.sh tests/codex-review-gate/test-ungated-ledger.sh
+skills/subagent-driven-development/scripts/tracked-job	tests/sdd/test-tracked-job.sh tests/sdd/test-sdd-state-finish-receipt.sh tests/sdd/test-sdd-contract.sh tests/hooks/test-sdd-stop-guard.sh
+skills/subagent-driven-development/scripts/task-brief	tests/claude-code/test-sdd-dir-path.sh tests/sdd/test-sdd-contract.sh
+skills/subagent-driven-development/scripts/review-package	tests/claude-code/test-sdd-dir-path.sh tests/sdd/test-sdd-contract.sh
+skills/systematic-debugging/*	tests/systematic-debugging/test-find-polluter.sh
+skills/using-git-worktrees/*	tests/sdd/test-sdd-contract.sh tests/claude-code/test-worktree-path-policy.sh
+skills/using-hyperpowers/*	tests/hooks/test-session-start.sh tests/communication/test-communication-contract.sh tests/opencode/test-bootstrap-caching.sh tests/opencode/test-plugin-loading.sh tests/kimi/test-plugin-manifest.sh tests/antigravity/test-antigravity-tools.sh tests/pi/test-pi-extension.mjs
+skills/writing-plans/*	tests/codex-review-gate/test-gate-contract.sh tests/sdd/test-sdd-contract.sh tests/claude-code/test-docs-allowlist.sh tests/hooks/test-sdd-stop-guard.sh
+skills/writing-skills/*	tests/writing-skills/test-render-graphs.sh
+
+# Hooks. They are sources of docs/site pages too.
+hooks/*	tests/hooks/test-broker-janitor.sh tests/hooks/test-no-heredocs-in-hooks.sh tests/hooks/test-sdd-dispatch-guard.sh tests/hooks/test-sdd-stop-guard.sh tests/hooks/test-session-start.sh tests/hooks/test-ungated-notice.sh tests/docs/test-docs-skills.sh
+
+# Repository scripts.
+scripts/*	tests/packaging/test-package-skill.sh tests/docs/test-docs-skills.sh
+
 # Tests: a changed suite selects itself, and a changed helper the suites
 # that use it.
-tests/run-quick.sh	tests/run-quick/test-run-quick-list.sh
-tests/quick-map.tsv	tests/run-quick/test-run-quick-list.sh
-tests/run-quick/*	tests/run-quick/test-run-quick-list.sh
+tests/run-offline.sh	tests/run-quick/test-quick-map.sh
+tests/run-quick.sh	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh
+tests/quick-map.tsv	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh
+tests/run-quick/*	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh
+tests/antigravity/*	tests/antigravity/test-antigravity-tools.sh
+tests/brainstorm-server/*	tests/brainstorm-server/package.json tests/brainstorm-server/windows-lifecycle.test.sh
+tests/claude-code/*	tests/shell-lint/test-lint-shell.sh
+tests/claude-code/test-sdd-dir-path.sh	tests/claude-code/test-sdd-dir-path.sh
+tests/claude-code/test-codex-review-dir-path.sh	tests/claude-code/test-codex-review-dir-path.sh
+tests/claude-code/test-delivery-resolution.sh	tests/claude-code/test-delivery-resolution.sh
+tests/claude-code/test-worktree-path-policy.sh	tests/claude-code/test-worktree-path-policy.sh
+tests/claude-code/test-docs-allowlist.sh	tests/claude-code/test-docs-allowlist.sh
+tests/claude-code/test-decisions-compile.sh	tests/claude-code/test-decisions-compile.sh
+tests/claude-code/test-wait-exit.sh	tests/claude-code/test-wait-exit.sh
+tests/codex-review-gate/*	tests/codex-review-gate/test-assemble-gate.sh tests/codex-review-gate/test-base-ref-ok.sh tests/codex-review-gate/test-broker-health.sh tests/codex-review-gate/test-broker-state-dir.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-broker-sweep.sh tests/codex-review-gate/test-codex-preflight.sh tests/codex-review-gate/test-gate-contract.sh tests/codex-review-gate/test-gate-placement.sh tests/codex-review-gate/test-gate-round.sh tests/codex-review-gate/test-gate-split-lossless.sh tests/codex-review-gate/test-gate-telemetry.sh tests/codex-review-gate/test-gate-topology.sh tests/codex-review-gate/test-gate-wait.sh tests/codex-review-gate/test-review-dossier.sh tests/codex-review-gate/test-sweep-toolchain.sh tests/codex-review-gate/test-ungated-ledger.sh tests/codex-review-gate/test-verdict-normalize.sh
+tests/communication/*	tests/communication/test-communication-contract.sh tests/communication/test-render-screen.sh tests/communication/test-show-diff.sh tests/communication/test-show-file.sh tests/communication/test-show-forge.sh
+tests/docs/*	tests/docs/test-docs-check.sh tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
+tests/explicit-skill-requests/*	tests/shell-lint/test-lint-shell.sh
+tests/hooks/*	tests/hooks/test-broker-janitor.sh tests/hooks/test-no-heredocs-in-hooks.sh tests/hooks/test-sdd-dispatch-guard.sh tests/hooks/test-sdd-stop-guard.sh tests/hooks/test-session-start.sh tests/hooks/test-ungated-notice.sh
+tests/kimi/*	tests/kimi/test-plugin-manifest.sh
+tests/opencode/*	tests/opencode/test-bootstrap-caching.sh tests/opencode/test-plugin-loading.sh
+tests/packaging/*	tests/packaging/test-skill-frontmatter-rejects.sh
+tests/pi/*	tests/pi/test-pi-extension.mjs
+tests/sdd/state/*	tests/sdd/test-sdd-state.sh
+tests/sdd/test-compaction-reread.sh	tests/sdd/test-compaction-reread.sh
+tests/sdd/test-plan-stages.sh	tests/sdd/test-plan-stages.sh
+tests/sdd/test-sdd-common.sh	tests/sdd/test-sdd-common.sh
+tests/sdd/test-sdd-contract.sh	tests/sdd/test-sdd-contract.sh
+tests/sdd/test-sdd-layout.sh	tests/sdd/test-sdd-layout.sh
+tests/sdd/test-sdd-state-finish-receipt.sh	tests/sdd/test-sdd-state-finish-receipt.sh
+tests/sdd/test-sdd-state.sh	tests/sdd/test-sdd-state.sh
+tests/sdd/test-tracked-job.sh	tests/sdd/test-tracked-job.sh
+tests/shell-lint/*	tests/shell-lint/test-lint-shell.sh
+tests/skill-size/*	tests/shell-lint/test-lint-shell.sh
+tests/systematic-debugging/*	tests/systematic-debugging/test-find-polluter.sh
+tests/writing-skills/*	tests/writing-skills/test-render-graphs.sh
+
+# Documentation.
+docs/*	tests/docs/test-docs-skills.sh
+docs/hyperpowers/.gitignore	tests/claude-code/test-docs-allowlist.sh
+
+# Plugin manifests and the version files vrzn rewrites.
+.claude-plugin/*	tests/packaging/test-package-skill.sh tests/kimi/test-plugin-manifest.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-preflight.sh tests/claude-code/test-delivery-resolution.sh tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
+.codex-plugin/*	tests/packaging/test-package-skill.sh tests/kimi/test-plugin-manifest.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-preflight.sh tests/claude-code/test-delivery-resolution.sh tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
+.cursor-plugin/*	tests/packaging/test-package-skill.sh tests/kimi/test-plugin-manifest.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-preflight.sh tests/claude-code/test-delivery-resolution.sh tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
+.kimi-plugin/*	tests/packaging/test-package-skill.sh tests/kimi/test-plugin-manifest.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-preflight.sh tests/claude-code/test-delivery-resolution.sh tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
+package.json	tests/packaging/test-package-skill.sh tests/kimi/test-plugin-manifest.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-preflight.sh tests/claude-code/test-delivery-resolution.sh tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
+.version-bump.json	tests/packaging/test-package-skill.sh tests/kimi/test-plugin-manifest.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-preflight.sh tests/claude-code/test-delivery-resolution.sh tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
+vrzn.toml	tests/packaging/test-package-skill.sh tests/kimi/test-plugin-manifest.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-preflight.sh tests/claude-code/test-delivery-resolution.sh tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
+.codex-plugin/*	tests/brainstorm-server/package.json
+package.json	tests/brainstorm-server/package.json
+.opencode/*	tests/opencode/test-bootstrap-caching.sh tests/opencode/test-plugin-loading.sh tests/docs/test-docs-skills.sh
+.pi/*	tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh
+
+# Top-level files.
+README.md	tests/docs/test-docs-skills.sh
+CLAUDE.md	tests/docs/test-docs-skills.sh
+CHANGELOG.md	tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
+.readthedocs.yaml	tests/docs/test-docs-skills.sh
+AGENTS.md	tests/shell-lint/test-lint-shell.sh
+BACKLOG.md	tests/shell-lint/test-lint-shell.sh
+RELEASE-NOTES.md	tests/shell-lint/test-lint-shell.sh
+CODE_OF_CONDUCT.md	tests/shell-lint/test-lint-shell.sh
+LICENSE	tests/shell-lint/test-lint-shell.sh
+.gitignore	tests/shell-lint/test-lint-shell.sh
+.gitattributes	tests/shell-lint/test-lint-shell.sh
+.pre-commit-config.yaml	tests/shell-lint/test-lint-shell.sh
+.upstream-version.json	tests/shell-lint/test-lint-shell.sh
+.github/*	tests/shell-lint/test-lint-shell.sh
+assets/*	tests/shell-lint/test-lint-shell.sh

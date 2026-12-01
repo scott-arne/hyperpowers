@@ -16,7 +16,8 @@ Hyperpowers has two distinct kinds of tests, in two different repositories:
 
 Most suites are standalone bash scripts; two directories are not. There is no
 CI. `bash tests/run-offline.sh` runs the documented offline set, one script per
-`bash` invocation; while working, run the suites that cover what you changed.
+`bash` invocation; while working, `bash tests/run-quick.sh` runs the suites
+that cover what you changed (see "The quick check" below).
 
 | Directory | Covers | Runner |
 |---|---|---|
@@ -32,6 +33,7 @@ CI. `bash tests/run-offline.sh` runs the documented offline set, one script per
 | `tests/communication/` | the communication skill's asking and showing rules and the skills that point at them (`test-communication-contract.sh`, including the move of Deciding Together from brainstorming to `asking.md`), and the `show` script: page rendering (`test-render-screen.sh`), `show file` (`test-show-file.sh`), `show diff`'s inline threshold, stat and path lines and configured-difftool case (`test-show-diff.sh`), and the forged-choice check (`test-show-forge.sh` drives headless Chrome against a real companion and prints SKIP where Chrome cannot start) | each `test-*.sh`, one per `bash` call |
 | `tests/explicit-skill-requests/` | Haiku-specific, multi-turn, and skill-name-prompted behavior (live) | `tests/explicit-skill-requests/run-all.sh` |
 | `tests/shell-lint/` | shellcheck over the repo's shell scripts | `bash tests/shell-lint/test-lint-shell.sh` |
+| `tests/run-quick/` | the quick check: `run-quick.sh`'s selection rules through `--list` against a fixture repository with its own map (`test-run-quick-list.sh`), its parallel run, result lines and exit status against stub suites (`test-run-quick-run.sh`), and this repository's `tests/quick-map.tsv` (`test-quick-map.sh`: the map parses, every tracked path matches a rule, every suite of the offline set can be selected, and only the SDD scripts and `tests/sdd/` select the state suites) | each `test-*.sh`, one per `bash` call |
 | `tests/docs/` | the documentation site: every skill has a page, the skills index links it, each page's `source-digest` matches its `sources`, skill pages keep the template, no dollar amounts; plus the checker's own fixture test; and the changelog check (`test-changelog-version.sh`: the newest `## X.Y.Z` heading in `CHANGELOG.md` is the version every manifest in `vrzn.toml` carries) | each `test-*.sh`, one per `bash` call |
 | `tests/skill-size/` | every `skills/*/SKILL.md` is under 20,000 bytes, the most Claude Code re-attaches after a compaction; an exception list names the skills still over the limit, and it only shrinks | `bash tests/skill-size/test-skill-size.sh` |
 
@@ -61,6 +63,60 @@ any automated run. `tests/run-offline.sh` runs exactly that set; the
 `tests/brainstorm-server/` suite inside it needs `npm ci` there first
 (`node_modules` is not committed) and a shell outside the Claude Code
 sandbox, whose file watchers it cannot open.
+
+## The quick check
+
+`bash tests/run-quick.sh` is the check to run for one task. It runs an
+always-run set (the shell-lint suite, skill frontmatter, packaging, the
+orphaned-skill-file guard and the skill size test) plus the suites that
+`tests/quick-map.tsv` selects for the paths you changed, four at a time, and
+prints one line per suite and a summary:
+
+```
+PASS tests/sdd/test-sdd-layout.sh (4s)
+FAIL tests/sdd/test-sdd-contract.sh (exit 1, 139s, log: /tmp/quick-logs.Ab12Cd/tests_sdd_test-sdd-contract.sh.log)
+run-quick: 7 suites, 1 failed (logs: /tmp/quick-logs.Ab12Cd)
+```
+
+It exits non-zero when any suite failed. Each suite's output goes to a log
+in `$OUT` when that is set, and otherwise in a temporary directory that is
+removed when everything passed and kept when something failed.
+`RUN_QUICK_JOBS` sets how many suites run at once.
+
+With no argument the changed paths are those of `git diff --name-status`
+from the merge base with `main` to the working tree, so committed and
+uncommitted changes both count. A new file counts once it is staged, because
+`git diff` does not list untracked files. `bash tests/run-quick.sh <base>..<head>`
+compares two commits instead. A renamed file counts under its old and its
+new path, and a deleted file under its path.
+`bash tests/run-quick.sh --list` prints the suites it would run, one per
+line, and runs nothing.
+
+`tests/quick-map.tsv` holds one rule per line: a glob, a tab, and the suites
+it selects, separated by spaces. Lines starting with `#` and blank lines are
+ignored. A glob is a bash `case` pattern matched against the whole
+repository-relative path, so `*` also matches `/`: `skills/*` covers every
+file under `skills/`. A path that matches several rules selects the union of
+their suites. A suite is run by its name: a `package.json` is `npm test` in
+its directory, a `.mjs`, `.cjs` or `.js` file runs under `node`, and
+anything else under `bash`. A rule that names only
+`tests/shell-lint/test-lint-shell.sh`, which always runs, marks a path that
+needs nothing beyond the always-run set.
+
+Every doubt selects the full offline set: a changed path no rule matches, a
+map line that does not parse, a suite name that is not a file, or a range
+git cannot resolve. `run-quick.sh` then prints the reason on stderr and runs
+`tests/run-offline.sh`, and `--list` prints the single line
+`tests/run-offline.sh`. So a new suite or a new top-level path needs a rule:
+`bash tests/run-quick/test-quick-map.sh` fails when a tracked path matches
+no rule or when a suite of the offline set is selected by no rule
+(`bash tests/run-offline.sh --list` prints that set). The state suites
+(`tests/sdd/test-sdd-state.sh`, which runs `tests/sdd/state/`) are the
+slowest in the repository, and only changes under
+`skills/subagent-driven-development/scripts/` and `tests/sdd/` select them.
+
+The quick check does not replace the offline set. `bash tests/run-offline.sh`
+still runs once before a branch is finished.
 
 ## Building the docs
 

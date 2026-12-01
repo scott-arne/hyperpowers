@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Checks this repository's tests/quick-map.tsv against the repository itself:
+# the map parses and names only real suites, every tracked path matches a
+# rule, every suite of the offline set can be selected, and the state suites
+# are named only where they belong. Nothing is run but --list.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+QUICK="$REPO_ROOT/tests/run-quick.sh"
+MAP="$REPO_ROOT/tests/quick-map.tsv"
+FULL=tests/run-offline.sh
+STATE=tests/sdd/test-sdd-state.sh
+
+failures=0
+TEST_ROOT=$(mktemp -d) || { echo "mktemp failed" >&2; exit 1; }
+[ -n "$TEST_ROOT" ] && [ -d "$TEST_ROOT" ] || { echo "no temporary directory" >&2; exit 1; }
+TEST_ROOT=$(cd "$TEST_ROOT" && pwd -P) || exit 1
+case "$TEST_ROOT" in "" | / | "$REPO_ROOT" | "$REPO_ROOT"/*) echo "refusing temporary root $TEST_ROOT" >&2; exit 1 ;; esac
+cleanup() {
+  case "$TEST_ROOT" in "" | / | "$REPO_ROOT" | "$REPO_ROOT"/*) return ;; esac
+  rm -rf "$TEST_ROOT"
+}
+trap cleanup EXIT
+
+pass() { echo "  [PASS] ${1}"; }
+fail() { echo "  [FAIL] ${1}"; failures=$((failures + 1)); }
+
+# list_for PATH...: what --list selects when exactly these paths changed.
+list_for() {
+  printf '%s\n' "$@" > "$TEST_ROOT/paths"
+  bash "$QUICK" --list --paths-from "$TEST_ROOT/paths" 2> "$TEST_ROOT/stderr"
+}
+
+# selects LABEL PATH SUITE: a change to PATH selects SUITE.
+selects() {
+  if list_for "${2}" | grep -qxF -- "${3}"; then
+    pass "${1}"
+  else
+    fail "${1}"
+    sed 's/^/      /' "$TEST_ROOT/stderr"
+  fi
+}
+
+# leaves_out LABEL PATH SUITE: a change to PATH selects a quick set without SUITE.
+leaves_out() {
+  local out
+  out="$(list_for "${2}")"
+  if [ "$out" != "$FULL" ] && ! grep -qxF -- "${3}" < <(printf '%s\n' "$out"); then
+    pass "${1}"
+  else
+    fail "${1}"
+    printf '%s\n' "$out" | sed 's/^/      /'
+  fi
+}
+
+echo "=== quick map ==="
+
+: > "$TEST_ROOT/none"
+out="$(bash "$QUICK" --list --paths-from "$TEST_ROOT/none" 2> "$TEST_ROOT/stderr")"
+if [ "$out" != "$FULL" ] && [ -n "$out" ]; then
+  pass "the map parses and every suite it names is a file"
+else
+  fail "the map parses and every suite it names is a file"
+  sed 's/^/      /' "$TEST_ROOT/stderr"
+fi
+always="$out"
+
+git -C "$REPO_ROOT" -c core.quotepath=off ls-files > "$TEST_ROOT/tracked"
+out="$(bash "$QUICK" --list --paths-from "$TEST_ROOT/tracked" 2> "$TEST_ROOT/stderr")"
+if [ "$out" != "$FULL" ]; then
+  pass "every tracked path matches a rule"
+else
+  fail "every tracked path matches a rule"
+  sed 's/^/      /' "$TEST_ROOT/stderr"
+fi
+everything="$out"
+
+# With every tracked path changed, the selection is every suite the map can
+# reach, so a suite of the offline set missing from it can never be selected.
+# A runner without --list would run the whole set here, so that is checked
+# before it is called.
+if ! grep -q -- '--list) LIST=1' "$REPO_ROOT/$FULL"; then
+  fail "$FULL has no --list option"
+else
+  unreachable=""
+  listed=0
+  while IFS= read -r suite; do
+    [ -n "$suite" ] || continue
+    listed=$((listed + 1))
+    grep -qxF -- "$suite" < <(printf '%s\n' "$everything") || unreachable="$unreachable $suite"
+  done < <(bash "$REPO_ROOT/$FULL" --list)
+  if [ "$listed" -gt 0 ] && [ -z "$unreachable" ]; then
+    pass "every suite of the offline set is selected by some path"
+  else
+    fail "of $listed offline suites, no rule selects:$unreachable"
+  fi
+fi
+
+# The always-run set is what the spec fixes: shell lint, frontmatter,
+# packaging and the size test.
+want="$(printf '%s\n' tests/shell-lint/test-lint-shell.sh tests/packaging/test-skill-frontmatter.sh tests/packaging/test-package-skill.sh tests/packaging/test-no-orphan-skill-files.sh tests/skill-size/test-skill-size.sh | LC_ALL=C sort)"
+if [ "$always" = "$want" ]; then
+  pass "an empty diff selects the always-run set"
+else
+  fail "an empty diff selects the always-run set"
+  printf '%s\n' "$always" | sed 's/^/      /'
+fi
+
+# The state suites: named only by rules for the SDD scripts and tests/sdd/.
+strays="$(awk -F '\t' -v state="$STATE" '
+  /^#/ || NF < 2 { next }
+  index(" " $2 " ", " " state " ") == 0 { next }
+  $1 !~ /^skills\/subagent-driven-development\/scripts\// && $1 !~ /^tests\/sdd\// { print $1 }
+' "$MAP")"
+if [ -z "$strays" ]; then
+  pass "only rules under the SDD scripts and tests/sdd/ name the state suites"
+else
+  fail "rules outside the SDD scripts and tests/sdd/ name the state suites: $strays"
+fi
+selects "a change to sdd-state selects the state suites" skills/subagent-driven-development/scripts/sdd-state "$STATE"
+selects "a change to sdd-common.sh selects the state suites" skills/subagent-driven-development/scripts/sdd-common.sh "$STATE"
+selects "a change to a state suite selects the state suites" tests/sdd/state/test-sync.sh "$STATE"
+leaves_out "a change to SDD skill prose leaves the state suites out" skills/subagent-driven-development/task-loop.md "$STATE"
+leaves_out "a change to another skill leaves the state suites out" skills/brainstorming/SKILL.md "$STATE"
+leaves_out "a change to a hook leaves the state suites out" hooks/session-start "$STATE"
+leaves_out "a change to the SDD contract test leaves the state suites out" tests/sdd/test-sdd-contract.sh "$STATE"
+
+# Every SDD script selects at least one suite of its own, beyond the docs
+# check that every skill file selects.
+while IFS= read -r script; do
+  out="$(list_for "$script")"
+  if grep -qE '^tests/(sdd|claude-code)/' < <(printf '%s\n' "$out"); then
+    pass "$script selects a suite under tests/sdd/ or tests/claude-code/"
+  else
+    fail "$script selects no suite under tests/sdd/ or tests/claude-code/"
+  fi
+done < <(git -C "$REPO_ROOT" ls-files skills/subagent-driven-development/scripts)
+
+selects "a changed suite selects itself" tests/sdd/test-sdd-layout.sh tests/sdd/test-sdd-layout.sh
+selects "a skill change selects the docs check" skills/test-driven-development/SKILL.md tests/docs/test-docs-skills.sh
+selects "a brainstorm-server change selects its npm suite" skills/brainstorming/scripts/server.cjs tests/brainstorm-server/package.json
+
+echo
+if [ "$failures" -gt 0 ]; then
+  echo "FAILED: $failures"
+  exit 1
+fi
+echo "All quick-map tests passed"

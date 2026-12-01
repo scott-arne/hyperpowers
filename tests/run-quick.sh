@@ -191,5 +191,61 @@ if [ "$list" -eq 1 ]; then
   exit 0
 fi
 
-echo "run-quick: running suites is not built yet; use --list" >&2
-exit 2
+jobs=${RUN_QUICK_JOBS:-4}
+case "$jobs" in
+  '' | *[!0-9]* | 0) echo "run-quick: RUN_QUICK_JOBS must be a positive integer" >&2; exit 2 ;;
+esac
+
+# Logs go to $OUT, or to a fresh temporary directory that is removed when
+# every suite passed and kept, and named, when one failed.
+made_out=0
+if [ -z "${OUT:-}" ]; then
+  OUT=$(mktemp -d "${TMPDIR:-/tmp}/quick-logs.XXXXXX") || { echo "run-quick: no log directory" >&2; exit 2; }
+  made_out=1
+fi
+mkdir -p "$OUT" || { echo "run-quick: no log directory" >&2; exit 2; }
+resolved=$(cd "$OUT" && pwd -P) || { echo "run-quick: cannot resolve $OUT" >&2; exit 2; }
+OUT=$resolved
+
+# One record per suite, "<exit status> <seconds>", read below. xargs's own
+# status is not used, so a suite that dies without a record reads as failed.
+# A suite is run by its name: package.json is `npm test` in its directory, a
+# JavaScript file runs under node, and anything else under bash.
+# shellcheck disable=SC2016 # the script is expanded by the inner bash
+printf '%s\n' "$selected" | xargs -P "$jobs" -I{} bash -c '
+  name=$(printf "%s" "$1" | tr "/" "_")
+  start=$(date +%s)
+  case "$1" in
+    package.json | */package.json) (cd "$(dirname "$1")" && npm test) > "$2/$name.log" 2>&1 ;;
+    *.mjs | *.cjs | *.js) node "$1" > "$2/$name.log" 2>&1 ;;
+    *) bash "$1" > "$2/$name.log" 2>&1 ;;
+  esac
+  rc=$?
+  echo "$rc $(($(date +%s) - start))" > "$2/$name.rc"
+' _ {} "$OUT"
+
+total=0
+failed=0
+while IFS= read -r suite; do
+  name=$(printf '%s' "$suite" | tr '/' '_')
+  total=$((total + 1))
+  rc=missing
+  secs='?'
+  [ -f "$OUT/$name.rc" ] && read -r rc secs < "$OUT/$name.rc"
+  if [ "$rc" = 0 ]; then
+    echo "PASS $suite (${secs}s)"
+  else
+    echo "FAIL $suite (exit $rc, ${secs}s, log: $OUT/$name.log)"
+    failed=$((failed + 1))
+  fi
+done < <(printf '%s\n' "$selected")
+
+if [ "$failed" -gt 0 ]; then
+  echo "run-quick: $total suites, $failed failed (logs: $OUT)"
+  exit 1
+fi
+echo "run-quick: $total suites, 0 failed"
+if [ "$made_out" -eq 1 ]; then
+  case "$OUT" in '' | /) ;; *) rm -rf "${OUT:?}" ;; esac
+fi
+exit 0

@@ -7,7 +7,7 @@ description: Use when implementation is complete, all tests pass, and you need t
 
 ## Overview
 
-**Core principle:** Settle open items → Record decisions and verify tests → Detect environment → Present options → Execute choice → Clean up.
+**Core principle:** Settle open items → Verify tests and remove the plan → Detect environment → Present options → Execute choice → Clean up.
 
 **Announce at start:** "I'm using the finishing-a-development-branch skill to complete this work."
 
@@ -27,15 +27,13 @@ Invoked from SDD, settlement already ran in Final Review. Carry the hand-off
 message's `open item:` lines into your hand-back, and its `late item:` lines
 to Step 4.
 
-## Step 1: Record Decisions and Verify Tests
+## Step 1: Verify Tests and Remove the Plan
 
-A branch that implements a spec leaves one record per decision in the
-`decisions/` directory beside the spec's directory, compiled by
-`scripts/decisions-compile` in this skill's directory from the spec's
-`## Decisions` list, with the plan removed in the same commit. The records
-ride the branch before any merge or push, so they are staged here and
-committed in Step 4 once your human partner has seen them. Work with no spec
-has no records: for it, this step is the test run alone.
+A finished plan leaves the tree here: once the suite is green, the plan file
+is removed with `git rm` and that removal is committed on the branch, before
+any merge or push. Git history keeps the plan, and the spec stays as it is.
+Work with no plan has nothing to remove: for it, this step is the test run
+alone.
 
 1. **Find the plan and the spec.** Start from the repository root:
 
@@ -43,10 +41,8 @@ has no records: for it, this step is the test run alone.
    cd "$(git rev-parse --show-toplevel)"
    ```
 
-   Run this step and Step 4 from the repository root; every path below is
-   repository-relative, as the compiler and the pathspec file expect. Then
-   fix the fork point, in every case, because the steps below diff and
-   search from it (the base branch is whatever this work forked from,
+   Then fix the fork point, in every case, because the steps below search
+   from it (the base branch is whatever this work forked from,
    usually named in the plan, the conversation, or the branch's upstream;
    when it is not already known, ask now, before anything below runs: "This
    branch split from <your best guess> - is that correct?"):
@@ -56,7 +52,7 @@ has no records: for it, this step is the test run alone.
    ```
 
    The subagent-driven-development hand-off names both. Otherwise read the
-   branch's history, not its tree, so a plan an earlier records commit
+   branch's history, not its tree, so a plan an earlier finish already
    removed is still found:
 
    ```bash
@@ -65,38 +61,15 @@ has no records: for it, this step is the test run alone.
 
    Exactly one plan is the plan; read its `**Spec:**` header from the commit
    that added it (`git show <sha>:<path>`). More than one: ask your human
-   partner which applies. A plan without a Spec header, or with `none`: ask
-   the same way. No plan: when the branch's history added or changed a spec
-   (`git log --diff-filter=AM --name-only --format= "$MERGE_BASE"..HEAD -- '*/specs/*.md'`),
-   ask whether records are wanted for it, and if so there is a spec and no
-   plan; when it did neither, the work is bounded: there is no spec, skip
-   the extractor and go to the test run in item 3.
-2. **Take a scratch directory and dry-run the compiler.** The directory
-   comes from `../requesting-code-review/scripts/codex-review-dir` (one per
-   finish; the extractor's output and the pathspec file `records.paths` live
-   in it, whether or not an extractor is dispatched). Then
-   `bash <this skill's directory>/scripts/decisions-compile <spec> --dry-run`,
-   with `--plan <plan>` added when a plan was found.
-   Exit 2 for a missing decisions list is the legacy-spec case: draft the
-   `## Decisions` list from the spec's own text, one item per decision it
-   states, show it to your human partner, and write it into the spec once
-   they approve it, and commit that edit on the branch before going on (a
-   docs commit of the spec alone; the compiler requires a committed spec,
-   and a skip restores the spec from HEAD). Any other exit 2 names what to fix first (a spec that is
-   not committed, a plan that is not a tracked and clean markdown file under
-   `plans/` whose Spec header names this spec, or a `Supersedes:` problem):
-   resolve it with them before going on. Keep the numbered listing for the
-   extractor.
-3. **Dispatch the extractor, then run the suite.** Skip the dispatch when the
-   branch has no spec, when the hand-off already names an extractor (a task
-   id and an output path), when the branch already carries this spec's
-   records commit (`git log "$MERGE_BASE"..HEAD --fixed-strings --grep="docs: record decisions for <spec filename without -design.md>"`,
-   the subject Step 4's commit uses for this spec), or
-   when your harness has no tracked background subagent (then say so when
-   you hand back). Otherwise compose the dispatch from
-   [decision-notes-prompt.md](decision-notes-prompt.md) with the merge-base
-   diff and `<dir>/decision-notes.md` as its output path, and start it in
-   the background. Then run the project's full test suite (`npm test` /
+   partner which applies. A plan whose Spec header is missing or `none` has
+   no spec, and nothing below needs one. No plan: there is nothing to
+   remove; a spec the branch's history added or changed
+   (`git log --diff-filter=AM --name-only --format= "$MERGE_BASE"..HEAD -- '*/specs/*.md'`)
+   is still read for the owed work it names.
+2. **Take a scratch directory** from
+   `../requesting-code-review/scripts/codex-review-dir`, one per finish; the
+   suite's log and exit file live in it.
+3. **Run the suite.** Run the project's full test suite (`npm test` /
    `cargo test` / `pytest` / `go test ./...`) and wait for its result in
    this turn, unless SDD already ran it (the last paragraph of this item):
    - A suite expected to finish within 10 minutes runs in the foreground,
@@ -106,8 +79,8 @@ has no records: for it, this step is the test run alone.
      background option (`run_in_background` on Claude Code, with a timeout
      above its expected runtime), never with a trailing `&` or `nohup`, as
      `<suite> > <dir>/suite.log 2>&1; echo $? > <dir>/suite.exit`. `<dir>`
-     is the scratch directory from item 2; when item 2 was skipped, take
-     one the same way now. Then wait in the foreground with repeated
+     is the scratch directory from item 2. Then wait in the foreground with
+     repeated
      `bash <this skill's directory>/scripts/wait-exit <dir>/suite.exit --max-ms 540000`
      calls, each with a 600000 ms tool timeout: `running` means call it
      again; `exited code=0` is a green suite; any other code is a failing
@@ -123,9 +96,8 @@ has no records: for it, this step is the test run alone.
    ran, once, as a tracked job in SDD's Final Review: do not run it again,
    and go on as after a green suite. A hand-off without that line, or a
    `HEAD` that has moved since, runs the suite here.
-4. **If tests fail**, stop a still-running extractor (TaskStop), report the
-   failures and stop — the menu comes after a green suite. Nothing is
-   compiled; the plan stays.
+4. **If tests fail**, report the failures and stop — the menu comes after a
+   green suite. The plan stays.
 
    ```
    Tests failing (<N> failures). Must fix before completing:
@@ -133,27 +105,15 @@ has no records: for it, this step is the test run alone.
    [Show failures]
    ```
 
-5. **If tests pass** and the branch has a spec, collect the extractor without
-   waiting: finished, its file is the `--notes`; unfinished, stop it
-   (TaskStop), compile without notes, and say so when you hand back. The spec
-   must be clean before the compile (no uncommitted edits; commit or stash
-   them), because a skip restores it from HEAD. A spec that already carries
-   an Outcome line is a spec another plan finished first; the compiler
-   recompiles it, adding this plan to the Outcome line and its notes as
-   their own paragraph. It refuses three cases, each with exit 2 and nothing
-   written: this plan has the file name of a plan the spec already records;
-   notes from a finish without a plan would replace notes plans wrote; or
-   this plan's notes would replace notes a finish without a plan wrote. Show
-   the stderr line and stop. When the hand-off names a
-   dossier (SDD), first record where the board and the lease find the plan,
-   because the compile removes the plan file and can empty its directory,
-   and Step 6 can remove this worktree. `PLAN_REPO` is the main checkout of
-   the plan's repository: it survives Step 6, and it is the plan repository
-   even when the code lives in another one. `PLAN_REL` is the plan's path
-   inside that repository. Both are asked from the plan's nearest existing
-   directory, so a finish restarted after an earlier records commit records
-   the same values (an SDD branch with no spec runs no compile and records
-   them the same way before Step 4). `<plan>` in the lease commands below is
+5. **If tests pass** and the branch has a plan, remove the plan. When the
+   hand-off names a dossier (SDD), first record where the board and the
+   lease find the plan, because the removal deletes the plan file and can
+   empty its directory, and Step 6 can remove this worktree. `PLAN_REPO` is
+   the main checkout of the plan's repository: it survives Step 6, and it is
+   the plan repository even when the code lives in another one. `PLAN_REL`
+   is the plan's path inside that repository. Both are asked from the plan's
+   nearest existing directory, so a finish restarted after the plan's
+   removal records the same values. `<plan>` in the lease commands below is
    `"$PLAN_REPO/$PLAN_REL"`.
 
    ```bash
@@ -163,13 +123,23 @@ has no records: for it, this step is the test run alone.
    PLAN_REL=$(git -C "$dir" rev-parse --show-prefix)$rest
    ```
 
-   Then run
-   `bash <this skill's directory>/scripts/decisions-compile <spec> --plan <plan> --notes <file> --paths-file <dir>/records.paths`,
-   omitting `--plan` when the branch has no plan and `--notes` when there is
-   no notes file. A `notes ignored:` line on its stderr is repeated verbatim
-   when you hand back. On exit 2, resolve the named problem and re-run; on
-   exit 3, report the git failure and re-run once it is cleared. Nothing is
-   committed here; the staged set waits for Step 4. Continue to Step 2.
+   Then, when the plan file is still in the tree (a finish restarted after
+   its removal commit finds it gone and skips this), remove it and commit
+   the removal alone, in the repository that holds it:
+
+   ```bash
+   git -C "$(dirname <plan>)" rm -q -- "$(basename <plan>)"
+   git -C "$(dirname <plan>)" commit -q -m "docs: remove finished plan <plan file name>" -- "$(basename <plan>)"
+   ```
+
+   The message is that one line and nothing else: no second `-m`, no
+   trailer, no attribution or `Co-Authored-By` line, whatever the harness
+   suggests. If `git rm` refuses (the plan has uncommitted edits, or is not
+   tracked), show the refusal and ask your human partner whether to commit
+   the plan first or leave it in the tree; `-f` is never used. If the commit
+   fails (a hook, an index conflict, anything), show the failure, stop, and
+   run the same commit again once the cause is cleared: nothing is merged or
+   pushed while the removal is merely staged. Continue to Step 2.
 
 ## Step 2: Detect Environment
 
@@ -235,7 +205,7 @@ feature branch.
 
 The base branch is the one Step 1 confirmed: whatever this work forked
 from, usually named in the plan, the conversation, or the branch's
-upstream. When Step 1 had no spec and did not ask, confirm it here the same
+upstream. When Step 1 did not ask, confirm it here the same
 way (ask "This branch split from <your best guess> - is that correct?").
 Confirm before merging: merging into the wrong base is expensive to undo.
 
@@ -246,102 +216,14 @@ late item (the hand-off's `late item:` lines, and any open item that appeared
 since settlement) per settle-open-items.md, without fix now, and commit any
 deferred entries. The menu is not shown until each has an answer.
 
-**When Step 1 staged records,** your human partner sees what the staged diff
-over the pathspec file's paths holds before any option is accepted, in the
-same turn as the message that presents the options. From the repository
-root as in Step 1 (`git diff` has no pathspec-file option, so the
-NUL-delimited file is read into an array; a path with a space survives, and
-the variable makes the entries literal, as the compiler's own git calls are,
-so a bracket or star in a spec name matches only itself):
-
-```bash
-PATHS_FILE=<dir>/records.paths
-paths=(); while IFS= read -r -d '' p; do paths+=("$p"); done < "$PATHS_FILE"
-if [ "${#paths[@]}" -gt 0 ]; then
-  GIT_LITERAL_PATHSPECS=1 bash <this skill's directory>/../communication/scripts/show diff --cached -- "${paths[@]}"
-else
-  echo "no records staged"
-fi
-```
-
-When the block prints `no records staged`, Step 1 staged no records (an empty
-`records.paths`): this branch takes the no-records path below, and no diff is
-shown.
-
-`show` reports the diff (hyperpowers:communication's showing.md).
-The records question in the options widget carries `show`'s `stat=` summary
-line (`<N> files changed, <N> insertions(+), <N> deletions(-)`), a sentence on
-which records, index and plan changes the diff holds, and every `path=` line
-as a path of its own. The plan's removal comes back as a `deleted=` line
-rather than a path: name it as the plan this commit deletes.
-Your human partner sees a tool's output collapsed, if at all, and reads the
-widget in full, so a stat left in the tool result has not been shown.
-On `viewer=inline` the diff was 40 lines or fewer, and chat text sent before
-the options carries it verbatim. A longer diff is not pasted anywhere: the
-paths are what your human partner opens, and no option is accepted until they
-have been given them. Then the extractor's proposals from
-its notes file, each with the question
-it needs: an undocumented decision (add it to the spec's `## Decisions`
-list, or dismiss it); a proposed supersession (add a
-`Supersedes: <record path>` line to the item that reverses that record, or
-dismiss it); then one line offering to skip the records for this branch; and
-only then the menu below. Your human partner answers through the selection
-widget, in one call when the questions fit its four: one question per
-proposal (add it to the spec, or dismiss it), one question for the records
-(commit them, or skip them for this branch), and the menu as the last
-question; with more, ask in calls of at most four questions: the proposals
-first, and the records question and the menu in the final call. Each question
-names what it decides (the proposal itself, or the records), because the
-widget may be all they see while it is open. On a harness without a widget
-they answer once, in text. An answer that names an option but leaves any
-proposal without a disposition is incomplete: ask for the missing dispositions and wait; nothing
-is written or committed until every proposal has one. A skip is settled
-before any accepted proposal is written: an answer that both accepts a
-proposal and skips is incomplete, so ask which they mean. Unless they chose
-the skip, before executing their option: write each accepted proposal into the spec (an accepted undocumented
-decision is appended after the list's last item, never inserted, so the
-numbers the notes use stay with their records; an accepted supersession is a
-`Supersedes:` line on the item it belongs to),
-then re-run the compiler with the same arguments (it stages the spec,
-carrying the proposal and the Outcome line, with the records and the index),
-and because the staged set
-changed, report the new staged diff the same way (`show diff` again, and its
-stat and paths in the question) and ask only for its approval,
-not the dispositions again; record a dismissal in the hand-back in their
-words. An approval leads to the one records commit below, which takes the
-spec too through the pathspec file; a withheld approval commits nothing,
-keeps the staged set and the spec edit in place, and asks what to change (the
-skip was settled before any proposal was written, so `--undo` is not this
-path's tool). If they change their mind to a skip at that point, first take
-the accepted proposal back out of the spec and stage the spec again
-(`GIT_LITERAL_PATHSPECS=1 git add -- <spec>`), so `--undo` sees no later edit; record the proposal's
-text in the hand-back, so their words are not lost; then follow the skip
-path. A skip ends the records for this branch: run
-`bash <this skill's directory>/scripts/decisions-compile --undo <spec> --plan <plan>`
-(without `--plan` when there is none), record it in their words, make no
-commit, and run the option they chose. Otherwise commit:
-
-```bash
-GIT_LITERAL_PATHSPECS=1 git commit --pathspec-from-file=<dir>/records.paths --pathspec-file-nul -m "docs: record decisions for <spec filename without -design.md>"
-```
-
-The message is that one line and nothing else: no second `-m`, no trailer, no
-attribution or `Co-Authored-By` line, whatever the harness suggests. An empty
-pathspec file means there is nothing to commit (the branch already carries
-its records): skip the commit and run the chosen option.
-
-The option runs only after that commit succeeds. If it fails (a hook, an
-index conflict, anything), show the failure, stop, and run the same commit
-again once the cause is cleared; nothing is merged or pushed while the
-records and the plan's deletion are merely staged.
-
-Then run the option they chose. A branch with no records shows the menu as it
-always did.
+**When Step 1 removed the plan,** the options question says so in one
+sentence: the plan's path, the commit that removed it, and that git history
+keeps it.
 
 **Plans that share the integration branch.** When the hand-off names a
 dossier (SDD), run `bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state board --repo "$PLAN_REPO"`:
 `PLAN_REPO` is the main checkout of the plan file's repository, recorded in
-Step 1 before the compile, where the dossier lives, which is not the code
+Step 1 before the plan's removal, where the dossier lives, which is not the code
 repository when the plan lives elsewhere. When it lists
 another open plan whose `integration=` is this branch, the merge option is
 withheld. The withheld-merge line replaces option 1 only in a menu that
@@ -650,4 +532,4 @@ place. If your platform provides a workspace-exit tool, use it.
 | "The merged-result failure is probably flaky" | A failing merged result stops everything. Branch and worktree stay put while you investigate. |
 | "The base branch is obviously main" | Confirm the fork point or ask. Merging into the wrong base is expensive to undo. |
 | "The push was rejected — force-push will fix it" | A rejected push means the remote moved. Investigate; force-push only on your human partner's explicit request. |
-| "I'll record the decisions after the merge" | The records ride the branch. After the merge the plan is gone from the tree and the diff review is over. Record first, then present the menu. |
+| "I'll remove the plan after the merge" | The plan's removal rides the branch. Remove it and commit in Step 1, after the green suite, then present the menu. |

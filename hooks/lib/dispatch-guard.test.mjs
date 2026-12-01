@@ -90,17 +90,13 @@ test('screen: an Agent call with run_in_background true or "true" goes on', () =
     assert.deepEqual(dg.screen({ session_id: SID, tool_name: 'Agent', tool_input: toolInput }), { done: false, sessionId: SID, tool: 'Agent', toolInput });
   }
 });
-test('screen: a background Agent call whose prompt carries the extractor sentence is silent, logged as extractor', () => {
-  const prompt = `Decision notes.\n\n    ${dg.EXTRACTOR_SENTENCE}. You do\n    not judge the decisions.`;
-  assert.deepEqual(dg.screen({ session_id: SID, tool_name: 'Agent', tool_input: { prompt, run_in_background: true } }), { done: true, log: 'extractor', sessionId: SID, tool: 'Agent' });
+test('screen: no prompt text exempts a background Agent call', () => {
+  const toolInput = { prompt: 'You write implementation notes for a list of design decisions. You do not judge.', run_in_background: true };
+  assert.deepEqual(dg.screen({ session_id: SID, tool_name: 'Agent', tool_input: toolInput }), { done: false, sessionId: SID, tool: 'Agent', toolInput });
+  assert.equal(dg.EXTRACTOR_SENTENCE, undefined);
 });
 test('screen: every controller SendMessage goes on, with its tool_input', () => {
   assert.deepEqual(dg.screen({ session_id: SID, tool_name: 'SendMessage', tool_input: RESUME }), { done: false, sessionId: SID, tool: 'SendMessage', toolInput: RESUME });
-});
-test('the extractor sentence opens the decision-notes template', () => {
-  const tpl = readFileSync(fileURLToPath(new URL('../../skills/finishing-a-development-branch/decision-notes-prompt.md', import.meta.url)), 'utf8');
-  assert.equal(dg.EXTRACTOR_SENTENCE, 'You write implementation notes for a list of design decisions');
-  assert.ok(tpl.includes(dg.EXTRACTOR_SENTENCE));
 });
 
 test('planOf: the plan path from the ledger header', () => {
@@ -247,12 +243,6 @@ test('main: a subagent\'s call is silent and writes nothing', () => {
   assert.deepEqual(run(e, 'Agent', BG, { agent_id: 'a9' }), SILENT_R);
   assert.deepEqual(run(e, 'SendMessage', RESUME, { agent_id: 'a9' }), SILENT_R);
   assert.equal(existsSync(logOf(e)), false);
-});
-test('main: the extractor\'s background dispatch passes, logged as extractor', () => {
-  const e = planned();
-  assert.deepEqual(run(e, 'Agent', { prompt: `${dg.EXTRACTOR_SENTENCE}. You do not judge.`, run_in_background: true }), SILENT_R);
-  const [l] = logLines(e);
-  assert.equal(l.decision, 'allow'); assert.equal(l.reason, 'extractor'); assert.equal(l.plan, null);
 });
 test('main: no ledger, a receipt alone, and two ledgers pass', () => {
   const none = env(); none.transcript = transcript(none, syncSession());

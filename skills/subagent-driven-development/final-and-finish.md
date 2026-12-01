@@ -52,40 +52,6 @@ Then run exactly one scoped re-review of the fix wave
 [re-review-prompt.md](re-review-prompt.md) using its Final-wave usage note).
 There is no second fix wave: anything the re-review leaves open is a late item, which finishing asks at Step 4 without fix now, and any finding that conflicts with the plan's text goes to your human partner with the evidence, as BLOCKED, when finishing-a-development-branch presents the options.
 
-**Dispatch the decision extractor.** When the ledger has a `Decisions listing:`
-line (and otherwise nothing), once the fix wave and its re-review are
-done (or there was no fix wave), take a scratch directory
-from `../requesting-code-review/scripts/codex-review-dir`, regenerate the
-full-branch package (`scripts/review-package PLAN_FILE MERGE_BASE HEAD`, so a
-fix wave's commits are in it) and copy it and `<workspace>/progress.md` into
-it, and dispatch the
-extractor in the background, composed from
-`../finishing-a-development-branch/decision-notes-prompt.md` with those two
-copies, the plan, the spec, the newest `Decisions listing:` block from the ledger, the
-index (`decisions/README.md` beside the spec's directory) when it exists, and
-`<dir>/decision-notes.md` as its output path. Record it in the ledger:
-`Decision extractor: <task id> -> <dir>/decision-notes.md`. The dispatch is
-complete only when that line is in the ledger: write it before any other tool
-call, because after a compaction it is the only record of the task id and the
-notes path, and without it a resumed controller can neither collect nor stop
-the extractor. The extractor reads nothing inside the workspace, so Finish may
-delete the workspace while it runs;
-finishing-a-development-branch collects it after the full suite and never
-waits for it, and neither do you. On a harness with no tracked background
-subagent, skip the dispatch and note it in the ledger. If a Codex final-gate
-fix changes code after the dispatch: stop the extractor (TaskStop); when the
-fix altered one of the spec's decisions, settle that first (show your human
-partner the change you would write into the `## Decisions` item, write and
-commit it on the branch with their approval; without it the item stands and
-the change is raised again at the menu); re-run the dry run and append its
-listing as a new `Decisions listing:` block (the newest block is the one in
-force; never edit the earlier one); regenerate the full-branch package and copy
-it, with the current `<workspace>/progress.md`, into the scratch directory,
-replacing the earlier copies; compose the replacement dispatch from those
-copies; then dispatch the extractor again and append a new
-`Decision extractor:` line (the newest line is the one in force; never edit
-the earlier one).
-
 **Codex Review Gate — final whole-branch (Claude Code only).** After the final code-reviewer
 subagent and its fix wave, and before hyperpowers:finishing-a-development-branch,
 run the gate using the final whole-branch code recipe with `--base <branch
@@ -132,15 +98,14 @@ When the final whole-branch review is done (its one fix wave and that wave's
 re-review included) and its fixes are merged; a finding the re-review left
 open goes on as a late item and does not hold Finish back:
 
-1. **Read your session line** from the ledger (its `mode`), and copy the
-   ledger's newest `Decisions listing:` block, its newest `Decision extractor:` line (or its
-   skip reason), every `open item:` line, and a `late item: <text>` line
+1. **Read your session line** from the ledger (its `mode`), and copy
+   its `Full suite: green at <HEAD sha>` line, every `open item:` line, and a `late item: <text>` line
    for each re-review leftover, each Minor finding of a final-reviewer
    re-run, and each final Codex gate medium or low note, into the hand-off
    message you are about to send: the next
    step removes the ledger from the working tree, and
-   hyperpowers:finishing-a-development-branch takes the mode, the plan, the
-   spec and the extractor's task id and output path as its input; after a compaction, that message is what you resume from.
+   hyperpowers:finishing-a-development-branch takes the mode, the plan and
+   the spec as its input; after a compaction, that message is what you resume from.
 2. **Finish the workspace** with `scripts/sdd-state finish PLAN_FILE --session <sid>`:
    it refuses with `open-claims` while any claimed task lacks a completion line
    (that is a plan not finished, not a reason for `--force`), and with
@@ -185,10 +150,6 @@ alone. `scripts/sdd-state prune --repo <dir>` is the only other remover, and it
 runs only when asked.
 
 Use hyperpowers:finishing-a-development-branch, passing the mode from your
-session line. Hand it the plan and the spec, and the extractor's task id
-and output path when one was dispatched; when the dispatch was skipped,
-hand over the ledger's reason instead and say so, and finishing compiles
-without notes; when the plan has no spec, say that, and finishing runs its
-test-only path. A decision a Codex-gate fix altered was settled in Final
-Review before the re-dispatch.
+session line. Hand it the plan and the spec; when the plan has no spec, say
+that.
 

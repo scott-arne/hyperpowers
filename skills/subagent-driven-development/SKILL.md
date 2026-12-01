@@ -57,7 +57,7 @@ Each step's full text is in its own file beside this one. Read a step's file whe
 3. **Review the task** ([review-and-complete.md](review-and-complete.md)): generate the review package and dispatch the task reviewer. Blocking findings go to step 4; a finding that conflicts with the plan text goes to your human partner first.
 4. **Fix loop** ([fix-loop.md](fix-loop.md)): fix rounds, each with a scoped re-review, under the shared cap in the rules below. When no finding is left open, go back to review-and-complete.md for the gate.
 5. **Codex task gate and completion** ([review-and-complete.md](review-and-complete.md)): unless the task's effective tier is low, run the per-task Codex gate (blocking findings re-enter step 4). Append the `approved` line, merge back, detach, delete the task branch, and run `scripts/sdd-state complete`; any status but `complete` stops. Then step 2.
-6. **Final review and Finish** ([final-and-finish.md](final-and-finish.md)): when no task remains, claim the final train, dispatch the final reviewer (one fix dispatch, one scoped re-review), the decision extractor and the Codex final gate, delete the workspace, then use hyperpowers:finishing-a-development-branch.
+6. **Final review and Finish** ([final-and-finish.md](final-and-finish.md)): when no task remains, claim the final train, dispatch the final reviewer (one fix dispatch, one scoped re-review) and the Codex final gate, delete the workspace, then use hyperpowers:finishing-a-development-branch.
 
 ## After a compaction: the step table
 
@@ -65,7 +65,7 @@ Print the board (`scripts/sdd-state board PLAN_FILE`) and the ledger lines of yo
 
 | State | Step file |
 |---|---|
-| you ran `scripts/sdd-state finish` and it printed `finished`: the workspace is gone, and this row wins over every row below | none: do not run Setup and do not recreate the ledger; continue with hyperpowers:finishing-a-development-branch, from the hand-off message you sent (mode, plan, spec, decision extractor id and notes path, receipt path) |
+| you ran `scripts/sdd-state finish` and it printed `finished`: the workspace is gone, and this row wins over every row below | none: do not run Setup and do not recreate the ledger; continue with hyperpowers:finishing-a-development-branch, from the hand-off message you sent (mode, plan, spec, receipt path) |
 | no ledger in the workspace, or no `setup complete` line of this session in it | [setup.md](setup.md) |
 | this session holds a task whose board `held` line ends `kind=checkpoint`; this row wins over the task rows below | [checkpoint.md](checkpoint.md) |
 | the board shows no task held by this session and a task without a completion line | [task-loop.md](task-loop.md) |

@@ -4,8 +4,8 @@ Part of hyperpowers:finishing-a-development-branch. Development is not done whil
 
 ## Where It Runs
 
-- **In an SDD run:** inside Final Review (`subagent-driven-development/final-and-finish.md`), once the final code reviewer returns and before its fix wave, so fix-now items ride that one wave and its re-review, and the extractor, the final Codex gate and the full suite all run after them.
-- **Outside SDD:** before finishing's Step 1, so the suite run and the decision records cover any fix.
+- **In an SDD run:** inside Final Review (`subagent-driven-development/final-and-finish.md`), once the final code reviewer returns and before its fix wave, so fix-now items ride that one wave and its re-review, and the final Codex gate and the full suite both run after them.
+- **Outside SDD:** before finishing's Step 1, so the suite run covers any fix.
 - **Late items:** at finishing's Step 4, before the menu, for items that appeared after settlement: the re-review's leftovers, the Minor findings of a final-reviewer re-run after a Codex-triggered fix, and the final Codex gate's medium and low notes.
 
 ## What Is an Open Item

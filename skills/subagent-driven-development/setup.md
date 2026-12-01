@@ -205,24 +205,6 @@ resolve against it. A plan whose spec is `none` or unreachable gets a
 ledger line saying so — without a spec, a conflict has no tiebreaker but
 your human partner.
 
-When the plan has a spec, dry-run the decision compiler over it now:
-`bash <finishing skill's directory>/scripts/decisions-compile <spec> --dry-run`
-(the finishing-a-development-branch skill, `../finishing-a-development-branch/`
-relative to this one). Exit 0 confirms the spec's `## Decisions` list parses;
-its numbered listing goes into the ledger under a `Decisions listing:` line
-for the extractor's dispatch. Exit 2 for a missing list is the legacy-spec
-case: draft the list from the spec's own text, one item per decision it
-states, show it to your human partner, and write it into the spec once they
-approve it, committing that edit on the branch. Any other exit 2 names what
-to fix first (a spec that is not committed, or a `Supersedes:` problem) to
-resolve with them the same way. After any repair, run the dry run again
-until it exits 0, and only then write its numbered listing into the ledger.
-The session is at its start, so this costs no cycle time. When the plan has
-no spec (`none`, or unreachable, per the ledger line above), write
-`Decisions: none (no spec)` in the ledger and skip the listing, the
-extractor and the spec in the hand-off: finishing then takes its test-only
-path.
-
 Before dispatching Task 1, scan the plan once for conflicts, writing down
 what you checked as you check it:
 

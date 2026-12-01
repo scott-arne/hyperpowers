@@ -213,8 +213,8 @@ moved that range by the time it is read, re-locate it by the construct it
 names rather than imitating whatever now sits at those lines.
 
 A correction paragraph added to a plan during execution that alters one of
-the spec's decisions names it by number and bold title, `Correction (<date>), decision <N> (<title>):`; the
-decision records compiled at finish read those paragraphs. Numbers hold because the list is append-only once execution starts (the finishing skill appends an accepted decision after the last item, never inserts one).
+the spec's decisions names it by number and bold title, `Correction (<date>), decision <N> (<title>):`; a
+later reader of the spec finds the change by that name. Numbers hold because the list is append-only once execution starts (a checkpoint appends its decisions after the last item, never inserts one).
 
 ## No Placeholders
 

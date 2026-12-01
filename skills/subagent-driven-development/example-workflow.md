@@ -88,11 +88,9 @@ Re-reviewer: Missing progress reporting — ADDRESSED (src/recovery.js:41).
 [git switch feature-plan — the one checkout of the integration branch, under the lease]
 [Run review-package PLAN_FILE MERGE_BASE HEAD; dispatch final code-reviewer, most capable model, with tier-skips.md]
 Final reviewer: All requirements met. Deferred minors triaged: none block merge.
-[Dispatch the decision extractor in the background: review package and ledger copied to a codex-review-dir scratch dir]
-[Ledger: Decision extractor: task-9f2a -> <dir>/decision-notes.md]
 [Codex final code gate over the branch range, tier-skips.md among the dossier adjudications — approved]
 
 [Read my session line (mode worktree); scripts/sdd-state finish docs/hyperpowers/plans/feature-plan.md --session 1f3a9c → status=finished sha=0a1b2c3 last=… push=origin/hyperpowers/state receipt=…/hyperpowers/receipts/feature-plan-a1b2c3d4-20261023T184500Z; test ! -d the workspace — the record lives on hyperpowers/state and in the code history]
 
-Done! Using hyperpowers:finishing-a-development-branch — plan, spec, session 1f3a9c for the lease, and extractor task-9f2a with its notes path handed over.
+Done! Using hyperpowers:finishing-a-development-branch — plan, spec and session 1f3a9c for the lease handed over.
 ```

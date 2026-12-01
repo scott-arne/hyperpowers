@@ -40,7 +40,7 @@ contains() {
 }
 SDD_FIX="$REPO_ROOT/skills/subagent-driven-development/fix-loop.md"
 SDD_FINAL="$REPO_ROOT/skills/subagent-driven-development/final-and-finish.md"
-contains "$SDD" '| you ran `scripts/sdd-state finish` and it printed `finished`: the workspace is gone, and this row wins over every row below | none: do not run Setup and do not recreate the ledger; continue with hyperpowers:finishing-a-development-branch, from the hand-off message you sent (mode, plan, spec, decision extractor id and notes path, receipt path) |' "step table sends a finished workspace to the branch action, not Setup"
+contains "$SDD" '| you ran `scripts/sdd-state finish` and it printed `finished`: the workspace is gone, and this row wins over every row below | none: do not run Setup and do not recreate the ledger; continue with hyperpowers:finishing-a-development-branch, from the hand-off message you sent (mode, plan, spec, receipt path) |' "step table sends a finished workspace to the branch action, not Setup"
 contains "$SDD_FINAL" 'after a compaction, that message is what you resume from' "Finish names the hand-off message as the resume point"
 contains "$SDD_FIX" 'A task whose newest line is a `fix round` line, or a blocking `review` line after one, is mid-loop: resume the loop at the next round; a round whose `review` line approves goes on to the gate.' "fix-loop resumes mid-loop at the next round"
 

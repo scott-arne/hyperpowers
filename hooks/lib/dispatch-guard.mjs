@@ -17,11 +17,6 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { TAIL_CAP, TAIL_CHUNK, appendLine, discover, ledgerRecords, linesFromEnd } from './stop-guard.mjs';
 
-// The opening sentence of skills/finishing-a-development-branch/
-// decision-notes-prompt.md. The decision extractor is the one background
-// dispatch SDD makes on purpose; tests/sdd/test-sdd-contract.sh keeps the
-// sentence in the template.
-export const EXTRACTOR_SENTENCE = 'You write implementation notes for a list of design decisions';
 export const SKILL_PATH = fileURLToPath(new URL('../../skills/subagent-driven-development/SKILL.md', import.meta.url));
 // The header planState parses in stop-guard.mjs.
 const HEADER = /^# SDD ledger — plan: (.+)$/;
@@ -45,7 +40,6 @@ export function screen(input) {
     // A fork-mode controller has been seen passing the string "true".
     const bg = toolInput.run_in_background;
     if (bg !== true && bg !== 'true') return { done: true };
-    if (typeof toolInput.prompt === 'string' && toolInput.prompt.includes(EXTRACTOR_SENTENCE)) return { done: true, log: 'extractor', sessionId, tool };
   }
   return { done: false, sessionId, tool, toolInput };
 }

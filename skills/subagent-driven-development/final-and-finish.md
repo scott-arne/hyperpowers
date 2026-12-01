@@ -30,6 +30,12 @@ the ledger's deferred-minor lines — and at `tier-skips.md`, if any task
 skipped its per-task gate — so it can triage which must be fixed before
 merge.
 
+**Rule on the reviewer's "Declined to judge" list** before you settle anything: every line there is a behavior it
+set aside as outside the plan or spec, and the ruling is yours. Write one ledger line per entry,
+`Final: ruling: <behavior> — stands: <reason>` or `Final: ruling: <behavior> — finding: <severity>`, graded by
+what a reasonable person using the software gets if it ships. A line you rule a finding joins the review's
+findings at that severity. Nothing on that list is dropped silently.
+
 **Settle the open items** once the final reviewer returns, before its fix
 wave: follow
 [settle-open-items.md](../finishing-a-development-branch/settle-open-items.md).

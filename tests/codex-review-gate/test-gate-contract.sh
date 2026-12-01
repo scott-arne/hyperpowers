@@ -463,6 +463,20 @@ assert_contains "$CODE_REVIEWER" "list every behavior you considered and set asi
   "code-reviewer.md asks for every behavior set aside, with its reason"
 assert_contains "$CODE_REVIEWER" "An empty list means you set nothing aside." \
   "code-reviewer.md gives an empty declined list a meaning"
+assert_contains "$CODE_REVIEWER" "The executor rules on each line; nothing you set aside is dropped silently." \
+  "code-reviewer.md says the executor rules on each declined line"
+assert_contains "$CODE_REVIEWER" "### Declined to judge" \
+  "code-reviewer.md Output Format carries the declined-to-judge section"
+assert_contains "$CODE_REVIEWER" "**Reviewer returns:** Strengths, Issues (Critical / Important / Minor), Recommendations, Declined to judge, Assessment" \
+  "code-reviewer.md dispatcher note names the declined list among what the reviewer returns"
+assert_contains "$REQUESTING_REVIEW" "Rule on every line of the reviewer's \"Declined to judge\" list" \
+  "requesting-code-review makes the executor rule on every declined line"
+assert_contains "$REQUESTING_REVIEW" "Nothing on that list is dropped silently" \
+  "requesting-code-review forbids dropping a declined line silently"
+assert_contains "$TDD_SKILL" "Any failure that run shows" \
+  "test-driven-development reports any suite failure"
+assert_contains "$TDD_SKILL" "goes in your report by name" \
+  "test-driven-development puts a suite failure in the report by name"
 assert_contains "$TDD_SKILL" "A green run of the test you wrote is not a green suite." \
   "test-driven-development says one green test is not a green suite"
 assert_contains "$TDD_SKILL" "or the quick check the project names for a task, even when your task named only one test file." \

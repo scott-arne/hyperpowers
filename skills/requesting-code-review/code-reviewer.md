@@ -165,6 +165,9 @@ Subagent (general-purpose):
     ### Recommendations
     [Improvements for code quality, architecture, or process]
 
+    ### Declined to judge
+    [One line per behavior you set aside as outside the plan or spec, with the reason. Write "None" if you set nothing aside.]
+
     ### Assessment
 
     **Ready to merge?** [Yes | No | With fixes]
@@ -200,7 +203,7 @@ source for every reviewer template; `tests/sdd/test-sdd-contract.sh` fails
 when any copy drifts from it. Change the source file and re-copy — never
 edit a copy in place.
 
-**Reviewer returns:** Strengths, Issues (Critical / Important / Minor), Recommendations, Assessment
+**Reviewer returns:** Strengths, Issues (Critical / Important / Minor), Recommendations, Declined to judge, Assessment
 
 ## Example Output
 

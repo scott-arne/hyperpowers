@@ -176,6 +176,9 @@ assert_contains "$SDD_REVIEW" "recording the tier-skip event instead" \
 assert_contains "$WPLANS" "no escalation trigger fired at any point during execution" \
   "authoring rubric carries the strong escalation window"
 # Finish section (6.6.0 deletion fix)
+assert_contains "$SDD_FINAL" "Rule on the reviewer's \"Declined to judge\" list" "final review rules on the declined-to-judge list"
+assert_contains "$SDD_FINAL" "Final: ruling:" "declined-to-judge rulings are ledgered"
+assert_contains "$SDD_FINAL" "Nothing on that list is dropped silently" "declined-to-judge lines are not dropped silently"
 assert_contains "$SDD_FINAL" "INCOMPLETE finish" "finish section labels incomplete finish"
 assert_contains "$SDD_FINAL" 'test ! -d' "real deletion assertion not vacuous ls"
 assert_contains "$SDD_RATIONALIZATIONS" "stale-forensics trap" "rationalization names forensics trap"

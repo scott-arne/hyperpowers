@@ -54,6 +54,7 @@ evaluation discipline lives.
 - Fix Important issues before proceeding
 - Note Minor issues for later
 - Push back if reviewer is wrong (with reasoning)
+- Rule on every line of the reviewer's "Declined to judge" list: it stands, with your reason, or it is now a finding you grade by its effect. Nothing on that list is dropped silently
 
 **4. Codex review gate (Claude Code only):**
 After acting on the Claude reviewer's feedback and before declaring the review

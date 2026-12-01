@@ -1,0 +1,22 @@
+# tests/quick-map.tsv: which suites a changed path selects for tests/run-quick.sh.
+#
+# One rule per line: a glob, one tab, and suites separated by single spaces.
+# A glob is a bash case pattern matched against the whole repository-relative
+# path, so * also matches "/". A path that matches several rules selects the
+# union. A path no rule matches, a line that does not parse and a suite that
+# is not a file each select the full offline set, so keep every tracked path
+# matched and every suite name current; tests/run-quick/test-quick-map.sh
+# checks both.
+#
+# A rule that names only tests/shell-lint/test-lint-shell.sh, which always
+# runs, marks a path that needs nothing beyond the always-run set.
+#
+# The state suites (tests/sdd/test-sdd-state.sh, which runs tests/sdd/state/)
+# are the slowest in the repository. Only rules for paths under
+# skills/subagent-driven-development/scripts/ and tests/sdd/ may name them.
+
+# Tests: a changed suite selects itself, and a changed helper the suites
+# that use it.
+tests/run-quick.sh	tests/run-quick/test-run-quick-list.sh
+tests/quick-map.tsv	tests/run-quick/test-run-quick-list.sh
+tests/run-quick/*	tests/run-quick/test-run-quick-list.sh

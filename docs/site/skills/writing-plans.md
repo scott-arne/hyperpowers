@@ -68,7 +68,7 @@ The skill then hands off without asking you to pick an execution method. The def
 
 ## Why it exists
 
-An implementer who lacks context fills the gaps with guesses. A plan with exact file paths, complete code, and verification commands removes those gaps, and the grounding requirement stops the plan from inventing conventions the codebase does not have. Risk tiers exist to scale per-task review cost to per-task risk without weakening the final gates; the design is in {source}`docs/hyperpowers/specs/2026-08-09-risk-tiering-prompt-hygiene-design.md`, and the decision records are indexed in {source}`docs/hyperpowers/decisions/README.md`.
+An implementer who lacks context fills the gaps with guesses. A plan with exact file paths, complete code, and verification commands removes those gaps, and the grounding requirement stops the plan from inventing conventions the codebase does not have. Risk tiers exist to scale per-task review cost to per-task risk without weakening the final gates; the design is in {source}`docs/hyperpowers/specs/2026-08-09-risk-tiering-prompt-hygiene-design.md`, and the decision records are kept in `docs/hyperpowers/decisions/` and described in {doc}`../advanced/decision-records`.
 
 ## Pros
 

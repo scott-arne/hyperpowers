@@ -38,7 +38,7 @@ If a native tool is denied or fails, or `git worktree add` is blocked by the san
 
 ## Why it exists
 
-Working directly in your current checkout mixes the agent's changes with whatever else is there, and a failing baseline makes every later failure ambiguous. The skill's rationalizations table gives the reasons for its checks: eyeballing misses harness-created isolation and submodules, bypassing a native tool creates state the harness cannot see or manage, an unignored worktree directory commits the whole tree into the repository, and tests run after the fact cannot say whether a failure was already there. The decision records are indexed in {source}`docs/hyperpowers/decisions/README.md`.
+Working directly in your current checkout mixes the agent's changes with whatever else is there, and a failing baseline makes every later failure ambiguous. The skill's rationalizations table gives the reasons for its checks: eyeballing misses harness-created isolation and submodules, bypassing a native tool creates state the harness cannot see or manage, an unignored worktree directory commits the whole tree into the repository, and tests run after the fact cannot say whether a failure was already there. The decision records are kept in `docs/hyperpowers/decisions/` and described in {doc}`../advanced/decision-records`.
 
 ## Pros
 

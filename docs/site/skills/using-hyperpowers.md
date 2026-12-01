@@ -40,7 +40,7 @@ Example situations:
 
 ## Why it exists
 
-The skill exists to make skill use automatic. Its table answers each excuse the agent might use to skip a skill, and the answer to "this feels productive" is that undisciplined action wastes time. The decision records are indexed in {source}`docs/hyperpowers/decisions/README.md`.
+The skill exists to make skill use automatic. Its table answers each excuse the agent might use to skip a skill, and the answer to "this feels productive" is that undisciplined action wastes time. The decision records are kept in `docs/hyperpowers/decisions/` and described in {doc}`../advanced/decision-records`.
 
 ## Pros
 

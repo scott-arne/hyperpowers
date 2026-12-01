@@ -33,7 +33,7 @@ The language packs hold profilers and idioms for C++, Python, and JavaScript or 
 
 ## Why it exists
 
-The skill names two failures. Effort spent away from the real bottleneck is wasted, and a faster version that computes different answers can invalidate everything downstream. Its red-flags list and rationalizations table cover the thoughts that skip measurement, such as "this looks slow, let me optimize it", "no time to profile", and claiming a speedup without re-benchmarking. The decision records are indexed in {source}`docs/hyperpowers/decisions/README.md`.
+The skill names two failures. Effort spent away from the real bottleneck is wasted, and a faster version that computes different answers can invalidate everything downstream. Its red-flags list and rationalizations table cover the thoughts that skip measurement, such as "this looks slow, let me optimize it", "no time to profile", and claiming a speedup without re-benchmarking. The decision records are kept in `docs/hyperpowers/decisions/` and described in {doc}`../advanced/decision-records`.
 
 ## Pros
 

@@ -47,7 +47,7 @@ The final report has six parts, in order: the headline result on the named workl
 
 ## Why it exists
 
-The skill's core principle is that a speedup exists only when it has been measured, and it calls an unrun number a guess wearing a result's clothes. It adds that violating the letter of the rules violates their spirit, which closes the "I followed the intent" route. The rationalizations table and red-flags list cover estimating a speedup from the diff, a single benchmark run, caching repeated benchmark inputs, and applying a change when no baseline could be measured. The decision records are indexed in {source}`docs/hyperpowers/decisions/README.md`.
+The skill's core principle is that a speedup exists only when it has been measured, and it calls an unrun number a guess wearing a result's clothes. It adds that violating the letter of the rules violates their spirit, which closes the "I followed the intent" route. The rationalizations table and red-flags list cover estimating a speedup from the diff, a single benchmark run, caching repeated benchmark inputs, and applying a change when no baseline could be measured. The decision records are kept in `docs/hyperpowers/decisions/` and described in {doc}`../advanced/decision-records`.
 
 ## Pros
 

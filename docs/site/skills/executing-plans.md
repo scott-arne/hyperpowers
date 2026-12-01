@@ -34,7 +34,7 @@ The skill lists when to stop immediately and ask: a blocker such as a missing de
 
 ## Why it exists
 
-Not every harness or situation allows subagents, and some people want one agent to do the work in one place. This skill is the fallback for those cases, and it keeps the same discipline: review the plan before starting, follow the steps as written, verify, and stop when blocked. The decision records are indexed in {source}`docs/hyperpowers/decisions/README.md`.
+Not every harness or situation allows subagents, and some people want one agent to do the work in one place. This skill is the fallback for those cases, and it keeps the same discipline: review the plan before starting, follow the steps as written, verify, and stop when blocked. The decision records are kept in `docs/hyperpowers/decisions/` and described in {doc}`../advanced/decision-records`.
 
 ## Pros
 

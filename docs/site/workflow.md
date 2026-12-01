@@ -32,7 +32,7 @@ When the agent is unsure between two paths it takes the heavier one. If hidden c
 | Execute | {doc}`skills/subagent-driven-development` | Dispatches a fresh subagent per task (or per batch of small same-shape tasks), reviews each task, and reviews the whole branch at the end. {doc}`skills/executing-plans` is the alternative when you ask for inline execution. |
 | Implement | {doc}`skills/test-driven-development` | Requires a failing test before production code. |
 | Review | {doc}`skills/requesting-code-review` | Holds the code reviewer prompt that the final whole-branch review uses. |
-| Finish | {doc}`skills/finishing-a-development-branch` | Records decisions, runs the tests, offers merge, pull request, or keep (and discard when you ask), and cleans up. |
+| Finish | {doc}`skills/finishing-a-development-branch` | Runs the tests, removes the finished plan, offers merge, pull request, or keep (and discard when you ask), and cleans up. |
 
 The README's Basic Workflow list shows worktrees as the second step after design approval. The skill text places the worktree choice in subagent-driven development's setup, and this page follows the skill text.
 

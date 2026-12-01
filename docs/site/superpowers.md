@@ -15,7 +15,7 @@ The package, the plugin manifests, and the skill-invocation namespace are rename
 The README, the contributor guidelines in {source}`CLAUDE.md`, and the {source}`CHANGELOG.md` (which records only this fork's releases) describe these additions:
 
 - **Codex review gates.** Spec, plan, and code reviews that ask Codex through codex-plugin-cc, on Claude Code only. This is the fork's first dependency on a third-party tool, and the skills work without it.
-- **Decision records.** The repository commits specs and decision records compiled from each spec's `## Decisions` list when work finishes. The index is {source}`docs/hyperpowers/decisions/README.md`.
+- **Decision records.** The repository commits its specs, and a one-paragraph record for each decision that is hard to reverse, surprising without context and the result of a real trade-off. The records are in `docs/hyperpowers/decisions/`, and {doc}`advanced/decision-records` describes them.
 - **The communication and performance skills.** {doc}`skills/communication`, {doc}`skills/profiling-performance`, and {doc}`skills/optimizing-performance` are listed in the README's skills library.
 - **The re-read after compaction.** {doc}`skills/subagent-driven-development` and {doc}`skills/brainstorming` tell the agent to read their full text after every context compaction, because Claude Code re-attaches skills cut to their first 20,000 characters.
 - **The SDD workspace.** Subagent-driven development keeps a ledger and per-task records for a plan in a workspace, managed by the `sdd-state` script, and removes it at finish.

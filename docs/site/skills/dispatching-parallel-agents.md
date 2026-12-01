@@ -33,7 +33,7 @@ The skill also lists when to leave it alone. If the failures are related, so tha
 
 ## Why it exists
 
-Working through unrelated failures one at a time spends your waiting time on work that has no ordering. The skill also keeps the main agent's context free for coordination, since each subagent carries the detail of its own problem. The decision records are indexed in {source}`docs/hyperpowers/decisions/README.md`.
+Working through unrelated failures one at a time spends your waiting time on work that has no ordering. The skill also keeps the main agent's context free for coordination, since each subagent carries the detail of its own problem. The decision records are kept in `docs/hyperpowers/decisions/` and described in {doc}`../advanced/decision-records`.
 
 ## Pros
 

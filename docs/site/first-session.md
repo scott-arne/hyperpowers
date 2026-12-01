@@ -28,6 +28,6 @@ When all tasks are done, a whole-branch review runs on the most capable availabl
 
 ## 5. The branch is finished
 
-{doc}`skills/finishing-a-development-branch` records the spec's decisions, runs the tests, and offers three outcomes: merge locally, push and open a pull request, or keep the branch. If you ask to discard the work, it asks you to confirm first. It cleans up the worktree after a merge or a confirmed discard.
+{doc}`skills/finishing-a-development-branch` runs the tests, removes the finished plan from the tree, and offers three outcomes: merge locally, push and open a pull request, or keep the branch. If you ask to discard the work, it asks you to confirm first. It cleans up the worktree after a merge or a confirmed discard.
 
 For the same path as a diagram, see {doc}`workflow`.

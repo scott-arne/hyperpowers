@@ -46,7 +46,7 @@ When Codex is absent, the agent tells you once with a notice that names a status
 
 ## Why it exists
 
-The skill's core principle is to review early and review often, so that issues are caught before they cascade into later work. Its rationalizations table gives two reasons for the shape of the review. An agent that reviews the diff inline spends the context window it needs to keep working, so the diff and the evaluation live in a subagent and only the findings return. And a reviewer that reads the agent's whole session reviews the thought process, so it receives crafted context and not history. The Codex gate adds a second reviewer from a different system after the first pass. The decision records are indexed in {source}`docs/hyperpowers/decisions/README.md`.
+The skill's core principle is to review early and review often, so that issues are caught before they cascade into later work. Its rationalizations table gives two reasons for the shape of the review. An agent that reviews the diff inline spends the context window it needs to keep working, so the diff and the evaluation live in a subagent and only the findings return. And a reviewer that reads the agent's whole session reviews the thought process, so it receives crafted context and not history. The Codex gate adds a second reviewer from a different system after the first pass. The decision records are kept in `docs/hyperpowers/decisions/` and described in {doc}`../advanced/decision-records`.
 
 ## Pros
 

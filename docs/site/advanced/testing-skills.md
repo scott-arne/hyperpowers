@@ -10,7 +10,7 @@ This page covers the two kinds of test this project uses and the method for test
 
 {source}`docs/testing.md` separates them:
 
-- `tests/` in this repository holds tests of the plugin's non-LLM code: the hooks, the Codex review gate scripts, the subagent-driven-development helpers, the decision compiler, the communication skill's `show` script, and each harness integration. They are bash, node, and python scripts and run offline.
+- `tests/` in this repository holds tests of the plugin's non-LLM code: the hooks, the Codex review gate scripts, the subagent-driven-development helpers, the communication skill's `show` script, and each harness integration. They are bash, node, and python scripts and run offline.
 - Skill-behavior evals live in a separate repository, [hyperpowers-evals](https://github.com/scott-arne/hyperpowers-evals/). It is a separate clone and the main repository gitignores it. Its harness, quorum, drives real Claude Code and Codex CLI sessions and judges skill compliance with an LLM verifier. A scenario is a directory with a `setup.sh`, a `checks.sh` with `pre()` and `post()` functions, and a `story.md`. Scenario and harness work is committed in that repository.
 
 Live eval runs consume API credit and run agents in dangerous mode, so the testing guide limits them to trusted maintainers and keeps them out of public CI. They take minutes to tens of minutes each.

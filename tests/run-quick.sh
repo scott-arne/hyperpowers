@@ -177,6 +177,15 @@ select_suites() {
   printf '%s\n' "$picked" | tr ' ' '\n' | grep -v '^$' | LC_ALL=C sort -u
 }
 
+# Checked before the selection is acted on, so a bad value never lets the
+# full offline set start either. --list runs nothing and ignores it.
+jobs=${RUN_QUICK_JOBS:-4}
+if [ "$list" -eq 0 ]; then
+  case "$jobs" in
+    '' | *[!0-9]* | 0) echo "run-quick: RUN_QUICK_JOBS must be a positive integer" >&2; exit 2 ;;
+  esac
+fi
+
 if ! selected=$(select_suites); then
   echo "run-quick: full offline set: $selected" >&2
   if [ "$list" -eq 1 ]; then
@@ -191,11 +200,6 @@ if [ "$list" -eq 1 ]; then
   exit 0
 fi
 
-jobs=${RUN_QUICK_JOBS:-4}
-case "$jobs" in
-  '' | *[!0-9]* | 0) echo "run-quick: RUN_QUICK_JOBS must be a positive integer" >&2; exit 2 ;;
-esac
-
 # Logs go to $OUT, or to a fresh temporary directory that is removed when
 # every suite passed and kept, and named, when one failed.
 made_out=0
@@ -209,6 +213,13 @@ OUT=$resolved
 
 # One record per suite, "<exit status> <seconds>", read below. xargs's own
 # status is not used, so a suite that dies without a record reads as failed.
+# A record left in a reused $OUT by an earlier run is removed first, or it
+# would read as this run's result.
+while IFS= read -r suite; do
+  name=$(printf '%s' "$suite" | tr '/' '_')
+  rm -f "$OUT/$name.rc" || { echo "run-quick: cannot remove $OUT/$name.rc" >&2; exit 2; }
+  [ ! -e "$OUT/$name.rc" ] || { echo "run-quick: cannot remove $OUT/$name.rc" >&2; exit 2; }
+done < <(printf '%s\n' "$selected")
 # A suite is run by its name: package.json is `npm test` in its directory, a
 # JavaScript file runs under node, and anything else under bash.
 # shellcheck disable=SC2016 # the script is expanded by the inner bash

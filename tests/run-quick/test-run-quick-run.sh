@@ -41,8 +41,12 @@ ALWAYS="tests/shell-lint/test-lint-shell.sh tests/packaging/test-skill-frontmatt
 #   src/npm.txt   -> pkg/package.json  `npm test` passes
 #   src/pair.txt  -> tests/left.sh tests/right.sh, which pass only when both
 #                    are running at the same time
+#   src/die.txt   -> tests/zz-die.sh   kills its worker before a record is written;
+#                    named to sort last, because xargs launches nothing more
+#                    once a worker has died of a signal
 #   src/none.txt  -> no rule, so the full set
-# and a tests/run-offline.sh that prints "stub offline set ran" and exits 7.
+# and a tests/run-offline.sh that prints "stub offline set ran", leaves
+# tests/full.ran behind and exits 7.
 make_fixture() {
   local dir="$TEST_ROOT/${1}" suite name
   mkdir -p "$dir/src" "$dir/tests" "$dir/pkg"
@@ -67,14 +71,16 @@ make_fixture() {
     'n=0' \
     'while [ ! -f "$here/left.started" ]; do n=$((n + 1)); [ "$n" -lt 300 ] || exit 1; sleep 0.2; done' \
     > "$dir/tests/right.sh"
-  printf '%s\n' '#!/usr/bin/env bash' 'echo "stub offline set ran"' 'exit 7' > "$dir/tests/run-offline.sh"
-  for name in ok bad node npm pair none; do printf '%s\n' "$name" > "$dir/src/$name.txt"; done
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "stub offline set ran"' ': > "$(dirname "$0")/full.ran"' 'exit 7' > "$dir/tests/run-offline.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'kill -9 "$PPID"' > "$dir/tests/zz-die.sh"
+  for name in ok bad node npm pair die none; do printf '%s\n' "$name" > "$dir/src/$name.txt"; done
   printf '%s\t%s\n' \
     'src/ok.txt' 'tests/ok.sh' \
     'src/bad.txt' 'tests/bad.sh' \
     'src/node.txt' 'tests/node.mjs' \
     'src/npm.txt' 'pkg/package.json' \
     'src/pair.txt' 'tests/left.sh tests/right.sh' \
+    'src/die.txt' 'tests/zz-die.sh' \
     > "$dir/tests/quick-map.tsv"
   printf '%s\n' '*.started' > "$dir/.gitignore"
   git init -q -b main "$dir"
@@ -174,6 +180,24 @@ RUN_QUICK_JOBS=0 run_quick "$d"
 check "RUN_QUICK_JOBS=0 is a usage error" [ "$status" -eq 2 ]
 RUN_QUICK_JOBS=many run_quick "$d"
 check "a RUN_QUICK_JOBS that is not a number is a usage error" [ "$status" -eq 2 ]
+
+d="$(make_fixture bad-jobs-doubt)"
+printf 'changed\n' >> "$d/src/none.txt"
+RUN_QUICK_JOBS=0 run_quick "$d"
+check "RUN_QUICK_JOBS=0 on a doubt is a usage error" [ "$status" -eq 2 ]
+check "the usage message is printed" has_line "$out" "run-quick: RUN_QUICK_JOBS must be a positive integer"
+check "the full set did not start" test ! -e "$d/tests/full.ran"
+
+d="$(make_fixture stale-record)"
+printf 'changed\n' >> "$d/src/ok.txt"
+printf 'changed\n' >> "$d/src/die.txt"
+mkdir -p "$TEST_ROOT/logs-stale"
+printf '0 1\n' > "$TEST_ROOT/logs-stale/tests_zz-die.sh.rc"
+OUT="$TEST_ROOT/logs-stale" run_quick "$d"
+check "a suite that dies without a record is not read as a pass from a stale record" has_line "$out" "FAIL tests/zz-die.sh (exit missing, "
+check "the suite beside it still passes" has_line "$out" "PASS tests/ok.sh ("
+check "the summary counts the one failure" has_line "$out" "run-quick: 7 suites, 1 failed (logs: $TEST_ROOT/logs-stale)"
+check "a dead worker makes the exit status 1" [ "$status" -eq 1 ]
 
 d="$(make_fixture full-set)"
 printf 'changed\n' >> "$d/src/none.txt"

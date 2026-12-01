@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # wait-exit — wait in the foreground for a background command's exit file.
 #
-# Finish runs the full suite after the SDD ledger is gone, so tracked-job is
-# not available to it. A suite longer than one foreground tool call runs in
+# A finish that follows SDD takes the suite's result from the tracked job SDD
+# ran in its Final Review. Any other finish has no SDD ledger, so tracked-job
+# is not available to it: a suite longer than one foreground tool call runs in
 # the harness's tracked background option as
 #   <suite> > <dir>/suite.log 2>&1; echo $? > <dir>/suite.exit
 # and the session calls this helper until it prints `exited`. A foreground

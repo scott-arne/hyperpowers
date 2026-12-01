@@ -98,7 +98,7 @@ has no records: for it, this step is the test run alone.
    diff and `<dir>/decision-notes.md` as its output path, and start it in
    the background. Then run the project's full test suite (`npm test` /
    `cargo test` / `pytest` / `go test ./...`) and wait for its result in
-   this turn:
+   this turn, unless SDD already ran it (the last paragraph of this item):
    - A suite expected to finish within 10 minutes runs in the foreground,
      with an explicit timeout of at least its expected runtime and at most
      600000 ms.
@@ -117,6 +117,12 @@ has no records: for it, this step is the test run alone.
    Ending the turn while the suite runs leaves an editor such as Zed
    showing the session idle, and there the result goes unreported until
    your human partner types.
+
+   Invoked from SDD with a hand-off line `Full suite: green at <sha>` whose
+   `<sha>` is the current `HEAD` (`git rev-parse HEAD`), the suite already
+   ran, once, as a tracked job in SDD's Final Review: do not run it again,
+   and go on as after a green suite. A hand-off without that line, or a
+   `HEAD` that has moved since, runs the suite here.
 4. **If tests fail**, stop a still-running extractor (TaskStop), report the
    failures and stop — the menu comes after a green suite. Nothing is
    compiled; the plan stays.

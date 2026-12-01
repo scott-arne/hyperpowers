@@ -45,8 +45,17 @@ Subagent (general-purpose):
     **While you work:** If you encounter something unexpected or unclear, **ask questions**.
     It's always OK to pause and clarify. Don't guess or make assumptions.
 
-    While iterating, run the focused test for what you're changing; run the
-    full suite once before committing, not after every edit.
+    While iterating, run the focused test for what you're changing. Before
+    committing, run the project's per-task check once: `bash tests/run-quick.sh`
+    where the repository has that script (it runs the suites your changed
+    paths select and prints one line per suite; stage new files first, since
+    it reads `git diff`, and put its last line in your report), otherwise the
+    suites that cover the files you changed. Run
+    `bash tests/run-quick.sh --list` first: when it prints the single line
+    `tests/run-offline.sh`, your change selects the full suite, so do not
+    start it; name that line in your report and run your covering command
+    instead. The project's full suite is not yours to run: the controller
+    runs it once, at finish.
 
     ## Tests
 

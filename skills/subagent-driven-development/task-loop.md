@@ -161,6 +161,12 @@ matches nothing — is not covering evidence, however honestly it exits 0.
 Name the files or the test ids explicitly so the command exercises what
 the report claims.
 
+The per-task check is the project's quick check, not its full suite. The
+full suite runs once, as a tracked job, in Final Review
+([final-and-finish.md](final-and-finish.md)). When an implementer reports
+that `run-quick.sh --list` printed `tests/run-offline.sh`, run that set as a
+tracked job before the review.
+
 Implementer subagents report one of four statuses. Handle each appropriately:
 
 **DONE:** Generate the review package (`scripts/review-package PLAN_FILE BASE HEAD`, from this skill's directory — it prints `wrote <path>: <N> commit(s), <N> bytes`, so take the path from that line; BASE is the commit you recorded before dispatching the implementer — never `HEAD~1`, which silently drops all but the last commit of a multi-commit task). If `review-package` exits non-zero, read its stderr and fix the range before dispatching — exit 2 means bad inputs (wrong argument count, a missing plan file, a ref that does not resolve) or an ancestry check git itself could not answer (a missing or corrupt object); exit 3 means BASE..HEAD is empty or HEAD is not a descendant of BASE, usually a wrong-branch commit; never dispatch a reviewer without a package. Otherwise, dispatch the task reviewer with the path: step 3, in [review-and-complete.md](review-and-complete.md).

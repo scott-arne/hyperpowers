@@ -823,6 +823,19 @@ assert_contains "$SDD_TASK_LOOP" "**A checkpoint task is not dispatched.**" "the
 assert_contains "$EXECP" "**Checkpoint tasks.**" "executing-plans runs checkpoints inline"
 assert_contains "$EXECP" "Write the stage's tasks into the plan file itself" "inline runs edit the plan in place"
 assert_contains "$DNP" "You write implementation notes for a list of design decisions" "decision-notes-prompt keeps the opening sentence the dispatch guard recognizes the extractor by"
+assert_contains "$IMPL" "run the project's per-task check once: \`bash tests/run-quick.sh\` where the repository has that script" "the implementer's per-task check is run-quick.sh"
+assert_contains "$IMPL" "when it prints the single line \`tests/run-offline.sh\`, your change selects the full suite, so do not start it" "the implementer does not start the full set from a task"
+assert_contains "$IMPL" "The project's full suite is not yours to run: the controller runs it once, at finish." "the implementer leaves the full suite to the controller"
+assert_not_contains "$IMPL" "full suite once before committing" "the implementer no longer runs the full suite per task"
+assert_contains "$REVW" "The per-task check is the project's quick check (\`bash tests/run-quick.sh\` where the repository has that script)" "the task reviewer names run-quick.sh as the per-task check"
+assert_contains "$REVW" "a report that shows the per-task check and no full-suite run is complete" "the task reviewer does not ask a task for a full-suite run"
+assert_contains "$SDD_TASK_LOOP" "The per-task check is the project's quick check, not its full suite." "the task loop separates the per-task check from the full suite"
+assert_contains "$SDD_FINAL" "**Run the full suite once, here.**" "the full suite runs once, in Final Review"
+assert_contains "$SDD_FINAL" "\`scripts/tracked-job new PLAN_FILE full-suite --budget-ms <budget>\`" "the full suite is launched through tracked-job"
+assert_contains "$SDD_FINAL" "append \`Full suite: green at <HEAD sha>\` to the ledger and copy that line into the hand-off message" "a green suite is recorded and handed off"
+assert_before "$SDD_FINAL" "**Run the full suite once, here.**" "## Finish" "the suite runs before Finish removes the workspace"
+assert_contains "$FIN" "unless SDD already ran it (the last paragraph of this item):" "finishing points at the SDD hand-off before running the suite"
+assert_contains "$FIN" "Invoked from SDD with a hand-off line \`Full suite: green at <sha>\` whose \`<sha>\` is the current \`HEAD\`" "finishing does not run the suite twice"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

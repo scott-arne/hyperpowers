@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regression check for skills/finishing-a-development-branch/scripts/wait-exit.
 #
-# Finish runs the full suite after the SDD ledger is gone, so a suite longer
+# A finish that does not follow SDD has no SDD ledger, so a suite longer
 # than one foreground tool call cannot use tracked-job. It runs in the
 # harness's tracked background option and writes its exit status to a file;
 # the session waits on that file in the foreground with this helper, which

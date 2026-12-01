@@ -33,6 +33,7 @@ CI. `bash tests/run-offline.sh` runs the documented offline set, one script per
 | `tests/explicit-skill-requests/` | Haiku-specific, multi-turn, and skill-name-prompted behavior (live) | `tests/explicit-skill-requests/run-all.sh` |
 | `tests/shell-lint/` | shellcheck over the repo's shell scripts | `bash tests/shell-lint/test-lint-shell.sh` |
 | `tests/docs/` | the documentation site: every skill has a page, the skills index links it, each page's `source-digest` matches its `sources`, skill pages keep the template, no dollar amounts; plus the checker's own fixture test; and the changelog check (`test-changelog-version.sh`: the newest `## X.Y.Z` heading in `CHANGELOG.md` is the version every manifest in `vrzn.toml` carries) | each `test-*.sh`, one per `bash` call |
+| `tests/skill-size/` | every `skills/*/SKILL.md` is under 20,000 bytes, the most Claude Code re-attaches after a compaction; an exception list names the skills still over the limit, and it only shrinks | `bash tests/skill-size/test-skill-size.sh` |
 
 Run one suite directly:
 

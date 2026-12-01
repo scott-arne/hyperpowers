@@ -1,6 +1,6 @@
 ---
 sources: skills/writing-skills docs/testing.md CLAUDE.md
-source-digest: 6bc8112a44c1
+source-digest: a61f5b7bed81
 ---
 # How skills are tested
 
@@ -17,7 +17,7 @@ Live eval runs consume API credit and run agents in dangerous mode, so the testi
 
 ## The offline tests
 
-`bash tests/run-offline.sh` runs the documented offline set, one script per `bash` invocation. The table in `docs/testing.md` lists each directory under `tests/` and what it covers. The repository has no CI, so you run the suites that cover what you changed. A few suites under `tests/claude-code/` and `tests/explicit-skill-requests/` spawn the real `claude` CLI and are outside that set. Skill-specific structural checks sit in `tests/writing-skills/` and `tests/systematic-debugging/`, and `tests/communication/` checks the communication skill's asking and showing rules and the skills that point at them, beside the tests of its `show` script.
+`bash tests/run-offline.sh` runs the documented offline set, one script per `bash` invocation. The table in `docs/testing.md` lists each directory under `tests/` and what it covers. The repository has no CI, so you run the suites that cover what you changed. A few suites under `tests/claude-code/` and `tests/explicit-skill-requests/` spawn the real `claude` CLI and are outside that set. Skill-specific structural checks sit in `tests/writing-skills/` and `tests/systematic-debugging/`, `tests/skill-size/` fails any `SKILL.md` of 20,000 bytes or more that is not on its shrinking exception list, and `tests/communication/` checks the communication skill's asking and showing rules and the skills that point at them, beside the tests of its `show` script.
 
 ## Pressure scenarios
 

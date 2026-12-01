@@ -58,7 +58,7 @@ Source: [<spec path>](<spec path>), <the plan path or the task the item came fro
 
 Before you append, run `git status --porcelain -- BACKLOG.md`. Any output means the file already holds uncommitted changes, which the commit below would include: ask your human partner whether they go in that commit before you make it. If they say no, leave `BACKLOG.md` as it is and ask each deferred item again without defer.
 
-When `BACKLOG.md` does not exist, ask before creating it (a widget question: create it at the repository root, or not); if your human partner declines, ask the item again without defer. Commit the entries on the branch as soon as the settlement ends, before any fix wave and before the records commit, with only that file in the commit:
+When `BACKLOG.md` does not exist, ask before creating it (a widget question: create it at the repository root, or not); if your human partner declines, ask the item again without defer. Commit the entries on the branch as soon as the settlement ends, before any fix wave, with only that file in the commit:
 
 ```bash
 git add -- BACKLOG.md && git commit -m "docs: defer open items to BACKLOG.md" -- BACKLOG.md

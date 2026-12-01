@@ -811,14 +811,15 @@ assert_contains "$BRAIN" "hard to reverse, surprising without context, and the r
 assert_contains "$BRAIN" "a title and one paragraph giving the context, the choice and the reason, committed with the spec" "a record is a title and one paragraph, committed with the spec"
 assert_contains "$BRAIN" "the slug gains a distinguishing word; a committed record is never renamed" "a taken name gains a word and a record is never renamed"
 assert_contains "$BRAIN" "Reversing a decision deletes its record in the same commit." "a reversal deletes the record"
+assert_contains "$BRAIN" "a generated \`README.md\` index is not a record, and a record whose status line says it was superseded is history" "an older compiled records directory is read through its index and current records"
 # The decision compiler is removed (workflow audit remediation, Part 3).
 for gone in skills/finishing-a-development-branch/scripts/decisions-compile skills/finishing-a-development-branch/decision-notes-prompt.md tests/claude-code/test-decisions-compile.sh; do
   if [ ! -e "$REPO_ROOT/$gone" ]; then pass "$gone is removed"; else fail "$gone is removed"; fi
 done
 assert_contains "$FIN" "## Step 1: Verify Tests and Remove the Plan" "finishing's Step 1 is the test run and the plan's removal"
-assert_contains "$FIN" 'git -C "$(dirname <plan>)" rm -q -- "$(basename <plan>)"' "finishing removes the plan with git rm"
-assert_contains "$FIN" 'commit -q -m "docs: remove finished plan <plan file name>" -- "$(basename <plan>)"' "the plan's removal is a commit of its own"
-assert_before "$FIN" "**If tests pass**" 'rm -q -- "$(basename <plan>)"' "the plan is removed only after a green suite"
+assert_contains "$FIN" 'git -C "$top" rm -q -- "$rel"' "finishing removes the plan with git rm from the repository root"
+assert_contains "$FIN" 'commit -q -m "docs: remove finished plan <plan file name>" -- "$rel"' "the plan's removal is a commit of its own"
+assert_before "$FIN" "**If tests pass**" 'rm -q -- "$rel"' "the plan is removed only after a green suite"
 assert_contains "$FIN" "\`-f\` is never used" "a refused removal is never forced"
 assert_contains "$FIN" "**When Step 1 removed the plan,**" "the options question names the removed plan"
 assert_contains "$FIN" "The plan's removal rides the branch." "the rationalization row covers the plan's removal"
@@ -839,10 +840,12 @@ assert_not_contains "$WPLANS" "compiled at finish" "writing-plans names no compi
 assert_contains "$WPLANS" "a later reader of the spec finds the change by that name" "a correction still names the decision it alters"
 assert_contains "$IMPL" "run the project's per-task check once: \`bash tests/run-quick.sh\` where the repository has that script" "the implementer's per-task check is run-quick.sh"
 assert_contains "$IMPL" "when it prints the single line \`tests/run-offline.sh\`, your change selects the full suite, so do not start it" "the implementer does not start the full set from a task"
-assert_contains "$IMPL" "The project's full suite is not yours to run: the controller runs it once, at finish." "the implementer leaves the full suite to the controller"
+assert_contains "$IMPL" "When the project names a quick check, the full suite is not yours to run: the controller runs it once, at finish." "the implementer leaves the full suite to the controller"
+assert_contains "$IMPL" "When the project names no quick check, the per-task check is the project's test command, run once before committing." "the implementer runs the project's test command when there is no quick check"
 assert_not_contains "$IMPL" "full suite once before committing" "the implementer no longer runs the full suite per task"
 assert_contains "$REVW" "The per-task check is the project's quick check (\`bash tests/run-quick.sh\` where the repository has that script)" "the task reviewer names run-quick.sh as the per-task check"
-assert_contains "$REVW" "a report that shows the per-task check and no full-suite run is complete" "the task reviewer does not ask a task for a full-suite run"
+assert_contains "$REVW" "When the project names a quick check, the full suite runs once, at finish, under the controller: a report that shows the per-task check and no full-suite run is complete" "the task reviewer does not ask a task for a full-suite run"
+assert_contains "$REVW" "When the project names no quick check, the per-task check is the project's test command, run once before committing." "the task reviewer accepts the project's test command when there is no quick check"
 assert_contains "$SDD_TASK_LOOP" "The per-task check is the project's quick check, not its full suite." "the task loop separates the per-task check from the full suite"
 assert_contains "$SDD_FINAL" "**Run the full suite once, here.**" "the full suite runs once, in Final Review"
 assert_contains "$SDD_FINAL" "\`scripts/tracked-job new PLAN_FILE full-suite --budget-ms <budget>\`" "the full suite is launched through tracked-job"

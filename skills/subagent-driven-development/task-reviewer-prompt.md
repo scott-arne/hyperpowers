@@ -101,8 +101,10 @@ Subagent (general-purpose):
     test you would run.
 
     The per-task check is the project's quick check (`bash tests/run-quick.sh`
-    where the repository has that script) or, without one, the suites that
-    cover the changed files. The full suite runs once, at finish, under the
+    where the repository has that script) or another quick check the project
+    names. When the project names no quick check, the per-task check is the
+    project's test command, run once before committing. When the project
+    names a quick check, the full suite runs once, at finish, under the
     controller: a report that shows the per-task check and no full-suite run
     is complete, and the full suite is never yours to start.
 

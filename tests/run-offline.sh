@@ -35,7 +35,7 @@ for t in tests/hooks/test-*.sh tests/codex-review-gate/test-*.sh tests/sdd/test-
   case "$t" in tests/opencode/test-tools.sh|tests/opencode/test-priority.sh) continue ;; esac
   [ -f "$t" ] && run "$t"
 done
-for t in tests/claude-code/test-sdd-dir-path.sh tests/claude-code/test-codex-review-dir-path.sh tests/claude-code/test-delivery-resolution.sh tests/claude-code/test-worktree-path-policy.sh tests/claude-code/test-docs-allowlist.sh tests/claude-code/test-wait-exit.sh; do run "$t"; done
+for t in tests/claude-code/test-sdd-dir-path.sh tests/claude-code/test-codex-review-dir-path.sh tests/claude-code/test-delivery-resolution.sh tests/claude-code/test-worktree-path-policy.sh tests/claude-code/test-docs-allowlist.sh tests/claude-code/test-wait-exit.sh tests/claude-code/test-plan-removal.sh; do run "$t"; done
 for t in tests/run-quick/test-*.sh; do [ -f "$t" ] && run "$t"; done
 if [ "$LIST" -eq 1 ]; then
   echo tests/brainstorm-server/package.json

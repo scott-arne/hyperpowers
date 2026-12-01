@@ -128,8 +128,10 @@ alone.
    the removal alone, in the repository that holds it:
 
    ```bash
-   git -C "$(dirname <plan>)" rm -q -- "$(basename <plan>)"
-   git -C "$(dirname <plan>)" commit -q -m "docs: remove finished plan <plan file name>" -- "$(basename <plan>)"
+   top=$(git -C "$(dirname <plan>)" rev-parse --show-toplevel)
+   rel=$(git -C "$(dirname <plan>)" rev-parse --show-prefix)$(basename <plan>)
+   git -C "$top" rm -q -- "$rel"
+   git -C "$top" commit -q -m "docs: remove finished plan <plan file name>" -- "$rel"
    ```
 
    The message is that one line and nothing else: no second `-m`, no

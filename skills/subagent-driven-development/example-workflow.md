@@ -89,6 +89,8 @@ Re-reviewer: Missing progress reporting — ADDRESSED (src/recovery.js:41).
 [Run review-package PLAN_FILE MERGE_BASE HEAD; dispatch final code-reviewer, most capable model, with tier-skips.md]
 Final reviewer: All requirements met. Deferred minors triaged: none block merge.
 [Codex final code gate over the branch range, tier-skips.md among the dossier adjudications — approved]
+[scripts/tracked-job new docs/hyperpowers/plans/feature-plan.md full-suite --budget-ms 1800000, then run and wait on it through the tracked background option → exited code=0]
+[Append to the ledger: Full suite: green at 0a1b2c3]
 
 [Read my session line (mode worktree); scripts/sdd-state finish docs/hyperpowers/plans/feature-plan.md --session 1f3a9c → status=finished sha=0a1b2c3 last=… push=origin/hyperpowers/state receipt=…/hyperpowers/receipts/feature-plan-a1b2c3d4-20261023T184500Z; test ! -d the workspace — the record lives on hyperpowers/state and in the code history]
 

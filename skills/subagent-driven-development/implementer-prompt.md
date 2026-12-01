@@ -49,13 +49,15 @@ Subagent (general-purpose):
     committing, run the project's per-task check once: `bash tests/run-quick.sh`
     where the repository has that script (it runs the suites your changed
     paths select and prints one line per suite; stage new files first, since
-    it reads `git diff`, and put its last line in your report), otherwise the
-    suites that cover the files you changed. Run
+    it reads `git diff`, and put its last line in your report), or another
+    quick check the project names. When the project names no quick check,
+    the per-task check is the project's test command, run once before
+    committing. Run
     `bash tests/run-quick.sh --list` first: when it prints the single line
     `tests/run-offline.sh`, your change selects the full suite, so do not
     start it; name that line in your report and run your covering command
-    instead. The project's full suite is not yours to run: the controller
-    runs it once, at finish.
+    instead. When the project names a quick check, the full suite is not
+    yours to run: the controller runs it once, at finish.
 
     ## Tests
 

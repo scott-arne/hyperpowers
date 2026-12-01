@@ -1,6 +1,6 @@
 ---
 sources: skills/test-driven-development skills/systematic-debugging/SKILL.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md skills/writing-skills/SKILL.md
-source-digest: eda8385e21ec
+source-digest: 58b5c8430b4d
 ---
 # test-driven-development
 
@@ -29,7 +29,7 @@ The skill states one rule, its iron law: no production code without a failing te
 1. **Red.** It writes one minimal test for one behavior, with a clear name, using real code and no mocks unless they are unavoidable.
 2. **Verify red.** It runs the test and confirms the test fails (an error does not count), that the failure message is the expected one, and that the test fails because the feature is missing and not because of a typo. A test that passes immediately is testing existing behavior and gets fixed. This step is marked mandatory.
 3. **Green.** It writes the simplest code that passes the test, with no extra options or features.
-4. **Verify green.** It runs the test again and confirms it passes, that other tests still pass, and that the output has no errors or warnings. If the test fails, the agent fixes the code and leaves the test alone.
+4. **Verify green.** It runs the test again and confirms it passes, that the project's suite still passes, and that the output has no errors or warnings. The suite means the project's own test command, or the quick check the project names for a task, run even when the task named one test file, and any failure it shows goes in the agent's report by name, whoever caused it. If the test fails, the agent fixes the code and leaves the test alone.
 5. **Refactor.** Only once everything is green, it removes duplication, improves names, and extracts helpers, without adding behavior.
 6. **Repeat** with the next failing test.
 

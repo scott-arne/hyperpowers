@@ -1,6 +1,6 @@
 ---
 sources: skills/requesting-code-review skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md skills/brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/executing-plans/SKILL.md skills/receiving-code-review/SKILL.md skills/optimizing-performance/SKILL.md scripts/claude-skill-root.md
-source-digest: d63c07fbe2f2
+source-digest: 956532750046
 ---
 # requesting-code-review
 
@@ -24,7 +24,7 @@ Example requests:
 
 1. **Pick the range.** The agent records the head commit and chooses a base for the scope under review. For a whole branch the base is the branch point (`git merge-base origin/main HEAD`). For one task it is the commit recorded before the task began. The skill says never to use `HEAD~1`, because that keeps only the last commit of a multi-commit change.
 2. **Dispatch the reviewer.** The agent starts a `general-purpose` subagent from the template in `code-reviewer.md`, filling in a description of what was built, the plan or requirements, and the two commits. The reviewer gets this context and never the agent's session history.
-3. **Read the review.** The template asks the reviewer for strengths, then issues sorted into Critical, Important, and Minor, each with a file and line, what is wrong, why it matters, and a fix, and finally a verdict: ready to merge, no, or with fixes. The template requires proof for Critical and Important findings (the snippet, a failure scenario, and why existing guards do not catch it) and tells the reviewer to downgrade or drop a finding it cannot prove. It also says zero findings is a valid review.
+3. **Read the review.** The template asks the reviewer for strengths, then issues sorted into Critical, Important, and Minor, each with a file and line, what is wrong, why it matters, and a fix, and finally a verdict: ready to merge, no, or with fixes. The template requires proof for Critical and Important findings (the snippet, a failure scenario, and why existing guards do not catch it) and tells the reviewer to downgrade or drop a finding it cannot prove. It also says zero findings is a valid review. For behavior the spec is silent on, the reviewer judges by what a reasonable person using the software would expect, and before its verdict it lists every behavior it set aside as outside the plan or spec, with the reason, so that the agent that dispatched it rules on each one.
 4. **Act on the feedback.** The agent uses {doc}`receiving-code-review` to evaluate the findings, which the skill describes as claims to check and not instructions to carry out. It fixes Critical issues immediately, fixes Important issues before going on, notes Minor issues for later, and pushes back with reasoning when the reviewer is wrong.
 5. **Codex review gate (Claude Code only).** After acting on the Claude reviewer's feedback and before declaring the review complete, the agent runs a Codex review over the same range, following `codex-review-gate.md`.
 

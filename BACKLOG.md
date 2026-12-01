@@ -143,3 +143,27 @@ Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md]
 SDD's final review runs the full suite through the tracked background option, which is sandboxed on this host, while `docs/testing.md` says the brainstorm-server suite needs an unsandboxed shell; an environment failure can then start a fix round. Plan B rewrites the SDD process.
 
 Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (final review, Minor 6)
+
+# 2026-12-01: Six SDD wording slips left by the final fix wave
+
+The sdd-internals site page shows the ruling ledger line as `<entry> -> <ruling>` where final-and-finish.md writes `<behavior> - stands: <reason>` or `- finding: <severity>`, and its Finish section opens with a dangling "Before that". The SDD site page puts the ruling sentence before "Once it returns", and says a project without a quick check runs its test command "and not the full suite". task-loop.md ("the project's quick check, not its full suite") and final-and-finish.md ("the suite's one run") still assume a quick check exists. example-workflow.md reuses the finish commit's sha in "Full suite: green at" and says the suite wait runs in the background, where final-and-finish.md runs it in the foreground. Plan B rewrites these files.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (late items from the final re-reviews)
+
+# 2026-12-01: Old-form record directories miss records the index does not list
+
+The brainstorming clause for repositories still on the old decision-records format (skills/brainstorming/SKILL.md, mirrored in docs/site/advanced/decision-records.md) says to read the index and the current records for the area. Nothing regenerates that index now, so a new-form record written into such a directory is not listed and a later design session can miss it. One clause saying an unlisted record is current too, or a one-time prune to the new form, closes it.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (late item from the final-reviewer re-run)
+
+# 2026-12-01: Plan-removal retry and run-quick untracked files
+
+If the finishing skill's plan-removal commit fails and only its commit line is re-run in a fresh shell, `$top` and `$rel` are empty and the command fails loudly. tests/run-quick.sh's default selection ignores untracked files (documented: a new file counts once staged). Both fail safe.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (late items from the fix-wave re-review and the final Codex gate)
+
+# 2026-12-01: Pre-existing state-suite failures and full-suite length
+
+tests/sdd/state test-creation, test-hostile-tree and test-verify-handoff fail checks in the sdd-dir plain-backend materialization, identically at base d72aa600 and at the Plan A head, so the failures predate the branch. The plain backend is a real fallback path, so this may be a live bug. An unconfirmed lead is the Homebrew upgrade to Node 26.14.0 on 2026-12-01. Separately, the full offline suite no longer fits one 2-hour tracked job on this host: the Plan A run needed three.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-11-30-workflow-audit-remediation-plan-a.md (late items from the full-suite run)

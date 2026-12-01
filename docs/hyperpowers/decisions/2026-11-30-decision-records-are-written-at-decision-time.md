@@ -1,0 +1,3 @@
+# Decision records are written at decision time and deleted on reversal
+
+Records used to be compiled at finish from every item of a spec's `## Decisions` list: 128 in five weeks, 31 of them saying no change or nothing recorded, and 28 fixes went into the compiler. A record is now written by the design session, only for a decision that is hard to reverse, surprising without context and the result of a real trade-off, as one paragraph, and the session that reverses the decision deletes the record; the directory listing is the index. Dropping records and relying on frozen specs was rejected because a design session would then read whole specs to find the few constraints that matter. Decided by the human partner, 2026-11-30.

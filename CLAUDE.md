@@ -25,7 +25,7 @@ Before changing anything in this repo:
 - Match the existing project style and voice before introducing new patterns. Superpowers has a deliberately-tuned voice (e.g., "your human partner" is intentional, not interchangeable with "the user"). Preserve it unless you have a specific reason and evidence to change it.
 - Test on at least one harness and note the result.
 - Update or add tests when the change is testable and the repo has an established pattern for it.
-- A change to a skill, hook, or script that a page under `docs/site/` lists in its `sources:` front matter also re-reads that page, fixes what is stale, and updates its `source-digest:` (`bash tests/docs/docs-check.sh --digest <page>` prints the new value).
+- A change to a skill, hook, or script that a page under `docs/site/` lists in its `sources:` front matter also re-reads that page and fixes what is stale. It leaves the page's `source-digest:` alone: `bash tests/docs/docs-check.sh` reports a stale digest as a warning, and the release step refreshes every digest (see "Local Plugin Install").
 
 ## Planning and Spec Docs Are Tracked Here
 
@@ -69,7 +69,7 @@ Claude Code loads this plugin in place from `.worktrees/plugin-install`, a detac
 git -C .worktrees/plugin-install sparse-checkout set --no-cone '/*' '!/docs/'
 ```
 
-Recreate the worktree with the same patterns. Per release, check out the new tag there and reload plugins.
+Recreate the worktree with the same patterns. Per release, after the version bump and before the release commit, refresh the site digests with `bash tests/docs/docs-check.sh --refresh` and confirm that `bash tests/docs/docs-check.sh --release` passes; after tagging, check out the new tag there and reload plugins.
 
 ## New Harness Support
 

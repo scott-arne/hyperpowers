@@ -2,7 +2,11 @@
 # Proves tests/docs/docs-check.sh catches each defect the documentation spec
 # names (docs/hyperpowers/specs/2026-11-05-readthedocs-site-design.md,
 # "Drift checks") and passes a clean site. Each case builds a one-skill git
-# repository, breaks one thing, and expects a FAIL line for that check.
+# repository, breaks one thing, and expects a FAIL line for that check. A
+# stale digest is the exception: a WARN line in an ordinary run, a FAIL line
+# with --release, and --refresh rewrites it
+# (docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md,
+# Part 2).
 #
 # Fixture files are written with printf (heredocs under tests/ can deadlock
 # on small macOS pipes). Text that must contain a dollar amount is assembled
@@ -103,6 +107,24 @@ expect_fail() {
   fi
 }
 
+# expect_warn LABEL DIR TAG [ARGS...]: the check exits 0 and prints a line starting "WARN: TAG".
+expect_warn() {
+  local label="${1}" dir="${2}" tag="${3}" out status=0 nl='
+'
+  shift 3
+  out="$(bash "$CHECK" --root "$dir" "$@" 2>&1)" || status=$?
+  case "$nl$out" in
+    *"${nl}WARN: $tag"*) matched=1 ;;
+    *) matched=0 ;;
+  esac
+  if [ "$status" -eq 0 ] && [ "$matched" -eq 1 ]; then
+    pass "$label"
+  else
+    fail "$label (exit $status, expected a line starting: WARN: $tag)"
+    printf '%s\n' "$out" | sed 's/^/      /'
+  fi
+}
+
 echo "=== docs-check ==="
 
 d="$(make_fixture clean)"
@@ -140,16 +162,62 @@ expect_fail "an advanced page without sources fails" "$d" "sources: docs/site/ad
 
 d="$(make_fixture stale-skill)"
 printf 'changed\n' >> "$d/skills/alpha/SKILL.md"
-expect_fail "editing SKILL.md fails the digest" "$d" "digest: docs/site/skills/alpha.md"
+expect_warn "editing SKILL.md is a stale-digest warning in an ordinary run" "$d" "digest: docs/site/skills/alpha.md"
+expect_warn "--page warns about the stale digest too" "$d" "digest: docs/site/skills/alpha.md" --page docs/site/skills/alpha.md
+expect_fail "editing SKILL.md fails the digest with --release" "$d" "digest: docs/site/skills/alpha.md" --release
+expect_fail "--release with --page fails the stale digest" "$d" "digest: docs/site/skills/alpha.md" --release --page docs/site/skills/alpha.md
+out="$(bash "$CHECK" --root "$d" 2>&1)" || true
+case "$out" in
+  *"docs-check: OK (1 stale digest warning(s); run with --refresh at release)") pass "the last line counts the warnings" ;;
+  *) fail "the last line counts the warnings (got: $out)" ;;
+esac
 
 d="$(make_fixture stale-helper)"
 printf 'changed\n' >> "$d/skills/alpha/helper.md"
-expect_fail "editing only a supporting file fails the digest" "$d" "digest: docs/site/skills/alpha.md"
+expect_warn "editing only a supporting file is a stale-digest warning" "$d" "digest: docs/site/skills/alpha.md"
+expect_fail "editing only a supporting file fails the digest with --release" "$d" "digest: docs/site/skills/alpha.md" --release
 
 d="$(make_fixture new-helper)"
 printf 'new\n' > "$d/skills/alpha/extra.md"
 git -C "$d" add skills/alpha/extra.md
-expect_fail "adding a tracked file under the skill fails the digest" "$d" "digest: docs/site/skills/alpha.md"
+expect_warn "adding a tracked file under the skill is a stale-digest warning" "$d" "digest: docs/site/skills/alpha.md"
+expect_fail "adding a tracked file under the skill fails the digest with --release" "$d" "digest: docs/site/skills/alpha.md" --release
+
+d="$(make_fixture release-clean)"
+expect_ok "--release passes a site with no stale digest" "$d" --release
+
+d="$(make_fixture warn-and-fail)"
+printf 'changed\n' >> "$d/skills/alpha/SKILL.md"
+edit '/^## Pros$/d' "$d/docs/site/skills/alpha.md"
+expect_fail "a stale digest does not hide a real failure" "$d" "structure: docs/site/skills/alpha.md is missing \"## Pros\""
+
+d="$(make_fixture refresh)"
+printf 'changed\n' >> "$d/skills/alpha/SKILL.md"
+printf '%s\n' '' 'source-digest: a line in the body stays as written' >> "$d/docs/site/skills/alpha.md"
+before="$(grep -v '^source-digest: [0-9a-f]*$' "$d/docs/site/skills/alpha.md")"
+out="$(bash "$CHECK" --root "$d" --refresh 2>&1)" || true
+case "$out" in
+  "refreshed: docs/site/skills/alpha.md "*" -> "*"docs-check: refreshed 1 digest(s)") pass "--refresh names the page it rewrote and counts it" ;;
+  *) fail "--refresh names the page it rewrote and counts it (got: $out)" ;;
+esac
+expect_ok "after --refresh the site passes --release" "$d" --release
+if [ "$(grep -v '^source-digest: [0-9a-f]*$' "$d/docs/site/skills/alpha.md")" = "$before" ]; then
+  pass "--refresh changes the front-matter digest line and nothing else"
+else
+  fail "--refresh changes the front-matter digest line and nothing else"
+fi
+out="$(bash "$CHECK" --root "$d" --refresh 2>&1)" || true
+if [ "$out" = "docs-check: refreshed 0 digest(s)" ]; then
+  pass "--refresh on a current site rewrites nothing"
+else
+  fail "--refresh on a current site rewrites nothing (got: $out)"
+fi
+status=0
+bash "$CHECK" --root "$d" --refresh --release > /dev/null 2>&1 || status=$?
+if [ "$status" -eq 2 ]; then pass "--refresh with --release is a usage error"; else fail "--refresh with --release is a usage error (exit $status)"; fi
+status=0
+bash "$CHECK" --root "$d" --refresh --page docs/site/skills/alpha.md > /dev/null 2>&1 || status=$?
+if [ "$status" -eq 2 ]; then pass "--refresh with --page is a usage error"; else fail "--refresh with --page is a usage error (exit $status)"; fi
 
 d="$(make_fixture untracked-scratch)"
 printf 'scratch\n' > "$d/skills/alpha/scratch.tmp"

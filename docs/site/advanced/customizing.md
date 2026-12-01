@@ -20,7 +20,7 @@ A skill is a directory with a `SKILL.md` that has two required frontmatter field
 
 ## Keeping the docs page current
 
-`CLAUDE.md` adds a rule for this repository. When a change touches a skill, hook, or script that a page under `docs/site/` lists in its `sources:` front matter, you also re-read that page, fix what is stale, and update its `source-digest:`. The command `bash tests/docs/docs-check.sh --digest <page>` prints the new value. A new skill needs a page of its own. The docs check fails when a page's digest no longer matches its sources, so a stale page shows up as a failing check.
+`CLAUDE.md` adds a rule for this repository. When a change touches a skill, hook, or script that a page under `docs/site/` lists in its `sources:` front matter, you also re-read that page and fix what is stale. You leave its `source-digest:` line alone. The docs check reports a digest that no longer matches its sources as a warning, so a page that may be stale shows up in every run, and the release step refreshes every digest with `bash tests/docs/docs-check.sh --refresh` and then requires `bash tests/docs/docs-check.sh --release` to pass. A new skill needs a page of its own.
 
 ## What to keep out of core skills
 

@@ -3,19 +3,27 @@
 #
 # A page that describes repository behavior lists those paths in a
 # `sources:` front-matter line and records a `source-digest:` over them.
-# When a listed skill, hook, or script changes, this check fails until
-# someone re-reads the page and records the new digest. The rules are in
+# When a listed skill, hook, or script changes, the page's digest goes stale.
+# An ordinary run reports that as a warning ("WARN: digest: ...") and still
+# passes: the change that touched the source re-reads the page and fixes what
+# is stale, and the digests are refreshed once, at release. With --release a
+# stale digest is a failure. The rules are in
 # docs/hyperpowers/specs/2026-11-05-readthedocs-site-design.md ("Drift
-# checks").
+# checks") and
+# docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md
+# (Part 2).
 #
 # Usage:
-#   docs-check.sh [--root DIR]                  all checks over the site
-#   docs-check.sh [--root DIR] --page PAGE ...  per-page checks only
-#   docs-check.sh [--root DIR] --digest PAGE    print PAGE's current digest
+#   docs-check.sh [--root DIR] [--release]                  all checks over the site
+#   docs-check.sh [--root DIR] [--release] --page PAGE ...  per-page checks only
+#   docs-check.sh [--root DIR] --digest PAGE                print PAGE's current digest
+#   docs-check.sh [--root DIR] --refresh                    rewrite every stale source-digest:
 #
 # PAGE is relative to the repository root, e.g.
-# docs/site/skills/brainstorming.md. Exit 0 when every check passes, 1 when
-# any fails (one "FAIL: <check>: ..." line each), 2 on a usage error.
+# docs/site/skills/brainstorming.md. Exit 0 when every check passes (stale
+# digests are warnings unless --release is given), 1 when any fails (one
+# "FAIL: <check>: ..." line each), 2 on a usage error. --refresh prints one
+# "refreshed: <page> <old> -> <new>" line per page it rewrites and exits 0.
 #
 # Positional parameters are written ${1} and awk's whole record $(0): this
 # repository's pre-commit scan flags a dollar sign followed by a digit.
@@ -37,7 +45,11 @@ HEADINGS=(
 )
 
 failures=0
+warnings=0
+release=0
+refresh=0
 fail() { echo "FAIL: ${1}"; failures=$((failures + 1)); }
+warn() { echo "WARN: ${1}"; warnings=$((warnings + 1)); }
 
 sha256_stdin() {
   if command -v shasum >/dev/null 2>&1; then
@@ -155,7 +167,11 @@ check_page() {
     fi
     expected="$(compute_digest "$@")"
     if [ -n "$digest" ] && [ "$digest" != "$expected" ]; then
-      fail "digest: $page records $digest but its sources ($sources) now give $expected; re-read the page against the changed sources, fix what is stale, then set source-digest: $expected"
+      if [ "$release" -eq 1 ]; then
+        fail "digest: $page records $digest but its sources ($sources) now give $expected; re-read the page against the changed sources, fix what is stale, then run docs-check.sh --refresh"
+      else
+        warn "digest: $page records $digest but its sources ($sources) now give $expected; re-read the page against the changed sources and fix what is stale (the digest is refreshed at release)"
+      fi
     fi
   fi
   if is_skill_page "$page"; then
@@ -196,6 +212,36 @@ full_check() {
   fi
 }
 
+# refresh_digests: rewrite the source-digest: line of every site page whose
+# recorded digest differs from what its sources give now. Only the line in
+# the leading front-matter block is touched.
+refresh_digests() {
+  local page rel sources digest expected count=0
+  while IFS= read -r -d '' page; do
+    rel="${page#"$ROOT"/}"
+    sources="$(front_matter_value "$rel" sources)"
+    digest="$(front_matter_value "$rel" source-digest)"
+    if [ -z "$sources" ] || [ -z "$digest" ]; then
+      continue
+    fi
+    # shellcheck disable=SC2086 # sources is a space-separated path list by design
+    expected="$(compute_digest $sources)"
+    if [ "$digest" = "$expected" ]; then
+      continue
+    fi
+    awk -v line="source-digest: $expected" '
+      NR == 1 { front = ($(0) == "---"); print; next }
+      front && $(0) == "---" { front = 0; print; next }
+      front && !done && index($(0), "source-digest:") == 1 { print line; done = 1; next }
+      { print }
+    ' "$page" > "$page.refresh-tmp"
+    mv "$page.refresh-tmp" "$page"
+    echo "refreshed: $rel $digest -> $expected"
+    count=$((count + 1))
+  done < <(find "$ROOT/$SITE" -path "$ROOT/$SITE/_build" -prune -o -type f -name '*.md' -print0)
+  echo "docs-check: refreshed $count digest(s)"
+}
+
 mode=full
 pages=()
 while [ "$#" -gt 0 ]; do
@@ -217,12 +263,29 @@ while [ "$#" -gt 0 ]; do
       pages=("${2}")
       shift 2
       ;;
+    --release)
+      release=1
+      shift
+      ;;
+    --refresh)
+      refresh=1
+      shift
+      ;;
     *)
       echo "docs-check: unknown argument ${1}" >&2
       exit 2
       ;;
   esac
 done
+
+if [ "$refresh" -eq 1 ]; then
+  if [ "$mode" != full ] || [ "$release" -eq 1 ]; then
+    echo "docs-check: --refresh takes no --page, --digest or --release" >&2
+    exit 2
+  fi
+  refresh_digests
+  exit 0
+fi
 
 case "$mode" in
   digest)
@@ -251,4 +314,8 @@ if [ "$failures" -gt 0 ]; then
   echo "docs-check: $failures failure(s)"
   exit 1
 fi
-echo "docs-check: OK"
+if [ "$warnings" -gt 0 ]; then
+  echo "docs-check: OK ($warnings stale digest warning(s); run with --refresh at release)"
+else
+  echo "docs-check: OK"
+fi

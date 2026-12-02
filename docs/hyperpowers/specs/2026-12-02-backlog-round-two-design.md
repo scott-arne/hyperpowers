@@ -126,9 +126,10 @@ apart from the upstream drafts written under `~/.cache/hyperpowers/`.
 12. **Half A is two plans: an evals plan first, then a hyperpowers plan.**
     SDD binds a plan to one code repository (`code_repo_arg` in `sdd-state`
     refuses another), as the backlog sweep's decision 7 found. The evals
-    plan carries A3 and the new scenario A4 needs; the hyperpowers plan
-    carries everything else and the release, and depends on the evals
-    plan having finished. Campaign run artifacts are copied into
+    plan carries A3, the new scenario A4 needs, and the campaign tooling
+    A4, A5 and A6 run with (code in the evals repository, so it needs that
+    repository's review range); the hyperpowers plan carries everything
+    else and the release, and depends on the evals plan having finished. Campaign run artifacts are copied into
     `evals/evidence/2026-12-02-backlog-round-two/` and committed in the
     evals repository as evidence-only commits, as this repository's
     `CLAUDE.md` ("Eval harness") prescribes; they carry no code, and the
@@ -153,6 +154,20 @@ scenarios. `bun run check` and `bun run quorum check` pass afterwards.
 The new scenario `communication-gives-runnable-instructions`, described
 under A4 below, with its fixture and verifier. `bun run quorum check`
 accepts it. The scenario's own live runs belong to the hyperpowers plan.
+
+### Campaign tooling
+
+The usability campaign's launcher, tally, comm runner and archive scripts,
+copied into `evidence/2026-12-02-backlog-round-two/` and changed for this
+round: a `stage1` arm beside `control` and `treatment`; the installed
+Claude Code pinned per manifest (decision 10) instead of a fixed version;
+the comm runner limited to the arms it is given; and tally kinds for the
+bars of A4, A5 and A6 as their tables state them (a `new-record` bar read
+against a control of record, A5's `attribution` table, and each comm
+scenario's control of record), with a measure of 20 sessions short of its
+bar read as a failure. The tables themselves stay in the hyperpowers plan's
+sections below; the tooling only computes them. Each change has its own
+tests.
 
 ## Half A, hyperpowers plan
 

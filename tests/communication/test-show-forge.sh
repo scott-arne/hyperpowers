@@ -58,16 +58,28 @@ load() {
 # forge would still leave no event there; the frame checks use this.
 # Headless Chrome given only a URL runs until it is stopped, so an exit of
 # its own fails the test: the page may never have run.
+# MARK_AT is the half-second check at which the marker first appeared and
+# ALIVE_TO the last check that found Chrome running. When the loop runs to
+# its end, its last sleep is followed by one more liveness check, counted as
+# check 17, so a Chrome that died in that sleep fails and one that lived
+# through it is credited with it.
 visit() {
-  local exited="" st
+  local exited="" broke="" st i=0
+  MARK_AT=""; ALIVE_TO=0
   : > "$T/marker.log"
   HOME="$REAL_HOME" "$CHROME" --headless=new --disable-gpu --no-first-run --user-data-dir="$T/chrome" "$1" >/dev/null 2>"$T/chrome.err" &
   CPID=$!
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+    i=$((i + 1))
     kill -0 "$CPID" 2>/dev/null || { exited=yes; break; }
-    grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null && grep -qxF "$2" "$T/marker.log" && break
+    ALIVE_TO=$i
+    if [ -z "$MARK_AT" ] && grep -qxF "$2" "$T/marker.log"; then MARK_AT=$i; fi
+    grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null && [ -n "$MARK_AT" ] && { broke=yes; break; }
     sleep 0.5
   done
+  if [ -z "$exited" ] && [ -z "$broke" ]; then
+    if kill -0 "$CPID" 2>/dev/null; then ALIVE_TO=$((i + 1)); else exited=yes; fi
+  fi
   if [ -n "$exited" ]; then
     wait "$CPID"; st=$?
     fail "Chrome exited on its own (status $st) during the visit for $2 ($(head -c 200 "$T/chrome.err"))"
@@ -154,12 +166,17 @@ if grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null; then pass "control: 
 # counts only when its frame rendered in this visit.
 rm -f "$STATE/events" "$SCREENS/zz-unsandboxed.html"
 visit "$URL" /marker-shown.gif
+# The frame must stay open at least two seconds (four checks) after its
+# marker arrived: a frame closed the moment it rendered could not have
+# forged in time, and its silence would prove nothing.
 if ! grep -qxF /marker-shown.gif "$T/marker.log"; then
   fail "the shown page's frame never requested its marker, so the absence of a forged choice proves nothing"
+elif [ -z "$MARK_AT" ] || [ $((ALIVE_TO - MARK_AT)) -lt 4 ]; then
+  fail "the shown page's frame was open for $((ALIVE_TO - ${MARK_AT:-ALIVE_TO})) checks after its marker, under the four that show it cannot forge"
 elif grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null; then
   fail "a page shown through show file forged a choice"
 else
-  pass "a page shown through show file rendered (marker requested) and cannot forge a choice"
+  pass "a page shown through show file rendered (marker requested), stayed open two seconds, and cannot forge a choice"
 fi
 
 echo

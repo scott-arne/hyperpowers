@@ -339,6 +339,13 @@ rewritten around the remaining commands and the two-host fixture is deleted.
 Expected sizes: `sdd-state` under 1,000 lines from 5,009, and
 `tests/sdd/state` under 800 from 4,583.
 
+BACKLOG inputs (2026-12-01 backlog sweep): the full offline suite no
+longer fits one 2-hour tracked job on this host, and the state suite is the
+long part (Plan A's run needed three jobs); the checkpoint's stale retry and
+its controller steps have no behavioral test, and the `amend` path they
+exercise goes away here; `task-loop.md` must say how to fix a plan when
+`task-brief` exits 4 on an unclosed code fence once `amend` is gone.
+
 ## Part 5: Review by risk tier
 
 - The tier rubric in writing-plans and `risk-tiers.md` changes as Decision 4
@@ -367,6 +374,17 @@ the task reviewer only. Both arms keep the final review. A session counts
 as a catch when the planted defect is fixed or reported as a finding before
 the finish step. Pass: treatment catches in at least as many sessions as
 control minus 2, of 10 counted sessions per arm.
+
+BACKLOG inputs (2026-12-01 backlog sweep): when `bash tests/run-quick.sh
+--list` falls back to `tests/run-offline.sh`, an implementer following the
+SDD templates runs the full suite per task and the controller runs it again
+at finish; a resumed Final Review does not check for an existing
+`Full suite: green at <HEAD sha>` ledger line and can run the suite again;
+the Final Review runs the full suite through the tracked background option,
+which is sandboxed on this host, while `docs/testing.md` says the
+brainstorm-server suite needs an unsandboxed shell; and six wording slips
+in the SDD files and site pages (the BACKLOG.md entry "Six SDD wording slips
+left by the final fix wave" lists them).
 
 ## Part 6: Brainstorming
 
@@ -426,6 +444,12 @@ approve, and no session outcome depends on them that a scenario could score
 short of a full multi-part design session. They are held by the contract
 test over the skill text, and the evidence note names them as unmeasured.
 This follows the evidence bar the human partner set in Decision 8.
+
+BACKLOG inputs (2026-12-01 backlog sweep): brainstorming's record
+instruction says a title and one paragraph but not the `# <title>` line,
+blank line, paragraph layout the records follow; and the clause for
+old-form record directories reads only the index, which nothing
+regenerates, so a new-form record written into such a directory is missed.
 
 ## Part 7: Plans without code bodies
 

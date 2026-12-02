@@ -192,15 +192,30 @@ edit '/^## Pros$/d' "$d/docs/site/skills/alpha.md"
 expect_fail "a stale digest does not hide a real failure" "$d" "structure: docs/site/skills/alpha.md is missing \"## Pros\""
 
 d="$(make_fixture refresh)"
+# A second page on the same sources, so the refresh must rewrite two pages;
+# it is made executable to show the rewrite keeps a page's mode.
+notes="$d/docs/site/advanced/notes.md"
+printf '%s\n' '---' 'sources: skills/alpha' 'source-digest: 000000000000' '---' '# Notes' '' 'About alpha.' > "$notes"
+digest="$(bash "$CHECK" --root "$d" --digest docs/site/advanced/notes.md)"
+printf '%s\n' '---' 'sources: skills/alpha' "source-digest: $digest" '---' '# Notes' '' 'About alpha.' > "$notes"
+chmod 755 "$notes"
+git -C "$d" add -A
 printf 'changed\n' >> "$d/skills/alpha/SKILL.md"
 printf '%s\n' '' 'source-digest: a line in the body stays as written' >> "$d/docs/site/skills/alpha.md"
 before="$(grep -v '^source-digest: [0-9a-f]*$' "$d/docs/site/skills/alpha.md")"
-out="$(bash "$CHECK" --root "$d" --refresh 2>&1)" || true
+status=0
+out="$(bash "$CHECK" --root "$d" --refresh 2>&1)" || status=$?
+if [ "$status" -eq 0 ]; then pass "--refresh exits 0"; else fail "--refresh exits 0 (exit $status: $out)"; fi
 case "$out" in
-  "refreshed: docs/site/skills/alpha.md "*" -> "*"docs-check: refreshed 1 digest(s)") pass "--refresh names the page it rewrote and counts it" ;;
-  *) fail "--refresh names the page it rewrote and counts it (got: $out)" ;;
+  *"refreshed: docs/site/advanced/notes.md "*) pass "--refresh names the second stale page" ;;
+  *) fail "--refresh names the second stale page (got: $out)" ;;
+esac
+case "$out" in
+  *"refreshed: docs/site/skills/alpha.md "*"docs-check: refreshed 2 digest(s)") pass "--refresh names the skill page and counts both" ;;
+  *) fail "--refresh names the skill page and counts both (got: $out)" ;;
 esac
 expect_ok "after --refresh the site passes --release" "$d" --release
+if [ -x "$notes" ]; then pass "--refresh keeps a page's file mode"; else fail "--refresh keeps a page's file mode ($(ls -l "$notes"))"; fi
 if [ "$(grep -v '^source-digest: [0-9a-f]*$' "$d/docs/site/skills/alpha.md")" = "$before" ]; then
   pass "--refresh changes the front-matter digest line and nothing else"
 else

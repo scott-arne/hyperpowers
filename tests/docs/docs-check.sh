@@ -235,7 +235,10 @@ refresh_digests() {
       front && !done && index($(0), "source-digest:") == 1 { print line; done = 1; next }
       { print }
     ' "$page" > "$page.refresh-tmp"
-    mv "$page.refresh-tmp" "$page"
+    # Written back over the page rather than moved, so the page keeps its
+    # own mode; a moved temporary file would carry the default one.
+    cat "$page.refresh-tmp" > "$page"
+    rm -f "$page.refresh-tmp"
     echo "refreshed: $rel $digest -> $expected"
     count=$((count + 1))
   done < <(find "$ROOT/$SITE" -path "$ROOT/$SITE/_build" -prune -o -type f -name '*.md' -print0)

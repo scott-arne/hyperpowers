@@ -43,6 +43,7 @@ check_root() {
     echo "  FAIL: CHANGELOG.md has no '## X.Y.Z' heading"
     return 1
   fi
+  # A file key may use either TOML string quote and carry a trailing comment.
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     seen=$((seen + 1))
@@ -58,7 +59,7 @@ check_root() {
       echo "  FAIL: $file is ${version:-unversioned}, and the newest CHANGELOG.md heading is $heading"
       bad=1
     fi
-  done < <(sed -n 's/^file[[:space:]]*=[[:space:]]*"\([^"]*\)"[[:space:]]*$/\1/p' "$root/vrzn.toml")
+  done < <(sed -nE "s/^file[[:space:]]*=[[:space:]]*(\"([^\"]*)\"|'([^']*)')[[:space:]]*(#.*)?$/\\2\\3/p" "$root/vrzn.toml")
   if [ "$seen" -eq 0 ]; then
     echo "  FAIL: vrzn.toml lists no file"
     bad=1
@@ -118,6 +119,14 @@ if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q 'FAIL: .claude-plugin/plugi
 fx="$TEST_ROOT/noheading"; write_fixture "$fx" 1.2.0
 rc=0; out="$(run_fixture "$fx")" || rc=$?
 if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q "no '## X.Y.Z' heading"; then pass "a changelog with no versioned heading fails"; else fail "a changelog with no versioned heading fails (rc=$rc: $out)"; fi
+
+fx="$TEST_ROOT/single-quoted"; write_fixture "$fx" 1.2.0 "## 1.2.0 (2026-01-02)"
+printf "[[locations]]\nfile = 'package.json'\ntype = \"package-json\"\n" > "$fx/vrzn.toml"
+if out="$(run_fixture "$fx")" && printf '%s\n' "$out" | grep -q 'PASS: package.json is 1.2.0'; then pass "a single-quoted file key is read"; else fail "a single-quoted file key is read ($out)"; fi
+
+fx="$TEST_ROOT/commented"; write_fixture "$fx" 1.2.0 "## 1.2.0 (2026-01-02)"
+printf '[[locations]]\nfile = "package.json"  # the npm manifest\ntype = "package-json"\n' > "$fx/vrzn.toml"
+if out="$(run_fixture "$fx")" && printf '%s\n' "$out" | grep -q 'PASS: package.json is 1.2.0'; then pass "a file key with a trailing comment is read"; else fail "a file key with a trailing comment is read ($out)"; fi
 
 echo "=== changelog version: this repository ==="
 if out="$(check_root "$REPO_ROOT")"; then

@@ -59,3 +59,13 @@ Source: [docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md](docs/hyperpo
 With a `diff.tool` configured, `show diff` over a range whose tree holds an entry named `..` or `/name` (a crafted tree; git stores one through `hash-object --literally`) never returns: `git difftool --dir-diff` prints `error: invalid path` and then hangs, and `skills/communication/scripts/show:143` has no timeout around it, so it also leaves its temporary files. Nothing reaches the difftool, so the path-safety question is closed (git 2.56.1 refuses both names, nested `d/..` too). A fix is either a name-list guard before the difftool (a `..` component or a leading `/` reports `viewer=files`), which reverses the backlog-sweep spec's decision 4, or a timeout around the call.
 
 Source: [docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md), docs/hyperpowers/plans/2026-12-01-backlog-sweep.md (Task 7 probe and final review)
+
+# 2026-12-01: Running relevant tests
+
+How often are we running the full test suite during development? How much time is this taking? Is there oppotunity to
+only run relevant tests more frequently, and running the full test suite at certain gates?
+
+# 2026-12-01: Providing instructions to a human
+
+When providing instructions to a human, such as for manual testing, make sure the instructions are complete, explicit,
+unambiguous and easy to follow. If they need to run certain commands, provide the commands.

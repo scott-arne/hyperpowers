@@ -62,10 +62,11 @@ load() {
 # ALIVE_TO the last check that found Chrome running. When the loop runs to
 # its end, its last sleep is followed by one more liveness check, counted as
 # check 17, so a Chrome that died in that sleep fails and one that lived
-# through it is credited with it.
+# through it is credited with it. VISIT_FAILED is yes after a visit whose
+# Chrome exited, so a caller does not report a pass on that visit.
 visit() {
   local exited="" broke="" st i=0
-  MARK_AT=""; ALIVE_TO=0
+  MARK_AT=""; ALIVE_TO=0; VISIT_FAILED=""
   : > "$T/marker.log"
   HOME="$REAL_HOME" "$CHROME" --headless=new --disable-gpu --no-first-run --user-data-dir="$T/chrome" "$1" >/dev/null 2>"$T/chrome.err" &
   CPID=$!
@@ -82,6 +83,7 @@ visit() {
   fi
   if [ -n "$exited" ]; then
     wait "$CPID"; st=$?
+    VISIT_FAILED=yes
     fail "Chrome exited on its own (status $st) during the visit for $2 ($(head -c 200 "$T/chrome.err"))"
   else
     kill "$CPID" 2>/dev/null; wait "$CPID" 2>/dev/null
@@ -169,7 +171,9 @@ visit "$URL" /marker-shown.gif
 # The frame must stay open at least two seconds (four checks) after its
 # marker arrived: a frame closed the moment it rendered could not have
 # forged in time, and its silence would prove nothing.
-if ! grep -qxF /marker-shown.gif "$T/marker.log"; then
+if [ -n "$VISIT_FAILED" ]; then
+  fail "the visit for the shown page failed, so the frame's lifetime and its silence prove nothing"
+elif ! grep -qxF /marker-shown.gif "$T/marker.log"; then
   fail "the shown page's frame never requested its marker, so the absence of a forged choice proves nothing"
 elif [ -z "$MARK_AT" ] || [ $((ALIVE_TO - MARK_AT)) -lt 4 ]; then
   fail "the shown page's frame was open for $((ALIVE_TO - ${MARK_AT:-ALIVE_TO})) checks after its marker, under the four that show it cannot forge"

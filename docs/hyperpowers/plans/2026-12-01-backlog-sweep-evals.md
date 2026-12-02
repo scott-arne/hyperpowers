@@ -35,7 +35,7 @@
 
 ### Task 1: tally.py ledger rules
 
-**Risk tier:** standard — two validation rules in a script whose output a committed evidence note relies on
+**Risk tier:** high — two validation rules in the tally script whose output committed evidence notes rely on
 
 **Depends on:** none
 

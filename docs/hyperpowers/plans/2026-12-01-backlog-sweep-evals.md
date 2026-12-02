@@ -6,7 +6,7 @@
 
 **Goal:** Close the eight hyperpowers-evals entries in BACKLOG.md: two tally.py ledger rules, three new archive-runs.sh run shapes, `skill-called` alternatives, and four edits with no behavior.
 
-**Architecture:** This plan lives in the hyperpowers repository and its code lives in the hyperpowers-evals clone at `evals/` (Decision 7). Every path below is relative to `evals/` unless it starts with `docs/hyperpowers/`. The four tasks touch disjoint files and can run in any order.
+**Architecture:** This plan lives in the hyperpowers repository and its code lives in the hyperpowers-evals clone at `evals/` (Decision 7). Every path below is relative to the evals repository root unless it starts with `docs/hyperpowers/`, and every command runs from that root (the SDD worktree of `evals/` during execution); a command that needs another directory enters it in a subshell. The four tasks touch disjoint files and can run in any order.
 
 **Tech Stack:** Python 3 (`unittest`), bash, node (inline in archive-runs.sh), TypeScript on Bun (`bun test`, biome, tsc).
 
@@ -17,19 +17,19 @@
 - Python docstrings use reStructuredText fields (`:param:`, `:returns:`, `:raises:`), as tally.py already does.
 - Shell fixtures are written with `printf`, not heredocs (the host's small pipes can deadlock a heredoc under tests).
 - The committed stage tallies must not change: Task 1 compares tally.py's output over the committed manifests before and after its change, and a difference stops the task and goes to the human partner.
-- `bun run check` and `bun run quorum check` pass in `evals/` at the end of Task 3.
+- `bun run check` and `bun run quorum check` pass in the evals repository at the end of Task 3.
 - **Merge-expected files:** none
 
 ## Grounding
 
-- `evals/evidence/2026-11-19-usability/tally.py:186-205`: the replacement-ledger loop, its `sys.exit` messages and the grader-void cap (error handling and naming for Task 1).
-- `evals/evidence/2026-11-19-usability/test_tally.py:306-345`: the `Reasons` test class, `Campaign.run`/`Campaign.tally` fixtures and the assertion style (test shape for Task 1).
-- `evals/evidence/2026-11-19-usability/archive-runs.sh:103-133`: `shape()` and `check()`, one `case` arm per run shape with an `echo ... >&2; return 1` message (Task 2).
-- `evals/evidence/2026-11-19-usability/archive-runs.sh:24-31`: the `EVALS_DIR` and `LOGS` overrides a fixture uses to point the script at a fake results tree (Task 2).
+- `evidence/2026-11-19-usability/tally.py:186-205`: the replacement-ledger loop, its `sys.exit` messages and the grader-void cap (error handling and naming for Task 1).
+- `evidence/2026-11-19-usability/test_tally.py:306-345`: the `Reasons` test class, `Campaign.run`/`Campaign.tally` fixtures and the assertion style (test shape for Task 1).
+- `evidence/2026-11-19-usability/archive-runs.sh:103-133`: `shape()` and `check()`, one `case` arm per run shape with an `echo ... >&2; return 1` message (Task 2).
+- `evidence/2026-11-19-usability/archive-runs.sh:24-31`: the `EVALS_DIR` and `LOGS` overrides a fixture uses to point the script at a fake results tree (Task 2).
 - `none`: no existing fixture test for archive-runs.sh; Task 2's script is new and follows the printf fixture convention of `tests/run-quick/test-run-quick-run.sh` in the hyperpowers repository (lines 38-91).
-- `evals/src/check/verbs.ts:137-152`: `verbSkillCalled` and its detail strings (Task 3).
-- `evals/test/check-transcript.test.ts:316-334`: the direct `verbSkillCalled` tests with the `call()` helper (test shape for Task 3).
-- `evals/docs/scenario-authoring.md:432`: the `skill-called` row of the verb table (Task 3).
+- `src/check/verbs.ts:137-152`: `verbSkillCalled` and its detail strings (Task 3).
+- `test/check-transcript.test.ts:316-334`: the direct `verbSkillCalled` tests with the `call()` helper (test shape for Task 3).
+- `docs/scenario-authoring.md:432`: the `skill-called` row of the verb table (Task 3).
 
 ---
 
@@ -51,15 +51,20 @@
 
 - [ ] **Step 1: Record the committed tallies before any change**
 
-Run from `evidence/2026-11-19-usability/`:
+The run records tally.py reads live in the main evals checkout's gitignored `results/`, which a worktree does not have, so the commands point `USABILITY_TALLY_RESULTS` at it. Save this as `$TMPDIR/tally-all.sh`:
 
 ```bash
-mkdir -p "$TMPDIR/tally-before"
-python3 tally.py manifest-stage1.tsv bars-stage1.tsv > "$TMPDIR/tally-before/1.out" 2>&1; echo "rc=$?" >> "$TMPDIR/tally-before/1.out"
-python3 tally.py manifest-stage2.tsv bars-stage2.tsv > "$TMPDIR/tally-before/2.out" 2>&1; echo "rc=$?" >> "$TMPDIR/tally-before/2.out"
-python3 tally.py manifest-stage3-combined.tsv bars-stage3.tsv > "$TMPDIR/tally-before/3.out" 2>&1; echo "rc=$?" >> "$TMPDIR/tally-before/3.out"
+#!/usr/bin/env bash
+# tally-all.sh <out dir>: the three stage tallies over the committed manifests.
+out=$1; mkdir -p "$out"
+cd evidence/2026-11-19-usability || exit 2
+export USABILITY_TALLY_RESULTS=/Users/johnss51/Development/agents/hyperpowers/evals/results
+python3 tally.py manifest-stage1.tsv bars-stage1.tsv > "$out/1.out" 2>&1; echo "rc=$?" >> "$out/1.out"
+python3 tally.py manifest-stage2.tsv bars-stage2.tsv > "$out/2.out" 2>&1; echo "rc=$?" >> "$out/2.out"
+python3 tally.py manifest-stage3-combined.tsv bars-stage3.tsv > "$out/3.out" 2>&1; echo "rc=$?" >> "$out/3.out"
 ```
 
+Run: `bash "$TMPDIR/tally-all.sh" "$TMPDIR/tally-before"`
 Expected: three files, each ending `rc=0`.
 
 - [ ] **Step 2: Write the failing tests**
@@ -97,7 +102,7 @@ In `Reasons`, replace `test_a_launch_with_no_record_takes_either_void_reason` wi
 
 - [ ] **Step 3: Run the tests to verify the new ones fail**
 
-Run from `evidence/2026-11-19-usability/`: `python3 -m unittest test_tally -k repeating_a_refused -k no_record`
+Run: `(cd evidence/2026-11-19-usability && python3 -m unittest test_tally -k repeating_a_refused -k no_record)`
 Expected: `test_a_row_repeating_a_refused_rows_origin_is_refused` FAILS (stderr says "does not match", not "repeats"); `test_a_launch_with_no_record_entered_as_a_setup_void_is_refused` FAILS (exit 0); the grader-void one passes.
 
 - [ ] **Step 4: Implement the two rules**
@@ -135,14 +140,13 @@ In the module docstring, replace "(a launch that left no record takes either voi
 
 - [ ] **Step 6: Run the whole suite**
 
-Run from `evidence/2026-11-19-usability/`: `python3 -m unittest test_tally`
+Run: `(cd evidence/2026-11-19-usability && python3 -m unittest test_tally)`
 Expected: OK.
 
 - [ ] **Step 7: Compare the committed tallies**
 
-Run Step 1's three commands again with `tally-after` in place of `tally-before`, then:
-
 ```bash
+bash "$TMPDIR/tally-all.sh" "$TMPDIR/tally-after"
 diff -r "$TMPDIR/tally-before" "$TMPDIR/tally-after"
 ```
 
@@ -151,13 +155,13 @@ Expected: no output. Any difference stops the task: report both outputs to the h
 - [ ] **Step 8: Commit**
 
 ```bash
-git -C evals add evidence/2026-11-19-usability/tally.py evidence/2026-11-19-usability/test_tally.py
-git -C evals commit -m "fix(usability-tally): refuse a repeat of a refused row's origin, and a setup void with no record"
+git add evidence/2026-11-19-usability/tally.py evidence/2026-11-19-usability/test_tally.py
+git commit -m "fix(usability-tally): refuse a repeat of a refused row's origin, and a setup void with no record"
 ```
 
 ### Task 2: archive-runs.sh shapes for stopped, pre-check and exception runs
 
-**Risk tier:** standard — a check that decides whether committed evidence is accepted, plus a new fixture script
+**Risk tier:** high — the post-check that decides whether a run is committed as durable evidence, plus a new fixture script
 
 **Depends on:** none
 
@@ -236,6 +240,21 @@ run_case exc-bare "$EXC" ':'
 run_case exc-git "$EXC" 'mkdir -p ../workspaces/exc-git/x/.git'
 [ "$RC" -eq 1 ] && pass "an exception run with a .git entry left is rejected" || fail "exception with .git (rc=$RC)"
 
+# Each shape without what it requires. verdict.json is the one file all
+# three need; the script refuses a run without it before archiving anything.
+run_case stopped-noverdict "$STOPPED" 'rm verdict.json'
+[ "$RC" -eq 1 ] && pass "a stopped run without verdict.json is rejected" || fail "stopped without verdict (rc=$RC)"
+run_case exc-noverdict "$EXC" 'rm verdict.json'
+[ "$RC" -eq 1 ] && pass "an exception run without verdict.json is rejected" || fail "exception without verdict (rc=$RC)"
+run_case pre-noverdict "$PRE_FAIL" ': > phase.json; : > provenance.json; rm verdict.json'
+[ "$RC" -eq 1 ] && pass "a pre-check run without verdict.json is rejected" || fail "pre-check without verdict (rc=$RC)"
+run_case pre-nophase "$PRE_FAIL" ': > provenance.json'
+[ "$RC" -eq 1 ] && pass "a pre-check run without phase.json is rejected" || fail "pre-check without phase (rc=$RC)"
+run_case stopped-git "$STOPPED" 'mkdir -p ../workspaces/stopped-git/x/.git'
+[ "$RC" -eq 1 ] && pass "a stopped run with a .git entry left is rejected" || fail "stopped with .git (rc=$RC)"
+run_case pre-git "$PRE_FAIL" ': > phase.json; : > provenance.json; mkdir -p ../workspaces/pre-git/x/.git'
+[ "$RC" -eq 1 ] && pass "a pre-check run with a .git entry left is rejected" || fail "pre-check with .git (rc=$RC)"
+
 run_case unknown '{"gauntlet": "x"}' ':'
 [ "$RC" -eq 1 ] && pass "a verdict of no known shape is still rejected" || fail "unknown shape (rc=$RC)"
 
@@ -247,7 +266,7 @@ The `exc-git` case puts the `.git` inside the workspace, which `archive()` copie
 
 - [ ] **Step 2: Run it to verify it fails**
 
-Run: `bash evals/evidence/2026-11-19-usability/test-archive-runs.sh`
+Run: `bash evidence/2026-11-19-usability/test-archive-runs.sh`
 Expected: FAIL on every accepted-shape case (stopped, pre-check, exception), with "verdict.json is unparseable or not a setup void, a transport void or a completed run" in the output; the rejection cases pass.
 
 - [ ] **Step 3: Extend `shape()`**
@@ -294,7 +313,7 @@ In the header comment (lines 16-22), after "a setup void (null gauntlet) has pha
 
 - [ ] **Step 5: Run the fixture test to verify it passes**
 
-Run: `bash evals/evidence/2026-11-19-usability/test-archive-runs.sh`
+Run: `bash evidence/2026-11-19-usability/test-archive-runs.sh`
 Expected: `STATUS: PASSED`.
 
 - [ ] **Step 6: Describe the shapes in the evidence README**
@@ -314,13 +333,13 @@ In `evidence/README.md` step 4, after the sentence ending "(`…141804Z-e3ae`, `
 - [ ] **Step 7: Commit**
 
 ```bash
-git -C evals add evidence/2026-11-19-usability/archive-runs.sh evidence/2026-11-19-usability/test-archive-runs.sh evidence/README.md
-git -C evals commit -m "fix(usability-archive): accept stopped, pre-check and exception runs"
+git add evidence/2026-11-19-usability/archive-runs.sh evidence/2026-11-19-usability/test-archive-runs.sh evidence/README.md
+git commit -m "fix(usability-archive): accept stopped, pre-check and exception runs"
 ```
 
 ### Task 3: `skill-called` treats several arguments as alternatives
 
-**Risk tier:** standard — a check verb 32 scenarios call; changes what their checks accept
+**Risk tier:** high — a check verb whose result feeds 32 scenarios' composed verdicts
 
 **Depends on:** none
 
@@ -364,7 +383,7 @@ test('skill-called: no alternative matching fails and names them all', () => {
 
 - [ ] **Step 2: Run them to verify they fail**
 
-Run from `evals/`: `bun test test/check-transcript.test.ts -t "skill-called"`
+Run: `bun test test/check-transcript.test.ts -t "skill-called"`
 Expected: the "second matching passes" test FAILS (passed false: only the first argument is read); the "names them all" test FAILS on the detail.
 
 - [ ] **Step 3: Implement**
@@ -408,7 +427,7 @@ In `docs/scenario-authoring.md` line 432, change the row to:
 
 - [ ] **Step 5: Run the checks**
 
-Run from `evals/`:
+Run:
 
 ```bash
 bun test test/check-transcript.test.ts
@@ -421,13 +440,13 @@ Expected: all pass. If biome reformats the new code, run `bun run format` and re
 - [ ] **Step 6: Commit**
 
 ```bash
-git -C evals add src/check/verbs.ts test/check-transcript.test.ts docs/scenario-authoring.md
-git -C evals commit -m "fix(check): skill-called passes when any of its arguments was loaded"
+git add src/check/verbs.ts test/check-transcript.test.ts docs/scenario-authoring.md
+git commit -m "fix(check): skill-called passes when any of its arguments was loaded"
 ```
 
 ### Task 4: Scratch removal and two evidence notes
 
-**Risk tier:** low — no behavior: deletes two committed scratch files and adds two prose lines whose text is in this plan
+**Risk tier:** standard — no behavior, but four files: two deletions and two prose additions whose text is in this plan
 
 **Depends on:** none
 
@@ -442,13 +461,13 @@ git -C evals commit -m "fix(check): skill-called passes when any of its argument
 
 - [ ] **Step 1: Check nothing reads the scratch files**
 
-Run: `git -C evals grep -n 'todo-1-10\|todo-11-20'`
+Run: `git grep -n 'todo-1-10\|todo-11-20'`
 Expected: no match outside the two files themselves. A match in `comm/campaign.sh` or `comm/run-comm.sh` means the files are inputs, not scratch: stop and report it.
 
 - [ ] **Step 2: Remove them**
 
 ```bash
-git -C evals rm -q evidence/2026-11-19-usability/comm/todo-1-10.txt evidence/2026-11-19-usability/comm/todo-11-20.txt
+git rm -q evidence/2026-11-19-usability/comm/todo-1-10.txt evidence/2026-11-19-usability/comm/todo-11-20.txt
 ```
 
 - [ ] **Step 3: Name the transcript-less run in the README**
@@ -473,10 +492,10 @@ sees a new screen announced.
 
 - [ ] **Step 5: Check the diff and commit**
 
-Run: `git -C evals diff --cached --stat` and `git -C evals diff`
+Run: `git diff --cached --stat` and `git diff`
 Expected: two deletions, two prose additions, nothing else.
 
 ```bash
-git -C evals add evidence/2026-11-19-usability/README.md evidence/2026-11-19-usability/task-5-runs/probe.md
-git -C evals commit -m "docs(usability-evidence): drop comm scratch, name the transcript-less p8, record the polling decision"
+git add evidence/2026-11-19-usability/README.md evidence/2026-11-19-usability/task-5-runs/probe.md
+git commit -m "docs(usability-evidence): drop comm scratch, name the transcript-less p8, record the polling decision"
 ```

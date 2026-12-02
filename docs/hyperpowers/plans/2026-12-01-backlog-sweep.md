@@ -102,7 +102,7 @@ git commit -m "test(changelog): read a vrzn.toml file key in either quote form, 
 
 ### Task 2: run-quick job count, stale logs and log-directory removal
 
-**Risk tier:** standard — two behavior changes in the per-task runner plus a map comment, three files
+**Risk tier:** high — the per-task runner whose pass SDD trusts; two behavior changes plus a map comment
 
 **Depends on:** none
 
@@ -193,7 +193,12 @@ In `tests/quick-map.tsv`, directly above the line `.codex-plugin/*	tests/brainst
 Run: `bash tests/run-quick/test-run-quick-run.sh` and `bash tests/run-quick/test-quick-map.sh`
 Expected: both pass.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 7: Read the map diff**
+
+Run: `git diff tests/quick-map.tsv`
+Expected: three added `#` lines above the `.codex-plugin/*	tests/brainstorm-server/package.json` rule and no other change; the comment is verified by this reading and by `test-quick-map.sh` passing.
+
+- [ ] **Step 8: Commit**
 
 ```bash
 git add tests/run-quick.sh tests/run-quick/test-run-quick-run.sh tests/quick-map.tsv
@@ -202,7 +207,7 @@ git commit -m "fix(run-quick): refuse a zero-padded job count and clear an earli
 
 ### Task 3: docs-check --refresh keeps the page's mode, and its test proves the refresh
 
-**Risk tier:** standard — a release-step script and its fixture, two files
+**Risk tier:** high — the release step that rewrites every site page's digest, and its fixture
 
 **Depends on:** none
 
@@ -276,7 +281,26 @@ In `refresh_digests`, replace `mv "$page.refresh-tmp" "$page"` with:
 Run: `bash tests/docs/test-docs-check.sh`
 Expected: all checks pass.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Show the exit and every-page checks fail against broken copies**
+
+The exit and two-page checks pass against today's script, so each is shown failing against a copy broken in its one way:
+
+```bash
+mkdir -p "$TMPDIR/dc"
+cp tests/docs/test-docs-check.sh "$TMPDIR/dc/test.sh"
+sed -i.bak "s#^CHECK=.*#CHECK=\"$TMPDIR/dc/docs-check.sh\"#; s#^SCRIPT_DIR=.*#SCRIPT_DIR=\"$PWD/tests/docs\"#" "$TMPDIR/dc/test.sh"
+# a. --refresh exits 1 after doing its work.
+sed 's/^  echo "docs-check: refreshed $count digest(s)"$/&; return 1/' tests/docs/docs-check.sh > "$TMPDIR/dc/docs-check.sh"
+bash "$TMPDIR/dc/test.sh" | grep -- '--refresh exits 0'
+# b. --refresh stops after the first stale page.
+sed 's/^    count=$((count + 1))$/&; break/' tests/docs/docs-check.sh > "$TMPDIR/dc/docs-check.sh"
+bash "$TMPDIR/dc/test.sh" | grep -- 'counts both\|second stale page\|passes --release'
+rm -rf "$TMPDIR/dc"
+```
+
+Expected: (a) prints `[FAIL] --refresh exits 0 (exit 1 ...)`; (b) prints at least one `[FAIL]` among the counting, naming and `--release` checks. Confirm each sed changed a line (`grep -c 'return 1\|; break' "$TMPDIR/dc/docs-check.sh"` before running); if the line it targets has moved, edit the copy by hand. Record both outputs in the report.
+
+- [ ] **Step 6: Commit**
 
 ```bash
 git add tests/docs/docs-check.sh tests/docs/test-docs-check.sh
@@ -285,7 +309,7 @@ git commit -m "fix(docs-check): --refresh keeps a page's mode; its test checks t
 
 ### Task 4: show-forge's negative case cannot pass without a live frame
 
-**Risk tier:** standard — timing logic in a browser test whose pass is a security claim
+**Risk tier:** high — timing logic in the test whose pass is the claim that a shown page cannot forge a choice
 
 **Depends on:** none
 
@@ -304,10 +328,12 @@ Replace the `visit()` function, keeping its comment and adding two sentences to 
 
 ```bash
 # MARK_AT is the half-second check at which the marker first appeared and
-# ALIVE_TO the last check that found Chrome running. The loop's last sleep
-# is followed by one more liveness check, so a Chrome that died in it fails.
+# ALIVE_TO the last check that found Chrome running. When the loop runs to
+# its end, its last sleep is followed by one more liveness check, counted as
+# check 17, so a Chrome that died in that sleep fails and one that lived
+# through it is credited with it.
 visit() {
-  local exited="" st i=0
+  local exited="" broke="" st i=0
   MARK_AT=""; ALIVE_TO=0
   : > "$T/marker.log"
   HOME="$REAL_HOME" "$CHROME" --headless=new --disable-gpu --no-first-run --user-data-dir="$T/chrome" "$1" >/dev/null 2>"$T/chrome.err" &
@@ -317,10 +343,12 @@ visit() {
     kill -0 "$CPID" 2>/dev/null || { exited=yes; break; }
     ALIVE_TO=$i
     if [ -z "$MARK_AT" ] && grep -qxF "$2" "$T/marker.log"; then MARK_AT=$i; fi
-    grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null && [ -n "$MARK_AT" ] && break
+    grep -q '"choice":"forged"' "$STATE/events" 2>/dev/null && [ -n "$MARK_AT" ] && { broke=yes; break; }
     sleep 0.5
   done
-  if [ -z "$exited" ] && ! kill -0 "$CPID" 2>/dev/null; then exited=yes; fi
+  if [ -z "$exited" ] && [ -z "$broke" ]; then
+    if kill -0 "$CPID" 2>/dev/null; then ALIVE_TO=$((i + 1)); else exited=yes; fi
+  fi
   if [ -n "$exited" ]; then
     wait "$CPID"; st=$?
     fail "Chrome exited on its own (status $st) during the visit for $2 ($(head -c 200 "$T/chrome.err"))"
@@ -357,7 +385,7 @@ These need Chrome, so run them in an unsandboxed shell.
 a. Copy the suite: `cp tests/communication/test-show-forge.sh "$TMPDIR/forge-short.sh"`, and in the copy change the loop list in `visit` to `for _ in 1 2 3; do`. Run `bash "$TMPDIR/forge-short.sh"` from the repository root with `SCRIPT_DIR` pointing at the real directory (edit the copy's `SCRIPT_DIR=` line to `SCRIPT_DIR="$PWD/tests/communication"`).
 Expected: the last check FAILS with "under the four that show it cannot forge" (or the marker check fails if the frame had not rendered in 1.5 s; either is a failure, not a pass).
 
-b. In a second copy, add `kill "$CPID" 2>/dev/null; sleep 0.2` directly before the new `if [ -z "$exited" ] && ! kill -0 ...` line.
+b. In a second copy, add `kill "$CPID" 2>/dev/null; sleep 0.2` directly before the new `if [ -z "$exited" ] && [ -z "$broke" ]; then` line.
 Expected: a FAIL "Chrome exited on its own ... during the visit".
 
 Delete both copies afterwards. Record both outputs in the task report.
@@ -564,7 +592,7 @@ add `unsafe` to the `local` line of `cmd_diff`, and change the difftool line to:
   if [ -z "$conflicts" ] && [ -z "$unsafe" ] && difftool "$@"; then echo "viewer=difftool"; else echo "viewer=files"; fi
 ```
 
-Append to `tests/communication/test-show-diff.sh`, before the `echo "usage"` line, a case that rebuilds Step 1's `..` commit inside `$T`, sets the `stubtool` difftool that logs to `$T/difftool.log`, runs `run_show` on it, and passes only when `$(line 1)` is `viewer=files` and `$T/difftool.log` is empty. Run the suite before the `show` change (the case FAILS) and after (it passes). Re-read `docs/site/skills/communication.md` and add one sentence where it describes the difftool, if it describes when one is skipped.
+Append to `tests/communication/test-show-diff.sh`, before the `echo "usage"` line, one case for each name kind Step 3 saw reach the stub (`..`, a leading `/`, or both): each rebuilds Step 1's crafted commit for that name inside `$T` with the same `crafted` helper, sets the `stubtool` difftool that logs to `$T/difftool.log`, runs `run_show` on it, and passes only when `$(line 1)` is `viewer=files` and `$T/difftool.log` is empty. A name kind git refused, or that never reached the stub, gets no case. Run the suite before the `show` change (each new case FAILS) and after (it passes). Re-read `docs/site/skills/communication.md` and add one sentence where it describes the difftool, if it describes when one is skipped.
 
 - [ ] **Step 5: Commit (only if Step 4 ran)**
 
@@ -577,7 +605,7 @@ With no Step 4, nothing is committed; the report carries the probe results and T
 
 ### Task 8: Find the cause of the three state-suite failures
 
-**Risk tier:** standard — an investigation; any fix is bounded by Decision 5
+**Risk tier:** high — an investigation whose fix, if made, is in the SDD workspace code that writes durable state
 
 **Depends on:** none
 
@@ -597,7 +625,7 @@ Use hyperpowers:systematic-debugging. Run, in an unsandboxed shell (the state su
 bash tests/sdd/test-sdd-state.sh test-creation test-hostile-tree test-verify-handoff
 ```
 
-Expected: the three suites fail, as at d72aa600. Save each failing check's name and output. If all three pass, run them twice more; three passes close the entry as not reproducible on this host, with the node and git versions recorded.
+Expected: the three suites fail, as at d72aa600. Save each failing check's name and output. If all three pass, run them twice more. Three passes are not one of Decision 5's outcomes: stop and report to the human partner (its third outcome), with the node and git versions and the three runs' output.
 
 - [ ] **Step 2: Test the Node 26.14.0 lead first**
 
@@ -609,7 +637,7 @@ Follow systematic-debugging's root-cause steps from the first failing check in e
 
 - [ ] **Step 4: Choose the disposition (spec Decision 5)**
 
-- **Fix here** only when all hold: the fault is in a script or test in this repository; Plan B keeps that file (Plan B removes the branch backend and rewrites `tests/sdd/state`; it keeps the plain backend, `sdd-dir` and `sdd-common.sh`'s ledger code); the fix changes no skill text; it fits this task. Write a regression check that fails first, make the fix, run the three suites and `bash tests/sdd/test-sdd-common.sh`, and commit with `git commit -m "fix(sdd): <the cause in a few words>"`.
+- **Fix here** only when all hold: the fault is in a script or test in this repository; Plan B keeps that file (Plan B removes the branch backend and rewrites `tests/sdd/state`; it keeps the plain backend, `sdd-dir` and `sdd-common.sh`'s ledger code); the fix changes no skill text; it fits this task. Write a regression check that fails first, make the fix, run the three suites and `bash tests/sdd/test-sdd-common.sh`, then stage exactly the fixed file and the file holding the regression check (`git add <fixed file> <regression test file>`; `git status --short` must show nothing else staged) and commit with `git commit -m "fix(sdd): <the cause in a few words>"`.
 - **Plan B input** when the fault is in a `tests/sdd/state` file Plan B deletes or rewrites. Commit nothing; the report gives Task 9 the cause and evidence.
 - **Human partner** otherwise. Commit nothing; stop the task and report the cause, the evidence and the fix you would propose.
 
@@ -628,7 +656,7 @@ Add to the report: the three suites' wall-clock times from Step 1's output. Task
 - Modify: `BACKLOG.md`
 
 **Interfaces:**
-- Consumes: the commit ids of Tasks 1-7 (`git log --format='%h %s' main..HEAD`), Task 7's probe result, Task 8's disposition, and the evals plan's merge commit (`git -C evals log --format=%h -1 main`).
+- Consumes: the commit ids of Tasks 1-6 (`git log --format='%h %s' main..HEAD`), Task 7's probe result and its commit id when Step 4 ran (otherwise none), Task 8's disposition, and the evals plan's merge commit (`git -C evals log --format=%h -1 main`).
 - Produces: nothing other tasks use.
 
 **Mirror:** `BACKLOG.md:5`, an existing status line.
@@ -696,7 +724,7 @@ Give each entry below a line `Status (<today's date>): <text>.` directly after i
 | Record layout is not spelled out in brainstorming | moved to Plan C (audit spec, Part 6 inputs) |
 | Old-form record directories miss records the index does not list | moved to Plan C (audit spec, Part 6 inputs) |
 | Plan-removal retry and run-quick untracked files | closed without a change: both fail safe (backlog-sweep spec, decision 3) |
-| Pre-existing state-suite failures and full-suite length | Task 8's disposition with its one-sentence cause ("fixed in `<sha>`", "moved to Plan B (audit spec, Part 4 inputs)", or "cause found, fix waiting on a decision: <cause>"); the suite length moved to Plan B (audit spec, Part 4 inputs) |
+| Pre-existing state-suite failures and full-suite length | Task 8's disposition with its one-sentence cause ("fixed in `<sha>`", "moved to Plan B (audit spec, Part 4 inputs)", or "waiting on a decision: <the cause, or not reproduced on this host>", after the human partner has seen Task 8's report); the suite length moved to Plan B (audit spec, Part 4 inputs) |
 
 Leave these entries without a new status line: "Attribute the b1 router sentinel drop", "Settlement paths the design leaves open", "Re-measure the usability fix wave at the final head", and "Parallel development on the same machine".
 
@@ -705,7 +733,12 @@ Leave these entries without a new status line: "Attribute the b1 router sentinel
 Run: `grep -c '^# ' BACKLOG.md` and `grep -c '^Status (' BACKLOG.md`
 Expected: the status count is the entry count minus three (b1 attribution, settlement paths and the re-measure have none; the parallel-development entry already has one). Then `bash tests/docs/docs-check.sh` (BACKLOG.md and the spec are not site sources, so it should pass unchanged).
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 4: Read the diff**
+
+Run: `git diff --stat` and `git diff BACKLOG.md docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md`
+Expected: only those two files; in the spec, three added `BACKLOG inputs` paragraphs, one at the end of each of Parts 4, 5 and 6, and no other line changed; in BACKLOG.md, only added `Status (` paragraphs, one per entry in the Step 2 table, each before its entry's `Source:` line. These edits have no behavior, so this reading is their verification.
+
+- [ ] **Step 5: Commit**
 
 ```bash
 git add BACKLOG.md docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md

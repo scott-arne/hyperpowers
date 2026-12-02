@@ -232,7 +232,7 @@ treatment sessions each, against their controls of record (10/10 and
 | Reading | Result |
 |---|---|
 | New scenario: treatment at least 8 of 10 and at least 3 above control; both regressions no more than 2 below their controls of record | A4 ships |
-| Any measure one session short of its bar | that measure extends to 20 per arm, with bars of 16 of 20 and 6 above control, or no more than 4 below the control of record |
+| Any measure exactly one session short of its bar | every such measure, however many, is extended to 20 sessions, and A4 is decided again on all its measures once the extensions read: the new scenario runs 10 more sessions in both arms, with bars of 16 of 20 and 6 above control; a regression runs 10 more treatment sessions against its control of record doubled to 20, with a bar of no more than 4 below it, so s1-report needs 16 of 20 and s2-reply 12 of 20 |
 | Any measure short after extension, or short by more than one session | A4's commits are reverted on the plan's branch before the final review, A4 goes back to design, and the release goes ahead without it |
 
 ### A5. b1 router sentinel attribution
@@ -260,7 +260,7 @@ its control of record (7/10), so at least 5.
 | Reading | Result |
 |---|---|
 | All three at their bars | the release goes ahead |
-| One one session short | that scenario gets 10 more sessions under decision 11's extended bars (16 of 20, or no more than 4 below the control of record) |
+| Any scenario exactly one session short | every such scenario, however many, gets 10 more treatment sessions, and the release is decided again on all three once the extensions read, under decision 11's extended bars with each control of record doubled to 20: `sdd-final-settles-open-items` and `show-screenshot-companion` need 16 of 20, `sdd-checkpoint-amends-and-continues` 10 of 20 (14 doubled, less 4) |
 | Any short after extension, or short by more than one session | the release waits, and the result goes to the human partner, who chooses between a fix, reverting the fix wave's text, and releasing as it is |
 
 ### A7. Upstream issue drafts

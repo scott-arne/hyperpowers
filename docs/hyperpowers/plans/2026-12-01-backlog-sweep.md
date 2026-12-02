@@ -746,7 +746,7 @@ Expected: the status count is the entry count minus four (b1 attribution, settle
 - [ ] **Step 4: Read the diff**
 
 Run: `git diff --stat` and `git diff BACKLOG.md docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md`
-Expected: only those two files; in the spec, three added `BACKLOG inputs` paragraphs, one at the end of each of Parts 4, 5 and 6, and no other line changed; in BACKLOG.md, only added `Status (` paragraphs, one per entry in the Step 2 table, each before its entry's `Source:` line. These edits have no behavior, so this reading is their verification.
+Expected: only those two files; in the spec, three added `BACKLOG inputs` paragraphs, one at the end of each of Parts 4, 5 and 6, and no other line changed; in BACKLOG.md, only added `Status (` paragraphs, one per entry in the Step 2 table, each before its entry's `Source:` line, and the one new scenario-pinning entry at the end. These edits have no behavior, so this reading is their verification.
 
 - [ ] **Step 5: Commit**
 

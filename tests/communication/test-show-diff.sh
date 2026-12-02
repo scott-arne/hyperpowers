@@ -68,6 +68,7 @@ check_form() { # <description> <expected paths> <args...>
   local got; got=$(paths | sort | tr '\n' ' ')
   if [ "$RC" -eq 0 ] && [ "$(line 1)" = viewer=files ] && [ "$got" = "$want" ]; then pass "$desc"; else fail "$desc (rc=$RC, paths: $got)"; fi
 }
+check_form "A B reads A and B" "added.txt logo.bin modified.txt new name.txt " "$BASE" "$HEAD1"
 check_form "A..B reads A and B" "added.txt logo.bin modified.txt new name.txt " "$BASE..$HEAD1"
 check_form "A...B reads the merge base and B" "added.txt logo.bin modified.txt new name.txt " "side...$HEAD1"
 { seq 1 30; echo changed; seq 32 60; echo staged; seq 1 45; } > "$R/modified.txt"; git -C "$R" add modified.txt

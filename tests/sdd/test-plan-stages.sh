@@ -99,8 +99,14 @@ if [ "$GRC" -eq 0 ] && [ "$out" = "task=1 depends=none|" ]; then pass "a heading
 
 echo "hp_plan_graph: malformed stages and kinds"
 bad() { # <description> <expected stderr fragment> <plan text>
-    plan bad "$3"; local o; graph --meta "$TEST_ROOT/bad.md"; o=$GOUT
-    if [ "$GRC" -eq 2 ] && [ -z "$o" ] && printf '%s' "$GERR" | grep -Fq -- "$2"; then pass "$1"; else fail "$1 (rc=$GRC: $o / $GERR)"; fi
+    plan bad "$3"; local o form
+    # The default output and --meta read the same plan, so a malformed plan
+    # must fail both ways.
+    for form in --meta default; do
+        if [ "$form" = --meta ]; then graph --meta "$TEST_ROOT/bad.md"; else graph "$TEST_ROOT/bad.md"; fi
+        o=$GOUT
+        if [ "$GRC" -eq 2 ] && [ -z "$o" ] && printf '%s' "$GERR" | grep -Fq -- "$2"; then pass "$1 ($form)"; else fail "$1 ($form) (rc=$GRC: $o / $GERR)"; fi
+    done
 }
 bad "a stage heading without a colon" "malformed stage heading" '## Stage 2 Report
 
@@ -155,6 +161,20 @@ bad "a kind line on an ordinary heading" "kind checkpoint without a Checkpoint: 
 **Kind:** checkpoint
 
 **Depends on:** none
+'
+bad "a kind line between a stage heading and the next task belongs to no task" "checkpoint heading without a kind line: task 2" '## Stage 1: A
+
+### Task 1: A
+
+**Depends on:** none
+
+## Stage 2: B
+
+**Kind:** checkpoint
+
+### Task 2: Checkpoint: x
+
+**Depends on:** Task 1
 '
 
 echo "board and amend"

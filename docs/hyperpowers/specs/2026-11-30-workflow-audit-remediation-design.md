@@ -383,8 +383,17 @@ at finish; a resumed Final Review does not check for an existing
 the Final Review runs the full suite through the tracked background option,
 which is sandboxed on this host, while `docs/testing.md` says the
 brainstorm-server suite needs an unsandboxed shell; and six wording slips
-in the SDD files and site pages (the BACKLOG.md entry "Six SDD wording slips
-left by the final fix wave" lists them).
+in the SDD files and site pages. The sdd-internals site page shows the ruling
+ledger line as `<entry> -> <ruling>` where final-and-finish.md writes
+`<behavior> - stands: <reason>` or `- finding: <severity>`, and its Finish
+section opens with a dangling "Before that". The SDD site page puts the
+ruling sentence before "Once it returns", and says a project without a quick
+check runs its test command "and not the full suite". task-loop.md ("the
+project's quick check, not its full suite") and final-and-finish.md ("the
+suite's one run") still assume a quick check exists. example-workflow.md
+reuses the finish commit's sha in "Full suite: green at" and says the suite
+wait runs in the background, where final-and-finish.md runs it in the
+foreground.
 
 ## Part 6: Brainstorming
 

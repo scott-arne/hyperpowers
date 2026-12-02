@@ -125,12 +125,17 @@ rm -f "$OUTPUT_TMP"
 echo "Verifying zip structure..." >&2
 
 # Verify zip structure: folder at root, SKILL.md present
-# Note: capture listing to avoid SIGPIPE from grep -q closing the pipe early
+# Note: test the captured listing with case, not a pipe into grep -q. grep -q
+# exits at its first match, echo then takes SIGPIPE once the listing exceeds
+# the pipe buffer, and pipefail reports that as a missing file.
 zip_listing=$(unzip -l "$OUTPUT_TMP")
-if ! echo "$zip_listing" | grep -q "hyperpowers/SKILL.md"; then
-  echo "error: hyperpowers/SKILL.md not found in zip" >&2
-  exit 1
-fi
+case "$zip_listing" in
+  *hyperpowers/SKILL.md*) ;;
+  *)
+    echo "error: hyperpowers/SKILL.md not found in zip" >&2
+    exit 1
+    ;;
+esac
 if echo "$zip_listing" | grep -vE '(Archive:|Length|----| files$)' | grep -vE '^ *[0-9]+ .* hyperpowers/' | grep -E '^ *[0-9]+'; then
   echo "error: zip contains entries outside hyperpowers/ folder" >&2
   exit 1

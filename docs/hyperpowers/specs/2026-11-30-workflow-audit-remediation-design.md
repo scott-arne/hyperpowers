@@ -347,11 +347,14 @@ exercise goes away here; `task-loop.md` must say how to fix a plan when
 `task-brief` exits 4 on an unclosed code fence once `amend` is gone.
 
 Additions (2026-12-02 backlog round two, decision 8 of
-`docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md`):
-acceptance adds that `bash tests/run-quick.sh` over a change to
-`skills/subagent-driven-development/scripts/sdd-state` finishes in under 10
-minutes of wall time on this host, and that `run-quick.sh` prints a warning
-line for any suite that runs longer than 5 minutes.
+`docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md`; its Half
+B gives the full text): acceptance adds that `bash tests/run-quick.sh
+<c>^..<c>`, where `<c>` is this plan's last commit changing
+`skills/subagent-driven-development/scripts/sdd-state`, finishes in under
+10 minutes of wall time as the median of three runs on this host from a
+clean tree with no other suite or campaign running, and that
+`run-quick.sh` prints `run-quick: slow suite <path> (<seconds>s)` on
+stderr for any suite that runs longer than 300 seconds.
 
 ## Part 5: Review by risk tier
 
@@ -404,25 +407,28 @@ foreground.
 
 Additions (2026-12-02 backlog round two, decisions 3 and 11 of
 `docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md`; its
-Half B gives the full text): settlement and the review fix loop follow six
-default rules unless the human partner's instructions say otherwise (a
-trivial fix, comments and docstrings included, is made at once with no
-extra review round; an item recommended for fixing is fixed without
-asking; a critical related to the current work is fixed; a critical
-unrelated to it is asked with a recommendation; an item a later task
-resolves is dismissed naming the task), and every remaining question
-carries a recommendation, its impact and the cost of not fixing. Findings
-that are non-trivial naming or style, speculative hardening with no
-reachable failure, a test gap the plan did not name as a deliverable, or a
-round-two finding in a fixed mechanism go to the Minors bucket without
-being asked. The three open settlement paths get rules (deferred entries
-survive a discard in the base checkout, a `Source:` form for a branch with
-no spec, a failed after-the-branch-action item becomes a still-owed
-`BACKLOG.md` entry), and finishing removes each `BACKLOG.md` entry the
-branch completed, replacing the rule that existing entries are never
-changed. Contract tests hold each rule and path; this part's live campaign
-gains the mixed-settlement scenario that spec describes, with a pass at
-treatment at least 8 of 10 and at least 3 above control.
+Half B gives the full text, which governs): settlement and the review fix
+loop apply six default rules unless the human partner's instructions say
+otherwise, the first matching rule deciding an item: an unrelated critical
+is asked with a recommendation; an item a later task resolves is dismissed
+naming the task; a related critical is fixed; a trivial fix, comments and
+docstrings included, is made at once with no extra review round; an item
+recommended for fixing is fixed without asking; an item matching the Minor
+rules goes to the Minors bucket without being asked. Anything else is
+asked, and every question carries a recommendation, its impact and the
+cost of not fixing. The Minor rules are non-trivial naming or style,
+speculative hardening with no reachable failure, a test gap the plan did
+not name as a deliverable, and this part's round-two rule with its
+reachable-in-the-supported-setup exception. The three open settlement
+paths get rules (deferred entries survive a discard in the base checkout,
+a `Source:` form for a branch with no spec, a failed
+after-the-branch-action item becomes an uncommitted still-owed entry in
+the base checkout's `BACKLOG.md`), and finishing removes each `BACKLOG.md`
+entry the branch completed, replacing the rule that existing entries are
+never changed. Contract tests hold each rule, the precedence and each
+path; this part's live campaign gains the mixed-settlement scenario that
+spec describes, with a pass at treatment at least 8 of 10 and at least 3
+above control.
 
 ## Part 6: Brainstorming
 

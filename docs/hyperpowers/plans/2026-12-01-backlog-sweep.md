@@ -728,10 +728,20 @@ Give each entry below a line `Status (<today's date>): <text>.` directly after i
 
 Leave these entries without a new status line: "Attribute the b1 router sentinel drop", "Settlement paths the design leaves open", "Re-measure the usability fix wave at the final head", and "Parallel development on the same machine".
 
+Append one new entry at the end of BACKLOG.md (the evals plan's pre-flight ruling, 2026-12-01), with no status line:
+
+```markdown
+# 2026-12-01: evals scenario-pinning test fails on main
+
+`evals/test/scenario-pinning.test.ts` ("harness pins are exactly the explicitly intentional scenarios") fails on hyperpowers-evals main at `449c835637`, in and out of the sandbox: the scenarios that pin a harness have drifted from its intentional list (about 40 against 35). Settling it means deciding, scenario by scenario, which pins are intentional. Found by the backlog sweep's evals baseline; that plan's `bun run check` was accepted with this failure.
+
+Source: [docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md), docs/hyperpowers/plans/2026-12-01-backlog-sweep-evals.md (pre-flight)
+```
+
 - [ ] **Step 3: Check the result**
 
 Run: `grep -c '^# ' BACKLOG.md` and `grep -c '^Status (' BACKLOG.md`
-Expected: the status count is the entry count minus three (b1 attribution, settlement paths and the re-measure have none; the parallel-development entry already has one). Then `bash tests/docs/docs-check.sh` (BACKLOG.md and the spec are not site sources, so it should pass unchanged).
+Expected: the status count is the entry count minus four (b1 attribution, settlement paths, the re-measure and the new scenario-pinning entry have none; the parallel-development entry already has one). Then `bash tests/docs/docs-check.sh` (BACKLOG.md and the spec are not site sources, so it should pass unchanged).
 
 - [ ] **Step 4: Read the diff**
 

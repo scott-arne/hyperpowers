@@ -229,16 +229,18 @@ refresh_digests() {
     if [ "$digest" = "$expected" ]; then
       continue
     fi
+    # The temporary file starts as a mode-preserving copy of the page, so the
+    # rename below keeps the page's mode (a fresh file would carry the default
+    # one), and the rename leaves the page intact until the new content is
+    # complete.
+    cp -p "$page" "$page.refresh-tmp"
     awk -v line="source-digest: $expected" '
       NR == 1 { front = ($(0) == "---"); print; next }
       front && $(0) == "---" { front = 0; print; next }
       front && !done && index($(0), "source-digest:") == 1 { print line; done = 1; next }
       { print }
     ' "$page" > "$page.refresh-tmp"
-    # Written back over the page rather than moved, so the page keeps its
-    # own mode; a moved temporary file would carry the default one.
-    cat "$page.refresh-tmp" > "$page"
-    rm -f "$page.refresh-tmp"
+    mv "$page.refresh-tmp" "$page"
     echo "refreshed: $rel $digest -> $expected"
     count=$((count + 1))
   done < <(find "$ROOT/$SITE" -path "$ROOT/$SITE/_build" -prune -o -type f -name '*.md' -print0)

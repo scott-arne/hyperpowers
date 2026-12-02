@@ -215,7 +215,7 @@ case "$out" in
   *) fail "--refresh names the skill page and counts both (got: $out)" ;;
 esac
 expect_ok "after --refresh the site passes --release" "$d" --release
-if [ -x "$notes" ]; then pass "--refresh keeps a page's file mode"; else fail "--refresh keeps a page's file mode ($(ls -l "$notes"))"; fi
+if [ "$(ls -l "$notes" | cut -c1-10)" = "-rwxr-xr-x" ]; then pass "--refresh keeps a page's file mode"; else fail "--refresh keeps a page's file mode ($(ls -l "$notes"))"; fi
 if [ "$(grep -v '^source-digest: [0-9a-f]*$' "$d/docs/site/skills/alpha.md")" = "$before" ]; then
   pass "--refresh changes the front-matter digest line and nothing else"
 else

@@ -53,3 +53,15 @@ decision and the cost of not fixing it.
 `evals/test/scenario-pinning.test.ts` ("harness pins are exactly the explicitly intentional scenarios") fails on hyperpowers-evals main at `449c835637`, in and out of the sandbox: the scenarios that pin a harness have drifted from its intentional list (about 40 against 35). Settling it means deciding, scenario by scenario, which pins are intentional. Found by the backlog sweep's evals baseline; that plan's `bun run check` was accepted with this failure.
 
 Source: [docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md), docs/hyperpowers/plans/2026-12-01-backlog-sweep-evals.md (pre-flight)
+
+# 2026-12-02: show diff hangs on a crafted tree with a .. or leading-/ name
+
+With a `diff.tool` configured, `show diff` over a range whose tree holds an entry named `..` or `/name` (a crafted tree; git stores one through `hash-object --literally`) never returns: `git difftool --dir-diff` prints `error: invalid path` and then hangs, and `skills/communication/scripts/show:143` has no timeout around it, so it also leaves its temporary files. Nothing reaches the difftool, so the path-safety question is closed (git 2.56.1 refuses both names, nested `d/..` too). A fix is either a name-list guard before the difftool (a `..` component or a leading `/` reports `viewer=files`), which reverses the backlog-sweep spec's decision 4, or a timeout around the call.
+
+Source: [docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md), docs/hyperpowers/plans/2026-12-01-backlog-sweep.md (Task 7 probe and final review)
+
+# 2026-12-02: gate-telemetry test fails at position 512 on this host
+
+`tests/codex-review-gate/test-gate-telemetry.sh` fails 26 checks with JSON parse errors at exactly position 512, identically at the backlog sweep's base 4e933e51, while this host's pipes hold 512 bytes (about 379 leaked pymol processes were running on 2026-12-02; the same capacity drop caused the state-suite failures fixed in 0095f14f). Not yet split between a reader in the script that assumes one pipe read returns the whole output and host state that reaping the processes would clear: rerun after reaping first.
+
+Source: [docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-01-backlog-sweep-design.md), docs/hyperpowers/plans/2026-12-01-backlog-sweep.md (Task 8 run-quick and final review)

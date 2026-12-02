@@ -159,9 +159,10 @@ accepts it. The scenario's own live runs belong to the hyperpowers plan.
 ### A1. `show diff` name guard
 
 In `skills/communication/scripts/show`, before the difftool runs, `show`
-reads the changed names it already lists for `path=` and `deleted=`. When
-any name has a `..` path component or starts with `/`, the difftool is not
-run and `show` reports `viewer=files` with the usual lines. Assumption:
+reads every name its `git diff --name-status -z -M` records carry: both the
+source and the destination of a rename or copy record, and the one name of
+any other record. When any of them has a `..` path component or starts
+with `/`, the difftool is not run and `show` reports `viewer=files` with the usual lines. Assumption:
 `git diff --name-status` lists the crafted names that make
 `git difftool --dir-diff` hang, validate via the crafted-tree fixture of
 the backlog sweep's Task 7 probe, before the guard is written; if git
@@ -175,7 +176,9 @@ crafted tree holding a `..` entry and one holding a `/name` entry, each
 with a `diff.tool` stub that records whether it ran. Each asserts
 `viewer=files`, that the stub did not run, that `show` exits within 30
 seconds, and that no temporary directory is left. A control case with an
-ordinary tree asserts the stub still runs (`viewer=difftool`).
+ordinary tree asserts the stub still runs (`viewer=difftool`). Two more
+cases rename and copy an unsafe source name to a safe destination, and
+assert the same as the unsafe cases.
 
 ### A2. Broker sweep before each Codex review
 
@@ -245,7 +248,7 @@ Claude Code.
 | Reading | Result |
 |---|---|
 | Candidate at least 9 of 20 | passes its bar; the release goes ahead |
-| Candidate below 9, Stage 1 at least 4 above it | the usability plan's Stage 2 or Stage 3 text caused the drop; the release waits, and the result goes to the human partner with the failing transcripts |
+| Candidate below 9, Stage 1 at least 4 above it | text added since Stage 1 caused the drop (the usability plan's Stages 2 and 3, the backlog sweep, or this plan's A4); the release waits, and the result goes to the human partner with the failing transcripts. Which of those caused it is not concluded from this reading: the human partner decides whether to bisect, at 20 sessions per arm, over the usability Stage 3 head `f8719d63`, the backlog sweep's merge `2d7f27a4`, and the candidate |
 | Candidate below 9, Stage 1 not at least 4 above it | the drop is the CLI or the model, not the text; the candidate's count becomes b1's control of record in the evidence note, and the release goes ahead |
 
 ### A6. Usability fix wave re-measure

@@ -292,6 +292,14 @@ git -C "$PAIR_B" branch hyperpowers/state "$initial"
 plainB="$XDG_CACHE_HOME/hyperpowers/sdd/$keyB"; destB="$plainB/plans/demo-00000000"
 materialize "$PAIR_B" demo-00000000 "$destB"; rc=$?
 if [ "$rc" -eq 0 ] && [ -f "$destB/progress.md" ] && [ "$(cat "$STATE_ROOT/$keyB.backend")" = "plain source=$remote_tip" ]; then pass "the plain fallback materializes from the remote tip when only it holds the plan"; else fail "the plain fallback materializes from the remote tip when only it holds the plan (rc=$rc)"; fi
+# tar stops reading at the end-of-archive marker. A producer still writing
+# after it (record padding, here 1 MiB of zeros, more than any default pipe
+# buffer holds) takes SIGPIPE unless the reading end drains the pipe, and
+# that must not count as a failed extraction.
+mkdir -p "$TEST_ROOT/padgit"; printf '#!/bin/sh\nif [ "$3" = archive ]; then "%s" "$@" || exit; head -c 1048576 /dev/zero; exit; fi\nexec "%s" "$@"\n' "$real_git" "$real_git" > "$TEST_ROOT/padgit/git"; chmod 755 "$TEST_ROOT/padgit/git"
+rm -rf "$destB"
+PATH="$TEST_ROOT/padgit:$PATH" materialize "$PAIR_B" demo-00000000 "$destB"; rc=$?
+if [ "$rc" -eq 0 ] && [ -f "$destB/progress.md" ] && [ "$(cat "$STATE_ROOT/$keyB.backend")" = "plain source=$remote_tip" ]; then pass "padding the archive writes after tar's end marker does not fail the extraction"; else fail "padding the archive writes after tar's end marker does not fail the extraction (rc=$rc)"; fi
 ahead=$(git -C "$PAIR_B" commit-tree "$remote_tree" -p "$remote_tip" -m "local ahead")
 git -C "$PAIR_B" update-ref refs/heads/hyperpowers/state "$ahead"
 rm -rf "$destB"

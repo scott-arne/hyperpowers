@@ -1127,7 +1127,9 @@ hp_materialize_plain() {
   staging=$(mktemp -d "$root/.materialize.XXXXXX") || return 1
   # Archive from the top level: a pathspec is relative to the current
   # directory, and the plan may sit in a subdirectory of the work tree.
-  git -C "$(git -C "$repo" rev-parse --show-toplevel)" archive "$tip" "plans/$ws" | tar -x -C "$staging"
+  # tar stops reading at the end-of-archive marker; the drain after it keeps
+  # git archive from taking SIGPIPE while it writes the record padding.
+  git -C "$(git -C "$repo" rev-parse --show-toplevel)" archive "$tip" "plans/$ws" | { tar -x -C "$staging"; t=$?; cat >/dev/null; exit "$t"; }
   archive_rc=${PIPESTATUS[0]} tar_rc=${PIPESTATUS[1]}
   if [ "$archive_rc" -ne 0 ] || [ "$tar_rc" -ne 0 ] || [ ! -f "$staging/plans/$ws/progress.md" ]; then rm -rf "$staging"; return 1; fi
   hp_contained "$staging" "plans/$ws" || { rm -rf "$staging"; return 2; }

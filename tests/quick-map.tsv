@@ -94,6 +94,9 @@ docs/hyperpowers/.gitignore	tests/claude-code/test-docs-allowlist.sh
 package.json	tests/packaging/test-package-skill.sh tests/kimi/test-plugin-manifest.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-preflight.sh tests/claude-code/test-delivery-resolution.sh tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
 .version-bump.json	tests/packaging/test-package-skill.sh tests/kimi/test-plugin-manifest.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-preflight.sh tests/claude-code/test-delivery-resolution.sh tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
 vrzn.toml	tests/packaging/test-package-skill.sh tests/kimi/test-plugin-manifest.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-preflight.sh tests/claude-code/test-delivery-resolution.sh tests/pi/test-pi-extension.mjs tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
+# Deliberate repeats of two globs above: tests/brainstorm-server/branding.test.js
+# reads .codex-plugin/plugin.json and package.json. Rules union, and the
+# separate lines keep that reason beside the suite they add.
 .codex-plugin/*	tests/brainstorm-server/package.json
 package.json	tests/brainstorm-server/package.json
 .opencode/*	tests/opencode/test-bootstrap-caching.sh tests/opencode/test-plugin-loading.sh tests/docs/test-docs-skills.sh

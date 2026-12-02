@@ -180,6 +180,10 @@ RUN_QUICK_JOBS=0 run_quick "$d"
 check "RUN_QUICK_JOBS=0 is a usage error" [ "$status" -eq 2 ]
 RUN_QUICK_JOBS=many run_quick "$d"
 check "a RUN_QUICK_JOBS that is not a number is a usage error" [ "$status" -eq 2 ]
+RUN_QUICK_JOBS=00 run_quick "$d"
+check "RUN_QUICK_JOBS=00 is a usage error" [ "$status" -eq 2 ]
+RUN_QUICK_JOBS=05 run_quick "$d"
+check "a RUN_QUICK_JOBS with a leading zero is a usage error" [ "$status" -eq 2 ]
 
 d="$(make_fixture bad-jobs-doubt)"
 printf 'changed\n' >> "$d/src/none.txt"
@@ -198,6 +202,24 @@ check "a suite that dies without a record is not read as a pass from a stale rec
 check "the suite beside it still passes" has_line "$out" "PASS tests/ok.sh ("
 check "the summary counts the one failure" has_line "$out" "run-quick: 7 suites, 1 failed (logs: $TEST_ROOT/logs-stale)"
 check "a dead worker makes the exit status 1" [ "$status" -eq 1 ]
+
+d="$(make_fixture stale-log)"
+printf 'changed\n' >> "$d/src/ok.txt"
+mkdir -p "$TEST_ROOT/logs-reused"
+printf 'old\n' > "$TEST_ROOT/logs-reused/tests_gone.sh.log"
+printf '0 1\n' > "$TEST_ROOT/logs-reused/tests_gone.sh.rc"
+OUT="$TEST_ROOT/logs-reused" run_quick "$d"
+check "a reused log directory passes" [ "$status" -eq 0 ]
+check "a log from a suite this run did not select is removed" test ! -e "$TEST_ROOT/logs-reused/tests_gone.sh.log"
+check "its record is removed too" test ! -e "$TEST_ROOT/logs-reused/tests_gone.sh.rc"
+check "this run's own log is kept" test -f "$TEST_ROOT/logs-reused/tests_ok.sh.log"
+
+d="$(make_fixture own-logs)"
+printf 'changed\n' >> "$d/src/ok.txt"
+mkdir -p "$TEST_ROOT/tmp-own"
+TMPDIR="$TEST_ROOT/tmp-own" run_quick "$d"
+check "an all-pass run with no OUT exits 0" [ "$status" -eq 0 ]
+check "the log directory it made is removed" [ -z "$(ls -A "$TEST_ROOT/tmp-own")" ]
 
 d="$(make_fixture full-set)"
 printf 'changed\n' >> "$d/src/none.txt"

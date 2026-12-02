@@ -178,11 +178,12 @@ select_suites() {
 }
 
 # Checked before the selection is acted on, so a bad value never lets the
-# full offline set start either. --list runs nothing and ignores it.
+# full offline set start either. --list runs nothing and ignores it. A value
+# with a leading zero (0, 00, 05) is refused: only [1-9][0-9]* is a job count.
 jobs=${RUN_QUICK_JOBS:-4}
 if [ "$list" -eq 0 ]; then
   case "$jobs" in
-    '' | *[!0-9]* | 0) echo "run-quick: RUN_QUICK_JOBS must be a positive integer" >&2; exit 2 ;;
+    '' | *[!0-9]* | 0*) echo "run-quick: RUN_QUICK_JOBS must be a positive integer" >&2; exit 2 ;;
   esac
 fi
 
@@ -220,6 +221,12 @@ while IFS= read -r suite; do
   rm -f "$OUT/$name.rc" || { echo "run-quick: cannot remove $OUT/$name.rc" >&2; exit 2; }
   [ ! -e "$OUT/$name.rc" ] || { echo "run-quick: cannot remove $OUT/$name.rc" >&2; exit 2; }
 done < <(printf '%s\n' "$selected")
+# A suite an earlier run selected and this one does not would leave its log
+# and record beside this run's, read as part of it.
+for f in "$OUT"/tests_*.log "$OUT"/tests_*.rc; do
+  [ -e "$f" ] || continue
+  rm -f "$f" || { echo "run-quick: cannot remove $f" >&2; exit 2; }
+done
 # A suite is run by its name: package.json is `npm test` in its directory, a
 # JavaScript file runs under node, and anything else under bash.
 # shellcheck disable=SC2016 # the script is expanded by the inner bash

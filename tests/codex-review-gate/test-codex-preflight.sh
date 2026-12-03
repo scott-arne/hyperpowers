@@ -35,6 +35,25 @@ EOF
 READY='{"ready":true}'
 NOTREADY='{"ready":false,"auth":{"detail":"not authenticated"}}'
 
+# The sweep never reaches the host's brokers here: preflight is pointed at
+# a stub. SWEEP_RM, SWEEP_LINE, SWEEP_EXIT and SWEEP_SLEEP shape what it does; it
+# appends its argv to $calls, and the health stub appends "health" after it,
+# so the file's order is the call order.
+calls="$work/calls"
+sweep_stub="$work/sweep-stub"
+printf '%s\n' '#!/usr/bin/env bash' \
+  "printf 'sweep %s\n' \"\$*\" >> '$calls'" \
+  "echo \$\$ > '$work/sweep.pid'" \
+  '[ -z "${SWEEP_RM:-}" ] || rm -f "$SWEEP_RM"' \
+  '[ -z "${SWEEP_SLEEP:-}" ] || exec sleep "$SWEEP_SLEEP"' \
+  '[ -z "${SWEEP_LINE:-}" ] || printf "%s\n" "$SWEEP_LINE"' \
+  'exit "${SWEEP_EXIT:-0}"' > "$sweep_stub"
+health_stub="$work/health-stub"
+printf '%s\n' '#!/usr/bin/env bash' "echo health >> '$calls'" "echo '{\"status\":\"healthy\"}'" > "$health_stub"
+noop_sweep="$work/noop-sweep"; printf '#!/usr/bin/env bash\nexit 0\n' > "$noop_sweep"
+# Every call below that does not name a sweep gets the one that does nothing.
+export HYPERPOWERS_BROKER_SWEEP_BIN="$noop_sweep"
+
 run() { # <setup-json> [state-root]
   HYPERPOWERS_PLUGINS_FILE="$registry" \
   HYPERPOWERS_CODEX_SETUP_JSON="$1" \
@@ -51,12 +70,75 @@ expect "$out" '"status":"stale-broker"' "dead broker -> stale-broker"
 expect "$out" 'broker.json.stale-' "stale-broker carries recovery command"
 expect "$out" "$sd/broker.json" "recovery names the repo state dir"
 
+echo "broker sweep:"
+# The sweep runs once, as exactly --kill, before broker health.
+: > "$calls"
+HYPERPOWERS_PLUGINS_FILE="$registry" HYPERPOWERS_CODEX_SETUP_JSON="$READY" \
+HYPERPOWERS_CODEX_STATE_ROOT="$root" HYPERPOWERS_PROBE_MAX_RETRIES=0 \
+HYPERPOWERS_BROKER_SWEEP_BIN="$sweep_stub" HYPERPOWERS_BROKER_HEALTH_BIN="$health_stub" \
+bash "$PF" "$repo" > /dev/null 2>&1
+[ "$(cat "$calls")" = "$(printf 'sweep --kill\nhealth')" ] && pass "the sweep runs once, as --kill, before broker health" || fail "sweep order and argv (got: $(cat "$calls"))"
+# A sweep that retires this repo's dead broker record and then fails still
+# leaves the record retired: broker health then reads no record, which is
+# the healthy path. The sweep's own exit status never enters the answer.
+cp "$sd/broker.json" "$work/broker.json.keep"
+out="$(SWEEP_RM="$sd/broker.json" SWEEP_EXIT=1 HYPERPOWERS_BROKER_SWEEP_BIN="$sweep_stub" run "$READY")"
+expect "$out" '"status":"ok"' "a sweep that retired the dead record and then failed -> ok"
+cp "$work/broker.json.keep" "$sd/broker.json"
+
 # healthy path: remove broker record entirely (absent is ok), ready -> ok
 rm "$sd/broker.json"
 out="$(run "$READY")"
 expect "$out" '"status":"ok"' "ready + no broker -> ok"
 expect "$out" "\"codexPath\":\"$install\"" "ok carries codexPath"
 expect "$out" '"codexVersion":"9.9.9"' "ok carries codexVersion"
+
+# sweep_run <env assignments...>: preflight with the sweep stub, a fresh
+# TMPDIR and the ready setup; sets OUT (stdout), ERR (stderr), SECS and LEFT.
+sweep_run() {
+  local tmp="$work/sweep-tmp" start=$SECONDS
+  rm -rf "$tmp"; mkdir -p "$tmp"
+  env "$@" HYPERPOWERS_PLUGINS_FILE="$registry" HYPERPOWERS_CODEX_SETUP_JSON="$READY" \
+    HYPERPOWERS_CODEX_STATE_ROOT="$root" HYPERPOWERS_PROBE_MAX_RETRIES=0 \
+    HYPERPOWERS_BROKER_SWEEP_BIN="$sweep_stub" TMPDIR="$tmp" \
+    bash "$PF" "$repo" > "$work/sweep.out" 2> "$work/sweep.err"
+  OUT=$(cat "$work/sweep.out"); ERR=$(cat "$work/sweep.err"); SECS=$((SECONDS - start)); LEFT=$(ls -A "$tmp")
+}
+BASELINE="$(run "$READY")"
+sweep_run SWEEP_LINE='swept: 0 stale record(s), 0 unknown record(s), 0 orphan broker(s), 0 unverifiable, 0 failure(s) (retired)'
+[ "$OUT" = "$BASELINE" ] && [ -z "$ERR" ] && pass "a sweep that retired nothing prints nothing" || fail "zero retirements (out: $OUT, err: $ERR)"
+sweep_run SWEEP_LINE='swept: 2 stale record(s), 0 unknown record(s), 3 orphan broker(s), 0 unverifiable, 0 failure(s) (retired)'
+[ "$OUT" = "$BASELINE" ] && [ "$ERR" = "codex-preflight: retired 3 orphaned broker(s) and 2 stale record(s)" ] && pass "retirements get one stderr line with the counts" || fail "retirements (err: $ERR)"
+sweep_run SWEEP_LINE='swept: 0 stale record(s), 1 unknown record(s), 1 orphan broker(s), 0 unverifiable, 0 failure(s) (retired) - incomplete: some state could not be verified and was left alone'
+[ "$ERR" = "codex-preflight: retired 1 orphaned broker(s) and 0 stale record(s)" ] && pass "an incomplete sweep still reports what it retired" || fail "incomplete sweep (err: $ERR)"
+sweep_run SWEEP_EXIT=1
+[ "$OUT" = "$BASELINE" ] && [ -z "$LEFT" ] && pass "a failing sweep leaves the JSON line and no temporary file" || fail "failing sweep (out: $OUT, left: $LEFT)"
+# limited <description> <PATH>: the sleeping stub is ended at a 1-second
+# limit, the JSON line is unchanged, the stub's process is gone, and nothing
+# is left in TMPDIR.
+limited() {
+  rm -f "$work/sweep.pid"
+  sweep_run SWEEP_SLEEP=60 HYPERPOWERS_BROKER_SWEEP_TIMEOUT=1 PATH="$2"
+  local pid; pid=$(cat "$work/sweep.pid" 2>/dev/null)
+  if [ "$OUT" = "$BASELINE" ] && [ "$SECS" -lt 15 ] && [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null && [ -z "$LEFT" ]; then
+    pass "$1"
+  else
+    fail "$1 (${SECS}s, pid ${pid:-none}, left: $LEFT, out: $OUT)"
+  fi
+}
+if command -v timeout > /dev/null 2>&1 || command -v gtimeout > /dev/null 2>&1; then
+  limited "a sweep past its limit is ended under timeout" "$PATH"
+else
+  echo "  [SKIP] neither timeout nor gtimeout is on PATH"
+fi
+# A PATH with node and the system tools, and neither timeout binary.
+nt="$work/no-timeout-bin"; mkdir -p "$nt"; ln -sf "$(command -v node)" "$nt/node"
+NT_PATH="$nt:/usr/bin:/bin"
+if PATH="$NT_PATH" command -v timeout > /dev/null 2>&1 || PATH="$NT_PATH" command -v gtimeout > /dev/null 2>&1; then
+  fail "the no-timeout PATH still finds a timeout binary"
+else
+  limited "a sweep past its limit is ended by the watchdog without timeout" "$NT_PATH"
+fi
 
 # not ready -> not-ready with reason
 out="$(run "$NOTREADY")"

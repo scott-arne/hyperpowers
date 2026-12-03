@@ -30,7 +30,7 @@ Example requests:
 
 ### The Codex gate
 
-The gate first runs a preflight that reports whether the `codex-plugin-cc` plugin is usable. If Codex is available, the agent gives it the same plan or requirements context the Claude reviewer had. Codex's first review splits into several narrower reviews, called lenses, over one shared dossier of the change. The lenses for a code review are correctness, contracts and integration, and tests and evidence. The agent resolves blocking findings in a fix-and-re-review loop that ends when a normalized result says approved, or when a round ceiling is reached and the leftovers are handed back to you.
+The gate first runs a preflight that retires orphaned Codex brokers and then reports whether the `codex-plugin-cc` plugin is usable. If Codex is available, the agent gives it the same plan or requirements context the Claude reviewer had. Codex's first review splits into several narrower reviews, called lenses, over one shared dossier of the change. The lenses for a code review are correctness, contracts and integration, and tests and evidence. The agent resolves blocking findings in a fix-and-re-review loop that ends when a normalized result says approved, or when a round ceiling is reached and the leftovers are handed back to you.
 
 Codex severities map onto the skill's own vocabulary:
 

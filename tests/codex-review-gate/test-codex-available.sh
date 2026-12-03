@@ -12,6 +12,10 @@ TMP="$(mktemp -d)"
 # broker state this machine happens to have.
 iso_state_root="$(mktemp -d "${TMPDIR:-/tmp}/ca-state.XXXXXX")"
 export HYPERPOWERS_CODEX_STATE_ROOT="$iso_state_root"
+# codex-preflight also retires orphaned brokers host-wide; these cases point
+# it at a sweep that does nothing, so a test run never signals a real broker.
+printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/noop-sweep"
+export HYPERPOWERS_BROKER_SWEEP_BIN="$TMP/noop-sweep"
 trap 'rm -rf "$TMP" "$iso_state_root"' EXIT
 
 pass() { echo "  [PASS] $1"; }

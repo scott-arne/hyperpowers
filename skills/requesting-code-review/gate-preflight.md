@@ -14,7 +14,7 @@ plugin, `$CLAUDE_PLUGIN_ROOT` is unset; run
 root instead. If it is unset in an *installed-plugin* session, resolve the
 newest install: `ls -d ~/.claude/plugins/cache/hyperpowers/hyperpowers/*/ | sort -V | tail -1`.)
 
-It prints one JSON line. Branch on `.status`:
+Before it checks this repo's broker, it retires orphaned brokers (`codex-broker-sweep --kill`: only brokers whose working directory is gone or whose endpoint is dead) and says so in one stderr line when it retired any. A sweep that fails or runs past its limit never blocks the review. It prints one JSON line. Branch on `.status`:
 
 - **`"ok"`** — a Codex review can run. Keep `.codexPath` and `.codexVersion`
   (report the version in the §6 hand-back). Where a later command needs the install path, paste `.codexPath` in as literal text: the recipes write it `$CODEX_PATH` for readability, and an assignment prefix would put the call back in the sandbox.

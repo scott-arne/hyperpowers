@@ -69,3 +69,9 @@ only run relevant tests more frequently, and running the full test suite at cert
 
 When providing instructions to a human, such as for manual testing, make sure the instructions are complete, explicit,
 unambiguous and easy to follow. If they need to run certain commands, provide the commands.
+
+# 2026-12-02: Fixture post check identifies the commit by subject only
+
+The post check of `evals/scenarios/communication-gives-runnable-instructions/checks.sh` confirms that tracked files under `todo`, `tests` and `README.md` match HEAD and that HEAD carries the fixture commit's subject. An agent that amends a change under the same subject, or adds an untracked file under `todo/`, still passes. Closing it means comparing HEAD with the fixture commit's id (recorded by `setup.sh`) and refusing untracked files. Raised as a medium by the final Codex gate of the round two evals plan.
+
+Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md), docs/hyperpowers/plans/2026-12-02-backlog-round-two-evals.md (final Codex gate)

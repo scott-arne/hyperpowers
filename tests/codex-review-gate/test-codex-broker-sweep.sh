@@ -205,6 +205,7 @@ grep -q "unverifiable-broker pid=$lockedcwd_pid .*reason=cwd-unverifiable" < <(p
 grep -q "pid=$lookalike_pid" < <(printf '%s\n' "$out") && fail "a process whose script only resembles the broker must not be classified as one" || pass "a process whose script only resembles the broker is not classified as one"
 grep -q "orphan-broker pid=$pfxb_pid endpoint=unix:$T/pfx.sock-b reason=cwd-missing" < <(printf '%s\n' "$out") && pass "a broker's endpoint is read from its own command line, not from a record that merely prefixes it" || fail "suffixed endpoint classification: $out"
 grep -q "orphan-broker pid=$pfxb_pid endpoint=unix:$T/pfx.sock reason=" < <(printf '%s\n' "$out") && fail "a record whose endpoint is a prefix of the running broker's must not be treated as confirming it" || pass "a record whose endpoint is a prefix of the running broker's does not confirm it"
+printf '%s\n' "$out" | grep -q '^retired:' && fail "a dry run must print no retired: line" || pass "a dry run prints no retired: line"
 [ -f "$state/stale-1111111111111111/broker.json" ] && pass "dry run removes nothing" || fail "dry run must not remove records"
 kill -0 "$orphan_pid" 2>/dev/null && pass "dry run kills nothing" || fail "dry run must not stop brokers"
 [ ! -f "$T/orphan.shutdown" ] && pass "dry run sends no shutdown" || fail "dry run must not send broker/shutdown"
@@ -234,6 +235,7 @@ sleep 1
 [ ! -f "$state/stale-1111111111111111/broker.json" ] && pass "--kill clears the stale record" || fail "--kill must clear the stale record"
 kill -0 "$bystander" 2>/dev/null && pass "--kill never signals a pid read from a stale record" || fail "--kill signalled the pid from a stale record"
 [ -f "$state/malformed-4444444444444444/broker.json" ] && pass "--kill leaves an unparseable record in place" || fail "--kill must not delete a record it could not read"
+printf '%s\n' "$out" | grep -qE '^retired: 4 stale record\(s\), 4 orphan broker\(s\)$' && pass "--kill reports what it actually retired on a retired: line" || fail "retired: line (got: $out)"
 [ -f "$T/orphan.shutdown" ] && pass "--kill asks the orphan to shut down over broker/shutdown" || fail "--kill must send broker/shutdown before signalling"
 kill -0 "$orphan_pid" 2>/dev/null && fail "--kill must stop the orphan" || pass "--kill stops the orphan"
 [ -f "$T/wedged.shutdown" ] && pass "--kill asks a wedged orphan to shut down first" || fail "--kill must try broker/shutdown on a wedged orphan"
@@ -484,6 +486,18 @@ sleep 1
 [ "$rc" -eq 0 ] && pass "a zero-padded registration window is accepted" || fail "CODEX_BROKER_SWEEP_WINDOW_S=060 must be accepted (rc=$rc): $out"
 grep -q "unverifiable-broker pid=$padded_pid .*reason=unreferenced-too-young" < <(printf '%s\n' "$out") && pass "a padded window of 060 reads as sixty seconds" || fail "060 must fence a broker younger than sixty seconds: $out"
 kill -0 "$padded_pid" 2>/dev/null && pass "--kill leaves a broker inside the padded window" || fail "--kill retired a broker inside the padded sixty-second window"
+# A record that changes between the probe and the claim is restored, not
+# removed, so it is classified stale but never counts as retired. The preload
+# appends a byte to the claimed copy right after the rename, which is the
+# window the claim protocol exists for.
+state_chg="$T/state-chg"; mkdir -p "$state_chg/chg-9999999999999999"
+printf '{"endpoint":"unix:%s/gone.sock","pid":%s,"sessionDir":"%s/gone"}\n' "$T" "$bystander" "$T" > "$state_chg/chg-9999999999999999/broker.json"
+printf '%s\n' 'const fs = require("fs"); const r = fs.renameSync;' \
+  'fs.renameSync = (a, b) => { r(a, b); if (String(b).includes(".sweep-")) fs.appendFileSync(b, " "); };' > "$T/chg-preload.js"
+out="$(NODE_OPTIONS="--require $T/chg-preload.js" bash "$SWEEP" --only-pids "$(only)" --kill --state-root "$state_chg" 2>&1)"; rc=$?
+printf '%s\n' "$out" | grep -q 'reason=changed-during-sweep' && pass "a record changed during the sweep is reported unverifiable" || fail "changed-during-sweep reported: $out"
+printf '%s\n' "$out" | grep -qE '^retired: 0 stale record\(s\), ' && pass "a record restored after a change is not counted as retired" || fail "restored record counted (got: $out)"
+[ -f "$state_chg/chg-9999999999999999/broker.json" ] && pass "the changed record is restored" || fail "the changed record must be restored"
 out="$(bash "$SWEEP" --only-pids 'not,pids' --state-root "$T/does-not-exist" 2>&1)"; rc=$?
 [ "$rc" -eq 2 ] && pass "a --only-pids list that is not pids is a usage error" || fail "a malformed --only-pids must exit 2 (rc=$rc): $out"
 # The window the suite pins above is not the one the sweep ships with. The

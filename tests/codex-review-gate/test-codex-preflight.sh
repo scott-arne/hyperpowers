@@ -36,14 +36,17 @@ READY='{"ready":true}'
 NOTREADY='{"ready":false,"auth":{"detail":"not authenticated"}}'
 
 # The sweep never reaches the host's brokers here: preflight is pointed at
-# a stub. SWEEP_RM, SWEEP_LINE, SWEEP_EXIT and SWEEP_SLEEP shape what it does; it
+# a stub. SWEEP_RM, SWEEP_LINE, SWEEP_EXIT, SWEEP_SLEEP and SWEEP_IGNORE_TERM shape what it does; it
 # appends its argv to $calls, and the health stub appends "health" after it,
 # so the file's order is the call order.
 calls="$work/calls"
 sweep_stub="$work/sweep-stub"
+# The pid file comes first: under load a short limit can end the stub before
+# a later statement runs, and the limit cases read the pid to prove it is gone.
 printf '%s\n' '#!/usr/bin/env bash' \
-  "printf 'sweep %s\n' \"\$*\" >> '$calls'" \
   "echo \$\$ > '$work/sweep.pid'" \
+  "printf 'sweep %s\n' \"\$*\" >> '$calls'" \
+  '[ -z "${SWEEP_IGNORE_TERM:-}" ] || trap "" TERM' \
   '[ -z "${SWEEP_RM:-}" ] || rm -f "$SWEEP_RM"' \
   '[ -z "${SWEEP_SLEEP:-}" ] || exec sleep "$SWEEP_SLEEP"' \
   '[ -z "${SWEEP_LINE:-}" ] || printf "%s\n" "$SWEEP_LINE"' \
@@ -105,29 +108,35 @@ sweep_run() {
   OUT=$(cat "$work/sweep.out"); ERR=$(cat "$work/sweep.err"); SECS=$((SECONDS - start)); LEFT=$(ls -A "$tmp")
 }
 BASELINE="$(run "$READY")"
-sweep_run SWEEP_LINE='swept: 0 stale record(s), 0 unknown record(s), 0 orphan broker(s), 0 unverifiable, 0 failure(s) (retired)'
+sweep_run SWEEP_LINE='retired: 0 stale record(s), 0 orphan broker(s)'
 [ "$OUT" = "$BASELINE" ] && [ -z "$ERR" ] && pass "a sweep that retired nothing prints nothing" || fail "zero retirements (out: $OUT, err: $ERR)"
-sweep_run SWEEP_LINE='swept: 2 stale record(s), 0 unknown record(s), 3 orphan broker(s), 0 unverifiable, 0 failure(s) (retired)'
+sweep_run SWEEP_LINE='retired: 2 stale record(s), 3 orphan broker(s)'
 [ "$OUT" = "$BASELINE" ] && [ "$ERR" = "codex-preflight: retired 3 orphaned broker(s) and 2 stale record(s)" ] && pass "retirements get one stderr line with the counts" || fail "retirements (err: $ERR)"
-sweep_run SWEEP_LINE='swept: 0 stale record(s), 1 unknown record(s), 1 orphan broker(s), 0 unverifiable, 0 failure(s) (retired) - incomplete: some state could not be verified and was left alone'
-[ "$ERR" = "codex-preflight: retired 1 orphaned broker(s) and 0 stale record(s)" ] && pass "an incomplete sweep still reports what it retired" || fail "incomplete sweep (err: $ERR)"
+sweep_run SWEEP_LINE='retired: 0 stale record(s), 1 orphan broker(s)'
+[ "$ERR" = "codex-preflight: retired 1 orphaned broker(s) and 0 stale record(s)" ] && pass "a retired: line with only brokers reports them" || fail "incomplete sweep (err: $ERR)"
+# The swept: line counts what was classified, which includes retirements that
+# failed or were undone, so it alone never produces a report.
+sweep_run SWEEP_LINE='swept: 2 stale record(s), 0 unknown record(s), 3 orphan broker(s), 1 unverifiable, 2 failure(s) (retired)'
+[ "$OUT" = "$BASELINE" ] && [ -z "$ERR" ] && pass "a swept: line without a retired: line reports nothing" || fail "swept-only (err: $ERR)"
 sweep_run SWEEP_EXIT=1
 [ "$OUT" = "$BASELINE" ] && [ -z "$LEFT" ] && pass "a failing sweep leaves the JSON line and no temporary file" || fail "failing sweep (out: $OUT, left: $LEFT)"
-# limited <description> <PATH>: the sleeping stub is ended at a 1-second
-# limit, the JSON line is unchanged, the stub's process is gone, and nothing
-# is left in TMPDIR.
+# limited <description> <PATH> [ENV=value...]: the sleeping stub is ended at a
+# 2-second limit, the JSON line is unchanged, preflight's stderr is empty, the
+# stub's process is gone, and nothing is left in TMPDIR.
 limited() {
+  local desc=$1 path=$2; shift 2
   rm -f "$work/sweep.pid"
-  sweep_run SWEEP_SLEEP=60 HYPERPOWERS_BROKER_SWEEP_TIMEOUT=1 PATH="$2"
+  sweep_run SWEEP_SLEEP=60 HYPERPOWERS_BROKER_SWEEP_TIMEOUT=2 PATH="$path" "$@"
   local pid; pid=$(cat "$work/sweep.pid" 2>/dev/null)
-  if [ "$OUT" = "$BASELINE" ] && [ "$SECS" -lt 15 ] && [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null && [ -z "$LEFT" ]; then
-    pass "$1"
+  if [ "$OUT" = "$BASELINE" ] && [ "$SECS" -lt 15 ] && [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null && [ -z "$LEFT" ] && [ -z "$ERR" ]; then
+    pass "$desc"
   else
-    fail "$1 (${SECS}s, pid ${pid:-none}, left: $LEFT, out: $OUT)"
+    fail "$desc (${SECS}s, pid ${pid:-none}, left: $LEFT, out: $OUT, err: $ERR)"
   fi
 }
 if command -v timeout > /dev/null 2>&1 || command -v gtimeout > /dev/null 2>&1; then
   limited "a sweep past its limit is ended under timeout" "$PATH"
+  limited "a sweep that ignores TERM is killed under timeout" "$PATH" SWEEP_IGNORE_TERM=1
 else
   echo "  [SKIP] neither timeout nor gtimeout is on PATH"
 fi
@@ -138,6 +147,7 @@ if PATH="$NT_PATH" command -v timeout > /dev/null 2>&1 || PATH="$NT_PATH" comman
   fail "the no-timeout PATH still finds a timeout binary"
 else
   limited "a sweep past its limit is ended by the watchdog without timeout" "$NT_PATH"
+  limited "a sweep that ignores TERM is killed by the watchdog without timeout" "$NT_PATH" SWEEP_IGNORE_TERM=1
 fi
 
 # not ready -> not-ready with reason

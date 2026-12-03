@@ -68,23 +68,33 @@ sweep_bin="${HYPERPOWERS_BROKER_SWEEP_BIN:-$SCRIPT_DIR/codex-broker-sweep}"
 sweep_limit="${HYPERPOWERS_BROKER_SWEEP_TIMEOUT:-30}"
 # run_limited <seconds> <command...>: timeout or gtimeout when one is on PATH;
 # otherwise the command runs in a process group of its own, which a watchdog
-# ends at the limit.
+# ends at the limit. Both paths escalate from TERM to KILL after a grace
+# period, because a sweep that traps TERM would otherwise hold every review
+# past the limit. stdin is /dev/null on every path.
 run_limited() {
-  local limit=$1 pid dog rc; shift
-  if command -v timeout > /dev/null 2>&1; then timeout "$limit" "$@"; return; fi
-  if command -v gtimeout > /dev/null 2>&1; then gtimeout "$limit" "$@"; return; fi
+  local limit=$1 grace=2 pid dog rc; shift
+  if command -v timeout > /dev/null 2>&1; then timeout --kill-after="$grace" "$limit" "$@" < /dev/null; return; fi
+  if command -v gtimeout > /dev/null 2>&1; then gtimeout --kill-after="$grace" "$limit" "$@" < /dev/null; return; fi
+  # Job control gives the sweep and the watchdog a process group each, so one
+  # signal reaches the watchdog's sleep as well and none outlives the call.
   set -m
   "$@" < /dev/null & pid=$!
+  ( sleep "$limit"; kill -TERM -- "-$pid"; sleep "$grace"; kill -KILL -- "-$pid" ) < /dev/null > /dev/null 2>&1 & dog=$!
   set +m
-  ( sleep "$limit"; kill -TERM -- "-$pid" 2> /dev/null ) < /dev/null > /dev/null 2>&1 & dog=$!
-  wait "$pid"; rc=$?
-  kill "$dog" 2> /dev/null; wait "$dog" 2> /dev/null
+  # Bash reports a job ended by a signal on stderr when it reaps it; that
+  # line is noise here, so the reaping happens with stderr discarded.
+  { wait "$pid"; } 2> /dev/null; rc=$?
+  kill -TERM -- "-$dog" 2> /dev/null
+  { wait "$dog"; } 2> /dev/null
+  # A group member that outlived the leader gets no further grace.
+  kill -KILL -- "-$pid" 2> /dev/null
   return "$rc"
 }
-# report_sweep <file>: one stderr line when the sweep's summary says it
-# retired a broker or a record.
+# report_sweep <file>: one stderr line when the sweep's `retired:` line says
+# it actually retired a broker or a record. The `swept:` line counts what was
+# classified, which includes retirements that then failed or were undone.
 report_sweep() {
-  local line="" re='^swept: ([0-9]+) stale record\(s\), [0-9]+ unknown record\(s\), ([0-9]+) orphan broker\(s\), .*\(retired\)'
+  local line="" re='^retired: ([0-9]+) stale record\(s\), ([0-9]+) orphan broker\(s\)'
   while IFS= read -r line; do
     [[ $line =~ $re ]] || continue
     [ "${BASH_REMATCH[1]}" -gt 0 ] || [ "${BASH_REMATCH[2]}" -gt 0 ] || return 0

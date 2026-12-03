@@ -261,6 +261,8 @@ Expected: `run-quick: <n> suites, 0 failed`. A failure is fixed in a new commit,
 
 **Depends on:** none
 
+Correction (2026-12-02), decision 5 (**The broker sweep runs before each Codex review, in its safe mode only.**): the sweep runs once per skill run, wherever that run calls preflight. Preflight is called once per skill run and its result is reused for every gate (`gate-preflight.md`, `review-and-complete.md`), and the gate docs stay as they are. A broker orphaned during a run is retired by the next skill run. Decided by the human partner after the Task 2 Codex gate, 2026-12-02.
+
 **Files:**
 - Modify: `skills/requesting-code-review/scripts/codex-preflight` (header lines 14-18; a new step 1b after line 55)
 - Modify: `skills/requesting-code-review/gate-preflight.md` (line 17)

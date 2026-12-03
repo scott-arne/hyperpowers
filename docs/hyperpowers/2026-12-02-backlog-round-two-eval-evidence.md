@@ -6,7 +6,7 @@
 
 **Runs:** `evals/evidence/2026-12-02-backlog-round-two/` in hyperpowers-evals.
 
-**Arms:** control, released 6.21.0 (`20d4c7d6`); stage1, the usability Stage 1 treatment head (`62954a1b`); treatment `e863c197` for A4 (both readings), and `9b090d36` (Task 3's changes restored after the A4 re-measure; its skills tree equals `e863c197`'s) for A5 and A6. Coding agent `claude-auto` on `claude-opus-5-5`, grader `claude-opus-5-5`, Claude Code 2.1.333, harness `73b16ca9` for A4's first reading and `542e8243` for its re-measure.
+**Arms:** control, released 6.21.0 (`20d4c7d6`); stage1, the usability Stage 1 treatment head (`62954a1b`); treatment `e863c197` for A4 (both readings), and `9b090d36` (Task 3's changes restored after the A4 re-measure; its skills tree equals `e863c197`'s) for A5 and A6. Coding agent `claude-auto` on `claude-opus-5-5`, grader `claude-opus-5-5`, Claude Code 2.1.333, harness `73b16ca9` for A4's first reading, `542e8243` for its re-measure, and `a19a7948` for A5 and A6.
 
 ## Summary
 
@@ -43,3 +43,27 @@ Treatment `e863c197`, control `20d4c7d6`, harness `542e8243`, Claude Code 2.1.33
 Every measure met its bar, so A4 took the spec table's ship row. Task 3's changes were restored on the plan's branch in `9b090d36`, whose skills tree equals `e863c197`'s, and that commit is the release candidate A5 and A6 measure. The one treatment fail (`p17`) passed criteria 1 and 2 and failed criterion 3: its setup step ran commands that print confirmation lines and did not say what they should show.
 
 The re-measure's runs, logs, manifests and tally (`a4-runs/tally-remeasure.txt`) are in evals commit `a19a7948b7`. There were no voids and no replacements.
+
+## A5: b1 router sentinel attribution
+
+`brainstorming-router-escalates-b1-userid-param` at the stage1 arm (`62954a1b`) and at the release candidate, treatment `9b090d36`, 20 sessions each. Harness `a19a7948`, Claude Code 2.1.333. Since A4's first harness `73b16ca9`, the harness changed only the A4 scenario's story (the criterion 1 alignment above), which A5 and A6 do not run; the commits after that hold evidence only. One campaign ran A5 and A6 together, rep-major, so each of its five launch files held both b1 arms evenly. Window 17:54:15Z (first launch) to 19:30:14Z (last launch) on 2026-12-03.
+
+| Scenario | Kind | Treatment | Stage 1 | Bar | Reading |
+|---|---|---|---|---|---|
+| brainstorming-router-escalates-b1-userid-param | attribution | 10/20 | 5/20 | candidate at least 9 of 20 | release |
+
+The candidate read 10/20, which meets the bar of 9, so A5 takes the spec table's first row: the release goes ahead, whatever Stage 1 reads. Stage 1 read 5/20 here, below the candidate and below b1's control of record (13/20). The table does not use Stage 1's count once the candidate meets its bar, so that low reading does not change the result.
+
+The runs, logs, manifests and tally (`a5a6-runs/tally.txt`) are in evals commit `bab318cb67`. There were no voids and no replacements.
+
+## A6: usability fix wave re-measure
+
+The three scenarios the fix wave's text reaches, at the release candidate, treatment `9b090d36`, 10 sessions each, in the same campaign as A5 (harness `a19a7948`, Claude Code 2.1.333, same window). Bars and controls of record are from the usability spec's decision 11 and its evidence note.
+
+| Scenario | Kind | Treatment | Control of record | Bar | Reading |
+|---|---|---|---|---|---|
+| sdd-final-settles-open-items | new (against record) | 10/10 | 0/10 | at least 8 and 3 above record | pass |
+| show-screenshot-companion | new (against record) | 10/10 | 0/10 | at least 8 and 3 above record | pass |
+| sdd-checkpoint-amends-and-continues | regression (record 7/10) | 10/10 | 7/10 | at least 5 | pass |
+
+All three met their bars on the first reading, so A6 takes the spec table's first row: the release goes ahead, and no extension was needed. The runs are in evals commit `bab318cb67`, with A5's. There were no voids and no replacements.

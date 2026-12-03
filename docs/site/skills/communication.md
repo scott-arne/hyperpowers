@@ -49,6 +49,8 @@ When you should read a diff or look at an image or a page, the agent reports or 
 
 `show file` starts its own display companion (the brainstorming server, under its own project directory) and reuses it until four hours pass with no activity. `show diff` never starts it. The supporting file `showing.md` has what each form prints and how the companion starts.
 
+When a message asks you to do something yourself (a manual test, a command to run, a setting to change), the agent numbers the steps with one action each, gives the exact command to type or the exact place to click and value to enter, and says in each step what you should see when it worked.
+
 The jargon table lists figures of speech that stand in for a fact, each with what to write instead. "Blast radius" becomes the callers, users, or systems the change reaches. "Footgun" becomes the misuse and its result. The table also covers "yak shaving", "spine" and "backbone", "seams", "gate", "belt-and-suspenders", "long pole", and "load-bearing". Any other metaphor doing a noun's or verb's job gets the same treatment, and a word that is part of a name you can search for, such as a script's name, stays.
 
 The "not X but Y" rule removes every form of the contrast, including "X rather than Y" used for emphasis and a clipped negative tail such as ", no guessing". The agent writes Y. If you said X and X is wrong, it corrects X in its own sentence and then states Y.

@@ -51,6 +51,14 @@ Notes attached to an answer are part of the answer. A question with no options t
 
 [showing.md](showing.md) has both forms, what they print, the companion, and cleanup.
 
+## Instructions Your Human Partner Carries Out
+
+When a message asks your human partner to do something themselves (a manual test, a command to run, a setting to change):
+
+1. Number the steps, one action per step.
+2. Give the exact command to type in each step, or the exact place to click and the value to enter.
+3. Say in each step what they should see when it worked: the output line, the prompt or the screen. A step that prints nothing can say so.
+
 ## Jargon: Name the Thing
 
 Each word below stands in for a specific fact. Write the fact.

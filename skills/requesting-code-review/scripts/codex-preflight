@@ -57,8 +57,10 @@ install_path="$(node -e '
 companion="$install_path/scripts/codex-companion.mjs"
 
 # --- 1b. Retire orphaned brokers (spec 2026-12-02, A2) ---
-# codex-plugin-cc never stops a broker, and a broker's app-server keeps every
-# MCP server its threads started, so orphans pile up across sessions. The
+# codex-plugin-cc stops a broker only when the session that started it ends in
+# the same working directory, and a broker has no idle exit. A broker's
+# app-server keeps every MCP server its threads started, so orphans pile up
+# across sessions. The
 # sweep's safe mode retires only brokers whose working directory is gone or
 # whose endpoint is dead, never a peer session's live one. It is advisory:
 # its exit status, its output and its limit never enter the answer below. A

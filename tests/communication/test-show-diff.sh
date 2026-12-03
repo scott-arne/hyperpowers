@@ -2,10 +2,10 @@
 # show diff: the inline threshold, a long diff reported as paths with no
 # viewer started, the stat line and one path line per changed file for every
 # argument form, a configured difftool opening (and a terminal one skipped),
-# no difftool for an unresolved conflict,
-# unsafe names (a .. component or a leading /) that skip the difftool,
-# a mode change reported like any other change, and the usage errors. Every viewer is a stub on a PATH
-# holding only the tools show needs, so a host's own code, zed, difftool or
+# no difftool for an unresolved conflict, unsafe names (a .. component or a
+# leading /) that skip the difftool, a mode change reported like any other
+# change, and the usage errors. Every viewer is a stub on a PATH holding
+# only the tools show needs, so a host's own code, zed, difftool or
 # companion is never reached.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

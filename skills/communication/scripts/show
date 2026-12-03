@@ -149,10 +149,11 @@ difftool() {
 
 # unsafe_names <file>: whether the `git diff --name-status -z` listing in
 # <file> names a path with a `..` component or a leading `/`. Both names of a
-# rename or copy record count. A listing cut short counts as unsafe.
+# rename or copy record count. A listing cut short counts as unsafe, including
+# one that ends inside a status field (the trailing read has no NUL).
 unsafe_names() {
   local s p
-  while IFS= read -r -d '' s; do
+  while IFS= read -r -d '' s || [ -n "$s" ]; do
     IFS= read -r -d '' p || return 0
     case "$p" in /*|..|../*|*/..|*/../*) return 0 ;; esac
     case "$s" in

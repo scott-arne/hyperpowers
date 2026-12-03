@@ -241,6 +241,11 @@ skipped "a name that starts with / skips the difftool"
 inject "$T/record-copy"
 : > "$T/difftool.log"; run_show_bounded "$U" diff "$UBASE" "$UCTL"
 skipped "a copy from a .. name skips the difftool"
+# A listing that ends inside a status field (no NUL, no path) is cut short.
+printf 'M\000ok.txt\000R10' > "$T/record-cut"
+inject "$T/record-cut"
+: > "$T/difftool.log"; run_show_bounded "$U" diff "$UBASE" "$UCTL"
+skipped "a listing that ends inside a status field skips the difftool"
 ln -sf "$REALGIT" "$BIN/git"
 : > "$T/difftool.log"; run_show_bounded "$U" diff "$UBASE" "$UCTL"
 if [ "$RC" -eq 0 ] && [ "$(line 1)" = viewer=difftool ] && [ -s "$T/difftool.log" ]; then pass "an ordinary long diff still opens the difftool"; else fail "control (rc=$RC: $OUT)"; fi

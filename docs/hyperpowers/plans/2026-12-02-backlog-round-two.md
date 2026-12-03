@@ -487,7 +487,9 @@ Expected: `run-quick: <n> suites, 0 failed`. A failure is fixed in a new commit,
 
 **Risk tier:** standard — behavior-shaping skill text, measured by Task 4's campaign
 
-**Depends on:** Task 1 (both may edit `docs/site/skills/communication.md`)
+**Depends on:** Task 1
+
+Task 3 waits for Task 1 because both may edit `docs/site/skills/communication.md`.
 
 **Files:**
 - Modify: `skills/communication/SKILL.md` (a new section between "Showing Your Human Partner" and "Jargon: Name the Thing", line 54)

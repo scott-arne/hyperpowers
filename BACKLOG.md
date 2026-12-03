@@ -43,3 +43,15 @@ Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyp
 
 If BACKLOG.md does not exist, just create it. Do not ask. If you have completed all backlog items
 and BACKLOG.md is empty, then delete it. Do not ask.
+
+# 2026-12-03: Communication list rule beside the numbered-steps rule
+
+skills/communication/SKILL.md line 34 says a message uses "a list only for parallel items", while the "Instructions Your Human Partner Carries Out" section asks for numbered steps, which are ordered. The section shipped as measured (A4 re-measure 9/10), so the wording was left alone; the next change to the communication skill should make line 34 allow numbered steps for instructions, and re-measure.
+
+Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md), docs/hyperpowers/plans/2026-12-02-backlog-round-two.md (Task 3 Codex gate, final review)
+
+# 2026-12-03: A dollar check that run archives can pass
+
+The plans' commit check `git diff --cached | grep -n '\$[0-9]'` is never silent on an evals evidence commit: archived git hook `.sample` files carry shell parameters such as `$1` (580 matches in the A4 commit, 2058 in the A5/A6 commit), so a real dollar figure would hide among them. Five quorum logs did carry real `est cost` figures, caught by reading. Either `archive-runs.sh` drops `git-dir/hooks/*.sample`, or the check uses a monetary pattern.
+
+Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md), docs/hyperpowers/plans/2026-12-02-backlog-round-two.md (Tasks 4 and 5)

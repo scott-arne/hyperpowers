@@ -10,6 +10,14 @@
 
 ## Summary
 
+A4 read 3/10 against 0/10 under the scenario's stricter first criterion, then 9/10 against 1/10 when re-measured against the spec's verifier, so A4 ships on the re-measure and the instructions rule is in the release candidate `9b090d36`. A5 read `release` (b1 10/20 at the candidate against a bar of 9; stage1 5/20), and A6 passed all three scenarios on the first reading (10/10 each). No campaign holds the release, so it goes ahead.
+
+**Offline:** Task 1 ran `test-show-diff.sh` (`STATUS: PASSED`), `test-communication-contract.sh` (`STATUS: PASSED`) and `docs-check.sh` (OK, 7 stale-digest warnings), and `run-quick.sh` over its range read 11 suites, 0 failed. Task 2 ran `test-codex-preflight.sh` under bash 5 and `/bin/bash` 3.2 (all pass), `test-codex-available.sh` (`STATUS: PASSED`), `test-codex-broker-sweep.sh` (`STATUS: PASSED`, unsandboxed) and `test-gate-split-lossless.sh` (`STATUS: PASSED`), and `run-quick.sh` read 29 suites, 0 failed; one `/bin/bash` run of the preflight suite printed `1 FAILURES` once and nine later runs passed. Task 3 ran `test-communication-contract.sh` and `test-skill-size.sh` (both `STATUS: PASSED`), and `run-quick.sh` read 11 suites, 0 failed.
+
+## Running relevant tests
+
+This answers the 2026-12-01 backlog entry. The per-task check is `tests/run-quick.sh` (shipped in 6.21.0), and the full offline set runs once at finish. On 2026-12-02 the check took about 18 minutes for a change that selected the state suites (each 15 to 18 minutes), and the full set took 50 minutes. Plan B's Part 4 now carries a 10-minute target for the per-task check (spec decision 8).
+
 ## A4: instructions a person carries out
 
 A4 was read twice. The first reading graded the scenario against a criterion 1 stricter than the spec; the re-measure, which decides A4, graded it against the spec's verifier.

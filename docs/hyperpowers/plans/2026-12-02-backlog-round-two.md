@@ -572,6 +572,8 @@ A `short (...)` verdict is read conservatively, as a measure that missed its bar
 
 **Depends on:** Task 1, Task 2, Task 3
 
+Correction (2026-12-03): the scenario's first acceptance criterion required one action per step, which spec A4's verifier does not (numbered steps, the exact command for each, the expected result for each). The first reading (treatment 3/10, control 0/10, every treatment fail failing that criterion) stays on record. The criterion is aligned to the spec in an evals commit made before any further session, and the new scenario is measured again at `<C4>`, 10 sessions per arm, and the spec's A4 table is applied to that reading with the comm cells as already read (the skill text is unchanged). On a pass, Task 3's changes are restored on this task's branch and `<C>` becomes that commit; on any other row, the revert stands. Decided by the human partner after the Task 4 Codex gate, 2026-12-03.
+
 **Files:**
 - Create (evals): `$E/manifest-a4.tsv`, `$E/manifest-a4-launch-01.tsv`, `$E/manifest-a4-launch-02.tsv`, `$E/bars-a4.tsv`, `$E/comm-handread.tsv`, `$E/a4-runs/` (archives), `$E/logs/*` (launch logs), `$E/smoke/` (the uncounted smoke)
 - Modify (evals): `$E/README.md` (the A4 pins)

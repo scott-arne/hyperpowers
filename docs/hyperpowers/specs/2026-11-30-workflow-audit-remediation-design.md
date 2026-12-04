@@ -182,6 +182,28 @@ to apply.
     part, which is eight plan reviews and eight finishes.
     Decided by the human partner, 2026-11-30.
 
+11. **The human partner's settlement rules 7 to 10 and the `BACKLOG.md`
+    housekeeping rule join Part 5's default rules.** After the round-two
+    spec made rules 1 to 6 the default, the human partner added four more
+    to the same `BACKLOG.md` entry: remove unused cruft a review catches;
+    dismiss an item already resolved; fix a cosmetic item that is correct
+    and affects the user, and dismiss any other cosmetic item; fix a
+    finding about hardening a check, catching an error, handling malformed
+    input or general good practice when the session agrees with it, and
+    ask otherwise. A housekeeping rule came with them: create `BACKLOG.md`
+    without asking when it does not exist, and delete it without asking
+    when the last entry is removed. They apply after rules 1 to 6, in that
+    order, the first matching rule deciding an item. Rule 9 replaces the
+    Minor rule for non-trivial naming or style, so such an item is fixed
+    or dismissed and not carried as a Minor. Rule 10 covers hardening with
+    a failure reachable in the supported setup; speculative hardening
+    stays a Minor under rule 6. Contract tests hold them; Part 5's
+    mixed-settlement campaign measures rules 1 to 6 only. Rejected: keeping
+    them in the human partner's own instructions, which other harnesses
+    and subagents do not load; adding a campaign item per rule, which
+    enlarges the one scenario that carries the settlement bar.
+    Decided by the human partner, 2026-12-03.
+
 ## Part 1: Quick fixes
 
 No design is needed for these; each is a correction.

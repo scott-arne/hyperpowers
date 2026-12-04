@@ -590,7 +590,7 @@ Readings (spec decision 8 and Evidence): both `pass`: Part 5 ships. Either `fail
 
 **Files:**
 - Modify: `CHANGELOG.md` (an `## Unreleased` section)
-- Modify: `BACKLOG.md` (remove the entries this plan closes: `2026-12-01: Decisions`, `2026-12-01: Using the backlog`, `2026-12-03: Backlog`; the parallel-development entry stays, deferred until after Plan C)
+- Modify: `BACKLOG.md` (when Part 5 shipped, remove the entries it closes: `2026-12-01: Decisions`, `2026-12-01: Using the backlog`, `2026-12-03: Backlog`; when Task 12 reverted Tasks 7 to 11, those entries stay, because the work they ask for was reverted; the parallel-development entry stays either way, deferred until after Plan C)
 - Create: `docs/hyperpowers/decisions/2026-11-30-sdd-state-serves-one-host-and-one-controller.md`, `docs/hyperpowers/decisions/2026-11-30-tasks-commit-on-the-feature-branch.md` (spec decisions 1 and 2, each a title and one paragraph in the form of `2026-11-30-decision-records-are-written-at-decision-time.md`; Plan A deleted the records they superseded)
 
 - [ ] **Step 1: Write the changelog section**
@@ -599,7 +599,7 @@ One opening sentence and one bullet per shipped change: the state cut (and that 
 
 - [ ] **Step 2: Edit the backlog**
 
-Remove the three entries named above. The human partner's uncommitted lines in the main checkout's `BACKLOG.md` are theirs; this edit is on the branch only, and the finish handles the merge.
+Read Task 12's ledger lines first: if they record the revert of Tasks 7 to 11, leave the three entries and say so in the report. Otherwise remove them. The human partner's uncommitted lines in the main checkout's `BACKLOG.md` are theirs; this edit is on the branch only, and "Before the merge" below reconciles the two.
 
 - [ ] **Step 3: Write the two decision records**
 
@@ -614,6 +614,16 @@ git commit -m "docs: Plan B changelog, backlog and decision records"
 ```
 
 ---
+
+## Before the Merge: The Human Partner's Uncommitted `BACKLOG.md`
+
+**Run by:** the controller, inside the finishing skill's Option 1 (merge locally), after the lease is marked closing and before `git checkout main` and the merge. Not a dispatched task. Git refuses to merge a branch that changes `BACKLOG.md` into a checkout where that file has uncommitted changes, and the human partner keeps uncommitted lines there (at plan time, settlement rule 10 in the `2026-12-01: Decisions` entry).
+
+- [ ] **Step 1: Look.** `git -C /Users/johnss51/Development/agents/hyperpowers status --porcelain -- BACKLOG.md`. No output: nothing to do; go on with the merge. Otherwise show the human partner `git -C /Users/johnss51/Development/agents/hyperpowers diff -- BACKLOG.md` (short enough to show inline through `skills/communication/scripts/show diff`) and say which of those lines the branch also changes or removes.
+
+- [ ] **Step 2: Ask.** One selection-widget question: commit the uncommitted lines on `main` as they are, then merge (recommended: their text is preserved in history, and any entry the branch removed because the work shipped is removed by the merge's resolution, which the controller shows them before committing the merge); or stop and leave the branch unmerged (option 3 of the menu) so they can reconcile the file themselves. Never stash, check out or discard their lines.
+
+- [ ] **Step 3: Carry out the answer.** For a commit: `git add -- BACKLOG.md` and `git commit -m "docs: backlog entries from the working tree" -- BACKLOG.md` on `main`, with the leak scan, then the merge. A `BACKLOG.md` conflict in the merge is resolved so that every line of theirs that the branch did not deliberately remove survives, and the resolved file is shown to them before `git commit` completes the merge.
 
 ## After the Finish: Arms, Old State and Release
 

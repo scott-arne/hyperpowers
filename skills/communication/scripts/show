@@ -19,6 +19,7 @@
 # cannot shift them. A terminal tool such as vimdiff would draw nowhere they
 # are looking, so it is skipped, and a diff with an unresolved merge conflict
 # has no single old and new side, so no difftool runs for it.
+# Nor does one for a diff that names a path with a .. component or a leading /.
 # The full diff never goes in the message for a long diff; the paths do.
 #
 # file prints viewer=companion url=<url>, or viewer=none (exit 3) when no
@@ -135,12 +136,33 @@ check_args() {
 # difftool <git diff arguments>: the git difftool your human partner
 # configured, opened when it exits 0. A tool configured to wait for its
 # window (code --wait, for one) holds this call until the window closes. A
-# terminal tool would draw nowhere they are looking, so it is skipped.
+# terminal tool would draw nowhere they are looking, so it is skipped. It is
+# not called for a diff whose names include one with a `..` component or a
+# leading `/` (unsafe_names): git refuses to write such a path into the
+# difftool's temporary tree, and the difftool then never returns.
 difftool() {
   local tool
   tool=$(git config --get diff.tool) || return 1
   case "$tool" in vimdiff*|nvimdiff*|emerge) return 1 ;; esac
   git difftool --dir-diff --no-prompt --trust-exit-code "$@" </dev/null >/dev/null 2>&1
+}
+
+# unsafe_names <file>: whether the `git diff --name-status -z` listing in
+# <file> names a path with a `..` component or a leading `/`. Both names of a
+# rename or copy record count. A listing cut short counts as unsafe, including
+# one that ends inside a status field (the trailing read has no NUL).
+unsafe_names() {
+  local s p
+  while IFS= read -r -d '' s || [ -n "$s" ]; do
+    IFS= read -r -d '' p || return 0
+    case "$p" in /*|..|../*|*/..|*/../*) return 0 ;; esac
+    case "$s" in
+      R*|C*)
+        IFS= read -r -d '' p || return 0
+        case "$p" in /*|..|../*|*/..|*/../*) return 0 ;; esac ;;
+    esac
+  done < "$1"
+  return 1
 }
 
 # emit <field> <path>: one <field>=<path> line. git allows a newline or a
@@ -179,7 +201,7 @@ cmd_diff() {
   # An unmerged path has no single old and new side, so a difftool has
   # nothing to compare; the paths are reported as for any other long diff.
   conflicts=$(git diff --name-only --diff-filter=U "$@") || exit 1
-  if [ -z "$conflicts" ] && difftool "$@"; then echo "viewer=difftool"; else echo "viewer=files"; fi
+  if [ -z "$conflicts" ] && ! unsafe_names "$names" && difftool "$@"; then echo "viewer=difftool"; else echo "viewer=files"; fi
   # Leading spaces are git's; the caller puts this line in a message.
   shortstat=${shortstat#"${shortstat%%[![:space:]]*}"}
   [ -z "$shortstat" ] || echo "stat=$shortstat"

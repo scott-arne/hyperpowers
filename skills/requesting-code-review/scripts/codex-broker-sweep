@@ -224,6 +224,9 @@ const readReferenced = () => {
 };
 (async () => {
   let records = 0, unknownRecords = 0, brokers = 0, unverifiable = 0, failures = 0, cwdUnreadable = 0;
+  // The counts above are classifications; these two are what --kill actually
+  // removed or stopped, which is what a caller reporting retirements needs.
+  let retiredRecords = 0, retiredBrokers = 0;
   const fail = (line) => { failures++; console.log(`failed ${line}`); };
   // 1. State records. Every endpoint a record names is "referenced": the
   // companion finds brokers only through these records, so a running broker no
@@ -264,7 +267,7 @@ const readReferenced = () => {
     const claim = `${f}.sweep-${process.pid}`;
     try { fs.renameSync(f, claim); } catch (e) { if (e && e.code !== "ENOENT") fail(`record ${dir} reason=${e.code ?? e}`); continue; }
     let held = null; try { held = fs.readFileSync(claim, "utf8"); } catch {}
-    if (held === raw) { try { fs.unlinkSync(claim); } catch (e) { fail(`record ${dir} reason=${e && e.code ? e.code : e}`); } continue; }
+    if (held === raw) { try { fs.unlinkSync(claim); retiredRecords++; } catch (e) { fail(`record ${dir} reason=${e && e.code ? e.code : e}`); } continue; }
     // Not what was probed. Put it back — linkSync fails EEXIST if the companion
     // already wrote a newer record there, which must win over this one. The
     // claim holds the only copy until one of those two things is true, so a
@@ -363,7 +366,7 @@ const readReferenced = () => {
     // Protocol first: a broker asked over broker/shutdown closes its socket and
     // exits cleanly. Signals are the fallback for one that will not.
     if (state !== "dead") { await shutdown(ep); await sleep(1000); }
-    if (gone(pid)) continue;
+    if (gone(pid)) { retiredBrokers++; continue; }
     // Seconds have passed since the snapshot that classified this pid, so
     // stopPid re-asks the process table before each signal it sends: a pid that
     // no longer presents as this broker was reused, and signalling it would hit
@@ -371,6 +374,7 @@ const readReferenced = () => {
     const outcome = await stopPid(pid, ep);
     if (outcome === "identity-changed") { unverifiable++; console.log(`unverifiable-broker pid=${pid} endpoint=${ep} reason=identity-changed`); }
     else if (outcome !== "stopped") fail(`retire pid=${pid} endpoint=${ep} reason=still-running`);
+    else retiredBrokers++;
   }
   // A host with neither /proc nor lsof cannot answer the cwd question for any
   // broker. That silently disables the leak this tool was written for, so it is
@@ -379,6 +383,7 @@ const readReferenced = () => {
   const incomplete = unverifiable > 0 || unknownRecords > 0;
   console.log(`swept: ${records} stale record(s), ${unknownRecords} unknown record(s), ${brokers} orphan broker(s), ${unverifiable} unverifiable, ${failures} failure(s) (${kill ? "retired" : "dry run"})`
     + (incomplete ? " - incomplete: some state could not be verified and was left alone" : ""));
+  if (kill) console.log(`retired: ${retiredRecords} stale record(s), ${retiredBrokers} orphan broker(s)`);
   if (failures > 0) process.exitCode = 1;
 })();
 JS

@@ -2,9 +2,10 @@
 # show diff: the inline threshold, a long diff reported as paths with no
 # viewer started, the stat line and one path line per changed file for every
 # argument form, a configured difftool opening (and a terminal one skipped),
-# no difftool for an unresolved conflict, a mode change reported like any
-# other change, and the usage errors. Every viewer is a stub on a PATH
-# holding only the tools show needs, so a host's own code, zed, difftool or
+# no difftool for an unresolved conflict, unsafe names (a .. component or a
+# leading /) that skip the difftool, a mode change reported like any other
+# change, and the usage errors. Every viewer is a stub on a PATH holding
+# only the tools show needs, so a host's own code, zed, difftool or
 # companion is never reached.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -172,6 +173,82 @@ run_show "$N" diff --cached
 if [ "$RC" -eq 0 ] && [ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" = 5 ]; then pass "every path is one line, a newline in a name included"; else fail "odd-name line count (rc=$RC: $OUT)"; fi
 if printf '%s\n' "$OUT" | grep -qxF 'path="we\nird.txt"'; then pass "a name holding a newline is quoted the way git quotes it"; else fail "newline name not quoted"; fi
 if printf '%s\n' "$OUT" | grep -qxF 'path=pipe|name.txt'; then pass "a name holding a pipe is reported, not swallowed by the duplicate check"; else fail "pipe name missing"; fi
+
+echo "unsafe names skip the difftool"
+# git difftool --dir-diff refuses to write a name with a `..` component and
+# then hangs (the backlog sweep's Task 7 probe), so show does not run it for
+# a diff that names one, or one that starts with `/`. Each case runs under a
+# 30-second limit with a TMPDIR of its own.
+# run_show_bounded <dir> <args...>: run_show with a fresh TMPDIR and a
+# 30-second limit that ends show's whole process group; sets OUT, RC, SECS
+# and LEFT (what show left in its TMPDIR).
+run_show_bounded() {
+  local d=$1 tmp="$T/bounded-tmp" start pid dog; shift
+  rm -rf "$tmp"; mkdir -p "$tmp"; start=$SECONDS
+  set -m
+  ( cd "$d" && PATH="$BIN" HOME="$HOME" TMPDIR="$tmp" SHOW_BRAINSTORM_SCRIPTS="$T/bs" "$BIN/bash" "$SHOW" "$@" > "$T/bounded.out" 2> "$T/show.err" ) &
+  pid=$!
+  set +m
+  ( sleep 30; kill -TERM -- "-$pid" 2>/dev/null ) < /dev/null > /dev/null 2>&1 &
+  dog=$!
+  wait "$pid"; RC=$?
+  kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+  SECS=$((SECONDS - start)); OUT=$(cat "$T/bounded.out"); LEFT=$(ls -A "$tmp")
+}
+# skipped <description>: the last bounded run reported the paths, ran no
+# difftool, finished inside its limit and left nothing in its TMPDIR.
+skipped() {
+  if [ "$RC" -eq 0 ] && [ "$(line 1)" = viewer=files ] && [ ! -s "$T/difftool.log" ] && [ "$SECS" -lt 30 ] && [ -z "$LEFT" ]; then
+    pass "$1"
+  else
+    fail "$1 (rc=$RC, ${SECS}s, left: $LEFT: $OUT)"
+  fi
+}
+U="$T/unsafe"; git init -q -b main "$U"
+git -C "$U" config user.name t; git -C "$U" config user.email t@example.com
+git -C "$U" config diff.tool stubtool
+git -C "$U" config difftool.stubtool.cmd "echo unsafe >> '$T/difftool.log'"
+seq 1 60 > "$U/x.txt"; git -C "$U" add x.txt; git -C "$U" commit -qm base; UBASE=$(git -C "$U" rev-parse HEAD)
+ublob=$(seq 1 60 | sed 's/^/u/' | git -C "$U" hash-object -w --stdin)
+ubig=$(seq 100 170 | git -C "$U" hash-object -w --stdin)
+ut=$(printf '100644 blob %s\tx.txt\n' "$ublob" | git -C "$U" mktree)
+ut=$(printf '040000 tree %s\toutside\n' "$ut" | git -C "$U" mktree)
+# UDOT adds ../outside/x.txt through a tree entry named "..". UREN renames
+# it to moved.txt and adds the 71-line big.txt, so the diff is long enough
+# to reach the difftool. UCTL is an ordinary change: big.txt alone.
+UDOT=$(git -C "$U" commit-tree "$( { git -C "$U" ls-tree "$UBASE"; printf '040000 tree %s\t..\n' "$ut"; } | git -C "$U" mktree)" -p "$UBASE" -m dotdot)
+UREN=$(git -C "$U" commit-tree "$( { git -C "$U" ls-tree "$UBASE"; printf '100644 blob %s\tmoved.txt\n' "$ublob"; printf '100644 blob %s\tbig.txt\n' "$ubig"; } | git -C "$U" mktree)" -p "$UDOT" -m rename)
+UCTL=$(git -C "$U" commit-tree "$( { git -C "$U" ls-tree "$UBASE"; printf '100644 blob %s\tbig.txt\n' "$ubig"; } | git -C "$U" mktree)" -p "$UBASE" -m big)
+: > "$T/difftool.log"; run_show_bounded "$U" diff "$UBASE" "$UDOT"
+skipped "a name with a .. component skips the difftool"
+: > "$T/difftool.log"; run_show_bounded "$U" diff "$UDOT" "$UREN"
+skipped "a rename from a .. name skips the difftool"
+if paths | grep -qx moved.txt; then pass "the rename's new name is still a path line"; else fail "rename path ($OUT)"; fi
+# No tree git accepts holds a name that starts with `/` (git refuses an
+# empty entry name), and show's -M never yields a copy record (git reports
+# the copy as an add). These two cases add the record to the name listing
+# through a git wrapper, as the failing-query case does.
+inject() { # <file holding the NUL-separated record to add>
+  rm -f "$BIN/git"
+  printf '#!/bin/sh\ncase " $* " in\n  *" --name-status "*) "%s" "$@" || exit $?; cat "%s" ;;\n  *) exec "%s" "$@" ;;\nesac\n' "$REALGIT" "$1" "$REALGIT" > "$BIN/git"
+  chmod +x "$BIN/git"
+}
+printf 'A\000/abs.txt\000' > "$T/record-abs"
+printf 'C100\000../outside/x.txt\000copy.txt\000' > "$T/record-copy"
+inject "$T/record-abs"
+: > "$T/difftool.log"; run_show_bounded "$U" diff "$UBASE" "$UCTL"
+skipped "a name that starts with / skips the difftool"
+inject "$T/record-copy"
+: > "$T/difftool.log"; run_show_bounded "$U" diff "$UBASE" "$UCTL"
+skipped "a copy from a .. name skips the difftool"
+# A listing that ends inside a status field (no NUL, no path) is cut short.
+printf 'M\000ok.txt\000R10' > "$T/record-cut"
+inject "$T/record-cut"
+: > "$T/difftool.log"; run_show_bounded "$U" diff "$UBASE" "$UCTL"
+skipped "a listing that ends inside a status field skips the difftool"
+ln -sf "$REALGIT" "$BIN/git"
+: > "$T/difftool.log"; run_show_bounded "$U" diff "$UBASE" "$UCTL"
+if [ "$RC" -eq 0 ] && [ "$(line 1)" = viewer=difftool ] && [ -s "$T/difftool.log" ]; then pass "an ordinary long diff still opens the difftool"; else fail "control (rc=$RC: $OUT)"; fi
 
 echo "usage"
 run_show "$R" diff --stat; if [ "$RC" -eq 2 ]; then pass "an unsupported option is a usage error"; else fail "--stat (rc=$RC)"; fi

@@ -83,7 +83,7 @@ Each plan task declares a tier of low, standard, or high. The tier changes one t
 
 ## Without Codex
 
-The preflight, {source}`skills/requesting-code-review/scripts/codex-preflight`, prints one JSON status, and the agent runs it at most once per skill run and reuses the result. Each status below other than `ok` produces one notice that names the status, and the review then continues without Codex.
+The preflight, {source}`skills/requesting-code-review/scripts/codex-preflight`, first retires orphaned brokers, then prints one JSON status, and the agent runs it at most once per skill run and reuses the result. Each status below other than `ok` produces one notice that names the status, and the review then continues without Codex.
 
 | Status | Meaning in the gate text | Notice |
 |---|---|---|

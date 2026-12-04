@@ -13,9 +13,11 @@
 #
 # Test overrides: HYPERPOWERS_PLUGINS_FILE, HYPERPOWERS_CODEX_SETUP_JSON,
 # HYPERPOWERS_PROBE_MAX_RETRIES, HYPERPOWERS_PROBE_RETRY_DELAY,
-# HYPERPOWERS_CODEX_STATE_ROOT (consumed by broker-state-dir), and
+# HYPERPOWERS_CODEX_STATE_ROOT (consumed by broker-state-dir),
 # HYPERPOWERS_BROKER_STATE_DIR_BIN / HYPERPOWERS_BROKER_HEALTH_BIN
-# (fault-injection: point at a failing/garbage stub).
+# (fault-injection: point at a failing/garbage stub), and
+# HYPERPOWERS_BROKER_SWEEP_BIN / HYPERPOWERS_BROKER_SWEEP_TIMEOUT (the
+# orphaned-broker sweep of step 1b and its limit in seconds, default 30).
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -53,6 +55,60 @@ install_path="$(node -e '
 ' "$registry" 2>/dev/null)"
 [ -n "$install_path" ] || emit not-installed "" "" "no live codex-plugin-cc install in registry" ""
 companion="$install_path/scripts/codex-companion.mjs"
+
+# --- 1b. Retire orphaned brokers (spec 2026-12-02, A2) ---
+# codex-plugin-cc stops a broker only when the session that started it ends in
+# the same working directory, and a broker has no idle exit. A broker's
+# app-server keeps every MCP server its threads started, so orphans pile up
+# across sessions. The
+# sweep's safe mode retires only brokers whose working directory is gone or
+# whose endpoint is dead, never a peer session's live one. It is advisory:
+# its exit status, its output and its limit never enter the answer below. A
+# record it retired before failing stays retired, which can only turn this
+# repo's stale-broker answer into the one for no broker.
+sweep_bin="${HYPERPOWERS_BROKER_SWEEP_BIN:-$SCRIPT_DIR/codex-broker-sweep}"
+sweep_limit="${HYPERPOWERS_BROKER_SWEEP_TIMEOUT:-30}"
+# run_limited <seconds> <command...>: timeout or gtimeout when one is on PATH;
+# otherwise the command runs in a process group of its own, which a watchdog
+# ends at the limit. Both paths escalate from TERM to KILL after a grace
+# period, because a sweep that traps TERM would otherwise hold every review
+# past the limit. stdin is /dev/null on every path.
+run_limited() {
+  local limit=$1 grace=2 pid dog rc; shift
+  if command -v timeout > /dev/null 2>&1; then timeout --kill-after="$grace" "$limit" "$@" < /dev/null; return; fi
+  if command -v gtimeout > /dev/null 2>&1; then gtimeout --kill-after="$grace" "$limit" "$@" < /dev/null; return; fi
+  # Job control gives the sweep and the watchdog a process group each, so one
+  # signal reaches the watchdog's sleep as well and none outlives the call.
+  set -m
+  "$@" < /dev/null & pid=$!
+  ( sleep "$limit"; kill -TERM -- "-$pid"; sleep "$grace"; kill -KILL -- "-$pid" ) < /dev/null > /dev/null 2>&1 & dog=$!
+  set +m
+  # Bash reports a job ended by a signal on stderr when it reaps it; that
+  # line is noise here, so the reaping happens with stderr discarded.
+  { wait "$pid"; } 2> /dev/null; rc=$?
+  kill -TERM -- "-$dog" 2> /dev/null
+  { wait "$dog"; } 2> /dev/null
+  # A group member that outlived the leader gets no further grace.
+  kill -KILL -- "-$pid" 2> /dev/null
+  return "$rc"
+}
+# report_sweep <file>: one stderr line when the sweep's `retired:` line says
+# it actually retired a broker or a record. The `swept:` line counts what was
+# classified, which includes retirements that then failed or were undone.
+report_sweep() {
+  local line="" re='^retired: ([0-9]+) stale record\(s\), ([0-9]+) orphan broker\(s\)'
+  while IFS= read -r line; do
+    [[ $line =~ $re ]] || continue
+    [ "${BASH_REMATCH[1]}" -gt 0 ] || [ "${BASH_REMATCH[2]}" -gt 0 ] || return 0
+    echo "codex-preflight: retired ${BASH_REMATCH[2]} orphaned broker(s) and ${BASH_REMATCH[1]} stale record(s)" >&2
+    return 0
+  done < "$1"
+}
+if sweep_out="$(mktemp "${TMPDIR:-/tmp}/codex-preflight-sweep.XXXXXX" 2> /dev/null)"; then
+  run_limited "$sweep_limit" bash "$sweep_bin" --kill > "$sweep_out" 2> /dev/null
+  report_sweep "$sweep_out"
+  rm -f "$sweep_out"
+fi
 
 # --- 2. Broker health for the current repo (BEFORE setup; spec 4.3) ---
 # Fail-closed (spec 4 error discipline): a helper that fails or prints an

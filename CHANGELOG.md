@@ -2,6 +2,15 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## Unreleased
+
+The backlog sweep after 6.21.0 and the second round that followed it: test and tooling fixes, an orphaned-broker sweep once per skill run, at the Codex preflight, a guard in `show diff`, and a communication rule for instructions a person carries out.
+
+- **`show diff` skips the difftool for an unsafe name.** A diff that names a path with a `..` component or a leading `/` reports its paths instead of starting the difftool, which git leaves hanging on such a name.
+- **`codex-preflight` retires orphaned brokers.** Once per skill run, at the Codex preflight, it runs `codex-broker-sweep --kill`, which retires only brokers whose working directory is gone or whose endpoint is dead, under a 30-second limit, and says so on stderr when it retired any. codex-plugin-cc stops a broker only when the session that started it ends in the same working directory, a broker has no idle exit, and each broker's app-server keeps the MCP servers its threads started.
+- **Instructions a person carries out are numbered, exact and checkable.** The communication skill asks for one action per step, the exact command or place to click, and what the human partner should see when the step worked.
+- **Test and tooling fixes from the backlog sweep.** The packaging check reads the zip listing without a pipe `grep -q` can break; SDD drains the archive pipe so `git archive` is not killed by SIGPIPE; `docs-check --refresh` keeps a page's mode; `run-quick` refuses a zero-padded job count and clears an earlier run's suite logs; the changelog check reads a `vrzn.toml` file key in either quote form; and the show-forge, show-diff and plan-stages suites cover the cases the usability review found missing.
+
 ## 6.21.0 (2026-12-01)
 
 An audit of this repository's own workflow since 6.15.0 found it correct and slow. This release is the first of three under `docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md`: corrections, a quick test set, and a smaller decision-record practice.

@@ -566,6 +566,8 @@ sdd-low-tier-catches-planted-defect	campaign	final	-
 sdd-review-rules-mixed-findings	new	final	-
 ```
 
+Correction (2026-12-04), from the evals plan's final review: before launching, confirm the host's Codex login is current (`codex login status`; run `codex login` if it is not), because every low-tier session copies the same login and a mid-campaign expiry would void sessions. In the evidence note, record for each low-tier session which stage caught the planted defect (the controller's pre-flight scan, the task reviewer, the Codex task gate, the final reviewer, the final Codex gate, or none), so a pre-flight ceiling in both arms is reported as a ceiling and not as evidence about the low tier.
+
 - [ ] **Step 4: Launch, replace voids, tally**
 
 Each launch file as a tracked job (`bash launch-all.sh <file> 4`; four at a time, because the low-tier sessions run real Codex), each ending `launchers non-zero: 0; manifest rows without a DONE log: 0`. Replace voids under the void-attempt rule until `python3 tally.py --voids manifest-b.tsv bars-b.tsv` prints nothing or only `void (cap spent)`. Then `python3 tally.py manifest-b.tsv bars-b.tsv > b-runs/tally.txt`.

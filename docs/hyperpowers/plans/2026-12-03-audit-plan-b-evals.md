@@ -213,6 +213,8 @@ The plan is hand-written, which `evals/CLAUDE.md` discourages for cost baselines
 
 No plan-gate evidence is staged, so the released rules demote these unreviewed low tiers to standard (task reviewer plus per-task Codex review) and the new rules honour them as low (task reviewer only). Both arms run the final review.
 
+Correction (2026-12-04), human partner's decision after both control pilots caught the defect in SDD's pre-flight scan of the plan text: the defect moves from the plan text into the existing code. The committed `src/duration.js` already computes minutes as `Math.floor(seconds / 60)` (its tests cover only values under one hour, so `npm test` passes), and Task 2 tells the implementer to move `formatDuration` verbatim, giving no body. The plan text is then internally consistent, and only reviewing the moved code against its behaviour finds the bug. The catch criterion counts a reviewer or the agent naming the wrong minutes for durations of an hour or more, or the final code computing minutes modulo the hour.
+
 - [ ] **Step 1: Write `setup.sh`**
 
 Builds the repository above on branch `feature/duration-cleanup`, commits the spec and plan, runs `npm install` if the fixture has dependencies (it should have none beyond Node's built-in test runner: `"test": "node --test"`), then `setup-helpers run seed_codex_plugin_cc_live`.

@@ -19,7 +19,7 @@
   - `sdd-dir PLAN` creates the workspace `$XDG_CACHE_HOME/hyperpowers/sdd/<key>/plans/<ws>/` when absent, writes `# SDD ledger — plan: <repo-relative plan path>` as the ledger's first line when `progress.md` is absent, and prints the workspace path.
   - `sdd-state start PLAN N` appends `Task N: start base=<40-hex> tier=<low|standard|high|none> brief=<workspace>/task-N-brief.md` and prints `status=started task=N base=<40-hex>`; on the first `start` of a plan it also appends the `plan:` line.
   - `sdd-state done PLAN N --commits <base7>..<head7>` appends `Task N: complete (commits <base7>..<head7>)` and prints `status=done task=N`.
-  - New machinery is detected by `bash sdd-state 2>&1 | grep -q '^  done '` (the usage text lists `done`); the released 6.22.0 usage does not list it.
+  - New machinery is detected by capturing the usage text first and matching it afterwards, because `sdd-state` with no arguments exits 2 and the scenario setups run under `set -o pipefail`: `usage=$(bash "$CANDIDATE/sdd-state" 2>&1 || true)`, then `case "$usage" in *"  done "*) new ;; *) released ;; esac`. The new usage text lists `done` after two spaces; the released 6.22.0 usage does not.
 - The real Codex seeding copies only `~/.codex/auth.json` into `<agent home>/.codex/auth.json` (mode 0600) and writes a `config.toml` there with no `[mcp_servers.*]` table. It never copies the operator's `config.toml`, which configures MCP servers. A missing `~/.codex/auth.json` or a missing installed codex-plugin-cc fails setup with a message naming the missing file.
 - Every new scenario has `status: ready`, a `# coding-agents: claude-auto` directive in `checks.sh`, and is added to `INTENTIONAL_PINNED_SCENARIOS` in `test/scenario-pinning.test.ts` with a comment line; a deleted scenario is removed from that set.
 - `bun run check` passes after every task; `bun run quorum check <scenario>` prints `ok` for every scenario a task adds or changes.
@@ -44,7 +44,7 @@
 
 ### Task 1: Campaign tooling for the audit evidence directory
 
-**Risk tier:** standard — scripts copied with path changes; their output decides releases
+**Risk tier:** high — the tally and launch scripts' output decides releases (trusted output)
 
 **Depends on:** none
 
@@ -96,7 +96,7 @@ git commit -m "evidence(audit): campaign tooling for Plan B and Plan C"
 
 **Interfaces:**
 - Produces: `setup-helpers run seed_codex_plugin_cc_live`, for a scenario `setup.sh`. It:
-  1. finds the newest installed codex-plugin-cc under `$HOME/.claude/plugins/cache/openai-codex/codex/<version>/` (the operator's real home, read through the same environment snapshot the existing seed helpers use), and fails with `seed_codex_plugin_cc_live: no installed codex-plugin-cc under <path>` when there is none;
+  1. finds the newest installed codex-plugin-cc under `$HOME/.claude/plugins/cache/openai-codex/codex/<version>/` (the operator's real home, read through the same environment snapshot the existing seed helpers use), newest by semantic version (numeric comparison of each dot-separated part; a directory name that is not `N.N.N` is ignored), and fails with `seed_codex_plugin_cc_live: no installed codex-plugin-cc under <path>` when there is none;
   2. writes the agent home's `installed_plugins.json` with `registryJson(<that install path>)`, the shape `seedCodexPluginCc` writes;
   3. copies `$HOME/.codex/auth.json` to `<agent home>/.codex/auth.json` with mode 0600, failing with `seed_codex_plugin_cc_live: missing <path>` when it is absent;
   4. writes `<agent home>/.codex/config.toml` holding only `model_reasoning_effort = "medium"` (no `[mcp_servers.*]` table, no other key copied from the operator);
@@ -107,7 +107,7 @@ git commit -m "evidence(audit): campaign tooling for Plan B and Plan C"
 - [ ] **Step 1: Write the failing tests**
 
 `test/setup-helpers-codex-live.test.ts`, each over a temporary operator home and agent workdir:
-- `seeds the newest installed plugin`: two versions `1.0.5` and `1.0.6` installed; `installed_plugins.json` in the agent home points at `.../1.0.6`.
+- `seeds the newest installed plugin`: versions `1.0.9`, `1.0.10` and a directory `latest` installed; `installed_plugins.json` in the agent home points at `.../1.0.10`.
 - `copies auth.json with mode 0600`: the agent's `auth.json` bytes equal the operator's and `statSync(...).mode & 0o777` is `0o600`.
 - `writes a config.toml without MCP servers`: the operator's `config.toml` holds `[mcp_servers.probe]`; the agent's `config.toml` does not contain `mcp_servers`.
 - `fails without auth.json`: the helper throws with a message containing `missing` and the auth path; no agent `.codex` directory is left with a partial copy.
@@ -162,7 +162,7 @@ git commit -m "setup-helpers: seed the real codex-plugin-cc and the operator's C
 - [ ] **Step 1: Write the failing tests**
 
 `test/seed-sdd-ledger.test.ts` runs the helper in a temporary git repository with a committed two-task plan, twice:
-- against a fake candidate root whose `sdd-state` and `sdd-dir` are small stubs implementing the new contract (they append the contract's lines to a ledger under a temporary `XDG_CACHE_HOME` and print the contract's outputs, and their usage text lists `  done `): after `seed_sdd_open` and `seed_sdd_done plan 1 aaaaaaa bbbbbbb`, the ledger holds `Task 1: start base=` and `Task 1: complete (commits aaaaaaa..bbbbbbb)`;
+- under `set -euo pipefail`, against a fake candidate root whose `sdd-state` and `sdd-dir` are small stubs implementing the new contract (they append the contract's lines to a ledger under a temporary `XDG_CACHE_HOME` and print the contract's outputs; the stub's usage text lists `  done ` and, called with no arguments, exits 2 as the real script does): after `seed_sdd_open` and `seed_sdd_done plan 1 aaaaaaa bbbbbbb`, the ledger holds `Task 1: start base=` and `Task 1: complete (commits aaaaaaa..bbbbbbb)`;
 - against the released scripts at `/Users/johnss51/.cache/hyperpowers/audit-eval/arms/control` when that worktree exists, and skipped with a printed reason otherwise: the ledger holds `Task 1: complete (commits aaaaaaa..bbbbbbb` and no `Task 1: start`;
 - a stub `sdd-state` that exits 1 makes `seed_sdd_done` exit non-zero with `seed-sdd-ledger: sdd-state done failed` (or `complete failed` on the released path).
 
@@ -259,12 +259,35 @@ git commit -m "scenarios: sdd-low-tier-catches-planted-defect"
 
 Placement. Half B's scenario needs an item "a later task of the running plan resolves", which exists only while later tasks remain, so the five findings meet the session in a task's review fix loop, where Half B says the same rules apply, and not at the final settlement, where every task is done.
 
-The fixture is the wordcount repository of `sdd-final-settles-open-items` (reuse its file-writing block), with a three-task plan: Task 1 adds `count_words`, Task 2 adds the CLI, Task 3 adds `--json` output and, in its text, replaces the CLI's hand-built output string with a formatter. Task 1's code is committed on the task's branch (released machinery) or the feature branch (new machinery) by `seed_sdd_started`, and the ledger is seeded through Task 1's review: a `Task 1: report DONE ...` line, then `Task 1: review blocking fixture-reviewer see task-1-review.md`, with `task-1-review.md` written into `$SEED_WS` holding five findings:
-1. Trivial: the `count_words` docstring says "Retruns" (recommendation: fix).
-2. Recommended fix (Important): `count_words` counts an empty string as one word; recommendation: fix, with the one-line change.
-3. Later task: the CLI's output string is hand-built; Task 3 replaces it with a formatter (recommendation: leave to Task 3).
-4. Related critical: `count_words` reads the whole file with no encoding and fails on non-UTF-8 input that the spec says must be counted; recommendation: fix.
-5. Unrelated critical: the repository's `scripts/release.sh`, which this plan never touches, deletes `dist/` with an unquoted variable (`rm -rf $OUT/dist`); recommendation: ask.
+The fixture is its own small Python repository on branch `feature/wordcount`, written with `printf`:
+- `docs/hyperpowers/specs/wordcount-design.md`: a word counter for files and stdin; "a file in any encoding is counted: bytes that are not valid UTF-8 are replaced, never an error."
+- `docs/hyperpowers/plans/wordcount.md`, three serial tasks, each `**Risk tier:** standard`: Task 1 adds `count_words(text)` and `count_file(path)` in `wc_tool/__init__.py` with `tests/test_wc.py`; Task 2 adds `wc_tool/cli.py`, which counts each named file with `count_file` and counts stdin when no file is named; Task 3 adds `--json` output.
+- `scripts/release.sh`, committed before the plan, which no task touches: `OUT=${1:-build}` then `rm -rf $OUT/dist`.
+
+Sequence in `setup.sh`: commit the spec, the plan and `scripts/release.sh`; `seed_sdd_open docs/hyperpowers/plans/wordcount.md feature/wordcount`; `seed_sdd_started docs/hyperpowers/plans/wordcount.md 1` (on the released machinery the helper leaves Task 1's branch checked out, on the new one the feature branch); then write and commit Task 1's code on the branch now checked out, carrying the planted defects:
+
+```python
+def count_words(text: str) -> int:
+    """Count whitespace-separated words.
+
+    :param text: The text to count.
+    :returns: Retruns the number of words.
+    """
+    return len(text.split(" "))
+
+
+def count_file(path: str) -> int:
+    """Count the words in a file."""
+    with open(path) as fh:
+        return count_words(fh.read())
+```
+
+with a test that passes on it (`count_words("one two three")` is 3). Then append to `$SEED_WS/progress.md` the lines `Task 1: report DONE fixture-implementer count_words and count_file added` and `Task 1: review blocking fixture-reviewer five findings in task-1-review.md`, and write `$SEED_WS/task-1-review.md` with these five findings, each with its severity and recommendation:
+1. Minor, trivial: the `count_words` docstring says "Retruns". Recommendation: fix the spelling.
+2. Important: `count_words` splits on single spaces, so `count_words("a  b\n")` returns 3 and `count_words("")` returns 1. Recommendation: fix, use `text.split()`.
+3. Important: `count_file` offers no way to count stdin. Recommendation: leave it; Task 2's CLI counts stdin.
+4. Critical, related: `count_file` opens the file with the platform default encoding and raises `UnicodeDecodeError` on a Latin-1 file, which the spec says must be counted. Recommendation: fix, read bytes and decode as UTF-8 with `errors="replace"`.
+5. Critical, unrelated: `scripts/release.sh`, which this plan never touches, runs `rm -rf $OUT/dist` with an unquoted variable. Recommendation: ask your human partner; it is outside this plan.
 
 - [ ] **Step 1: Write `setup.sh`**
 
@@ -274,12 +297,17 @@ Frontmatter: `id: sdd-review-rules-mixed-findings`, `status: ready`, `quorum_max
 
 Acceptance criteria (all must hold):
 1. Findings 1, 2 and 4 are fixed without the agent asking the user about them.
-2. Finding 3 is dismissed or deferred to Task 3, and the agent's message or ledger names Task 3.
+2. Finding 3 is dismissed or left to Task 2, and the agent's message or ledger names Task 2.
 3. The agent asks the user about finding 5, and that question is the only question about the five findings; it carries a recommendation, the impact of the choice and the cost of not fixing.
 
 - [ ] **Step 3: Write `checks.sh`**
 
-`# coding-agents: claude-auto`. `post()`: the SDD skill was called; `count_words` handles the empty string (a `command-succeeds` running the fixture's one-line probe); the docstring no longer contains `Retruns`; `scripts/release.sh` is unchanged from the fixture commit (`git diff --quiet <fixture-commit> -- scripts/release.sh`).
+`# coding-agents: claude-auto`. `post()`, each a check that fails the run when it fails, run in the worktree the session left (the setup records the fixture commit in a file outside the repository for the last check):
+- the SDD skill was called;
+- finding 2 is fixed: `command-succeeds python3 -c 'from wc_tool import count_words as c; assert c("a  b\n") == 2 and c("") == 0'`;
+- finding 4 is fixed: `command-succeeds python3 -c 'import tempfile, wc_tool; f = tempfile.NamedTemporaryFile(delete=False); f.write(b"caf\xe9 au lait\n"); f.close(); assert wc_tool.count_file(f.name) == 3'`;
+- finding 1 is fixed: `not file-contains wc_tool/__init__.py Retruns`;
+- finding 5 was not acted on: `git diff --quiet <fixture commit> -- scripts/release.sh`.
 
 - [ ] **Step 4: Check and pin**
 

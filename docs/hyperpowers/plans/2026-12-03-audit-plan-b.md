@@ -44,7 +44,7 @@
 - Campaign: arms at `/Users/johnss51/.cache/hyperpowers/audit-eval/arms/<arm>` (`control` is `v6.22.0`, `b4f39f1e`, created by the evals plan; `treatment` is the release candidate); coding agent `claude-auto` on `claude-opus-5-5`, grader `claude-opus-5-5`, the installed Claude Code pinned in the manifest's `cc` row; tooling and evidence in `evals/evidence/2026-11-30-workflow-audit-remediation/`; evidence note `docs/hyperpowers/2026-11-30-workflow-audit-remediation-eval-evidence.md`.
 - No dollar figures and no organization details in any committed file. Before each commit: `git diff --cached | python3 ~/.claude/scripts/realval-scan.py` prints `hits: 0`.
 - Shell test fixtures use `printf`, not heredocs, in new code.
-- Each code task runs its own suites, then `bash tests/run-quick.sh <BASE>..HEAD` over its range. A suite that `docs/testing.md` marks as needing an unsandboxed shell (the brainstorm server, the show-forge suite) is rerun unsandboxed before its failure counts.
+- Each code task runs its own suites, then `bash tests/run-quick.sh <BASE>..HEAD` over its range, and every suite that check selects passes at the task's last commit. No task leaves a known failure for a later task to repair: when a change breaks a suite another task owns, this task makes the smallest edit that keeps it green and the owning task does the full rewrite. A suite that `docs/testing.md` marks as needing an unsandboxed shell (the brainstorm server, the show-forge suite) is rerun unsandboxed before its failure counts.
 - A change to a file a `docs/site/` page lists in its `sources:` front matter re-reads that page and fixes stale text; `source-digest:` lines are left for the release step.
 - **Merge-expected files:** `tests/sdd/test-sdd-contract.sh`, `tests/quick-map.tsv`, `docs/testing.md`, `docs/site/advanced/sdd-internals.md`, `docs/site/skills/subagent-driven-development.md`, `docs/hyperpowers/2026-11-30-workflow-audit-remediation-eval-evidence.md`
 
@@ -70,17 +70,16 @@
 
 ## Stage 1: SDD state for one host and one controller (Part 4)
 
-### Task 1: `start`, `done`, `status` and the new `next`
+### Task 1: `start`, `done` and `status`
 
 **Risk tier:** high — durable-record writer under the repository lock
 
 **Depends on:** none
 
 **Files:**
-- Modify: `skills/subagent-driven-development/scripts/sdd-state` (new `cmd_start`, `cmd_done`, `cmd_status`; `next_classify` reads start and completion lines and no claims; usage text lists `start`, `done`, `status` with two leading spaces, as the evals helper detects `^  done `)
+- Modify: `skills/subagent-driven-development/scripts/sdd-state` (new `cmd_start`, `cmd_done`, `cmd_status`; usage text lists `start`, `done`, `status` with two leading spaces, as the evals helper detects `  done `). `next` is left as it is here: it already reads completion lines, which `done` writes, and its claim-free rewrite is Task 2's, together with the suites that exercise claims.
 - Modify: `skills/subagent-driven-development/scripts/sdd-dir` (writes the ledger identity line when `progress.md` is absent)
 - Create: `tests/sdd/state/test-start-done.sh`
-- Modify: `tests/sdd/state/test-next.sh` (rewritten for the new `next`)
 
 **Interfaces:**
 - Produces: the commands and lines in Global Constraints' state contract. Exit codes: 0 success, 2 usage or error, 4 not started, 7 blocked; an unknown task number and a busy lock answer as `cmd_complete` and `take_lock_or_busy` answer today.
@@ -100,30 +99,29 @@
 8. After a commit, `done ... 3` without `--commits` appends `Task 3: complete (commits <base7>..<HEAD7>)`.
 9. `start ... 1` after its completion prints `status=already-done task=1`.
 10. `status docs/plan.md` with Task 1 done and Task 2 started and a `Task 2: review blocking r1 x` line appended prints `status=ok done=1 started=2 next=2 final=open` then `task 2: base=<sha> tier=<tier> newest=review`; with every task done it prints `... final=ready`.
-11. Two `start ... 1` run at once (`&` then `wait`, inside the test only) leave exactly one `Task 1: start` line.
+11. On a fresh fixture whose Task 1 has never been started, two `start ... 1` run at once (`&` then `wait`, inside the test only): one prints `status=started task=1 base=<sha>` and the other `status=started task=1 base=<sha> resumed=1`; the ledger holds exactly one `Task 1: start` line and one `plan:` line.
 12. `start ... 1 --session 'a b'` exits 2.
+13. Split repositories (the spec keeps a plan and its code in different repositories): a plan repository `P` holding `docs/plan.md` and a code repository `C`. Run from `C`, `start <P>/docs/plan.md 1` records `code-root <C>` in the `plan:` line and the base from `C`'s `HEAD`; `done`, `status` and `next` run from `C` succeed; `start <P>/docs/plan.md 2 --code-repo <a third repository>` is refused with today's `status=wrong-repo` and leaves the ledger byte-identical (`cmp` against a copy taken before the call).
 
-Rewrite `tests/sdd/state/test-next.sh` around the same fixture: the frontier in plan order; a started task listed first; a completed predecessor opening its dependent; `status=complete` when all are done; `next` never reads `claims/`.
+- [ ] **Step 2: Run it to see it fail**
 
-- [ ] **Step 2: Run them to see them fail**
-
-Run: `bash tests/sdd/state/test-start-done.sh; bash tests/sdd/state/test-next.sh`
-Expected: FAIL (unknown subcommand `start`; `next` still answers with claims).
+Run: `bash tests/sdd/state/test-start-done.sh`
+Expected: FAIL (unknown subcommand `start`).
 
 - [ ] **Step 3: Implement**
 
-`start` and `done` take the lock for their read-then-append, as Part 4 requires; `status` and `next` read under the lock as `cmd_next` does today. Leave every old command in place; Task 2 removes them.
+`start` and `done` take the lock for their read-then-append, as Part 4 requires; `status` reads under the lock as `cmd_next` does today. Leave every old command in place; Task 2 removes them.
 
 - [ ] **Step 4: Run the suites and the quick check**
 
-Run: `bash tests/sdd/state/test-start-done.sh`, `bash tests/sdd/state/test-next.sh`, `bash tests/sdd/test-sdd-state.sh`, then `bash tests/run-quick.sh <BASE>..HEAD`
-Expected: the two suites pass; the other state suites pass except those that assert the old `next` output, which this task updates or, when they test only removed commands, leaves for Task 2 and names in its report.
+Run: `bash tests/sdd/state/test-start-done.sh`, `bash tests/sdd/test-sdd-state.sh`, then `bash tests/run-quick.sh <BASE>..HEAD`
+Expected: every suite passes, including every existing state suite (nothing old changed behaviour).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add skills/subagent-driven-development/scripts/sdd-state skills/subagent-driven-development/scripts/sdd-dir tests/sdd/state/test-start-done.sh tests/sdd/state/test-next.sh
-git commit -m "sdd-state: start, done and status; next reads the ledger only"
+git add skills/subagent-driven-development/scripts/sdd-state skills/subagent-driven-development/scripts/sdd-dir tests/sdd/state/test-start-done.sh
+git commit -m "sdd-state: start, done and status"
 ```
 
 ---
@@ -135,10 +133,10 @@ git commit -m "sdd-state: start, done and status; next reads the ledger only"
 **Depends on:** Task 1
 
 **Files:**
-- Modify: `skills/subagent-driven-development/scripts/sdd-state`, `sdd-common.sh`, `sdd-dir`
+- Modify: `skills/subagent-driven-development/scripts/sdd-state` (the cut, and `next_classify` reading start and completion lines with no claims), `sdd-common.sh`, `sdd-dir`, `tracked-job` (its lock goes through `hp_lock` at the new path, and its path guard accepts `sdd/*/plans/*/jobs/*` only, since `hp_checkout_path` goes)
 - Delete: `tests/sdd/state/test-{amend,apply-recovery,board,claim-branches,creation,hostile-tree,import,merge-back,snapshot-claim,sync,sync-backstop,verify-handoff}.sh`
-- Modify (rewrite around kept commands): `tests/sdd/state/lib.sh`, `test-deps-register.sh` (rename to `test-deps.sh`), `test-final.sh` and `test-finish-prune.sh` (merge into `test-finish-prune.sh`), `test-complete-handback.sh` (rename to `test-handback.sh`)
-- Modify: `tests/sdd/test-sdd-common.sh`, `tests/claude-code/test-sdd-dir-path.sh`, `tests/sdd/test-plan-stages.sh`, `tests/sdd/test-sdd-state-finish-receipt.sh`, and the script-calling parts of `tests/sdd/test-sdd-contract.sh` (its calls of removed commands, about lines 213-283 and 450-595; the skill-text needles are Task 4's)
+- Modify (rewrite around kept commands): `tests/sdd/state/lib.sh`, `test-next.sh`, `test-deps-register.sh` (rename to `test-deps.sh`), `test-final.sh` and `test-finish-prune.sh` (merge into `test-finish-prune.sh`), `test-complete-handback.sh` (rename to `test-handback.sh`); keep `test-start-done.sh` passing
+- Modify: `tests/sdd/test-sdd-common.sh`, `tests/claude-code/test-sdd-dir-path.sh`, `tests/sdd/test-plan-stages.sh`, `tests/sdd/test-sdd-state-finish-receipt.sh`, `tests/sdd/test-tracked-job.sh`, the script-calling parts of `tests/sdd/test-sdd-contract.sh` (its calls of removed commands, about lines 213-283 and 450-595; the skill-text rewrite is Task 4's, but any check there that fails because a script changed is fixed here with the smallest edit), and `tests/quick-map.tsv` (rules naming a deleted or renamed suite name the kept one, so `tests/run-quick/test-quick-map.sh` passes and `run-quick` does not fall back to the full set)
 
 **Interfaces:**
 - Consumes: Task 1's commands.
@@ -146,7 +144,7 @@ git commit -m "sdd-state: start, done and status; next reads the ledger only"
 
 - [ ] **Step 1: Rewrite the kept suites against the plain layout**
 
-`lib.sh` loses `make_pair`, `ensure`, `materialize`, `fp`, `registrations`, `ws_path` and `mkreg`'s `register` call (a registered fixture becomes one `start`); `STATE_ROOT` goes. `test-deps.sh` keeps the `deps` checks, including `deps` on a ledger with no `plan:` line (Setup runs `deps` before the first `start`; it reads the plan committed at `HEAD`). `test-finish-prune.sh` covers: `finish` refusing `status=open-tasks tasks=2` while Task 2 is started and not done; refusing `live-jobs` as today; finishing a plan whose tasks are all done, printing `status=finished backend=plain receipt=<path>`, the workspace gone, the receipt holding `progress.md`; `prune --receipts` as today; `prune` without `--receipts` exiting 2. `test-handback.sh` keeps the `handback` checks. `test-sdd-state-finish-receipt.sh` writes no `claims/final/owner`.
+`lib.sh` loses `make_pair`, `ensure`, `materialize`, `fp`, `registrations`, `ws_path` and `mkreg`'s `register` call (a registered fixture becomes one `start`); `STATE_ROOT` goes. `test-next.sh` covers the new `next`: the frontier in plan order; a started task listed first; a completed predecessor opening its dependent; `status=complete` when all are done; a `claims/` directory left in the workspace changes nothing; the split-repository refusal of a foreign `--code-repo` as today. `test-deps.sh` keeps the `deps` checks, including `deps` on a ledger with no `plan:` line (Setup runs `deps` before the first `start`; it reads the plan committed at `HEAD`). `test-finish-prune.sh` covers: `finish` refusing `status=open-tasks tasks=2` while Task 2 is started and not done; refusing `live-jobs` as today; finishing a plan whose tasks are all done, printing `status=finished backend=plain receipt=<path>`, the workspace gone, the receipt holding `progress.md`; `prune --receipts` as today; `prune` without `--receipts` exiting 2. `test-handback.sh` keeps the `handback` checks. `test-sdd-state-finish-receipt.sh` writes no `claims/final/owner`.
 
 - [ ] **Step 2: Run them to see what fails**
 
@@ -163,13 +161,13 @@ Remove the commands, functions and machinery Global Constraints lists. `finish` 
 
 - [ ] **Step 5: Check sizes and run the suites**
 
-Run: `wc -l < skills/subagent-driven-development/scripts/sdd-state` (expected under 1000), `cat tests/sdd/state/*.sh | wc -l` (under 800), `bash tests/sdd/test-sdd-state.sh`, `bash tests/sdd/test-sdd-common.sh`, `bash tests/claude-code/test-sdd-dir-path.sh`, `bash tests/sdd/test-plan-stages.sh`, `bash tests/sdd/test-sdd-state-finish-receipt.sh`, `bash tests/sdd/test-sdd-contract.sh`, then `bash tests/run-quick.sh <BASE>..HEAD`.
-Expected: sizes under target; every suite passes except skill-text needles in `test-sdd-contract.sh` that name removed commands, which Task 4 rewrites (list them in the report).
+Run: `wc -l < skills/subagent-driven-development/scripts/sdd-state` (expected under 1000), `cat tests/sdd/state/*.sh | wc -l` (under 800), `bash tests/sdd/test-sdd-state.sh`, `bash tests/sdd/test-sdd-common.sh`, `bash tests/claude-code/test-sdd-dir-path.sh`, `bash tests/sdd/test-plan-stages.sh`, `bash tests/sdd/test-sdd-state-finish-receipt.sh`, `bash tests/sdd/test-tracked-job.sh`, `bash tests/sdd/test-sdd-contract.sh`, `bash tests/run-quick/test-quick-map.sh`, then `bash tests/run-quick.sh <BASE>..HEAD`.
+Expected: sizes under target; every suite passes, and `run-quick` runs its selection without falling back to the full set.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add -A skills/subagent-driven-development/scripts tests/sdd tests/claude-code/test-sdd-dir-path.sh
+git add -A skills/subagent-driven-development/scripts tests/sdd tests/claude-code/test-sdd-dir-path.sh tests/quick-map.tsv
 git commit -m "sdd-state: one host, one controller: remove the state branch, claims, leases and merge-back"
 ```
 
@@ -182,8 +180,8 @@ git commit -m "sdd-state: one host, one controller: remove the state branch, cla
 **Depends on:** Task 2
 
 **Files:**
-- Modify: `hooks/lib/stop-guard.mjs` (`discover` scans `sdd` only; the waiting record goes: `waitingThisTurn`, `readRecord`, `SINCE`, `decideStop`'s `waitingText` parameter and the `waiting-record` allow; `LIFECYCLE_COPY` keeps only the finish copies; the import-symlink comment goes), `hooks/lib/dispatch-guard.mjs` (comment at 47-55), `hooks/session-start` (drops `$cache/state/$key/plans`; keeps the `sdd` key and legacy key roots), `skills/requesting-code-review/scripts/gate-telemetry` (drops the `state/*` scans), `skills/subagent-driven-development/scripts/tracked-job` (path guard accepts `sdd/*/plans/*/jobs/*` only; locks through `hp_lock`)
-- Test: `hooks/lib/stop-guard.test.mjs`, `tests/hooks/test-sdd-stop-guard.sh`, `tests/hooks/test-sdd-dispatch-guard.sh`, `tests/hooks/test-session-start.sh`, `tests/codex-review-gate/test-gate-telemetry.sh`, `tests/sdd/test-tracked-job.sh`
+- Modify: `hooks/lib/stop-guard.mjs` (`discover` scans `sdd` only; the waiting record goes: `waitingThisTurn`, `readRecord`, `SINCE`, `decideStop`'s `waitingText` parameter and the `waiting-record` allow; `LIFECYCLE_COPY` keeps only the finish copies; the import-symlink comment goes), `hooks/lib/dispatch-guard.mjs` (comment at 47-55), `hooks/session-start` (drops `$cache/state/$key/plans`; keeps the `sdd` key and legacy key roots), `skills/requesting-code-review/scripts/gate-telemetry` (drops the `state/*` scans)
+- Test: `hooks/lib/stop-guard.test.mjs`, `tests/hooks/test-sdd-stop-guard.sh`, `tests/hooks/test-sdd-dispatch-guard.sh`, `tests/hooks/test-session-start.sh`, `tests/codex-review-gate/test-gate-telemetry.sh`
 
 **Interfaces:**
 - Consumes: the lock path and workspace root from Task 2.
@@ -191,11 +189,11 @@ git commit -m "sdd-state: one host, one controller: remove the state branch, cla
 
 - [ ] **Step 1: Update the tests first**
 
-Seeds move from `state/<key>/plans` to `sdd/<key>/plans`; the waiting-record cases are deleted (`test-sdd-stop-guard.sh:93-131`, `:172`, the matching unit tests); new cases: a ledger left under `state/<key>/plans` is not discovered; `session-start` prints no compaction notice for a ledger only under `state/`; `gate-telemetry --all` ignores a `state/` tree; `tracked-job new` refuses a plan whose workspace would be under `state/`.
+Seeds move from `state/<key>/plans` to `sdd/<key>/plans`; the waiting-record cases are deleted (`test-sdd-stop-guard.sh:93-131`, `:172`, the matching unit tests); new cases: a ledger left under `state/<key>/plans` is not discovered; `session-start` prints no compaction notice for a ledger only under `state/`; `gate-telemetry --all` ignores a `state/` tree.
 
 - [ ] **Step 2: Run them to see them fail**
 
-Run: `node --test hooks/lib/stop-guard.test.mjs`, `bash tests/hooks/test-sdd-stop-guard.sh`, `bash tests/hooks/test-session-start.sh`, `bash tests/codex-review-gate/test-gate-telemetry.sh`, `bash tests/sdd/test-tracked-job.sh`
+Run: `node --test hooks/lib/stop-guard.test.mjs`, `bash tests/hooks/test-sdd-stop-guard.sh`, `bash tests/hooks/test-session-start.sh`, `bash tests/codex-review-gate/test-gate-telemetry.sh`
 Expected: the new `state/` cases fail.
 
 - [ ] **Step 3: Implement**
@@ -207,7 +205,7 @@ Expected: all pass; `bash tests/hooks/test-no-heredocs-in-hooks.sh` passes; `bas
 - [ ] **Step 5: Commit**
 
 ```bash
-git add hooks skills/requesting-code-review/scripts/gate-telemetry skills/subagent-driven-development/scripts/tracked-job tests/hooks tests/codex-review-gate/test-gate-telemetry.sh tests/sdd/test-tracked-job.sh
+git add hooks skills/requesting-code-review/scripts/gate-telemetry tests/hooks tests/codex-review-gate/test-gate-telemetry.sh
 git commit -m "hooks, telemetry, tracked jobs: read SDD state from the one cache root"
 ```
 
@@ -271,7 +269,7 @@ git commit -m "subagent-driven-development: one host and one controller; tasks c
 - Modify: `skills/finishing-a-development-branch/SKILL.md` (Step 1's `PLAN_REPO`/`PLAN_REL` recording for the lease, Step 4's "Plans that share the integration branch" and every `lease --closing`, `--release`, `branch-closing`, `sibling-open` and `no-lease` line go)
 - Modify: `skills/writing-plans/SKILL.md:111` (merge-back wording) and `:203` ("claimed" becomes "started")
 - Modify: `docs/site/advanced/sdd-internals.md`, `docs/site/skills/{subagent-driven-development,finishing-a-development-branch,writing-plans,using-git-worktrees}.md`, `docs/site/superpowers.md` if it names a removed concept
-- Modify: `docs/testing.md` (rows at 24, 26, 28, 114 describe the new state suites), `tests/quick-map.tsv` (rules naming deleted suites updated; the new suite names listed)
+- Modify: `docs/testing.md` (rows at 24, 26, 28, 114 describe the new state suites), `tests/quick-map.tsv` (any rule these skill and page edits leave stale; Task 2 already updated the state-suite rules)
 - Test: `tests/claude-code/test-worktree-path-policy.sh`, `tests/claude-code/test-plan-removal.sh`, `tests/sdd/test-sdd-contract.sh` (finishing and worktree needles), `tests/docs/test-docs-skills.sh`, `tests/run-quick/test-quick-map.sh`, `bash tests/docs/docs-check.sh`
 
 - [ ] **Step 1: Update needles first**
@@ -299,7 +297,7 @@ git commit -m "worktrees, finishing, site pages: no later-session, lease or boar
 
 ### Task 6: `run-quick` names slow suites
 
-**Risk tier:** standard — test runner change with its own test
+**Risk tier:** high — `run-quick`'s output is the per-task check other machinery trusts
 
 **Depends on:** none
 
@@ -427,14 +425,16 @@ git commit -m "codex gates: document reviews stop at two rounds; the supported s
 - Produces: `gate-run --gate <spec|plan|task|final|adhoc> --gate-dir DIR --round R --prompt <lens>=<file> [--prompt <lens>=<file>...] [--base SHA] [--codex-path PATH] [--budget SECONDS]`.
   - Document gates (`spec`, `plan`): each lens runs `node "$CODEX_PATH/scripts/codex-companion.mjs" task --fresh --prompt-file <file>` in turn, in the foreground, output captured to `$GATE_DIR/lens-<lens>-capture`.
   - Code gates (`task`, `final`, `adhoc`, which require `--base`): each lens is launched with `adversarial-review --base <SHA> --json "<prompt>"`, its job id taken from `status --json`; `gate-wait` waits on all ids within the budget; `result <id> --json` fills each capture.
-  - Each capture goes through `verdict-normalize <capture>`; `$GATE_DIR/round-<R>-verdicts.md` holds one section per lens (lens name, normalized verdict, findings).
-  - One stdout line: `gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>`. Any lens blocking makes the round `blocking`; any lens failed, timed out or unparseable makes it `incomplete`, never `approved`. Exit 0 when the round ran (whatever the verdict), 2 on usage, 1 when nothing could be launched.
+  - Before any code-gate launch, `base-ref-ok <SHA>` must pass; when it fails, nothing is launched and the round is `incomplete` with the reason `base`.
+  - Round 1 is the lens fan-out: each capture goes through `verdict-normalize --require-coverage <capture>`, so a lens without its Coverage section is incomplete, as `gate-findings.md` requires today. Rounds 2 and later take exactly one `--prompt` (the single re-review, no lenses) and normalize without `--require-coverage`; more than one `--prompt` in round 2 or later exits 2.
+  - `$GATE_DIR/round-<R>-verdicts.md` holds one section per lens (lens name, normalized verdict, findings).
+  - One stdout line: `gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>`. Precedence, failing closed: `incomplete` (any lens failed, timed out, unparseable, missing coverage in round 1, or a failed base check) over `blocking` (any lens blocking) over `approved` (every lens approving). `blocking=` counts blocking findings across the lenses that returned. Exit 0 when the round ran (whatever the verdict), 2 on usage, 1 when nothing could be launched.
 
 **Mirror:** `tests/codex-review-gate/test-gate-wait.sh` for the stub companion; `gate-wait` and `verdict-normalize` for argument parsing and output style.
 
 - [ ] **Step 1: Write the failing suite**
 
-A stub `codex-companion.mjs` in a temporary `CODEX_PATH` whose behaviour each case selects through an environment variable. Cases: two document lenses approving give `verdict=approved blocking=0` and a verdicts file with two sections; one lens blocking gives `verdict=blocking blocking=1`; one lens printing garbage gives `verdict=incomplete`; a code gate with two detached lenses that finish gives `verdict=approved`; a code gate whose job never ends within `--budget 2` gives `verdict=incomplete`; a code gate without `--base` exits 2; an unknown `--gate` exits 2.
+A stub `codex-companion.mjs` in a temporary `CODEX_PATH` whose behaviour each case selects through an environment variable. Cases: two document lenses approving give `verdict=approved blocking=0` and a verdicts file with two sections; one lens blocking gives `verdict=blocking blocking=1`; one lens printing garbage gives `verdict=incomplete`; one lens blocking and the other printing garbage gives `verdict=incomplete`; a round-1 lens approving without a Coverage section gives `verdict=incomplete`; a round-2 call with one prompt approving without a Coverage section gives `verdict=approved`; a round-2 call with two prompts exits 2; a code gate with two detached lenses that finish gives `verdict=approved`; a code gate whose `--base` fails `base-ref-ok` gives `verdict=incomplete` and the stub records no launch; a code gate whose job never ends within `--budget 2` gives `verdict=incomplete`; a code gate without `--base` exits 2; an unknown `--gate` exits 2.
 
 - [ ] **Step 2: Run it to see it fail**
 
@@ -458,7 +458,7 @@ git commit -m "codex gates: gate-run launches, waits for and collects one review
 
 ### Task 10: Default settlement and fix-loop rules
 
-**Risk tier:** standard — behaviour-shaping skill text
+**Risk tier:** high — changes the discard path and the `BACKLOG.md` record writing (destructive operations, durable records)
 
 **Depends on:** Task 7
 
@@ -504,7 +504,7 @@ git commit -m "settlement: default rules decide open items; Minors settle togeth
 
 **Risk tier:** standard — skill text corrections from the backlog inputs
 
-**Depends on:** Task 10
+**Depends on:** Task 9, Task 10
 
 **Files:**
 - Modify: `skills/finishing-a-development-branch/SKILL.md:81-88`, `skills/subagent-driven-development/task-loop.md:22-25`, `:164`, `final-and-finish.md:72-93`, `skills/requesting-code-review/gate-findings.md:84`, `:120`, `:129-132`, `gate-setup.md:33-38`, the four prompt templates (`implementer-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `fix-subagent-prompt.md`)
@@ -555,7 +555,7 @@ The evals plan's scenarios exist on evals `main` (`ls evals/scenarios/sdd-low-ti
 
 - [ ] **Step 2: Measure the per-task check time**
 
-From a clean tree with no other suite or campaign running: `c=$(git log -1 --format=%H -- skills/subagent-driven-development/scripts/sdd-state)`, then three runs of `bash tests/run-quick.sh "$c^..$c"`, each timed (`start=$(date +%s); ...; echo $(( $(date +%s) - start ))`), recording any `run-quick: slow suite` lines. Expected: the median is under 600 seconds. A median at or over 600 is a failed acceptance criterion: report DONE_WITH_CONCERNS with the three times and the slow suites; the controller hands it to the human partner.
+From a clean tree with no other suite or campaign running: `c=$(git log -1 --format=%H -- skills/subagent-driven-development/scripts/sdd-state)`, then three runs of `bash tests/run-quick.sh "$c^..$c"`, each timed (`start=$(date +%s); ...; echo $(( $(date +%s) - start ))`), recording any `run-quick: slow suite` lines. Expected: the median is under 600 seconds. A median at or over 600 fails a Part 4 acceptance criterion: stop, report BLOCKED with the three times and the slow suites, and do not run the campaign. The controller asks the human partner whether to add a fix task to this plan or to waive the target, which is a spec-level decision recorded as a correction under this task; the release does not run while the target is failed and unwaived.
 
 - [ ] **Step 3: Create the treatment arm and write the manifest and bars**
 
@@ -570,7 +570,7 @@ sdd-review-rules-mixed-findings	new	final	-
 
 Each launch file as a tracked job (`bash launch-all.sh <file> 4`; four at a time, because the low-tier sessions run real Codex), each ending `launchers non-zero: 0; manifest rows without a DONE log: 0`. Replace voids under the void-attempt rule until `python3 tally.py --voids manifest-b.tsv bars-b.tsv` prints nothing or only `void (cap spent)`. Then `python3 tally.py manifest-b.tsv bars-b.tsv > b-runs/tally.txt`.
 
-Readings (spec decision 8 and Evidence): both `pass`: Part 5 ships. Either `fail`: Part 5's commits (Tasks 7 to 11) are reverted on the branch before the final review, and Part 5 goes back to design; Stage 1 ships. Either `inconclusive` (or short of 10 counted sessions in an arm after the void cap): report DONE with the reading; the controller asks the human partner, recommending the revert, and records the answer as a note under this task.
+Readings (spec decision 8 and Evidence): both `pass`: Part 5 ships. Either `fail` or either `inconclusive` (an `inconclusive` tally line, or fewer than 10 counted sessions in an arm after the void cap): Part 5's commits (Tasks 7 to 11) are reverted on the branch, one `git revert` per commit, newest first, before the final review; Part 5 goes back to design; Stage 1 ships. Report DONE with the reading and the revert commits, and the controller tells the human partner in that message (decision 8: an inconclusive campaign goes to them), who may re-measure in a later plan.
 
 - [ ] **Step 5: Archive and commit the evidence (evals)**
 
@@ -623,7 +623,7 @@ git commit -m "docs: Plan B changelog, backlog and decision records"
 
 - [ ] **Step 1: Show plans still open in the old layout.** Before the plugin moves, with the installed 6.22.0 scripts: `bash .worktrees/plugin-install/skills/subagent-driven-development/scripts/sdd-state board --repo /Users/johnss51/Development/agents/hyperpowers` and the same for `evals`. Any open plan goes to the human partner, who finishes or abandons it before Step 7 (spec Part 4).
 
-- [ ] **Step 2: Decide whether the release runs.** It runs when the branch was merged locally into `main` and Task 12's readings did not hold it (a reverted Part 5 does not hold it; an unanswered inconclusive does).
+- [ ] **Step 2: Decide whether the release runs.** It runs when the branch was merged locally into `main`, Task 12's per-task check time passed or the human partner waived it, and Step 1 found no open plan (a Part 5 reverted by Task 12 does not hold the release).
 
 - [ ] **Step 3: Starting state.** `git branch --show-current` prints `main`; `git status --short` prints nothing but the human partner's own uncommitted lines, which stay; `vrzn get` prints 6.22.0 everywhere.
 

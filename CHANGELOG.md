@@ -2,7 +2,7 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
-## Unreleased
+## 6.22.0 (2026-12-03)
 
 The backlog sweep after 6.21.0 and the second round that followed it: test and tooling fixes, an orphaned-broker sweep once per skill run, at the Codex preflight, a guard in `show diff`, and a communication rule for instructions a person carries out.
 

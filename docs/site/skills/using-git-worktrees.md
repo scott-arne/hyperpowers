@@ -30,8 +30,6 @@ The agent announces that it is using the skill to settle where the work happens,
 4. **Run project setup.** It detects the project type from files such as `package.json`, `Cargo.toml`, `requirements.txt`, `pyproject.toml`, or `go.mod` and runs the matching install or build.
 5. **Verify a clean baseline.** It runs the project's tests. If they fail, it reports the failures and asks whether to proceed or investigate. If they pass, it reports ready.
 
-A later session of an SDD plan that is already running does not start on a new branch. It gets a worktree detached at the integration branch's head, named with its session id, because the integration branch is checked out nowhere while sessions work: each claim creates a task branch, and the worktree detaches again after each merge-back. An existing worktree, a native tool's worktree, or work in place gets `git switch --detach` to the integration branch before the session's first claim, and a session that finds itself inside another session's worktree leaves it and creates its own.
-
 The final report names the workspace (or the branch, when no worktree was created), the mode, the passing test count, and the feature it is ready to implement. The mode line is always present, because the calling skill records it.
 
 If a native tool is denied or fails, or `git worktree add` is blocked by the sandbox, the agent does not fall back silently. It asks the three-way question again with only the first two options, and reports the answer as the mode. It never reports `worktree` unless a worktree exists.

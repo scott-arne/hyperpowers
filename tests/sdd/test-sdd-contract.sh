@@ -531,56 +531,38 @@ assert_contains "$FIN" "A passed \`new-branch\` or \`worktree\` changes nothing 
 assert_contains "$FIN" "Skip this step when mode \`current-branch\` was passed and \`\$CURRENT_BRANCH\` is \`\$DEFAULT_BRANCH\`" "only the default-branch case skips the base step"
 assert_contains "$FIN" "ask your human partner which is the default before choosing a row" "a main-and-master tie asks"
 assert_contains "$FIN" "git push <remote> <branch>:<branch>" "the push names one remote and one refspec"
-# finishing-a-development-branch — plans that share a spec (parallel development, 2026-10-27)
-assert_contains "$FIN" "merge withheld: plan <ws> is still open on this branch" "finishing withholds the merge while a sibling plan is open"
-assert_contains "$FIN" "The withheld-merge line replaces option 1 only in a menu that offers a merge" "the withheld-merge line replaces option 1 only where a merge is offered"
-assert_contains "$FIN" "The two-option menus (mode \`current-branch\` on the default branch, and a detached HEAD) have no merge option and are shown unchanged" "the two-option menus show unchanged while a sibling plan is open"
-assert_not_contains "$FIN" "withheld: present the three-option menu" "no line presents the three-option menu for every mode"
-assert_contains "$FIN" "sdd-state lease <plan> --closing --session <sid>" "finishing marks the branch closing before the merge"
-assert_contains "$FIN" "sdd-state lease <plan> --release --session <sid>" "finishing releases the lease last"
-assert_contains "$FIN" "PLAN_REPO=\$(git -C \"\$dir\" worktree list --porcelain | sed -n '1s/^worktree //p')" "finishing records the plan repository's main checkout before the plan is removed"
-assert_contains "$FIN" 'PLAN_REL=$(git -C "$dir" rev-parse --show-prefix)$rest' "finishing records the plan's repository-relative path before the plan is removed"
-assert_contains "$FIN" '`<plan>` in the lease commands below is `"$PLAN_REPO/$PLAN_REL"`' "finishing names the lease's plan path once beside the capture"
-assert_contains "$FIN" 'board --repo "$PLAN_REPO"' "finishing reads the board from the plan repository"
-assert_contains "$FIN" "any other status, \`status=no-lease\` among them, stops Option 1 before the merge" "a closing that answers no-lease stops Option 1"
-assert_contains "$FIN" "Under SDD, a failed merge or failing tests leave the lease marked closing (\`closing=1\`)" "Option 1 names the lease state its failure paths leave"
+# finishing-a-development-branch — one host, one controller (audit Plan B):
+# no board, lease, closing mark or sibling-plan check survives.
+for needle in "Plans that share the integration branch" "merge withheld" "board --repo" "--closing" \
+  "--release" "branch-closing" "sibling-open" "no-lease" "closing=1" "PLAN_REPO" "PLAN_REL" \
+  "integration branch" "sdd-state" "Under SDD the discard takes Option 1's check"; do
+  assert_not_contains "$FIN" "$needle" "finishing names no removed $needle"
+done
+assert_contains "$FIN" "5. **If tests pass** and the branch has a plan, remove the plan: when the plan file is still in the tree" "finishing removes the plan with no lease bookkeeping first"
+assert_contains "$FIN" "Once the merged result is green: clean up the worktree (Step 6), then delete the branch:" "Option 1 cleans up and deletes the branch with no lease release"
+assert_contains "$FIN" "Then clean up the worktree (Step 6) and force-delete the branch:" "the discard cleans up and force-deletes with no lease release"
+# A pushed or kept branch stays checked out where your human partner works
+# on it, and no option detaches a worktree for a lease that no longer exists.
+assert_not_contains "$FIN" "switch --detach" "no finishing option detaches the session's worktree"
 assert_contains "$FIN" "If your human partner decides against the merge instead, put the base branch back first, from the main checkout." "Option 1's cancel route puts the base branch back first"
 assert_not_contains "$FIN" "decides against the merge instead, release the lease" "Option 1's cancel route does not release the lease alone"
-# The final gate's third round: a cancelled merge restores the base before the lease reopens the branch.
+# The final gate's third round: a cancelled merge restores the base first.
 assert_contains "$FIN" "git pull git rev-parse HEAD # the base tip before the merge; on the first run, keep the sha it prints git merge <feature-branch>" "Option 1 records the base tip between the pull and the merge, from the first run"
 assert_contains "$FIN" "A merge stopped on conflicts is still in progress: run \`git merge --abort\`." "the cancel route aborts an in-progress merge"
 assert_contains "$FIN" "ask your human partner \"Reset <base-branch> to <sha>, its tip before the merge?" "the cancel route asks before resetting, naming the recorded sha"
 assert_contains "$FIN" "Run \`git reset --hard <sha>\` only on their explicit yes; without one, leave the base as it is and report" "the cancel route resets a completed merge only on an explicit yes"
-assert_before "$FIN" "run \`git merge --abort\`" "Only then, under SDD, release the lease with the release line this option ends with" "the cancel route aborts the merge before it releases the lease"
 # The follow-on review of that round: a retry keeps the first run's sha, and the cancel route works on the base branch, not whatever HEAD is.
 assert_contains "$FIN" "Once the cause is fixed, run the block above again, but keep the sha its first run printed: after a completed merge, a rerun prints the merged tip." "a retry keeps the base tip its first run printed"
 assert_contains "$FIN" "Below, \`<sha>\` is the one the block's first run printed." "the cancel route restores the first run's sha"
 assert_not_contains "$FIN" "(\`<sha>\` is the one the block printed)" "the cancel route's sha is not whichever run printed last"
 assert_contains "$FIN" "If \`git branch --show-current\` does not print \`<base-branch>\`, run \`git switch <base-branch>\`; if that fails, stop and report." "the cancel route gets onto the base branch first, or stops"
 assert_contains "$FIN" "Next, if \`git rev-parse refs/heads/<base-branch>\` does not print \`<sha>\`, ask your human partner" "the cancel route asks to reset whenever the base is not at the first run's sha"
-assert_contains "$FIN" "Then confirm the checkout is settled (\`git branch --show-current\` prints \`<base-branch>\`, \`git rev-parse refs/heads/<base-branch>\` prints \`<sha>\`, and \`git status\` shows no merge in progress and a clean tree)" "the cancel route verifies the base branch itself before the release"
+assert_contains "$FIN" "Then confirm the checkout is settled (\`git branch --show-current\` prints \`<base-branch>\`, \`git rev-parse refs/heads/<base-branch>\` prints \`<sha>\`, and \`git status\` shows no merge in progress and a clean tree)" "the cancel route verifies the base branch itself"
 assert_not_contains "$FIN" "git rev-parse <base-branch>" "the cancel route never compares the bare base name, which a same-named tag would shadow"
 assert_not_contains "$FIN" "\`git rev-parse HEAD\` prints the recorded sha" "the settled check does not read HEAD"
 assert_before "$FIN" "If \`git branch --show-current\` does not print \`<base-branch>\`" "run \`git merge --abort\`" "the cancel route checks the base branch before it aborts a merge"
 assert_before "$FIN" "If \`git branch --show-current\` does not print \`<base-branch>\`" "git reset --hard" "the cancel route checks the base branch before it resets"
-assert_before "$FIN" "Run \`git reset --hard <sha>\` only on their explicit yes" "Only then, under SDD, release the lease with the release line this option ends with" "the cancel route restores the base before it releases the lease"
-assert_before "$FIN" "Then confirm the checkout is settled" "Only then, under SDD, release the lease with the release line this option ends with" "the cancel route verifies the checkout before it releases the lease"
-assert_contains "$FIN" "Under SDD the discard takes Option 1's check before anything is deleted." "the discard checks the branch's other plans"
-assert_contains "$FIN" "any other status, \`status=sibling-open\` and \`status=no-lease\` among them, stops the discard before anything is deleted" "a discard whose closing is refused deletes nothing"
-assert_before "$FIN" "Under SDD the discard takes Option 1's check before anything is deleted." "git branch -D <feature-branch>" "the discard's check comes before the force-delete"
-# The finishing skill runs from the repository root, so a path to another
-# skill's script is spelled from this skill's directory, as its own are.
-assert_contains "$FIN" "bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state board --repo \"\$PLAN_REPO\"" "finishing spells the board's script path from its own directory"
-assert_contains "$FIN" "bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state lease <plan> --closing --session <sid>" "finishing spells the lease's script path from its own directory"
-assert_not_contains "$FIN" "bash ../subagent-driven-development/scripts/sdd-state" "finishing has no sdd-state call relative to the working directory"
-if [ -x "$REPO_ROOT/skills/finishing-a-development-branch/../subagent-driven-development/scripts/sdd-state" ]; then pass "the sdd-state path the finishing skill names exists and is executable"; else fail "the sdd-state path the finishing skill names exists and is executable"; fi
-# The default-branch push of mode current-branch bypasses the standard
-# options, so its section carries their detach and release itself.
-fin_scratch="$(mktemp -d)"
-sed -n '/^### Mode current-branch on the default branch$/,/^### Option 1: Merge Locally$/p' "$FIN" > "$fin_scratch/default-branch-mode.md"
-assert_contains "$fin_scratch/default-branch-mode.md" "sdd-state lease <plan> --release --session <sid>" "the default-branch push releases the lease"
-assert_contains "$fin_scratch/default-branch-mode.md" "switch --detach" "the default-branch push detaches the integration branch"
-rm -rf "$fin_scratch"
+assert_before "$FIN" "Then confirm the checkout is settled" "Once the merged result is green" "the cancel route is settled before the green-merge cleanup"
 # Turn liveness (spec 2026-10-19): a status message never ends a turn mid-plan,
 # long work is tracked, and Claude Code waits in the foreground.
 assert_contains "$SDD" "While the plan has tasks left, a turn ends in exactly three cases" \
@@ -684,22 +666,21 @@ assert_not_contains_sdd '<out>.exit' "the hand-written exit-file protocol is gon
 assert_contains "$SDD_RATIONALIZATIONS" 'The hook blocked me, so I'"'"'ll ask a question to get out' "rationalization row for gaming the guard"
 
 assert_contains "$WPLANS" "**Depends on:** none" "writing-plans template carries the Depends on line"
-assert_contains "$WPLANS" "names the tasks whose completion lines must exist before this task may be claimed" "writing-plans defines the Depends on line"
+assert_contains "$WPLANS" "names the tasks whose completion lines must exist before this task may be started" "writing-plans defines the Depends on line"
+assert_not_contains "$WPLANS" "may be claimed" "writing-plans names no claim"
+assert_not_contains "$WPLANS" "merge-back" "writing-plans names no merge-back"
+assert_contains "$WPLANS" "two independent tasks that share only those files are not a conflict, because every task commits on the one feature branch, each after the one before." "writing-plans says why merge-expected files are no conflict"
 assert_contains "$WPLANS" "**Merge-expected files:**" "writing-plans names merge-expected files in Global Constraints"
 assert_contains "$WPLANS" "a task without a Depends on line" "writing-plans placeholder scan covers the Depends on line"
-WT="$REPO_ROOT/skills/using-git-worktrees/SKILL.md"
-assert_contains "$WT" "git worktree add --detach" "using-git-worktrees starts a later SDD session's worktree detached"
-assert_contains "$WT" "the claim creates the task branch and the controller checks it out" "using-git-worktrees defers the task branch to the claim"
-
-assert_contains "$WT" 'git switch --detach "<integration branch>"' "using-git-worktrees detaches an existing, native or in-place session at the integration head"
-assert_contains "$WT" "a later session of a running SDD plan then detaches it; see Detaching a later session (every path)" "using-git-worktrees points Step 0 and Step 1a at the detach paragraph"
-assert_contains "$WT" "Skip to Step 2 (Project Setup), after the detach in Detaching a later session (every path)" "using-git-worktrees Step 0 skip keeps the detach"
-assert_contains "$WT" "use it and skip to Step 2, after the detach in Detaching a later session (every path)" "using-git-worktrees Step 1a skip keeps the detach"
 assert_contains "$WPLANS" '- **Merge-expected files:** `CHANGELOG.md`, `docs/testing.md`' "writing-plans gives the one-line Merge-expected form the parser reads"
-assert_contains "$WT" 'path="$LOCATION/<integration branch>-<session id>"' "using-git-worktrees gives a later session a worktree path of its own"
-assert_contains "$WT" "the later session compares \`git rev-parse --show-toplevel\` with the \`at <toplevel>\` of every other session's newest session line in the plan's ledger" "using-git-worktrees checks whose worktree a later session is in"
-assert_contains "$WT" "it must not detach, switch or claim there. It leaves that worktree" "using-git-worktrees keeps a later session out of another session's worktree"
-assert_contains "$WT" "creates its own, with a name that carries its session id" "using-git-worktrees names the later session's own worktree after its session id"
+WT="$REPO_ROOT/skills/using-git-worktrees/SKILL.md"
+# One host, one controller (audit Plan B): no later-session worktree, detach or claim survives.
+for needle in "Detaching a later session" "later session" "git worktree add --detach" "integration branch" \
+  "the claim creates the task branch" "merge-back" "<session id>"; do
+  assert_not_contains "$WT" "$needle" "using-git-worktrees names no removed $needle"
+done
+assert_contains "$WT" "You are already in a linked worktree. Skip to Step 2 (Project Setup). Do NOT create another worktree." "using-git-worktrees Step 0 skips straight to Step 2"
+assert_contains "$WT" "If you do, use it and skip to Step 2. If the tool is denied or fails" "using-git-worktrees Step 1a skips straight to Step 2"
 assert_contains "$SDD_SETUP" "Read before you settle: run \`scripts/sdd-dir PLAN_FILE\` and read the ledger it opens" "Setup reads the ledger before it settles the worktree"
 assert_contains "$SDD_SETUP" "work where the earlier session worked: the newest session line's \`on <branch> at <toplevel>\` names the feature branch and its checkout" "a resumed plan continues in the earlier session's checkout"
 assert_not_contains_sdd "Settle where the work happens first" "Setup no longer settles the worktree before it reads the plan line"

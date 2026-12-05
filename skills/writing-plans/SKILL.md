@@ -108,9 +108,9 @@ include this section.]
 
 Name here, under **Merge-expected files:**, the files every task touches by
 nature (a changelog, a test index), each in backticks: two independent tasks
-that share only those files are not a conflict, and their merge-back
-conflicts are resolved by hand like any other. Put the paths on the label's
-own line, as ``- **Merge-expected files:** `CHANGELOG.md`, `docs/testing.md` ``;
+that share only those files are not a conflict, because every task commits
+on the one feature branch, each after the one before. Put the paths on the
+label's own line, as ``- **Merge-expected files:** `CHANGELOG.md`, `docs/testing.md` ``;
 the dependency check reads the backticked paths on that line only.
 
 ## Grounding
@@ -200,7 +200,7 @@ git commit -m "feat: add specific feature"
 ````
 
 The `**Depends on:**` line names the tasks whose completion lines must exist
-before this task may be claimed: `none`, or `Task 1, Task 3`. It says
+before this task may be started: `none`, or `Task 1, Task 3`. It says
 nothing about files; the pre-flight scan checks declared independence
 against file and interface overlap separately. Every task carries the line;
 a plan with no such line on any task is read as serial, each task after

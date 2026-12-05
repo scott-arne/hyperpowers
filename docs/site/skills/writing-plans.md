@@ -28,7 +28,7 @@ It writes for an implementer who has zero context for your codebase and, in the 
 
 Every plan starts with a header: a pointer to the spec, the goal, the architecture, the tech stack, a Global Constraints section holding the spec's project-wide requirements with exact values, and a Grounding section. Tasks are sized so that each carries its own test cycle and is worth a fresh reviewer's attention. Steps inside a task are single actions of two to five minutes: write the failing test, run it, write the minimal code, run it again, commit.
 
-Each task also declares a `**Depends on:**` line naming the tasks whose completion lines must exist before it may be claimed, `none` when there are none. The line says nothing about files, and the pre-flight scan checks declared independence against file and interface overlap separately. A plan with no such line on any task is read as serial. The Global Constraints section can name merge-expected files, such as a changelog every task touches, so two tasks that share only those are not counted as a conflict. A task without the line is a placeholder failure in the self-review.
+Each task also declares a `**Depends on:**` line naming the tasks whose completion lines must exist before it may be started, `none` when there are none. The line says nothing about files, and the pre-flight scan checks declared independence against file and interface overlap separately. A plan with no such line on any task is read as serial. The Global Constraints section can name merge-expected files, such as a changelog every task touches, so two tasks that share only those are not counted as a conflict. A task without the line is a placeholder failure in the self-review.
 
 A spec with several parts or subsystems becomes one plan in stages, not one plan per part: a `## Stage N: <name>` heading per part, in build order, with tasks numbered across the whole plan (Stage 2's first task follows Stage 1's last) and `**Depends on:**` lines that may cross stages. Each stage ends with working, testable software and its own verification task, and {doc}`subagent-driven-development` runs the stages start to finish without a stop between them. Separate plans are for when you ask for them or want stages run in parallel sessions.
 
@@ -74,7 +74,7 @@ An implementer who lacks context fills the gaps with guesses. A plan with exact 
 
 - Each task is self-contained, so a fresh subagent can implement it from its own text.
 - A large spec runs as one plan in stages, so the work does not stop between parts, and a checkpoint lets a later stage's design use what the earlier stages built.
-- The dependency lines let several sessions work independent tasks of one plan at the same time.
+- The dependency lines tell {doc}`subagent-driven-development` which tasks are ready to start, and a plan without them runs serially.
 - Citations to real code keep implementers from imitating patterns that are not in the repository.
 - Risk tiers let mechanical tasks skip the per-task Codex review while risky ones keep it.
 - The no-placeholder rule and the self-review catch gaps before execution starts, when they are cheapest to fix.

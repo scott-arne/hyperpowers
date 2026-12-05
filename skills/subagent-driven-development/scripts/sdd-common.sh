@@ -351,6 +351,17 @@ hp_ws_name_of_rel() {
 }
 
 # --- plan graph -------------------------------------------------------------
+# The awk rules that skip fenced blocks, shared by every reader of plan text
+# so a heading or field line is hidden by exactly the same blocks wherever it
+# is read. A fence closes only on a run of its own character at least as long
+# as the opening one, as CommonMark reads it: a shorter run or the other
+# character inside a block is content, and toggling on every fence line would
+# invert the state for the rest of the plan. Splice it into an awk program
+# before the rules that read lines; it uses the variables fence and run.
+HP_AWK_FENCE='
+    /^(```|~~~)/ { match($0, /^(`+|~+)/); run = substr($0, 1, RLENGTH); if (fence == "") fence = run; else if (substr(run, 1, 1) == substr(fence, 1, 1) && RLENGTH >= length(fence)) fence = ""; next }
+    fence != "" { next }
+'
 # <plan text file> -> one "task=N depends=<list|none>" line per "### Task N:"
 # heading, in heading order. The "**Depends on:**" line under a heading
 # names the tasks whose completion lines must exist before the task may be
@@ -376,9 +387,7 @@ hp_plan_graph() {
   # lines only after every check passes, so stdout is empty on error,
   # and a second copy of the grammar could drift from the validator
   # and emit a graph it never checked.
-  out=$(awk -v meta="$meta" '
-    /^(```|~~~)/ { match($0, /^(`+|~+)/); run = substr($0, 1, RLENGTH); if (fence == "") fence = run; else if (substr(run, 1, 1) == substr(fence, 1, 1) && RLENGTH >= length(fence)) fence = ""; next }
-    fence != "" { next }
+  out=$(awk -v meta="$meta" "$HP_AWK_FENCE"'
     # A heading that names a numbered stage must be "## Stage N: <name>"; a
     # stage heading resets the current task, so a line between it and the
     # next task heading belongs to no task. The stage number is "sn", not
@@ -490,9 +499,7 @@ $(sed -n 's/^accept=//p' "$rec")"
       for (i = 1; i <= k; i++) for (j = 1; j <= k; j++) if (direct[order[i], order[j]]) after[order[i], order[j]] = 1
       for (x = 1; x <= k; x++) for (i = 1; i <= k; i++) for (j = 1; j <= k; j++) if (after[order[i], order[x]] && after[order[x], order[j]]) after[order[i], order[j]] = 1
       n = split(accepted, acc, "\n"); for (i = 1; i <= n; i++) if (acc[i] != "") ok[acc[i]] = 1
-    }
-    /^(```|~~~)/ { match($0, /^(`+|~+)/); run = substr($0, 1, RLENGTH); if (fence == "") fence = run; else if (substr(run, 1, 1) == substr(fence, 1, 1) && RLENGTH >= length(fence)) fence = ""; next }
-    fence != "" { next }
+    }'"$HP_AWK_FENCE"'
     /^## Global Constraints/ { gc = 1; next }
     /^## / { gc = 0 }
     gc && /Merge-expected files:/ { s = $0; while (match(s, /`[^`]+`/)) { me[substr(s, RSTART + 1, RLENGTH - 2)] = 1; s = substr(s, RSTART + RLENGTH) } }

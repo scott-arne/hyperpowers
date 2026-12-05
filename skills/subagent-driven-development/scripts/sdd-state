@@ -1304,9 +1304,7 @@ cmd_handback() {
 # line, the first word after the colon; none when the line is absent or that
 # word is none of the three.
 task_tier() {
-  awk -v n="$2" '
-    /^(```|~~~)/ { fence = !fence; next }
-    fence { next }
+  awk -v n="$2" "$HP_AWK_FENCE"'
     /^##?#?[ \t]/ { cur = index($0, "### Task " n ":") == 1; next }
     cur && !found && /^\*\*Risk tier:\*\*/ { v = $0; sub(/^\*\*Risk tier:\*\*[ \t]*/, "", v); split(v, w, /[ \t]+/); t = w[1]; found = 1 }
     END { if (t == "low" || t == "standard" || t == "high") print t; else print "none" }' "$1"
@@ -1468,6 +1466,9 @@ cmd_status() {
     map_set DEP "$t" "${line#*depends=}" || { echo "status=invalid plan=${blob:0:7}"; return 2; }
     if recs_done "$recs" "$t"; then map_set DONE "$t" 1; done_l="${done_l:+$done_l,}$t"; ndone=$((ndone + 1)); fi
   done <<< "$graph"
+  # A plan with no task headings is one whose headings were not read, never a
+  # finished one: final=ready would send the controller to the final review.
+  if [ "$total" -eq 0 ]; then echo "sdd-state: the plan has no task headings (### Task N:)" >&2; echo "status=invalid plan=${blob:0:7}"; return 2; fi
   # Started tasks lead next, then the frontier, each in plan order.
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -3426,9 +3427,7 @@ cmd_merge_back() {
 # hp_plan_graph reads headings, for the merge commit's subject. Reads n from
 # cmd_merge_back.
 merge_back_title() {
-  awk -v h="### Task $n:" '
-    /^(```|~~~)/ { match($0, /^(`+|~+)/); run = substr($0, 1, RLENGTH); if (fence == "") fence = run; else if (substr(run, 1, 1) == substr(fence, 1, 1) && RLENGTH >= length(fence)) fence = ""; next }
-    fence != "" { next }
+  awk -v h="### Task $n:" "$HP_AWK_FENCE"'
     index($0, h) == 1 { t = substr($0, length(h) + 1); sub(/^[ \t]+/, "", t); sub(/[ \t\r]+$/, "", t); print t; exit }' "$1"
 }
 # <repo> <full ref> -> the first worktree of the repository with the ref

@@ -65,9 +65,11 @@ n=$(lines "$L")
 out=$(run_state "$r" start docs/plan.md 1 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=already-done task=1" ] && [ "$(lines "$L")" = "$n" ]; then pass "start reports a done task and appends nothing"; else fail "already done (rc=$rc: $out)"; fi
 
-# 12. A session id with a space is refused.
-run_state "$r" start docs/plan.md 1 --session 'a b' >/dev/null 2>&1; rc=$?
-if [ "$rc" -eq 2 ]; then pass "start refuses a session id with a space"; else fail "session id (rc=$rc)"; fi
+# 12. A session id with a space is refused, by the session check rather than
+# by usage (an unknown subcommand exits 2 too), and nothing is appended.
+cp "$L" "$TEST_ROOT/sd-before"
+err=$(run_state "$r" start docs/plan.md 1 --session 'a b' 2>&1 >/dev/null); rc=$?
+if [ "$rc" -eq 2 ] && [ "${err#*--session must be a single token}" != "$err" ] && cmp -s "$L" "$TEST_ROOT/sd-before"; then pass "start refuses a session id with a space"; else fail "session id (rc=$rc: $err)"; fi
 
 # 10. status: done, started, next, final and each started task's newest record.
 fixture st "$CHAIN"; r=$FX; ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); L="$ws/progress.md"
@@ -114,5 +116,21 @@ else fail "split done/status/next ($r1 $o1 | $r2 $o2 | $r3 $o3)"; fi
 cp "$L" "$TEST_ROOT/sp-before"
 out=$(run_state "$C" start "$P/docs/plan.md" 2 --code-repo "$T" 2>/dev/null); rc=$?
 if [ "$rc" -eq 9 ] && [ "$out" = "status=wrong-repo expected=$c7" ] && cmp -s "$L" "$TEST_ROOT/sp-before"; then pass "start refuses a third repository and leaves the ledger as it was"; else fail "split wrong-repo (rc=$rc: $out)"; fi
+
+# 14. status refuses a plan with no task headings: a plan whose headings were
+# not read is never a finished one.
+fixture nt '# P\n\n**Spec:** docs/spec.md\n\n## Phase 1: do it\n\nSome text.\n'; r=$FX
+ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); b7=$(git -C "$r" rev-parse HEAD:docs/plan.md | cut -c1-7)
+out=$(run_state "$r" status docs/plan.md 2>"$TEST_ROOT/nt-err"); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=invalid plan=$b7" ] && grep -q 'no task headings' "$TEST_ROOT/nt-err"; then pass "status refuses a plan with no task headings"; else fail "no task headings (rc=$rc: $out | $(cat "$TEST_ROOT/nt-err"))"; fi
+
+# 15. The tier is read outside fenced blocks by the plan parser's rule: a
+# fence closes only on a run of its own character at least as long, so a
+# shorter run or the other character inside a block leaves it open.
+fixture f4 '# P\n\n**Spec:** docs/spec.md\n\n````\n```\n````\n\n### Task 1: A\n\n**Risk tier:** high\n\n**Depends on:** none\n'; r=$FX
+ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); a=$(run_state "$r" start docs/plan.md 1 2>/dev/null; grep -c 'tier=high' "$ws/progress.md")
+fixture ft '# P\n\n**Spec:** docs/spec.md\n\n```\n~~~\n```\n\n### Task 1: A\n\n**Risk tier:** high\n\n**Depends on:** none\n'; r=$FX
+ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); b=$(run_state "$r" start docs/plan.md 1 2>/dev/null; grep -c 'tier=high' "$ws/progress.md")
+if [ "${a##*$'\n'}" = 1 ] && [ "${b##*$'\n'}" = 1 ]; then pass "a fence holding a shorter run or the other character hides no tier"; else fail "fenced tier ($a | $b)"; fi
 
 state_suite_status

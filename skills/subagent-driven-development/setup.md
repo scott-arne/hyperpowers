@@ -30,13 +30,13 @@ uses that path. The workspace stays the same, because `sdd-dir` keys it by
 repository and relative path. The plan's branch can change: `sdd-state`
 takes it from the path it is handed, so an absolute path into the checkout
 you started from reads that checkout's branch (often main), and the plan
-commits land there. Before you rebind, compare the plan file you were handed
+commits land there. At first setup (no ledger, or no session line for this plan yet), before you rebind, compare the plan file you were handed
 with the copy at that path in the working checkout (`cmp <handed path> <working path>`).
 When the working copy is missing (the plan was never committed where it was
 written) or differs (the handed file has edits the working branch lacks),
 copy the handed file over it, tell your human partner the plan had changes
 that were not on the working branch, and commit it on the feature branch
-before the first `start`. A plan kept in another repository than the code keeps its path
+before the first `start`. When you resume an existing ledger, the recorded working checkout and its branch are authoritative: rebind PLAN_FILE to the plan in that checkout and never overwrite it from the handed path; if the handed copy differs, tell your human partner and do not copy. A plan kept in another repository than the code keeps its path
 in that repository (the `--code-repo` item below).
 
 Track progress in a ledger file, not only in todos: in real sessions,

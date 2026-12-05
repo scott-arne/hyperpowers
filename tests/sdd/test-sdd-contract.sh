@@ -487,6 +487,8 @@ assert_contains "$SDD_SETUP" "Every later command uses that path." "every later 
 assert_contains "$SDD_SETUP" "because \`sdd-dir\` keys it by repository and relative path" "the re-resolved path keeps the workspace"
 assert_contains "$SDD_SETUP" "compare the plan file you were handed with the copy at that path in the working checkout (\`cmp <handed path> <working path>\`)" "setup compares the handed plan with the working checkout's copy"
 assert_contains "$SDD_SETUP" "copy the handed file over it, tell your human partner the plan had changes that were not on the working branch, and commit it on the feature branch before the first \`start\`" "a missing or different working copy is replaced and committed before the first start"
+assert_contains "$SDD_SETUP" "At first setup (no ledger, or no session line for this plan yet), before you rebind, compare" "the handed-plan copy applies only at first setup"
+assert_contains "$SDD_SETUP" "the recorded working checkout and its branch are authoritative: rebind PLAN_FILE to the plan in that checkout and never overwrite it from the handed path" "a resume never overwrites the working plan from the handed path"
 assert_before "$SDD_SETUP" "Then settle where the work happens" "re-resolve PLAN_FILE" "the plan path is re-resolved after the worktree is settled"
 assert_before "$SDD_SETUP" "re-resolve PLAN_FILE" "commit the plan on the feature branch before the first \`start\`" "the plan path is re-resolved before the plan is committed"
 assert_contains "$SDD_TASK_LOOP" "Run \`start\` for every task in the batch before dispatch" "a batch starts every task before dispatch"

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -20,8 +20,8 @@ function makeRepo(root) {
   return repo;
 }
 function env() { const root = mkdtempSync(join(tmpdir(), 'sg-')); return { root, cache: join(root, 'cache'), repo: makeRepo(root) }; }
-function workspaceFor(e, name = 'plan-abcdef12', backend = 'state', key = guard.cloneKey(e.repo)) {
-  const ws = join(e.cache, 'hyperpowers', backend, key, 'plans', name);
+function workspaceFor(e, name = 'plan-abcdef12', root = 'sdd', key = guard.cloneKey(e.repo)) {
+  const ws = join(e.cache, 'hyperpowers', root, key, 'plans', name);
   mkdirSync(ws, { recursive: true });
   return ws;
 }
@@ -79,8 +79,8 @@ test('discover: with more than 64 receipts the newest 64 are read and an older m
   for (let i = 0; i < 64; i++) receipt(e, `p${i}-bbbbbbbb-20261023T0000${String(i).padStart(2, '0')}Z`, 'other');
   assert.equal(guard.discover({ sessionId: SID, cwd: e.repo, cacheRoot: e.cache }).kind, 'none');
 });
-test('discover: the plain cache is searched too, and a cwd outside any repository searches every key', () => {
-  const e = env(); const ws = workspaceFor(e, 'plan-abcdef12', 'sdd'); ledger(ws, e);
+test('discover: a cwd outside any repository searches every key', () => {
+  const e = env(); const ws = workspaceFor(e); ledger(ws, e);
   assert.equal(guard.discover({ sessionId: SID, cwd: e.repo, cacheRoot: e.cache }).workspace, ws);
   assert.equal(guard.discover({ sessionId: SID, cwd: tmpdir(), cacheRoot: e.cache }).workspace, ws);
 });
@@ -269,9 +269,9 @@ test('recordDecision: a symlink planted at either log is not written through', (
   assert.equal(r.loggedAs, 'authoritative'); assert.equal(readFileSync(prey, 'utf8'), 'untouched\n');
   assert.equal(readLines(wl).length, 1); assert.equal(existsSync(marker), true);
 });
-test('discover: a removal tomb and an import staging are not candidate workspaces', () => {
-  const e = env(); const plans = join(e.cache, 'hyperpowers', 'state', guard.cloneKey(e.repo), 'plans');
-  for (const name of ['.removing-plan-abcdef12-4321', 'plan-abcdef12.import-4321', 'plan-abcdef12.importing-4321']) {
+test('discover: a removal tomb and the files set aside beside it are not candidate workspaces', () => {
+  const e = env(); const plans = join(e.cache, 'hyperpowers', 'sdd', guard.cloneKey(e.repo), 'plans');
+  for (const name of ['.removing-plan-abcdef12-4321', 'plan-abcdef12.reappeared-4321']) {
     mkdirSync(join(plans, name), { recursive: true }); ledger(join(plans, name), e);
   }
   assert.equal(guard.discover({ sessionId: SID, cwd: e.repo, cacheRoot: e.cache }).kind, 'none');
@@ -279,22 +279,30 @@ test('discover: a removal tomb and an import staging are not candidate workspace
   const d = guard.discover({ sessionId: SID, cwd: e.repo, cacheRoot: e.cache });
   assert.equal(d.kind, 'ledger'); assert.equal(d.workspace, ws);
 });
-test('discover: a plain-cache workspace imported into the state cache is one ledger, not two', () => {
+test('discover: a ledger left under the retired state root is not discovered', () => {
+  const e = env(); ledger(workspaceFor(e, 'plan-abcdef12', 'state'), e);
+  for (const cwd of [e.repo, tmpdir()]) assert.deepEqual(guard.discover({ sessionId: SID, cwd, cacheRoot: e.cache }), { kind: 'none' });
+  const ws = workspaceFor(e, 'plan-12345678'); ledger(ws, e);
+  for (const cwd of [e.repo, tmpdir()]) {
+    const d = guard.discover({ sessionId: SID, cwd, cacheRoot: e.cache });
+    assert.equal(d.kind, 'ledger'); assert.equal(d.workspace, ws);
+  }
+});
+test('discover: a cross-repository pointer and the workspace it names are one ledger, not two', () => {
   const e = env(); const ws = workspaceFor(e); ledger(ws, e);
-  const plain = join(e.cache, 'hyperpowers', 'sdd', guard.cloneKey(e.repo), 'plans');
-  mkdirSync(plain, { recursive: true }); symlinkSync(ws, join(plain, 'plan-abcdef12'));
-  const d = guard.discover({ sessionId: SID, cwd: e.repo, cacheRoot: e.cache });
-  assert.equal(d.kind, 'ledger'); assert.equal(d.workspace, ws);
+  const other = join(e.cache, 'hyperpowers', 'sdd', 'f'.repeat(40), 'plans');
+  mkdirSync(other, { recursive: true }); symlinkSync(ws, join(other, 'plan-abcdef12+12345678'));
+  const d = guard.discover({ sessionId: SID, cwd: tmpdir(), cacheRoot: e.cache });
+  assert.equal(d.kind, 'ledger'); assert.equal(realpathSync(d.ledger), realpathSync(join(ws, 'progress.md')));
 });
 test('discover: plain files beside the keys and the workspaces are not candidates', () => {
   const e = env(); const ws = workspaceFor(e); ledger(ws, e);
   const key = guard.cloneKey(e.repo);
-  const state = join(e.cache, 'hyperpowers', 'state');
-  writeFileSync(join(state, `${key}.backend`), 'x');
-  writeFileSync(join(state, `${key}.fetched`), 'x');
-  mkdirSync(join(e.cache, 'hyperpowers', 'sdd'), { recursive: true });
-  writeFileSync(join(e.cache, 'hyperpowers', 'sdd', 'stray.py'), 'x');
-  writeFileSync(join(state, key, 'plans', 'notes.txt'), 'x');
+  const sdd = join(e.cache, 'hyperpowers', 'sdd');
+  mkdirSync(join(sdd, `${key}.lock`)); writeFileSync(join(sdd, `${key}.lock`, 'owner'), 'x');
+  writeFileSync(join(sdd, `${key}.lock-history`), 'x');
+  writeFileSync(join(sdd, 'stray.py'), 'x');
+  writeFileSync(join(sdd, key, 'plans', 'notes.txt'), 'x');
   for (const cwd of [tmpdir(), e.repo]) {
     const d = guard.discover({ sessionId: SID, cwd, cacheRoot: e.cache });
     assert.equal(d.kind, 'ledger'); assert.equal(d.workspace, ws);
@@ -557,7 +565,7 @@ test('liveJobs: only this session\'s live jobs count; a meta without a session f
 test('ambiguous, receipt and no-plan allow with their reasons', () => {
   const e = env(); const ws = workspaceFor(e); ledger(ws, e); ledger(workspaceFor(e, 'b-22222222'), e);
   assert.equal(decide(e, ws, turn()).reason, 'ambiguous');
-  rmSync(join(e.cache, 'hyperpowers', 'state'), { recursive: true }); receipt(e, 'plan-abcdef12-20261023T000000Z');
+  rmSync(join(e.cache, 'hyperpowers', 'sdd'), { recursive: true }); receipt(e, 'plan-abcdef12-20261023T000000Z');
   assert.equal(decide(e, null, turn()).reason, 'no-ledger');
   const ws2 = workspaceFor(e); ledger(ws2, e); rmSync(join(e.repo, 'docs', 'plan.md'));
   assert.equal(decide(e, ws2, turn()).reason, 'no-plan');
@@ -912,7 +920,7 @@ test('the cap and chunk defaults are the module constants', () => {
 test('benchmark: no-plan under 100 ms with 50 candidate ledgers; a small last turn on a 300 MB transcript under 1 s', { skip: !process.env.STOP_GUARD_BENCH }, () => {
   const e = env();
   try {
-    for (let k = 0; k < 5; k++) for (let i = 0; i < 10; i++) { const ws = join(e.cache, 'hyperpowers', 'state', `key${k}`, 'plans', `p${i}-0000000${i}`); mkdirSync(ws, { recursive: true }); writeFileSync(join(ws, 'progress.md'), `# SDD ledger — plan: docs/plan.md\nsession other-${k}-${i}: mode worktree on main at /x started x\n`); }
+    for (let k = 0; k < 5; k++) for (let i = 0; i < 10; i++) { const ws = join(e.cache, 'hyperpowers', 'sdd', `key${k}`, 'plans', `p${i}-0000000${i}`); mkdirSync(ws, { recursive: true }); writeFileSync(join(ws, 'progress.md'), `# SDD ledger — plan: docs/plan.md\nsession other-${k}-${i}: mode worktree on main at /x started x\n`); }
     // Both numbers, because they answer different questions: the cold call is
     // what a hook process pays once (the first git spawn in cloneKey, the JIT,
     // the first touch of the fifty ledgers just written), the median of the

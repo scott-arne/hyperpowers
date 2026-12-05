@@ -220,14 +220,13 @@ if [ "$hook_source" = "compact" ]; then
       # the default glob skips a leading dot, so it must be widened here.
       # The option lives and dies with this subshell.
       shopt -s dotglob
-      # Three places a ledger can be: the state checkout (this release), the
-      # plain cache under the same key (the plain backend, and pointers for
-      # cross-repository plans), and the plain cache under the pre-6.17
-      # per-worktree key. This session's newest ledger wins across all three,
-      # then the newest overall.
+      # Two places a ledger can be: the plain cache under the clone's key
+      # (workspaces, and pointers for cross-repository plans), and the plain
+      # cache under the pre-6.17 per-worktree key. This session's newest
+      # ledger wins across both, then the newest overall.
       newest=""
       own=""
-      for plans in "$cache/state/$key/plans" "$cache/sdd/$key/plans" "$cache/sdd/$legacy/plans"; do
+      for plans in "$cache/sdd/$key/plans" "$cache/sdd/$legacy/plans"; do
         [ -d "$plans" ] || continue
         for ledger in "$plans"/*/progress.md; do
           [ -f "$ledger" ] || continue

@@ -72,18 +72,18 @@ export function ledgerRecords(text) {
   return lines.filter((l) => !l.endsWith(FRAGMENT));
 }
 
-// sdd-state's lifecycle copies live beside the workspaces, each with a full
-// ledger: finish's tomb `.removing-<ws>-<pid>` and import's `<ws>.import-<pid>`
-// staging and `<ws>.importing-<pid>` backup. The spec's candidates are the
-// `plans/*/progress.md` glob, which a dot cannot start; the two import names
-// are excluded by name, because a copy of this session's ledger would read as
-// a second plan and make every Stop ambiguous.
-const LIFECYCLE_COPY = /\.import(ing)?-[0-9]+$/;
+// sdd-state finish leaves copies beside the workspaces: its tomb
+// `.removing-<ws>-<pid>`, which holds the full ledger, and `<ws>.reappeared-<pid>`,
+// what recreated the workspace during its removal, set aside before the tomb
+// is put back. The spec's candidates are the `plans/*/progress.md` glob, which
+// a dot cannot start; the set-aside name is excluded by name, because a ledger
+// in it would read as a second plan and make every Stop ambiguous.
+const LIFECYCLE_COPY = /\.reappeared-[0-9]+$/;
 // Absent or uncertain, never "no": a path the hook is not allowed to look at
 // is recorded rather than dropped, because the plan it hides may be this
 // session's. Only ENOENT and ENOTDIR are absence: ENOTDIR means a component of
-// the path is a plain file (sdd-state's `<key>.backend`, a stray file in the
-// cache), so no ledger can live beneath it.
+// the path is a plain file (the lock's `<key>.lock-history`, a stray file in
+// the cache), so no ledger can live beneath it.
 const absent = (err) => err?.code === 'ENOENT' || err?.code === 'ENOTDIR';
 function ledgersUnder(plansDir, unreadable) {
   const out = [];
@@ -96,7 +96,7 @@ function ledgersUnder(plansDir, unreadable) {
   }
   return out;
 }
-// Newest by modification time, ties in discovery order (state before plain).
+// Newest by modification time, ties in discovery order.
 // A candidate that vanished is gone; any other stat failure is uncertainty
 // the caller reports.
 function newestFirst(paths, unreadable) {
@@ -110,9 +110,9 @@ function newestFirst(paths, unreadable) {
 function carriesSession(path, sessionId, unreadable) {
   try { return ledgerRecords(readFileSync(path, 'utf8')).some((l) => l.startsWith(`session ${sessionId}:`)); } catch (err) { if (unreadable && !absent(err)) unreadable.push(path); return false; }
 }
-// Step A. Candidates are the ledgers under this clone's key (every key when
-// cwd is outside a repository), newest first; more than the cap is ambiguous
-// before any is read. Receipts are the fallback for a session whose plan has
+// Step A. Candidates are the ledgers under this clone's key in the sdd/ root
+// (every key when cwd is outside a repository), newest first; more than the
+// cap is ambiguous before any is read. Receipts are the fallback for a session whose plan has
 // finished: only the newest 64 are read, because a receipt this session wrote
 // is by construction among them and reading every receipt on a long-lived
 // host would turn every session's Stop into a logged ambiguity.
@@ -121,18 +121,18 @@ export function discover({ sessionId, cwd, cacheRoot }) {
   const key = cloneKey(cwd);
   const unreadable = [];
   let candidates = [];
-  for (const backend of ['state', 'sdd']) {
-    const root = join(hp, backend);
-    if (key) { candidates.push(...ledgersUnder(join(root, key, 'plans'), unreadable)); continue; }
+  const root = join(hp, 'sdd');
+  if (key) candidates.push(...ledgersUnder(join(root, key, 'plans'), unreadable));
+  else {
     let keys = [];
     try { keys = readdirSync(root); } catch (err) { if (!absent(err)) unreadable.push(root); }
     for (const k of keys) candidates.push(...ledgersUnder(join(root, k, 'plans'), unreadable));
   }
   if (candidates.length > CANDIDATE_CAP) return { kind: 'ambiguous', candidates: candidates.length, matches: [] };
   candidates = newestFirst(candidates, unreadable);
-  // An imported workspace leaves the plain cache path a symlink to the state
-  // path (sdd-state's import), so one ledger can answer twice; the same file
-  // is one match, under the path discovery reached first.
+  // A plan run from another repository leaves a pointer to its workspace under
+  // the executing repository's key (sdd-dir), so a scan of every key can reach
+  // one ledger twice; the same file is one match, under the path reached first.
   const matches = [];
   const seen = new Set();
   for (const p of candidates) {
@@ -247,35 +247,6 @@ export function handbackThisTurn(ledgerText, sessionId, promptTs) {
     if (m && m[1] === sessionId && Date.parse(m[2]) > prompt) return true;
   }
   return false;
-}
-
-// The waiting record a session publishes when it has to wait on another one
-// (sdd-state wait, or merge-back on a conflict) and hands back. It belongs to
-// this turn when its since= (hp_utc_now, whole seconds) is at or after the
-// prompt's whole second. since= and never the mtime: a state-branch sync or
-// checkout rewrites an old record and gives it a fresh one. Fields are read as
-// the board reads them (sdd-state board_field): the first line naming one wins.
-const SINCE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-export function waitingThisTurn(recordText, sessionId, promptTs) {
-  const prompt = Date.parse(promptTs);
-  if (Number.isNaN(prompt)) return false;
-  const lines = String(recordText ?? '').split('\n');
-  const field = (name) => { const l = lines.find((x) => x.startsWith(`${name}=`)); return l === undefined ? null : l.slice(name.length + 1); };
-  const since = field('since');
-  if (field('session') !== sessionId || since === null || !SINCE.test(since)) return false;
-  return Date.parse(since) >= Math.floor(prompt / 1000) * 1000;
-}
-// The record's text, '' when there is none. The open does not block and the
-// descriptor is checked before the read, so a fifo or a directory at the path
-// is reported rather than waited on or read as an empty record. Throws for a
-// record that exists and cannot be read.
-function readRecord(path) {
-  let fd;
-  try { fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK); } catch (err) { if (absent(err)) return ''; throw err; }
-  try {
-    if (!fstatSync(fd).isFile()) throw new Error(`not a regular file: ${path}`);
-    return readFileSync(fd, 'utf8');
-  } finally { closeSync(fd); }
 }
 
 // The last `max` lines of a log that belong to this session, in file order,
@@ -495,11 +466,9 @@ export function liveShellMessage(plan, state, names, sid) {
   return `SDD stop guard: plan ${plan} is not finished (${state}; job(s) ${list} are live). Job(s) ${list} are still running: watch them in the foreground with tracked-job wait, and report a lost-unswept job to your human partner with its pgid. ${handbackHint(sid)}`;
 }
 
-// Step D, in the order of the 2026-10-23 spec, plus the waiting-record allow
-// after the hand-back line, which parallel development added after that spec.
-// log-failed is decided at write time by recordDecision, which is why it is
-// absent here.
-export function decideStop({ discovery, plan, turn, jobs, jobsUnreadable = [], refusals, refusalsUnreadable = null, sessionId, ledgerText = null, waitingText = null }) {
+// Step D, in the order of the 2026-10-23 spec. log-failed is decided at write
+// time by recordDecision, which is why it is absent here.
+export function decideStop({ discovery, plan, turn, jobs, jobsUnreadable = [], refusals, refusalsUnreadable = null, sessionId, ledgerText = null }) {
   if (discovery.kind !== 'ledger') {
     if (discovery.kind !== 'ambiguous') return { decision: 'allow', reason: 'no-ledger' };
     // What discovery could not read, by path and nothing more: the entries
@@ -528,15 +497,6 @@ export function decideStop({ discovery, plan, turn, jobs, jobsUnreadable = [], r
     try { text = readFileSync(discovery.ledger, 'utf8'); } catch { return { decision: 'allow', reason: 'hook-error', state, detail: `ledger unreadable: ${discovery.ledger}` }; }
   }
   if (handbackThisTurn(text, sessionId, turn.promptTs)) return { decision: 'allow', reason: 'handback-line', state };
-  // A session waiting on another one hands back with its waiting record, not
-  // a hand-back line. A missing record is no record; one that exists and
-  // cannot be read says nothing about this turn, as with the ledger above.
-  let waiting = waitingText;
-  if (waiting === null || waiting === undefined) {
-    const record = join(discovery.workspace, 'waiting', sessionId);
-    try { waiting = readRecord(record); } catch { return { decision: 'allow', reason: 'hook-error', state, detail: `waiting record unreadable: ${record}` }; }
-  }
-  if (waitingThisTurn(waiting, sessionId, turn.promptTs)) return { decision: 'allow', reason: 'waiting-record', state };
   if (asksOrBlocks(turn.lastAssistantText || '')) return { decision: 'allow', reason: 'handback-text', state };
   if (refusals >= REFUSAL_CAP) return { decision: 'allow', reason: 'cap', state };
   const live = [...(turn.liveShells || []), ...jobs];

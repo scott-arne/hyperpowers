@@ -14,6 +14,9 @@
 #   sdd-state claim PLAN_FILE (N|final) --session SID [--takeover] [--release] [--code-repo DIR]
 #   sdd-state complete PLAN_FILE N --commits BASE..HEAD [--session SID] [--code-repo DIR]
 #   sdd-state handback PLAN_FILE --reason TEXT [--session SID] [--code-repo DIR]
+#   sdd-state start PLAN_FILE N [--session SID] [--code-repo DIR]
+#   sdd-state done PLAN_FILE N [--commits BASE7..HEAD7] [--code-repo DIR]
+#   sdd-state status PLAN_FILE [--code-repo DIR]
 #   sdd-state deps PLAN_FILE [--check] [--ledger FILE] [--from FILE] [--code-repo DIR]
 #   sdd-state register PLAN_FILE --session SID --integration BRANCH [--code-repo DIR]
 #   sdd-state next PLAN_FILE --session SID [--code-repo DIR]
@@ -24,19 +27,21 @@
 #   sdd-state board PLAN_FILE [--code-repo DIR]      (or: board --repo DIR)
 #
 # stdout: one line of space-separated key=value pairs, status= first; sync adds
-# a second line "merge=<command>" on diverged, and board, deps and the refusals
-# of amend and deps --check print their status line and then their lines.
+# a second line "merge=<command>" on diverged, status adds one line per
+# started task, and board, deps and the refusals of amend and deps --check
+# print their status line and then their lines.
 # exit: 0 ok | 1 offline, offline-no-state, push-failed,
 #       conflicts (deps --check, amend) |
 #       2 usage or internal (error, needs-sync, foreign branch,
 #       no-workspace, import-failed, invalid: a plan graph that does not parse,
 #       or for next and claim final a registered plan with no task headings,
-#       complete's unknown-task) |
-#       3 diverged, busy (also complete and handback), remote-finished |
+#       complete's, start's and done's unknown-task) |
+#       3 diverged, busy (also complete, handback, start, done and status),
+#       remote-finished |
 #       4 claim held by another session, merge-back not-holder,
-#       no-lease (lease --closing) |
+#       no-lease (lease --closing), not-started (done) |
 #       5 scan-failed | 6 open-claims |
-#       7 plain backend (handoff), blocked | 8 plan-not-committed, conflict |
+#       7 plain backend (handoff), blocked (also start) | 8 plan-not-committed, conflict |
 #       9 wrong-repo, code-missing, plan-stale, wrong-branch,
 #       spec-branch-mismatch |
 #       10 code-dirty | 11 detached-head, not-holder (finish), no-final-claim |
@@ -77,6 +82,9 @@ usage() {
     '  claim PLAN_FILE (N|final) --session SID [--takeover] [--release] [--code-repo DIR]' \
     '  complete PLAN_FILE N --commits BASE..HEAD [--session SID] [--code-repo DIR]' \
     '  handback PLAN_FILE --reason TEXT [--session SID] [--code-repo DIR]' \
+    '  start PLAN_FILE N [--session SID] [--code-repo DIR]' \
+    '  done PLAN_FILE N [--commits BASE7..HEAD7] [--code-repo DIR]' \
+    '  status PLAN_FILE [--code-repo DIR]' \
     '  deps PLAN_FILE [--check] [--ledger FILE] [--from FILE] [--code-repo DIR]' \
     '  register PLAN_FILE --session SID --integration BRANCH [--code-repo DIR]' \
     '  next PLAN_FILE --session SID [--code-repo DIR]' \
@@ -200,6 +208,10 @@ plan_line_of() {
 # <ledger>: 0 when it holds a plan line, 1 when it holds none, 2 when it
 # cannot be read (plan_line_of reads an unreadable ledger as no line).
 ledger_has_plan_line() { grep -q '^plan: integration [^ ]* code-root [^ ]* plan-ref [^ ]* plan-root [^ ]* spec ' "$1" 2>/dev/null; }
+# <integration> <code root> <plan ref> <plan root> <spec>: the plan line
+# register and start append, roots cut to the 7 characters code_repo_arg and
+# register compare.
+plan_line_text() { printf 'plan: integration %s code-root %s plan-ref %s plan-root %s spec %s' "$1" "${2:0:7}" "$3" "${4:0:7}" "$5"; }
 plan_field() { printf '%s\n' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p" | head -n 1; }
 spec_of_plan() { sed -n 's/^\*\*Spec:\*\*[[:space:]]*//p' "$1" | head -n 1; }
 ws8_of() { printf '%s' "$1" | sed 's/.*-//'; }
@@ -520,7 +532,7 @@ cmd_register() {
   if [ "$(git -C "$code" rev-parse -q --verify "refs/heads/$integration^{commit}" 2>/dev/null)" != "$int_head" ]; then
     hp_unlock; echo "sdd-state: the integration branch $integration moved while register ran; run register again" >&2; echo "status=error"; return 2
   fi
-  hp_ledger_append "$ledger" "plan: integration $integration code-root ${code_root:0:7} plan-ref $plan_ref plan-root ${plan_root:0:7} spec $spec" || { hp_unlock; echo "status=error"; return 2; }
+  hp_ledger_append "$ledger" "$(plan_line_text "$integration" "$code_root" "$plan_ref" "$plan_root" "$spec")" || { hp_unlock; echo "status=error"; return 2; }
   hp_unlock
   echo "status=registered integration=$integration plan-ref=$plan_ref"
 }
@@ -1280,6 +1292,203 @@ cmd_handback() {
   if ! hp_ledger_append "$WSDIR/progress.md" "$(printf 'handback %s %s: %s' "$sid" "$(hp_utc_now_ms)" "$reason")"; then hp_unlock; echo "status=error"; return 2; fi
   hp_unlock
   echo "status=handback"
+}
+
+# --- start, done, status -----------------------------------------------------
+# The controller's task records: start appends a task's base, tier and brief,
+# done its completion line, and status reads both back. start and done read
+# the ledger and append under the lock, so two calls cannot both find a task
+# unrecorded; every decision comes from one snapshot of the records.
+
+# <plan text file> <n> -> low, standard or high from task N's "**Risk tier:**"
+# line, the first word after the colon; none when the line is absent or that
+# word is none of the three.
+task_tier() {
+  awk -v n="$2" '
+    /^(```|~~~)/ { fence = !fence; next }
+    fence { next }
+    /^##?#?[ \t]/ { cur = index($0, "### Task " n ":") == 1; next }
+    cur && !found && /^\*\*Risk tier:\*\*/ { v = $0; sub(/^\*\*Risk tier:\*\*[ \t]*/, "", v); split(v, w, /[ \t]+/); t = w[1]; found = 1 }
+    END { if (t == "low" || t == "standard" || t == "high") print t; else print "none" }' "$1"
+}
+# <n> -> "<depends> <tier>" for task N of the authoritative plan, the graph
+# next reads. A plan that does not parse, or has no task N, prints the
+# refusal's status line instead and returns 2, as complete answers.
+plan_task() {
+  local pair blob tmp graph rc tier deps total
+  pair=$(authoritative_plan_blob) || { echo "status=error"; return 2; }
+  blob=${pair%% *}; tmp=${pair#* }
+  graph=$(hp_plan_graph "$tmp"); rc=$?
+  [ "$rc" -eq 0 ] || { rm -f "$tmp"; echo "status=invalid plan=${blob:0:7}"; return 2; }
+  tier=$(task_tier "$tmp" "$1"); rm -f "$tmp"
+  case $'\n'"$graph"$'\n' in
+    *$'\n'"task=$1 "*) deps=${graph#*task="$1" depends=}; deps=${deps%%$'\n'*} ;;
+    *) total=$(printf '%s\n' "$graph" | grep -c .); echo "status=unknown-task task=$1 tasks=$total"; return 2 ;;
+  esac
+  printf '%s %s\n' "$deps" "$tier"
+}
+# <records> <ERE>: 0 when a record matches. grep reads all of its input, so
+# no producer is cut off by SIGPIPE, and only grep's status is returned.
+recs_match() { printf '%s\n' "$1" | LC_ALL=C grep -E "$2" >/dev/null; return "${PIPESTATUS[1]}"; }
+recs_done() { recs_match "$1" "$(hp_complete_ere "$2")"; }
+# <records> <n> -> "<base> <tier> <newest>" from task N's first start record
+# and its newest start, report, review, fix round or codex gate round
+# record; nothing when the task has no start record.
+start_info() {
+  printf '%s\n' "$1" | awk -v n="$2" '
+    function is(r, w) { return r == w || index(r, w " ") == 1 }
+    BEGIN { p = "Task " n ": " }
+    index($0, p) != 1 { next }
+    { r = substr($0, length(p) + 1) }
+    is(r, "start") { k = "start"
+      if (base == "") { m = split(r, f, " "); for (i = 2; i <= m; i++) { if (f[i] ~ /^base=/) base = substr(f[i], 6); else if (f[i] ~ /^tier=/) tier = substr(f[i], 6) } } }
+    is(r, "report") { k = "report" }
+    is(r, "review") { k = "review" }
+    is(r, "fix round") { k = "fix-round" }
+    is(r, "codex gate round") { k = "codex-gate" }
+    END { if (base != "") print base, tier, k }'
+}
+# Under the lock taken by the caller: the ledger exists and is no link.
+ledger_ready() {
+  if [ ! -f "$WSDIR/progress.md" ]; then echo "status=no-workspace"; return 2; fi
+  hp_contained "$ROOT" "plans/$WS/progress.md" || { echo "status=error"; return 2; }
+}
+
+cmd_start() {
+  local plan="" n="" sid="" sid_given=0 code="" out rc deps tier recs info p waiting="" base integration plan_ref ledger
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --session) [ $# -ge 2 ] || usage; sid=$2; sid_given=1; shift 2 ;;
+      --code-repo) [ $# -ge 2 ] || usage; code=$2; shift 2 ;;
+      -*) usage ;;
+      *) if [ -z "$plan" ]; then plan=$1; elif [ -z "$n" ]; then n=$1; else usage; fi; shift ;;
+    esac
+  done
+  [ -n "$plan" ] && [ -n "$n" ] || usage
+  case "$n" in *[!0-9]*) usage ;; esac
+  if [ "$sid_given" -eq 1 ]; then
+    case "$sid" in ''|*[!A-Za-z0-9._-]*) echo "sdd-state: --session must be a single token of letters, digits, '.', '_' or '-'" >&2; return 2 ;; esac
+  fi
+  resolve_plan "$plan"
+  out=$(plan_task "$n") || { rc=$?; printf '%s\n' "$out"; return "$rc"; }
+  deps=${out%% *}; tier=${out#* }
+  take_lock_or_busy || return $?
+  recover_apply || { hp_unlock; echo "status=error"; return 2; }
+  ledger_ready || { rc=$?; hp_unlock; return "$rc"; }
+  ledger="$WSDIR/progress.md"
+  out=$(code_repo_arg "$code" "$ledger") || { rc=$?; hp_unlock; [ -z "$out" ] || printf '%s\n' "$out"; return "$rc"; }
+  code=$out
+  recs=$(ledger_records "$ledger") || { hp_unlock; echo "status=error"; return 2; }
+  if recs_done "$recs" "$n"; then hp_unlock; echo "status=already-done task=$n"; return 0; fi
+  info=$(start_info "$recs" "$n")
+  if [ -n "$info" ]; then hp_unlock; echo "status=started task=$n base=${info%% *} resumed=1"; return 0; fi
+  if [ "$deps" != none ]; then
+    for p in ${deps//,/ }; do
+      recs_done "$recs" "$p" || waiting="${waiting:+$waiting,}$p"
+    done
+  fi
+  if [ -n "$waiting" ]; then hp_unlock; echo "status=blocked waiting=$waiting"; return 7; fi
+  base=$(git -C "$code" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || { hp_unlock; echo "sdd-state: the code repository has no commit: $code" >&2; echo "status=error"; return 2; }
+  # The plan's first start records the plan line that code_repo_arg, deps
+  # and next read: the integration branch is the code repository's current
+  # branch, the plan ref the plan repository's.
+  if ! recs_match "$recs" '^plan: integration '; then
+    integration=$(git -C "$code" branch --show-current 2>/dev/null); plan_ref=$(git -C "$REPO" branch --show-current 2>/dev/null)
+    if [ -z "$integration" ] || [ -z "$plan_ref" ]; then hp_unlock; echo "sdd-state: the plan's first start needs the code and plan repositories on a branch, not a detached HEAD" >&2; echo "status=error"; return 2; fi
+    hp_ledger_append "$ledger" "$(plan_line_text "$integration" "$(root_of "$code")" "$plan_ref" "$(root_of "$REPO")" "$(spec_of_plan "$PLAN")")" || { hp_unlock; echo "status=error"; return 2; }
+  fi
+  hp_ledger_append "$ledger" "Task $n: start base=$base tier=$tier brief=$WSDIR/task-$n-brief.md" || { hp_unlock; echo "status=error"; return 2; }
+  hp_unlock
+  echo "status=started task=$n base=$base"
+}
+
+cmd_done() {
+  local plan="" n="" commits="" code="" out rc recs info head ledger
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --commits) [ $# -ge 2 ] || usage; commits=$2; shift 2 ;;
+      --code-repo) [ $# -ge 2 ] || usage; code=$2; shift 2 ;;
+      -*) usage ;;
+      *) if [ -z "$plan" ]; then plan=$1; elif [ -z "$n" ]; then n=$1; else usage; fi; shift ;;
+    esac
+  done
+  [ -n "$plan" ] && [ -n "$n" ] || usage
+  case "$n" in *[!0-9]*) usage ;; esac
+  [ -z "$commits" ] || [[ "$commits" =~ ^[0-9a-f]{7}\.\.[0-9a-f]{7}$ ]] || usage
+  resolve_plan "$plan"
+  out=$(plan_task "$n") || { rc=$?; printf '%s\n' "$out"; return "$rc"; }
+  take_lock_or_busy || return $?
+  recover_apply || { hp_unlock; echo "status=error"; return 2; }
+  ledger_ready || { rc=$?; hp_unlock; return "$rc"; }
+  ledger="$WSDIR/progress.md"
+  # The code repository is read only for the default range's HEAD.
+  if [ -n "$commits" ]; then
+    code_repo_check "$code" "$ledger" || { rc=$?; hp_unlock; return "$rc"; }
+  else
+    out=$(code_repo_arg "$code" "$ledger") || { rc=$?; hp_unlock; [ -z "$out" ] || printf '%s\n' "$out"; return "$rc"; }
+    code=$out
+  fi
+  recs=$(ledger_records "$ledger") || { hp_unlock; echo "status=error"; return 2; }
+  if recs_done "$recs" "$n"; then hp_unlock; echo "status=done task=$n already=1"; return 0; fi
+  info=$(start_info "$recs" "$n")
+  if [ -z "$info" ]; then hp_unlock; echo "status=not-started task=$n"; return 4; fi
+  if [ -z "$commits" ]; then
+    head=$(git -C "$code" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || { hp_unlock; echo "status=error"; return 2; }
+    commits="${info:0:7}..${head:0:7}"
+  fi
+  hp_ledger_append "$ledger" "Task $n: complete (commits $commits)" || { hp_unlock; echo "status=error"; return 2; }
+  hp_unlock
+  echo "status=done task=$n"
+}
+
+cmd_status() {
+  local plan="" code="" pair blob tmp graph rc recs line t d p ready info rest done_l="" started_l="" front_l="" tasks="" total=0 ndone=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --code-repo) [ $# -ge 2 ] || usage; code=$2; shift 2 ;;
+      -*) usage ;;
+      *) [ -z "$plan" ] || usage; plan=$1; shift ;;
+    esac
+  done
+  [ -n "$plan" ] || usage
+  resolve_plan "$plan"
+  pair=$(authoritative_plan_blob) || { echo "status=error"; return 2; }
+  blob=${pair%% *}; tmp=${pair#* }
+  graph=$(hp_plan_graph "$tmp"); rc=$?; rm -f "$tmp"
+  [ "$rc" -eq 0 ] || { echo "status=invalid plan=${blob:0:7}"; return 2; }
+  take_lock_or_busy || return $?
+  recover_apply || { hp_unlock; echo "status=error"; return 2; }
+  ledger_ready || { rc=$?; hp_unlock; return "$rc"; }
+  code_repo_check "$code" "$WSDIR/progress.md" || { rc=$?; hp_unlock; return "$rc"; }
+  recs=$(ledger_records "$WSDIR/progress.md") || { hp_unlock; echo "status=error"; return 2; }
+  hp_unlock
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    t=${line#task=}; t=${t%% *}; total=$((total + 1))
+    map_set DEP "$t" "${line#*depends=}" || { echo "status=invalid plan=${blob:0:7}"; return 2; }
+    if recs_done "$recs" "$t"; then map_set DONE "$t" 1; done_l="${done_l:+$done_l,}$t"; ndone=$((ndone + 1)); fi
+  done <<< "$graph"
+  # Started tasks lead next, then the frontier, each in plan order.
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    t=${line#task=}; t=${t%% *}
+    [ -z "$(map_get DONE "$t")" ] || continue
+    info=$(start_info "$recs" "$t")
+    if [ -n "$info" ]; then
+      started_l="${started_l:+$started_l,}$t"
+      rest=${info#* }
+      tasks="$tasks"$'\n'"task $t: base=${info%% *} tier=${rest%% *} newest=${rest#* }"
+      continue
+    fi
+    ready=1; d=$(map_get DEP "$t")
+    if [ "$d" != none ]; then
+      for p in ${d//,/ }; do [ -n "$(map_get DONE "$p")" ] || ready=0; done
+    fi
+    [ "$ready" -eq 0 ] || front_l="${front_l:+$front_l,}$t"
+  done <<< "$graph"
+  d="$started_l${started_l:+${front_l:+,}}$front_l"
+  if [ "$ndone" -eq "$total" ]; then p=ready; else p=open; fi
+  printf 'status=ok done=%s started=%s next=%s final=%s%s\n' "${done_l:-none}" "${started_l:-none}" "${d:-none}" "$p" "$tasks"
 }
 
 # --- import ------------------------------------------------------------------
@@ -4992,6 +5201,9 @@ case "$sub" in
   claim) cmd_claim "$@" ;;
   complete) cmd_complete "$@" ;;
   handback) cmd_handback "$@" ;;
+  start) cmd_start "$@" ;;
+  done) cmd_done "$@" ;;
+  status) cmd_status "$@" ;;
   next) cmd_next "$@" ;;
   deps) cmd_deps "$@" ;;
   register) cmd_register "$@" ;;

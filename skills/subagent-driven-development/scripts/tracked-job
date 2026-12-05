@@ -174,8 +174,9 @@ cmd_new() {
   # sdd-dir takes this same lock whenever it has to materialize the workspace
   # (always under the plain backend), so contention surfaces here, before the
   # allocation's own attempt: a held lock is busy, which the caller retries,
-  # never an error, which it does not.
-  if ! ws=$(bash "$HERE/sdd-dir" "$plan" 2>/dev/null); then
+  # never an error, which it does not. The ledger sdd-dir would open for a
+  # missing one is left unwritten, so the check below still sees it gone.
+  if ! ws=$(HYPERPOWERS_SDD_DIR_NO_LEDGER=1 bash "$HERE/sdd-dir" "$plan" 2>/dev/null); then
     if [ -d "$lock.lock" ]; then echo "status=busy"; exit 3; fi
     echo "status=error"; exit 2
   fi

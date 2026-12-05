@@ -359,6 +359,21 @@ case "$import_line" in
   status=skipped*) echo "sdd-dir: a legacy workspace was left where it is: $import_line" >&2 ;;
 esac
 
+# A new ledger opens with its identity line. It is written after the import,
+# which would otherwise find a ledger standing where a legacy one belongs,
+# and under the lock, so two first calls cannot both write it.
+# HYPERPOWERS_SDD_DIR_NO_LEDGER=1 resolves the path without it, for tracked-job,
+# which must find a ledger Finish removed still gone.
+if [ -z "${HYPERPOWERS_SDD_DIR_NO_LEDGER:-}" ] && [ ! -e "$dir/progress.md" ]; then
+  rel=$(hp_plan_rel "$plan")
+  hp_lock "$plan_dir" || exit 2
+  if ! hp_contained "$root" "plans/$ws/progress.md"; then hp_unlock; exit 2; fi
+  if [ ! -e "$dir/progress.md" ]; then
+    printf '# SDD ledger \342\200\224 plan: %s\n' "$rel" > "$dir/progress.md" || { hp_unlock; exit 2; }
+  fi
+  hp_unlock
+fi
+
 # Keep the plan repository's plain root fresh: it holds pointers for other
 # repositories and the no-argument scratch, and another repository's reclaim
 # would otherwise take it after 14 idle days. The reclaim itself runs last,

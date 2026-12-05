@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# SDD state: start, done and status, the controller's task records.
+# Shared setup and helpers: lib.sh. Runs alone, or with the others through tests/sdd/test-sdd-state.sh.
+# shellcheck source=tests/sdd/state/lib.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+echo "start, done and status: the task records"
+# Task 2 waits on Task 1; Task 3 is independent and has no tier line.
+PLAN3='# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n\n### Task 2: B\n\n**Risk tier:** high\n\n**Depends on:** Task 1\n\n### Task 3: C\n\n**Depends on:** none\n'
+# The same three tasks as a chain, for status: Task 3 waits on Task 2.
+CHAIN='# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n\n### Task 2: B\n\n**Risk tier:** high\n\n**Depends on:** Task 1\n\n### Task 3: C\n\n**Depends on:** Task 2\n'
+# fixture <name> <plan text>: a repository holding docs/plan.md and docs/spec.md, committed. Sets FX.
+fixture() {
+  FX="$TEST_ROOT/$1"; make_repo "$FX"; mkdir -p "$FX/docs"; : > "$FX/docs/spec.md"
+  # shellcheck disable=SC2059
+  printf "$2" > "$FX/docs/plan.md"; git -C "$FX" add docs; git -C "$FX" commit -qm plan
+}
+lines() { wc -l < "$1" | tr -d ' '; }
+count() { grep -c "$2" "$1"; }
+
+# 1. sdd-dir writes the identity line into a new ledger.
+fixture sd "$PLAN3"; r=$FX
+ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); L="$ws/progress.md"
+if [ "$(head -n 1 "$L" 2>/dev/null)" = "# SDD ledger — plan: docs/plan.md" ]; then pass "sdd-dir opens a new ledger with its identity line"; else fail "identity line ($(head -n 1 "$L" 2>/dev/null))"; fi
+
+# 2. The first start records the plan line and the start line.
+head1=$(git -C "$r" rev-parse HEAD); root7=$(git -C "$r" rev-list --max-parents=0 HEAD | cut -c1-7)
+out=$(run_state "$r" start docs/plan.md 1 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=started task=1 base=$head1" ] && [ "$(count "$L" '^plan: integration ')" = 1 ] \
+  && grep -qxF "plan: integration main code-root $root7 plan-ref main plan-root $root7 spec docs/spec.md" "$L" \
+  && [ "$(grep -cxF "Task 1: start base=$head1 tier=standard brief=$ws/task-1-brief.md" "$L")" = 1 ]; then
+  pass "start records the plan line once and the task's base, tier and brief"
+else fail "first start (rc=$rc: $out)"; cat "$L"; fi
+
+# 3. A second start resumes and appends nothing.
+n=$(lines "$L")
+out=$(run_state "$r" start docs/plan.md 1 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=started task=1 base=$head1 resumed=1" ] && [ "$(lines "$L")" = "$n" ]; then pass "a started task resumes with its recorded base"; else fail "resume (rc=$rc: $out)"; fi
+
+# 4. A task whose predecessor is not done is blocked.
+out=$(run_state "$r" start docs/plan.md 2 2>/dev/null); rc=$?
+if [ "$rc" -eq 7 ] && [ "$out" = "status=blocked waiting=1" ] && [ "$(lines "$L")" = "$n" ]; then pass "start refuses a task whose predecessor is not done"; else fail "blocked (rc=$rc: $out)"; fi
+
+# 5. No tier line records tier=none.
+out=$(run_state "$r" start docs/plan.md 3 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && grep -qxF "Task 3: start base=$head1 tier=none brief=$ws/task-3-brief.md" "$L"; then pass "a task without a tier line records tier=none"; else fail "tier none (rc=$rc: $out)"; fi
+
+# 6. done appends the completion line once.
+out=$(run_state "$r" "done" docs/plan.md 1 --commits aaaaaaa..bbbbbbb 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=done task=1" ] && [ "$(grep -cxF 'Task 1: complete (commits aaaaaaa..bbbbbbb)' "$L")" = 1 ]; then pass "done appends the completion line"; else fail "done (rc=$rc: $out)"; fi
+n=$(lines "$L")
+out=$(run_state "$r" "done" docs/plan.md 1 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=done task=1 already=1" ] && [ "$(lines "$L")" = "$n" ]; then pass "a second done appends nothing"; else fail "done again (rc=$rc: $out)"; fi
+
+# 7. done on a task never started.
+out=$(run_state "$r" "done" docs/plan.md 2 2>/dev/null); rc=$?
+if [ "$rc" -eq 4 ] && [ "$out" = "status=not-started task=2" ] && [ "$(lines "$L")" = "$n" ]; then pass "done refuses a task that was never started"; else fail "not started (rc=$rc: $out)"; fi
+
+# 8. Without --commits the range runs from the recorded base to HEAD.
+git -C "$r" commit -q --allow-empty -m work; head2=$(git -C "$r" rev-parse HEAD)
+out=$(run_state "$r" "done" docs/plan.md 3 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && grep -qxF "Task 3: complete (commits ${head1:0:7}..${head2:0:7})" "$L"; then pass "done defaults the range to the recorded base and HEAD"; else fail "default range (rc=$rc: $out)"; fi
+
+# 9. start on a done task.
+n=$(lines "$L")
+out=$(run_state "$r" start docs/plan.md 1 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=already-done task=1" ] && [ "$(lines "$L")" = "$n" ]; then pass "start reports a done task and appends nothing"; else fail "already done (rc=$rc: $out)"; fi
+
+# 12. A session id with a space is refused.
+run_state "$r" start docs/plan.md 1 --session 'a b' >/dev/null 2>&1; rc=$?
+if [ "$rc" -eq 2 ]; then pass "start refuses a session id with a space"; else fail "session id (rc=$rc)"; fi
+
+# 10. status: done, started, next, final and each started task's newest record.
+fixture st "$CHAIN"; r=$FX; ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); L="$ws/progress.md"
+hs=$(git -C "$r" rev-parse HEAD)
+run_state "$r" start docs/plan.md 1 >/dev/null 2>&1; run_state "$r" "done" docs/plan.md 1 --commits aaaaaaa..bbbbbbb >/dev/null 2>&1
+run_state "$r" start docs/plan.md 2 >/dev/null 2>&1; printf 'Task 2: review blocking r1 x\n' >> "$L"
+out=$(run_state "$r" status docs/plan.md 2>/dev/null); rc=$?
+want=$(printf 'status=ok done=1 started=2 next=2 final=open\ntask 2: base=%s tier=high newest=review' "$hs")
+if [ "$rc" -eq 0 ] && [ "$out" = "$want" ]; then pass "status lists done, started, next and the newest record"; else fail "status open (rc=$rc: $out)"; fi
+printf 'Task 2: fix round 1\n' >> "$L"; a=$(run_state "$r" status docs/plan.md 2>/dev/null | sed -n 2p)
+printf 'Task 2: codex gate round 1\n' >> "$L"; b=$(run_state "$r" status docs/plan.md 2>/dev/null | sed -n 2p)
+if [ "${a##* }" = newest=fix-round ] && [ "${b##* }" = newest=codex-gate ]; then pass "a fix round and a codex gate round name their kinds"; else fail "newest kinds ($a | $b)"; fi
+run_state "$r" "done" docs/plan.md 2 >/dev/null 2>&1; run_state "$r" start docs/plan.md 3 >/dev/null 2>&1; run_state "$r" "done" docs/plan.md 3 >/dev/null 2>&1
+out=$(run_state "$r" status docs/plan.md 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=ok done=1,2,3 started=none next=none final=ready" ]; then pass "status reads final=ready once every task is done"; else fail "status ready (rc=$rc: $out)"; fi
+
+# 11. Two starts at once: one records, the other resumes.
+fixture cc "$PLAN3"; r=$FX; ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); L="$ws/progress.md"; hc=$(git -C "$r" rev-parse HEAD)
+run_state "$r" start docs/plan.md 1 > "$TEST_ROOT/cc1" 2>/dev/null &
+run_state "$r" start docs/plan.md 1 > "$TEST_ROOT/cc2" 2>/dev/null &
+wait
+got=$(cat "$TEST_ROOT/cc1" "$TEST_ROOT/cc2" | LC_ALL=C sort)
+want=$(printf 'status=started task=1 base=%s\nstatus=started task=1 base=%s resumed=1' "$hc" "$hc")
+if [ "$got" = "$want" ] && [ "$(count "$L" '^Task 1: start ')" = 1 ] && [ "$(count "$L" '^plan: ')" = 1 ]; then pass "two concurrent starts record the task once"; else fail "concurrent starts ($got)"; cat "$L"; fi
+
+# 13. Split repositories: the plan in P, the code in C, run from C.
+fixture sp "$PLAN3"; P=$FX
+# Amending the one commit gives each repository a root of its own.
+C="$TEST_ROOT/spc"; make_repo "$C"; git -C "$C" commit -q --amend --allow-empty -m code
+T="$TEST_ROOT/spt"; make_repo "$T"; git -C "$T" commit -q --amend --allow-empty -m third
+ws=$(run_sdd_dir "$C" "$P/docs/plan.md" 2>/dev/null); L="$ws/progress.md"
+hc=$(git -C "$C" rev-parse HEAD); c7=$(git -C "$C" rev-list --max-parents=0 HEAD | cut -c1-7); p7=$(git -C "$P" rev-list --max-parents=0 HEAD | cut -c1-7)
+out=$(run_state "$C" start "$P/docs/plan.md" 1 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=started task=1 base=$hc" ] \
+  && grep -qxF "plan: integration main code-root $c7 plan-ref main plan-root $p7 spec docs/spec.md" "$L"; then
+  pass "start from the code repository records its root and its HEAD"
+else fail "split start (rc=$rc: $out)"; cat "$L"; fi
+o1=$(run_state "$C" "done" "$P/docs/plan.md" 1 2>/dev/null); r1=$?
+o2=$(run_state "$C" status "$P/docs/plan.md" 2>/dev/null); r2=$?
+o3=$(run_state "$C" next "$P/docs/plan.md" --session s1 2>/dev/null); r3=$?
+if [ "$r1$r2$r3" = 000 ] && [ "$o1" = "status=done task=1" ] && [ "${o2%%$'\n'*}" = "status=ok done=1 started=none next=2,3 final=open" ] && [ "${o3%% *}" = status=next ]; then
+  pass "done, status and next run from the code repository"
+else fail "split done/status/next ($r1 $o1 | $r2 $o2 | $r3 $o3)"; fi
+cp "$L" "$TEST_ROOT/sp-before"
+out=$(run_state "$C" start "$P/docs/plan.md" 2 --code-repo "$T" 2>/dev/null); rc=$?
+if [ "$rc" -eq 9 ] && [ "$out" = "status=wrong-repo expected=$c7" ] && cmp -s "$L" "$TEST_ROOT/sp-before"; then pass "start refuses a third repository and leaves the ledger as it was"; else fail "split wrong-repo (rc=$rc: $out)"; fi
+
+state_suite_status

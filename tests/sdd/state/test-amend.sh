@@ -121,6 +121,8 @@ mkdir -p "$ad_a/docs"; : > "$ad_a/docs/spec.md"
 git -C "$am_a" show "$head_am:docs/plan.md" > "$ad_a/docs/plan.md"
 git -C "$ad_a" add docs; git -C "$ad_a" commit -qm plan; git -C "$ad_a" push -q origin main 2>/dev/null; git -C "$ad_a" switch -q -c feat
 run_state "$ad_a" sync docs/plan.md >/dev/null 2>&1; wsad=$(run_sdd_dir "$ad_a" docs/plan.md 2>/dev/null)
+# sdd-dir opens the ledger; the first check needs a workspace without one.
+rm -f "$wsad/progress.md"
 b_ad=$(git -C "$ad_a" rev-parse feat:docs/plan.md); h_ad=$(git -C "$ad_a" rev-parse feat)
 sed 's/^### Task 1: A$/### Task 1: A1/' "$ad_a/docs/plan.md" > "$TEST_ROOT/ad.c1"
 out=$(run_state "$ad_a" amend docs/plan.md --from "$TEST_ROOT/ad.c1" --base "$b_ad" 2>/dev/null); rc=$?

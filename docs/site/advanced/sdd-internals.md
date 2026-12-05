@@ -11,7 +11,7 @@ This page covers the files and scripts behind {doc}`../skills/subagent-driven-de
 Each plan owns a workspace, a directory holding that plan's ledger, task briefs, reports, review packages, claims, and tier-skip summary. At the start of a run the controller runs two scripts from the skill's `scripts/` directory.
 
 - {source}`skills/subagent-driven-development/scripts/sdd-state` with `sync PLAN_FILE` fetches the repository's state branch and prints a status line.
-- {source}`skills/subagent-driven-development/scripts/sdd-dir` with the plan path prints the workspace path.
+- {source}`skills/subagent-driven-development/scripts/sdd-dir` with the plan path creates the workspace and its ledger when they are missing, and prints the workspace path.
 
 The workspace is inside a state checkout: a linked worktree of an orphan branch named `hyperpowers/state`, kept once per clone under `${XDG_CACHE_HOME:-~/.cache}/hyperpowers/state/<key>/plans/<plan-slug>-<hash8>/`. The key hashes the clone's common git directory, so every worktree of that clone shares the checkout, and the workspace name derives from the plan's repo-relative path, so it is the same on every host. The skill gives two reasons for the location. The cache is outside the working tree, so nothing in it can be committed with your code. It is also off Claude Code's protected paths, so writing there never triggers a permission prompt.
 
@@ -33,7 +33,7 @@ The controller pushes the state branch only when you ask for a hand-off to anoth
 
 ## The ledger
 
-The ledger is `progress.md` in the workspace. Its first line records the plan's repo-relative path (`# SDD ledger — plan: <path>`), written with a no-clobber write so two sessions that both saw no ledger cannot overwrite each other. A ledger whose first line resolves to a different plan means the workspace is corrupt, and the controller stops and tells you.
+The ledger is `progress.md` in the workspace. Its first line records the plan's repo-relative path (`# SDD ledger — plan: <path>`), which `sdd-dir` writes under the repository lock when the ledger is missing, so two sessions that both saw no ledger cannot overwrite each other. A ledger whose first line resolves to a different plan means the workspace is corrupt, and the controller stops and tells you.
 
 The ledger is the recovery map. The skill says that after compaction the controller trusts the ledger and `git log` over its own recollection, because the commits the ledger names exist in git even when the context no longer remembers them. These are the lines it holds:
 

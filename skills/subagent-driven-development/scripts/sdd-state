@@ -41,7 +41,8 @@
 #       4 claim held by another session, merge-back not-holder,
 #       no-lease (lease --closing), not-started (done) |
 #       5 scan-failed | 6 open-claims |
-#       7 plain backend (handoff), blocked (also start) | 8 plan-not-committed, conflict |
+#       7 plain backend (handoff), blocked (also start) |
+#       8 plan-not-committed (also start), conflict |
 #       9 wrong-repo, code-missing, plan-stale, wrong-branch,
 #       spec-branch-mismatch |
 #       10 code-dirty | 11 detached-head, not-holder (finish), no-final-claim |
@@ -1309,8 +1310,8 @@ task_tier() {
     cur && !found && /^\*\*Risk tier:\*\*/ { v = $0; sub(/^\*\*Risk tier:\*\*[ \t]*/, "", v); split(v, w, /[ \t]+/); t = w[1]; found = 1 }
     END { if (t == "low" || t == "standard" || t == "high") print t; else print "none" }' "$1"
 }
-# <n> -> "<depends> <tier>" for task N of the authoritative plan, the graph
-# next reads. A plan that does not parse, or has no task N, prints the
+# <n> -> "<depends> <tier> <blob>" for task N of the authoritative plan, the
+# graph next reads, and the blob id it was parsed from. A plan that does not parse, or has no task N, prints the
 # refusal's status line instead and returns 2, as complete answers.
 plan_task() {
   local pair blob tmp graph rc tier deps total
@@ -1323,7 +1324,7 @@ plan_task() {
     *$'\n'"task=$1 "*) deps=${graph#*task="$1" depends=}; deps=${deps%%$'\n'*} ;;
     *) total=$(printf '%s\n' "$graph" | grep -c .); echo "status=unknown-task task=$1 tasks=$total"; return 2 ;;
   esac
-  printf '%s %s\n' "$deps" "$tier"
+  printf '%s %s %s\n' "$deps" "$tier" "$blob"
 }
 # <records> <ERE>: 0 when a record matches. grep reads all of its input, so
 # no producer is cut off by SIGPIPE, and only grep's status is returned.
@@ -1353,7 +1354,7 @@ ledger_ready() {
 }
 
 cmd_start() {
-  local plan="" n="" sid="" sid_given=0 code="" out rc deps tier recs info p waiting="" base integration plan_ref ledger
+  local plan="" n="" sid="" sid_given=0 code="" out rc deps tier blob recs info p waiting="" base integration plan_ref ledger rel held
   while [ $# -gt 0 ]; do
     case "$1" in
       --session) [ $# -ge 2 ] || usage; sid=$2; sid_given=1; shift 2 ;;
@@ -1369,7 +1370,7 @@ cmd_start() {
   fi
   resolve_plan "$plan"
   out=$(plan_task "$n") || { rc=$?; printf '%s\n' "$out"; return "$rc"; }
-  deps=${out%% *}; tier=${out#* }
+  deps=${out%% *}; out=${out#* }; tier=${out%% *}; blob=${out#* }
   take_lock_or_busy || return $?
   recover_apply || { hp_unlock; echo "status=error"; return 2; }
   ledger_ready || { rc=$?; hp_unlock; return "$rc"; }
@@ -1393,6 +1394,17 @@ cmd_start() {
   if ! recs_match "$recs" '^plan: integration '; then
     integration=$(git -C "$code" branch --show-current 2>/dev/null); plan_ref=$(git -C "$REPO" branch --show-current 2>/dev/null)
     if [ -z "$integration" ] || [ -z "$plan_ref" ]; then hp_unlock; echo "sdd-state: the plan's first start needs the code and plan repositories on a branch, not a detached HEAD" >&2; echo "status=error"; return 2; fi
+    # Before registration the plan was read from the worktree when the
+    # branch does not hold it, but every later command reads it from the
+    # recorded plan-ref only; a plan-ref without the blob start parsed would
+    # leave a start no later command can follow.
+    rel=$(hp_plan_rel "$PLAN")
+    held=$(git -C "$REPO" rev-parse -q --verify "refs/heads/$plan_ref:$rel" 2>/dev/null) || held=""
+    if [ "$held" != "$blob" ]; then
+      hp_unlock
+      echo "sdd-state: the plan's first start records plan-ref $plan_ref, which does not hold $rel as start read it; commit the plan on $plan_ref first, then start again" >&2
+      echo "status=plan-not-committed file=$(enc "$rel")"; return 8
+    fi
     hp_ledger_append "$ledger" "$(plan_line_text "$integration" "$(root_of "$code")" "$plan_ref" "$(root_of "$REPO")" "$(spec_of_plan "$PLAN")")" || { hp_unlock; echo "status=error"; return 2; }
   fi
   hp_ledger_append "$ledger" "Task $n: start base=$base tier=$tier brief=$WSDIR/task-$n-brief.md" || { hp_unlock; echo "status=error"; return 2; }

@@ -148,4 +148,35 @@ for case in empty truncated; do
   else fail "$case ledger (rc=$rc: $out | $(cat "$TEST_ROOT/ri-err"))"; fi
 done
 
+# 17. The plan's first start records the current branch as plan-ref, so it
+# refuses a plan that branch does not hold as start read it: a plan never
+# committed, or a branch that moved to another version of it after start
+# parsed it (the deps-after-resolve seam moves it). Every later command reads
+# the plan from plan-ref, so either would leave a start no command can follow.
+r="$TEST_ROOT/uc"; make_repo "$r"; mkdir -p "$r/docs"; : > "$r/docs/spec.md"
+# shellcheck disable=SC2059
+printf "$PLAN3" > "$r/docs/plan.md"
+ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); L="$ws/progress.md"; cp "$L" "$TEST_ROOT/uc-before"
+out=$(run_state "$r" start docs/plan.md 1 2>"$TEST_ROOT/uc-err"); rc=$?
+if [ "$rc" -eq 8 ] && [ "$out" = "status=plan-not-committed file=docs/plan.md" ] && grep -q 'commit the plan on main' "$TEST_ROOT/uc-err" && cmp -s "$L" "$TEST_ROOT/uc-before"; then
+  pass "start refuses a plan its plan-ref does not hold and leaves the ledger as it was"
+else fail "uncommitted plan (rc=$rc: $out | $(cat "$TEST_ROOT/uc-err"))"; cat "$L"; fi
+git -C "$r" add docs; git -C "$r" commit -qm plan; old=$(git -C "$r" rev-parse HEAD)
+# shellcheck disable=SC2059
+printf "$CHAIN" > "$r/docs/plan.md"; git -C "$r" commit -qam chain
+out=$(cd "$r" && HYPERPOWERS_TEST_WRITER_AT="deps-after-resolve:$old" bash "$SDD_STATE" start docs/plan.md 1 2>"$TEST_ROOT/uc-err"); rc=$?
+if [ "$rc" -eq 8 ] && [ "$out" = "status=plan-not-committed file=docs/plan.md" ] && cmp -s "$L" "$TEST_ROOT/uc-before"; then
+  pass "start refuses a plan-ref that moved after start read the plan"
+else fail "moved plan-ref (rc=$rc: $out | $(cat "$TEST_ROOT/uc-err"))"; cat "$L"; fi
+# A committed plan with an uncommitted edit is read from the branch, the
+# version later commands read, so start records it and status follows.
+git -C "$r" reset -q --hard "$old"
+sed 's/^\*\*Risk tier:\*\* standard/**Risk tier:** high/' "$r/docs/plan.md" > "$TEST_ROOT/uc-edit"; cp "$TEST_ROOT/uc-edit" "$r/docs/plan.md"
+hu=$(git -C "$r" rev-parse HEAD)
+out=$(run_state "$r" start docs/plan.md 1 2>/dev/null); rc=$?
+o2=$(run_state "$r" status docs/plan.md 2>/dev/null); r2=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=started task=1 base=$hu" ] && grep -qxF "Task 1: start base=$hu tier=standard brief=$ws/task-1-brief.md" "$L" && [ "$r2" -eq 0 ] && [ "${o2%%$'\n'*}" = "status=ok done=none started=1 next=1,3 final=open" ]; then
+  pass "start reads a committed plan with an uncommitted edit from its branch"
+else fail "uncommitted edit (rc=$rc: $out | $r2 $o2)"; cat "$L"; fi
+
 state_suite_status

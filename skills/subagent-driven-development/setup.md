@@ -21,6 +21,20 @@ in that checkout, on that branch, and reuse that line's mode. The scan
 table and the `deps` lines below are already in the ledger: read them
 there rather than scanning and asking again.
 
+Once the worktree or branch is settled (the one you chose, or the one a
+resume names), and before the first `sdd-state` call that reads the plan
+or any commit of the plan, re-resolve PLAN_FILE to the plan's path inside
+the checkout where the work happens: the same repo-relative path under that
+checkout's toplevel (`git rev-parse --show-toplevel`). Every later command
+uses that path. The workspace stays the same, because `sdd-dir` keys it by
+repository and relative path. The plan's branch can change: `sdd-state`
+takes it from the path it is handed, so an absolute path into the checkout
+you started from reads that checkout's branch (often main), and the plan
+commits land there. When the plan file is not in the working checkout yet (it
+was never committed where it was written), copy it to that path before you
+commit it. A plan kept in another repository than the code keeps its path
+in that repository (the `--code-repo` item below).
+
 Track progress in a ledger file, not only in todos: in real sessions,
 controllers that lost their place have re-dispatched entire completed task
 sequences, the single most expensive failure observed.

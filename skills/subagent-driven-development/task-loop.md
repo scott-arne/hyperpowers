@@ -5,10 +5,25 @@ Part of [SKILL.md](SKILL.md); the rules there hold in this step.
 **Batch small same-shape work.** When the plan lists several tasks that are
 each a small, independent edit of the same kind — the same one-line fix,
 constant change, or field addition repeated across files — do not dispatch
-one subagent per task. Compose ONE dispatch brief listing every file and
-its change, send the whole batch to a single subagent, and review its diff
-as one unit. Reserve one-dispatch-per-task for work that needs its own
-judgment, its own tests, or its own review surface.
+one subagent per task. Send the whole batch to a single subagent, and
+review its diff as one unit. Reserve one-dispatch-per-task for work that
+needs its own judgment, its own tests, or its own review surface. A batch
+takes every task through the loop together:
+
+1. Run `start` for every task in the batch before dispatch (step 1 below).
+   No commit lands between the calls, so every task records the same base,
+   and that base is the batch's BASE. A task `start` answers `blocked` for
+   depends on another and leaves the batch.
+2. Write each task's brief with `task-brief` and hand the implementer all
+   of them in ONE dispatch, with one report file for the batch.
+3. Write the implementer, report, review, fix round and Codex gate lines in
+   the ledger once for each batched task, so that after a compaction
+   `status` places every one of them at the same step.
+4. Review the combined diff once: one review package from BASE to the
+   batch's head, one task reviewer handed every brief, and one Codex gate.
+5. Run `done` for each batched task with the shared commit range,
+   `<base7>..<head7>`.
+
 A batch's effective risk tier for the per-task Codex gate is the MAX of the
 batched tasks' declared tiers — batching low-tier tasks never manufactures
 a gate skip.

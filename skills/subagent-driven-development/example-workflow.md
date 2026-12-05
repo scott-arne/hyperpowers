@@ -3,22 +3,22 @@
 ```
 You: I'm using Subagent-Driven Development to execute this plan.
 
-[Resolve workspace: scripts/sdd-state sync docs/hyperpowers/plans/feature-plan.md → status=absent; scripts/sdd-dir docs/hyperpowers/plans/feature-plan.md — no ledger inside, fresh start]
-[Setup: branch question answered: worktree]
-[Ledger: # SDD ledger — plan: docs/hyperpowers/plans/feature-plan.md]
-[Ledger: session 1f3a9c: mode worktree on feature-plan integrating feature-plan at /repo/.worktrees/feature-plan started 2026-10-20T10:00:00Z]
-[scripts/sdd-state register docs/hyperpowers/plans/feature-plan.md --session 1f3a9c --integration feature-plan → status=registered integration=feature-plan plan-ref=feature-plan]
-[scripts/sdd-state verify docs/hyperpowers/plans/feature-plan.md → status=ok tasks=0]
+[Resolve workspace: scripts/sdd-dir docs/hyperpowers/plans/feature-plan.md → the workspace path; its ledger holds only the identity line, a fresh start]
+[Setup: branch question answered: worktree; baseline tests pass]
+[Ledger: # SDD ledger — plan: docs/hyperpowers/plans/feature-plan.md — written by sdd-dir]
+[Ledger: session 1f3a9c: mode worktree on feature-plan at /repo/.worktrees/feature-plan started 2026-10-20T10:00:00Z]
 [Read plan file once: docs/hyperpowers/plans/feature-plan.md, and the spec its **Spec:** header names]
+[Scan table into the ledger; scripts/sdd-state deps docs/hyperpowers/plans/feature-plan.md → status=deps plan=3c4d5e6 tasks=4, its lines after the table; deps --check → status=clean plan=3c4d5e6]
+[The plan is committed on feature-plan already: git log -1 -- docs/hyperpowers/plans/feature-plan.md]
 [Create todos for all tasks]
+[Ledger: session 1f3a9c: setup complete]
 
 Task 1: Hook installation script (declared low)
 
-[scripts/sdd-state next docs/hyperpowers/plans/feature-plan.md --session 1f3a9c → status=next tasks=1 own-blocked=none plan=3c4d5e6]
-[scripts/sdd-state claim docs/hyperpowers/plans/feature-plan.md 1 --session 1f3a9c → status=claimed task=1 branch=feature-plan.1a2b3c4d.task-1 from=a1b2c3d]
-[git switch feature-plan.1a2b3c4d.task-1; Ledger: session 1f3a9c: mode worktree on feature-plan.1a2b3c4d.task-1 integrating feature-plan at /repo/.worktrees/feature-plan started 2026-10-20T10:00:00Z]
+[scripts/sdd-state next docs/hyperpowers/plans/feature-plan.md → status=next tasks=1,2]
+[scripts/sdd-state start docs/hyperpowers/plans/feature-plan.md 1 → status=started task=1 base=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0 — BASE; the ledger gets the plan: line and Task 1: start]
 [Run task-brief for Task 1; dispatch implementer with brief + report paths + context]
-[Ledger: Task 1: implementer subagent-01f3 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan.1a2b3c4d.task-1) — recorded for fix rounds]
+[Ledger: Task 1: implementer subagent-01f3 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan) — recorded for fix rounds]
 
 Implementer: "Before I begin - should the hook be installed at user or system level?"
 
@@ -28,33 +28,32 @@ Implementer: [Later]
   - Implemented install-hook command
   - Added tests, 5/5 passing
   - Self-review: Found I missed --force flag, added it
-  - Committed
+  - Committed on feature-plan
 
+[Ledger: Task 1: report DONE install-hook command, 5/5 tests]
 [Re-run the covering command myself: 5/5 — matches the report]
 [Run review-package PLAN_FILE BASE HEAD; dispatch task reviewer with the path from the `wrote <path>: ...` line]
 Task reviewer: Spec ✅ - all requirements met, nothing extra.
   Strengths: Good test coverage, clean. Issues: None. Task quality: Approved.
 
+[Ledger: Task 1: review approved subagent-5a1e spec and quality approved]
 [Effective tier still low, plan gate reviewed the plan, no trigger fired: record the tier-skip event, skip the Codex task gate]
 [Write tier-skips.md in this plan's workspace — Task 1's skip, one line]
-[Ledger: Task 1: approved d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3]
-[scripts/sdd-state merge-back docs/hyperpowers/plans/feature-plan.md 1 --session 1f3a9c --commit d4e5f6a → status=merged task=1 head=d4e5f6a]
-[git switch --detach d4e5f6a; git branch -d feature-plan.1a2b3c4d.task-1; Ledger: session 1f3a9c: mode worktree on detached integrating feature-plan at /repo/.worktrees/feature-plan started 2026-10-20T10:00:00Z]
-[scripts/sdd-state complete docs/hyperpowers/plans/feature-plan.md 1 --commits a1b2c3d..d4e5f6a → status=complete task=1 appended=1 snapshot=9e8d7c6]
+[scripts/sdd-state done docs/hyperpowers/plans/feature-plan.md 1 --commits a1b2c3d..d4e5f6a → status=done task=1]
 
 Task 2: Recovery modes (declared standard)
 
-[scripts/sdd-state next docs/hyperpowers/plans/feature-plan.md --session 1f3a9c → status=next tasks=2 own-blocked=none plan=3c4d5e6]
-[scripts/sdd-state claim docs/hyperpowers/plans/feature-plan.md 2 --session 1f3a9c → status=claimed task=2 branch=feature-plan.1a2b3c4d.task-2 from=d4e5f6a]
-[git switch feature-plan.1a2b3c4d.task-2; Ledger: session 1f3a9c: mode worktree on feature-plan.1a2b3c4d.task-2 integrating feature-plan at /repo/.worktrees/feature-plan started 2026-10-20T10:00:00Z]
+[scripts/sdd-state next docs/hyperpowers/plans/feature-plan.md → status=next tasks=2,3]
+[scripts/sdd-state start docs/hyperpowers/plans/feature-plan.md 2 → status=started task=2 base=d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3]
 [Run task-brief for Task 2; dispatch implementer with brief + report paths + context]
-[Ledger: Task 2: implementer subagent-7c42 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan.1a2b3c4d.task-2) — recorded for fix rounds]
+[Ledger: Task 2: implementer subagent-7c42 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan) — recorded for fix rounds]
 
 Implementer: [No questions]
   - Added verify/repair modes
   - 8/8 tests passing
-  - Committed
+  - Committed on feature-plan
 
+[Ledger: Task 2: report DONE verify/repair modes, 8/8 tests]
 [Re-run the covering command myself: 8/8 — matches the report]
 
 [Run review-package PLAN_FILE BASE HEAD; dispatch task reviewer with the path from the `wrote <path>: ...` line]
@@ -62,6 +61,7 @@ Task reviewer: Spec ❌:
   - Missing: Progress reporting (spec says "report every 100 items")
   Issues (Important): Magic number (100)
 
+[Ledger: Task 2: review blocking subagent-9b3d missing progress reporting, magic number]
 [Fix round 1, on Claude Code: dispatch a fresh foreground implementer on the recorded model (sonnet) with the brief, the report file and both findings; on a harness without the option, resume subagent-7c42 with both findings]
 Implementer: Added progress reporting, extracted PROGRESS_INTERVAL constant.
   Re-ran test/recovery.test.js — 10/10 passing. Fix report appended.
@@ -74,25 +74,22 @@ Re-reviewer: Missing progress reporting — ADDRESSED (src/recovery.js:41).
   Verdict: all findings addressed.
 
 [Ledger: Task 2: fix round 1/5 (2 addressed, 0 declined, 0 open; commits d4e5f6a..b7c8d9e)]
+[Ledger: Task 2: review approved subagent-2e6f all findings addressed]
 [Codex per-task gate over d4e5f6a..b7c8d9e — approved; that would have been round 2 of the same five]
-[Ledger: Task 2: approved b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6]
-[scripts/sdd-state merge-back docs/hyperpowers/plans/feature-plan.md 2 --session 1f3a9c --commit b7c8d9e → status=merged task=2 head=b7c8d9e]
-[git switch --detach b7c8d9e; git branch -d feature-plan.1a2b3c4d.task-2; Ledger: session 1f3a9c: mode worktree on detached integrating feature-plan at /repo/.worktrees/feature-plan started 2026-10-20T10:00:00Z]
-[scripts/sdd-state complete docs/hyperpowers/plans/feature-plan.md 2 --commits d4e5f6a..b7c8d9e → status=complete task=2 appended=1 snapshot=5d4c3b2]
+[Ledger: Task 2: codex gate round 1 approved no findings]
+[scripts/sdd-state done docs/hyperpowers/plans/feature-plan.md 2 --commits d4e5f6a..b7c8d9e → status=done task=2]
 
 ...
 
 [After all tasks]
-[scripts/sdd-state next docs/hyperpowers/plans/feature-plan.md --session 1f3a9c → status=none reason=complete]
-[scripts/sdd-state claim docs/hyperpowers/plans/feature-plan.md final --session 1f3a9c → status=claimed task=final lease=<key>.final-5f6a7b8c9d0e]
-[git switch feature-plan — the one checkout of the integration branch, under the lease]
-[Run review-package PLAN_FILE MERGE_BASE HEAD; dispatch final code-reviewer, most capable model, with tier-skips.md]
+[scripts/sdd-state next docs/hyperpowers/plans/feature-plan.md → status=complete]
+[Final review on feature-plan in this worktree: run review-package PLAN_FILE MERGE_BASE HEAD; dispatch final code-reviewer, most capable model, with tier-skips.md]
 Final reviewer: All requirements met. Deferred minors triaged: none block merge.
 [Codex final code gate over the branch range, tier-skips.md among the dossier adjudications — approved]
-[scripts/tracked-job new docs/hyperpowers/plans/feature-plan.md full-suite --budget-ms 1800000, then run and wait on it through the tracked background option → exited code=0]
-[Append to the ledger: Full suite: green at 0a1b2c3]
+[scripts/tracked-job new docs/hyperpowers/plans/feature-plan.md full-suite --budget-ms 1800000; scripts/tracked-job run <jobdir> -- bash tests/run-offline.sh through the tracked background option; scripts/tracked-job wait <jobdir> --max-ms 600000 in the foreground → exited code=0]
+[Append to the ledger: Full suite: green at 6e7f8a9 — the feature branch's HEAD after the last task]
 
-[Read my session line (mode worktree); scripts/sdd-state finish docs/hyperpowers/plans/feature-plan.md --session 1f3a9c → status=finished sha=0a1b2c3 last=… push=origin/hyperpowers/state receipt=…/hyperpowers/receipts/feature-plan-a1b2c3d4-20261023T184500Z; test ! -d the workspace — the record lives on hyperpowers/state and in the code history]
+[Read my session line (mode worktree); scripts/sdd-state finish docs/hyperpowers/plans/feature-plan.md → status=finished backend=plain receipt=…/hyperpowers/receipts/feature-plan-a1b2c3d4-20261023T184500Z; test ! -d the workspace — the receipt keeps the ledger, and the feature branch keeps the code]
 
-Done! Using hyperpowers:finishing-a-development-branch — plan, spec and session 1f3a9c for the lease handed over.
+Done! Using hyperpowers:finishing-a-development-branch — mode worktree, the plan and its spec.
 ```

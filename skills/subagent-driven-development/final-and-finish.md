@@ -2,22 +2,12 @@
 
 Part of [SKILL.md](SKILL.md); the rules there hold in this step.
 
-The final train is claimed. When `next` says `complete`, run
-`scripts/sdd-state claim PLAN_FILE final --session <sid>`: `claimed` means
-this session runs the final review, the final gate and Finish; `blocked`
-names tasks still open (claims without completion lines elsewhere: wait or
-ask); `held` with your own session id (`own=1`, a resume after compaction)
-means this session already holds the train: continue as its holder; `held`
-names the session that holds it, or `lease=<sid> plan=<ws>`
-when a sibling plan's final holds the branch: post a `tasks` record naming
-the holder, print the board, and hand back. The holder checks the
-integration branch out in its own worktree (`git switch <integration>`), the
-one time a session does so, and runs the review package, the final
-reviewer, the fix wave and the final Codex gate on it; its fix commits land
-on the integration branch directly, which the lease makes safe.
+When `next` prints `status=complete` (`status` shows `final=ready`), the
+final review runs on the feature branch in this session's worktree, with no
+claim and no lease: the review package, the final reviewer, the fix wave and
+the final Codex gate all run there, and the fix commits land on that branch.
 
-Once you hold the train and have checked the integration branch out, the
-final whole-branch review gets a package too: run
+The final whole-branch review gets a package too: run
 `scripts/review-package PLAN_FILE MERGE_BASE HEAD` (MERGE_BASE = the commit the
 branch started from, e.g. `git merge-base main HEAD`) — take the path from the
 `wrote <path>: ...` line and include it in the final review dispatch, so the
@@ -95,7 +85,7 @@ the line stale: run the suite again before Finish.
 ## Finish
 
 When the final whole-branch review is done (its one fix wave and that wave's
-re-review included) and its fixes are merged; a finding the re-review left
+re-review included) and its fixes are committed on the feature branch; a finding the re-review left
 open goes on as a late item and does not hold Finish back:
 
 1. **Read your session line** from the ledger (its `mode`), and copy
@@ -103,51 +93,35 @@ open goes on as a late item and does not hold Finish back:
    for each re-review leftover, each Minor finding of a final-reviewer
    re-run, and each final Codex gate medium or low note, into the hand-off
    message you are about to send: the next
-   step removes the ledger from the working tree, and
+   step removes the ledger, and
    hyperpowers:finishing-a-development-branch takes the mode, the plan and
    the spec as its input; after a compaction, that message is what you resume from.
-2. **Finish the workspace** with `scripts/sdd-state finish PLAN_FILE --session <sid>`:
-   it refuses with `open-claims` while any claimed task lacks a completion line
-   (that is a plan not finished, not a reason for `--force`), and with
-   `busy` (exit 3) when another session is writing the workspace or a copy
-   from an interrupted removal sits beside it (report the stderr line, wait
-   for the other session or ask your human partner about the copy, then run
-   `finish` again); it also refuses with `live-jobs` while a tracked job it
+2. **Finish the workspace** with `scripts/sdd-state finish PLAN_FILE`:
+   it refuses with `open-tasks tasks=<list>` (exit 6) while a started task
+   lacks a completion line (that is a plan not finished: complete the
+   tasks it names first); with `live-jobs` (exit 13) while a tracked job it
    names is still live (run `tracked-job wait` on it, or `tracked-job stop`
-   when the job is no longer wanted, then run `finish` again). `not-holder`
-   or `no-final-claim` (exit 11): this session does not hold the final
-   train; stop and hand back. Otherwise it
-   removes the plan's directory, commits the removal to the state branch,
-   and prints `last=<sha>`, the commit that still holds the dossier,
-   `push=<remote>/<branch>` and `receipt=<path>`, the durable copy of the
-   ledger, the guard's log and the job records; record the receipt path in
-   your closing message. A line reading `receipt=none staging=<path>` means
-   the record exists only under that staging path: name the path to your
-   human partner in the closing message. A space in either path prints as
-   `%20`, so decode it before you name the path. On the plain backend it
-   prints `backend=plain` instead of `last=` and `push=`, and there is
-   nothing to push. `none` means there was no workspace to remove, and
-   `error` (exit 2) that the removal or its commit failed: any status other
-   than `finished` stops Finish until the command
-   succeeds; show its stderr line.
+   when the job is no longer wanted, then run `finish` again); and with
+   `busy` (exit 3) when the lock is held or a copy from an interrupted
+   removal sits beside the workspace (report the stderr line, ask your
+   human partner about the copy, then run `finish` again). Otherwise it
+   writes the receipt, removes the plan's directory, and prints
+   `status=finished backend=plain receipt=<path>`: the receipt is the
+   durable copy of the ledger, the guard's log and the job records; record
+   its path in your closing message. A line reading
+   `receipt=none staging=<path>` means the record exists only under that
+   staging path: name the path to your human partner in the closing
+   message. A space in either path prints as `%20`, so decode it before you
+   name the path. `none` means there was no workspace to remove, and
+   `error` (exit 2) that the removal failed: any status other than
+   `finished` stops Finish until the command succeeds; show its stderr
+   line.
 3. **Verify deletion** with `test ! -d "<workspace>"` to confirm it is gone.
-   The push command is `git -C <checkout> push <remote> <branch>`, the
-   checkout being the parent of the `plans/` directory `sdd-dir` printed;
-   run it only if your human partner asks.
-4. **Keep the lease through the branch action.** `finish` leaves the branch
-   lease in place; hyperpowers:finishing-a-development-branch marks the
-   branch closing before a merge and releases the lease after whichever
-   option your human partner chose. Hand it the plan path and your session
-   id for that. When the final ends with a hand-back instead, detach your
-   worktree first (`git switch --detach`) and then release the lease
-   yourself, as the last action:
-   `scripts/sdd-state lease PLAN_FILE --release --session <sid>`.
 
 A clean finish that leaves the workspace behind is an INCOMPLETE finish —
-"keeping it for reference" is not an option; the repo's commits are the
-durable record. Sibling directories belong to other plans; leave them
-alone. `scripts/sdd-state prune --repo <dir>` is the only other remover, and it
-runs only when asked.
+"keeping it for reference" is not an option; the repo's commits and the
+receipt are the durable record. Sibling directories belong to other plans;
+leave them alone. Nothing else removes a workspace.
 
 Use hyperpowers:finishing-a-development-branch, passing the mode from your
 session line. Hand it the plan and the spec; when the plan has no spec, say

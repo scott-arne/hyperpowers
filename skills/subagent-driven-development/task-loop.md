@@ -26,17 +26,48 @@ On a harness whose subagents run asynchronously, never poll a wait interface wit
 
 ### 1. Dispatch the implementer
 
-Record BASE right after `git switch <branch>` and before dispatching, as the
-task branch's fork point from the integration branch:
-`git merge-base HEAD refs/heads/<integration branch>` (the full ref name, so
-a tag with the branch's name cannot be read instead). On a fresh claim that
-is the claim's `from=` commit. On a takeover it is the original claim's base,
-or, once the conflict route has merged the integration branch into the task
-branch, the integration head merged in; the previous holder's commits stay in
-the review package and the fix-round diffs either way, which both need BASE.
-A HEAD read before the claim can lag the integration branch while other
-sessions merge.
+Take the task first, then record BASE:
 
+- Ask what to take: `scripts/sdd-state next PLAN_FILE`. `status=next
+  tasks=<list>` names a started task first, then the tasks whose
+  predecessors are done, in plan order; take the first and start it:
+  `scripts/sdd-state start PLAN_FILE N`. `status=complete` means every task
+  is done: go to the final review (Final Review, in
+  [final-and-finish.md](final-and-finish.md)). `no-workspace` (exit 2)
+  means the workspace is gone: stop and tell your human partner, since
+  only `finish` removes it. `invalid` (exit 2) means the committed plan's
+  task graph does not parse: fix the plan file, commit it on the branch,
+  and run `next` again.
+- `start` answers `status=started task=N base=<sha>` for a task it has just
+  started. `resumed=1` means the task was started already, by this session
+  before a compaction or by an earlier session that has ended: the `base=`
+  is the recorded one, and the task continues from its newest ledger line
+  (the task's `newest=` in `status`, and the step table in SKILL.md), never
+  from the beginning. A newest `start` line with an implementer line after
+  it is a dispatch in flight: do not re-dispatch — reconcile that agent
+  first (list your live children, chase its report); on a harness without
+  `run_in_background` (Claude Code's fork mode among them) resume it by the
+  recorded id; only if it cannot be recovered restart the task from the
+  beginning: dispatch a new implementer from the same BASE and append its
+  implementer line beside the first. A newest `report` line means the implementer has finished:
+  dispatch nothing, and resume at "2. Handle the report" from the report
+  file and the recorded `report` line, with BASE as step 1 sets it.
+  `already-done` means the task has a completion line: read its completion
+  line, mark the task done, and never dispatch it; run `next` again.
+  `blocked waiting=<list>` (exit 7) means a task you named has a
+  predecessor that is not done: run `next` and take what it offers.
+  `plan-not-committed` (exit 8) means the plan is not committed on the
+  branch the plan line records: commit it there (Setup) and run `start`
+  again. `busy` (exit 3) means the lock was held: run `start` again.
+  `wrong-repo` (exit 9) means this checkout, or the `--code-repo` you
+  passed, is not the repository the plan line records: return to the
+  checkout your session line names. Any other status stops the dispatch
+  until `start` succeeds; show its stderr line.
+- Tasks commit on the feature branch in this session's worktree; there is
+  no task branch. Record BASE from `start`: the `base=` commit it prints,
+  the feature branch's HEAD when the task started (`status` prints it again
+  after a compaction). The review package and the fix-round diffs both
+  need it.
 - **Task brief:** before dispatching an implementer, run this skill's
   `scripts/task-brief PLAN_FILE N` — it extracts the task's full text to a
   uniquely named file and prints `wrote <path>: <N> lines`. Take the path
@@ -50,7 +81,10 @@ sessions merge.
   know; (4) your resolution of any ambiguity you noticed in the brief;
   (5) the report-file path and report contract. Exact values (numbers,
   magic strings, signatures, test cases) appear only in the brief. Never
-  make a subagent read the whole plan file.
+  make a subagent read the whole plan file. When `task-brief` exits 4, a
+  code fence in the task never closes and hides where the task ends: fix
+  the fence in the plan file, commit the plan on the branch, and run
+  `task-brief` again.
 - **Report file:** name the implementer's report file after the brief
   (brief `…/task-N-brief.md` → report `…/task-N-report.md`) and put it in
   the dispatch prompt. The implementer writes the full report there and
@@ -70,56 +104,8 @@ sessions merge.
 - If an earlier task deferred a finding in the area this task touches — a
   Minor in the ledger, or one your human partner decided — carry a pointer
   to that ledger entry in the dispatch.
-- Ask what to take: `scripts/sdd-state next PLAN_FILE --session <sid>`.
-  `status=next tasks=<list>` names the claimable tasks in plan order, this
-  session's own claims first; claim the first:
-  `scripts/sdd-state claim PLAN_FILE N --session <sid>`. `claimed` prints the
-  task branch and its base: check the branch out (`git switch <branch>`) and
-  dispatch on it; `held` with your own session id (`own=1`, a resume after
-  compaction) prints the same two fields: check the branch out and proceed,
-  unless the task's newest ledger line is its implementer identity, which
-  is a dispatch in flight: do not re-dispatch — reconcile that agent first
-  (list your live children, chase its report); on a harness without
-  `run_in_background` (Claude Code's fork mode among them) resume it by
-  the recorded id; only if it cannot be recovered dispatch a takeover,
-  recording the takeover's identity beside the original. A newest `report` line means the implementer has finished:
-  dispatch nothing, and resume at "2. Handle the report" from the report
-  file and the recorded `report` line, with BASE as step 1 sets it.
-  `held` with `own=1` and `merged=1` means the task is already merged and its
-  branch deleted: check nothing out and resume it at its completion line
-  (Complete the task, in [review-and-complete.md](review-and-complete.md)); `claimed` with `takeover=1` and `merged=1`
-  means the same after a takeover: the task is already merged, so check
-  nothing out, dispatch nothing, and resume it at its completion line (the
-  previous holder's task branch may still exist; you do not need it);
-  `held` from `claim` after `next` offered the task is a race lost, run
-  `next` again; `blocked` means the plan moved under you, run `next` again.
-  A task held by another session is ordinary while next offers another: take
-  what it offers. When `next` prints `status=none reason=<reason>`:
-  `complete` goes to the final train (Finish, in [final-and-finish.md](final-and-finish.md)); `assigned-complete` is
-  reported and the session hands back; `held` and `blocked` mean post a
-  waiting record (`scripts/sdd-state wait PLAN_FILE --session <sid> --kind
-  tasks --note "<the held= and waiting= fields>"`), print
-  `scripts/sdd-state board PLAN_FILE`, and hand back with the board's session
-  lines in your message. Take a held task over only on your human partner's
-  explicit yes to a question that names the holder and the time since
-  (`--takeover`), recording the takeover beside the original identity;
-  `own-blocked` means an amendment put a prerequisite under your own claim:
-  post, print the board, hand back, and let your human partner remove the
-  edge or let the prerequisite complete. `done`, `no-workspace` and `error`
-  keep their handling: `done`: another session completed the task since you
-  read the ledger; read its completion line, mark the task done, and never
-  dispatch it. `no-workspace` (exit 2): the workspace is gone (finished or
-  pruned elsewhere); stop, run `sync`, and re-read the ledger before
-  anything else. `error` (exit 2, the same exit as `no-workspace` and a
-  different problem): a read or a write failed, and the claim may already
-  have been published; only your own retry of the same claim (which then
-  answers `held own=1`) or a takeover clears it. Stop, show the stderr line,
-  and retry the same claim once its cause is fixed; `sync` is still not the
-  answer. Any other status stops the dispatch until `claim` succeeds; show
-  its stderr line.
-- **A checkpoint task is not dispatched.** When the task you claimed is
-  headed `### Task N: Checkpoint:` and carries `**Kind:** checkpoint` (its
-  board `held` line ends `kind=checkpoint`), read
+- **A checkpoint task is not dispatched.** When the task you started is
+  headed `### Task N: Checkpoint:` and carries `**Kind:** checkpoint`, read
   [checkpoint.md](checkpoint.md) and run it yourself: no brief and no
   implementer.
 - Record the implementer's agent identity from the dispatch result in the
@@ -128,12 +114,12 @@ sessions merge.
   fix-loop rounds 1-3 resume this agent where the harness has no foreground
   dispatch and dispatch on its recorded model where it does, and after compaction the ledger is
   the only place the identity survives once its agent has exited. An
-  identity that was never written down forces a fresh takeover where a
-  resume was owed.
-- When another session may be live on this plan, append ledger lines with a
-  quoted heredoc (`cat >> <workspace>/progress.md <<'EOF'`), never with the
-  Edit tool, whose read-modify-write drops a line another session appended
-  in between.
+  identity that was never written down forces a restart where a resume was
+  owed.
+- Append ledger lines with a quoted heredoc
+  (`cat >> <workspace>/progress.md <<'EOF'`), never with the Edit tool,
+  whose read-modify-write drops a line a helper (`sdd-state`,
+  `tracked-job`) appended in between.
 - Where the Agent tool offers `run_in_background`, dispatch with it false; where it does not (fork mode in an interactive terminal), dispatches run in the background and the stop guard treats them as live work.
 
 Template: [implementer-prompt.md](implementer-prompt.md)

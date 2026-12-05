@@ -78,6 +78,25 @@ assert_not_contains_sdd() {
   if [ "$hit" -eq 0 ]; then pass "$description"; else fail "$description"; fi
 }
 
+# The same guard over every Markdown file in the SDD directory, for text that
+# must not survive anywhere in the skill (the example and the checkpoint
+# step included).
+assert_not_contains_sdd_dir() {
+  local needle="$1"
+  local description="$2"
+  local f haystack hit=0
+
+  for f in "$REPO_ROOT"/skills/subagent-driven-development/*.md; do
+    haystack="$(tr '\n\t' '  ' <"$f" | sed 's/  */ /g')"
+    if grep -Fq -- "$needle" < <(printf '%s\n' "$haystack"); then
+      hit=1
+      echo "    did not expect to find: $needle"
+      echo "    in: $f"
+    fi
+  done
+  if [ "$hit" -eq 0 ]; then pass "$description"; else fail "$description"; fi
+}
+
 # Positions are compared in the same whitespace-normalized text the other
 # assertions search, so a line wrap inside either needle cannot hide it.
 assert_before() {
@@ -210,21 +229,17 @@ fi
 assert_contains "$SDD_EXAMPLE_WORKFLOW" "## Example Workflow" "example workflow carries its section header"
 assert_contains "$SDD_EXAMPLE_WORKFLOW" "Using hyperpowers:finishing-a-development-branch" \
   "example workflow runs through to the finishing handoff"
-assert_contains "$SDD_EXAMPLE_WORKFLOW" "implementer subagent-01f3 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan.1a2b3c4d.task-1) — recorded for fix rounds" \
+assert_contains "$SDD_EXAMPLE_WORKFLOW" "implementer subagent-01f3 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan) — recorded for fix rounds" \
   "example workflow records the implementer identity in the ledger"
-assert_before "$SDD_EXAMPLE_WORKFLOW" "[Resolve workspace: scripts/sdd-state sync" "[Setup: branch question answered: worktree]" "the example workflow resolves the workspace before the branch question"
-assert_contains "$SDD_EXAMPLE_WORKFLOW" "Task 2: implementer subagent-7c42 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan.1a2b3c4d.task-2) — recorded for fix rounds" \
+assert_before "$SDD_EXAMPLE_WORKFLOW" "[Resolve workspace: scripts/sdd-dir" "[Setup: branch question answered: worktree" "the example workflow resolves the workspace before the branch question"
+assert_contains "$SDD_EXAMPLE_WORKFLOW" "Task 2: implementer subagent-7c42 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan) — recorded for fix rounds" \
   "example workflow records the identity on the task that enters the fix loop"
 assert_contains "$SDD_EXAMPLE_WORKFLOW" "Re-run the covering command myself: 8/8 — matches the report" \
   "example fix-loop task re-runs the covering command before review"
 assert_contains "$SDD_EXAMPLE_WORKFLOW" "Re-run the fix's covering command myself: 10/10 — matches the fix report" \
   "example fix report is re-run before the scoped re-review"
-assert_contains "$SDD_SETUP" "is a dispatch in flight: do not re-dispatch" \
-  "resume rules consume the implementer-identity ledger state"
-assert_contains "$SDD_SETUP" "resume it by the recorded id on a harness without \`run_in_background\` (Claude Code's fork mode among them)" \
-  "setup.md resumes an in-flight dispatch by id only where the harness has no run_in_background"
-assert_contains "$SDD_TASK_LOOP" "is a dispatch in flight: do not re-dispatch — reconcile that agent first (list your live children, chase its report); on a harness without \`run_in_background\` (Claude Code's fork mode among them) resume it by the recorded id; only if it cannot be recovered dispatch a takeover, recording the takeover's identity beside the original." \
-  "task-loop reconciles an in-flight dispatch after a compaction"
+assert_contains "$SDD_TASK_LOOP" "is a dispatch in flight: do not re-dispatch — reconcile that agent first (list your live children, chase its report); on a harness without \`run_in_background\` (Claude Code's fork mode among them) resume it by the recorded id; only if it cannot be recovered restart the task from the beginning: dispatch a new implementer from the same BASE and append its implementer line beside the first." \
+  "task-loop reconciles an in-flight dispatch after a compaction or a restart"
 assert_contains "$SDD_TASK_LOOP" "A newest \`report\` line means the implementer has finished: dispatch nothing, and resume at \"2. Handle the report\" from the report file and the recorded \`report\` line, with BASE as step 1 sets it." \
   "task-loop resumes a recorded report at Handle the report, not a new dispatch"
 assert_contains "$SDD_EXAMPLE_WORKFLOW" "Write tier-skips.md in this plan's workspace" \
@@ -446,99 +461,56 @@ assert_contains "$REREVW" "a declined finding is confirmed from its file:line ev
 assert_contains "$SDD_FIX_LOOP" "That precondition covers the findings the round fixed; a round that declines every finding is defined below." \
   "the covering-tests precondition is scoped where it first appears"
 
-# SKILL.md — the state branch (portable dossiers, 2026-10-20)
-assert_contains "$SDD_SETUP" "run \`scripts/sdd-state sync PLAN_FILE\`" "setup syncs the state branch first"
-assert_contains "$SDD_SETUP" "hyperpowers/state/<key>/plans/<plan-slug>-<hash8>/" "workspace path names the state checkout"
-assert_not_contains_sdd "hyperpowers/sdd/<per-repo-key>/plans/<plan-slug>-<hash8>/" "the plain-cache workspace path is gone"
+# SDD state for one host and one controller (audit plan B, 2026-12-03): plain
+# files under the cache, tasks started and completed with sdd-state, every
+# task committed on the feature branch.
+assert_contains "$SDD" "Supported setup: one host, one controller session per plan, and the human partner's own repositories." "SKILL.md states the supported setup"
+assert_contains "$SDD" "A later session on the same host takes a plan up after the earlier one has ended, by running \`scripts/sdd-state status PLAN_FILE\`" "a later session resumes through status"
+assert_contains "$SDD" "a session on another host, or a second session while the first is live, is unsupported" "another host or a second live session is unsupported"
+assert_contains "$SDD" "\`scripts/sdd-state next PLAN_FILE\` names the task; \`scripts/sdd-state start PLAN_FILE N\` records its base" "the process outline starts a task through the helper"
+assert_contains "$SDD" "run \`scripts/sdd-state done PLAN_FILE N --commits <base7>..<head7>\`; any status but \`done\` stops" "the process outline completes the task through the helper"
+assert_contains "$SDD" "Print \`scripts/sdd-state status PLAN_FILE\` and the ledger lines of your task and your Setup" "the step table starts from status"
+assert_contains "$SDD_SETUP" "scripts/sdd-dir PLAN_FILE" "setup finds the workspace with sdd-dir"
+assert_contains "$SDD_SETUP" "hyperpowers/sdd/<key>/plans/<plan-slug>-<hash8>/" "workspace path names the one cache root"
 assert_contains "$SDD_SETUP" "# SDD ledger — plan: <repo-relative plan path>" "identity line is repo-relative"
 assert_contains "$SDD_SETUP" "Compare repo-relative paths" "resume compares repo-relative paths"
-assert_contains "$SDD_SETUP" "session <sid>: mode <current-branch|new-branch|worktree> on <task branch or detached> integrating <integration branch> at <toplevel> started <UTC time>" "session line shape"
+assert_contains "$SDD_SETUP" "session <sid>: mode <current-branch|new-branch|worktree> on <branch> at <toplevel> started <UTC>" "session line shape"
 assert_contains "$SDD_SETUP" "\$(date -u +%s)-\$RANDOM\$RANDOM" "session id fallback needs only bash"
-assert_contains "$SDD_SETUP" "Then, once registered (the next bullet), run \`scripts/sdd-state verify PLAN_FILE\`" "verify runs after registering"
-assert_contains "$SDD_TASK_LOOP" "scripts/sdd-state claim PLAN_FILE N --session <sid>" "claim before dispatch"
-assert_contains "$SDD_TASK_LOOP" "Take a held task over only on your human partner's explicit yes to a question that names the holder and the time since (\`--takeover\`)" "takeover needs an explicit yes"
+assert_contains "$SDD_SETUP" "run \`scripts/sdd-state status PLAN_FILE\` and continue that plan: this is a resume, never a takeover" "a found ledger is resumed through status, never taken over"
+assert_contains "$SDD_SETUP" "commit the plan on the feature branch before the first \`start\`" "the plan is committed before the first start"
+assert_contains "$SDD_SETUP" "\`status=plan-not-committed\`" "setup names start's refusal of an uncommitted plan"
+assert_contains "$SDD_SETUP" "pass \`--code-repo <code toplevel>\` to every \`sdd-state\` call" "a split layout passes --code-repo"
+assert_contains "$SDD_SETUP" "scripts/sdd-state deps --check PLAN_FILE --ledger" "the scan runs the overlap check"
+assert_contains "$SDD_SETUP" "scan: accepted-overlap tasks=A,B path=<p>" "an accepted overlap is a ledger line"
+assert_contains "$SDD_TASK_LOOP" "scripts/sdd-state next PLAN_FILE" "next before every dispatch"
+assert_contains "$SDD_TASK_LOOP" "scripts/sdd-state start PLAN_FILE N" "start before every dispatch"
+assert_contains "$SDD_TASK_LOOP" "Tasks commit on the feature branch in this session's worktree; there is no task branch." "tasks commit on the feature branch"
+assert_contains "$SDD_TASK_LOOP" "Record BASE from \`start\`: the \`base=\` commit it prints" "the task BASE is the base start records"
+assert_contains "$SDD_TASK_LOOP" "\`resumed=1\` means the task was started already" "a started task is resumed, not restarted"
+assert_contains "$SDD_TASK_LOOP" "read its completion line, mark the task done, and never dispatch" "an already-done task is skipped"
+assert_contains "$SDD_TASK_LOOP" "When \`task-brief\` exits 4, a code fence in the task never closes and hides where the task ends: fix the fence in the plan file, commit the plan on the branch, and run \`task-brief\` again." "an unclosed fence is fixed in the committed plan"
 assert_contains "$SDD_TASK_LOOP" "(model <model>, session <sid>, worktree <path>, branch <name>)" "implementer identity carries model, session, worktree, branch"
-assert_contains "$SDD_TASK_LOOP" "never with the Edit tool" "append discipline when another session may be live"
-assert_contains "$SDD_SETUP" "scripts/sdd-state snapshot PLAN_FILE" "snapshot cadence named"
-assert_contains "$SDD_SETUP" "\`remote-finished plans=<ws,...>\` (exit 3)" "the remote-finished outcome stops and asks"
-assert_contains "$SDD_SETUP" "\`detached-head\`" "a detached checkout is handled at hand-off"
-assert_contains "$SDD_SETUP" "scripts/sdd-state handoff PLAN_FILE --push" "hand-off command named"
-assert_contains "$SDD_SETUP" "never on your own initiative" "the push is on request only"
+assert_contains "$SDD_TASK_LOOP" "never with the Edit tool" "append discipline while a helper may write"
+assert_contains "$SDD_REVIEW" "scripts/sdd-state done PLAN_FILE N --commits <base7>..<head7>" "completion goes through sdd-state done"
+assert_contains "$SDD_REVIEW" "repeat it until it prints \`status=done\`" "done is repeated until it succeeds"
+assert_contains "$SDD_REVIEW" "\`busy\` (exit 3) is retried" "done's busy lock is retried"
+assert_not_contains_sdd "Task <N>: approved" "no approved line remains"
+assert_contains "$SDD_FINAL" "runs on the feature branch in this session's worktree, with no claim and no lease" "the final review runs on the feature branch"
 assert_contains "$SDD_FINAL" "scripts/sdd-state finish PLAN_FILE" "finish uses the helper"
-assert_contains "$SDD_FINAL" "git -C <checkout> push <remote> <branch>" "the push command is spelled out"
+assert_contains "$SDD_FINAL" "\`open-tasks tasks=<list>\` (exit 6)" "finish refuses open tasks"
+assert_contains "$SDD_FINAL" "\`live-jobs\` (exit 13)" "finish refuses live jobs"
+assert_contains "$SDD_FINAL" "\`status=finished backend=plain receipt=<path>\`" "finish prints the receipt"
+assert_contains "$SDD_FINAL" "any status other than \`finished\` stops Finish until the command succeeds" "finish has a catch-all"
+assert_not_contains "$SDD_FINAL" "push=" "finish names no push"
+assert_not_contains "$SDD_FINAL" "last=" "finish names no state-branch commit"
 assert_not_contains_sdd "with \`rm -rf <workspace>\`" "finish no longer rm -rfs the workspace by hand"
 assert_not_contains_sdd "The 14-day reclaim in \`scripts/sdd-dir\`" "no automatic reclaim is promised"
-assert_contains "$SDD_TASK_LOOP" "\`assigned-complete\` is reported and the session hands back" "completion barrier"
-
-assert_contains "$SDD_SETUP" "anything else stops Setup until \`verify\` passes again" "every verify outcome but ok stops setup"
-assert_contains "$SDD_FINAL" "\`busy\` (exit 3) when another session is writing the workspace" "finish busy is handled"
-assert_contains "$SDD_SETUP" "git -C <that repository> switch -c <name>" "hand-off remediation targets the named repository"
-assert_contains "$SDD_SETUP" "none of them is a hand-off, so report nothing as ready to pull" "failed hand-offs stop"
-assert_contains "$SDD_SETUP" "A workspace in the list that is not this plan's belongs to another plan" "remote-finished routes by the workspace list"
-assert_contains "$SDD_TASK_LOOP" "read its completion line, mark the task done, and never dispatch" "claim done skips the task"
-assert_contains "$SDD_SETUP" "The scan only reads" "the ledger scan acts only after verify"
-assert_contains "$SDD" "run \`scripts/sdd-state complete\`; any status but \`complete\` stops" "the process outline completes the task through the helper"
-
-assert_contains "$SDD_SETUP" "set -o noclobber" "ledger creation is exclusive"
-assert_contains "$SDD_SETUP" "both stop until the snapshot succeeds" "a failed snapshot stops the loop"
-
-# status=error has a home in every bullet that enumerates outcomes (final review, I4)
-assert_contains "$SDD_SETUP" "Any other status, \`status=error\` (exit 2) among them, stops the run until \`sync\` succeeds" "sync has a catch-all for error"
-assert_contains "$SDD_TASK_LOOP" "\`error\` (exit 2, the same exit as \`no-workspace\` and a different problem)" "claim separates error from no-workspace"
-assert_contains "$SDD_TASK_LOOP" "Any other status stops the dispatch until \`claim\` succeeds" "claim has a catch-all"
-assert_contains "$SDD_FINAL" "any status other than \`finished\` stops Finish until the command succeeds" "finish has a catch-all"
-assert_contains "$SDD_SETUP" "\`snapshot ... push=none\` (exit 0) is no hand-off either" "a hand-off with no remote is not reported as one"
-
-# SKILL.md — sessions on a dependency graph (parallel development, 2026-10-27)
-assert_contains "$SDD_SETUP" "scripts/sdd-state register PLAN_FILE --session <sid> --integration <branch>" "Setup registers the plan"
-assert_contains "$SDD_SETUP" "runs \`git switch --detach <branch>\` before \`register\`, whatever mode using-git-worktrees reported" "a later session detaches before register"
-assert_contains "$SDD_SETUP" "scripts/sdd-state deps --check PLAN_FILE --ledger" "the scan runs the overlap check"
-assert_contains "$SDD_SETUP" "never the checked-out plan file itself, which \`amend\` refuses" "an amendment's edited copy lies outside the checkout's plan path"
-assert_contains "$SDD_TASK_LOOP" "scripts/sdd-state next PLAN_FILE --session <sid>" "next before every dispatch"
-assert_contains "$SDD_TASK_LOOP" "A task held by another session is ordinary while next offers another" "a held task is ordinary with a frontier"
-assert_contains "$SDD_TASK_LOOP" "\`held\` with your own session id (\`own=1\`, a resume after compaction) prints the same two fields" "the session's own claim resumes rather than reading as a lost race"
-assert_contains "$SDD_TASK_LOOP" "the claim may already have been published; only your own retry of the same claim (which then answers \`held own=1\`) or a takeover clears it" "a claim's error may leave the claim published, cleared by the owner's retry or a takeover"
-assert_not_contains_sdd "so the task is not claimed" "no line says a claim's error leaves the task unclaimed"
-assert_contains "$SDD_REVIEW" "Task <N>: approved <full id>" "the approved line carries the full commit id"
-assert_contains "$SDD_REVIEW" "written with \`git rev-parse <head>\`" "the approved id is written with git rev-parse"
-assert_contains "$SDD_REVIEW" "merge-back compares the whole id, so a shortened id reads as no approval" "a shortened approval id reads as no approval"
-assert_not_contains_sdd "cut -c1-7" "no seven-character approval instruction remains"
-assert_not_contains_sdd "Task <N>: approved <sha7>" "no seven-character approval line remains"
-assert_contains "$SDD_EXAMPLE_WORKFLOW" "[Ledger: Task 1: approved d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3]" "the example workflow's approval line carries a full id"
-assert_contains "$SDD_REVIEW" "scripts/sdd-state merge-back PLAN_FILE N --session <sid> --commit <sha>" "merge-back after the gate"
-assert_contains "$SDD_REVIEW" "git switch --detach <merged head>" "the controller detaches at the merged head"
-assert_contains "$SDD" "scripts/sdd-state wait PLAN_FILE --session <sid> --kind" "the waiting board rule"
-assert_contains "$SDD_FINAL" "scripts/sdd-state claim PLAN_FILE final --session <sid>" "the final train is claimed"
-assert_contains "$SDD_FINAL" "\`held\` with your own session id (\`own=1\`, a resume after compaction) means this session already holds the train: continue as its holder" "the final holder's own claim resumes the train"
-assert_before "$SDD_FINAL" "The final train is claimed." "whole-branch review gets a package too" "the final train is claimed before the final review is packaged"
-assert_contains "$SDD_TASK_LOOP" "Record BASE right after \`git switch <branch>\` and before dispatching, as the task branch's fork point from the integration branch: \`git merge-base HEAD refs/heads/<integration branch>\`" "the task BASE is the task branch's fork point from the integration branch, named by its full ref"
-assert_contains "$SDD_TASK_LOOP" "once the conflict route has merged the integration branch into the task branch, the integration head merged in" "after the conflict route the task BASE is the integration head merged in"
-assert_not_contains_sdd "\`git merge-base HEAD <integration branch>\`" "no BASE command names the integration branch by its short name"
-assert_not_contains_sdd "held means post, print the board, hand back" "no graph edge names the old final-claim node"
-assert_contains "$SDD_FINAL" "scripts/sdd-state finish PLAN_FILE --session <sid>" "finish takes the session"
-assert_not_contains_sdd "\`scripts/sdd-state finish PLAN_FILE\`" "no finish call omits the session"
 assert_not_contains_sdd "Never dispatch multiple implementation subagents in parallel (conflicts)." "the old parallel sentence is replaced"
-# Final review wave of parallel development: register's detached outcome, the occupied worktree, a merged task's retry, merge-back's not-holder.
-assert_contains "$SDD_SETUP" "\`detached-head\` (exit 11) means a first registration found the repository the line names on a detached HEAD" "register names the detached-head outcome"
-assert_contains "$SDD_SETUP" "create it in place with \`git -C <the repository the line names> switch -c <name>\`, and register again" "a detached first registration creates the branch in place and registers again"
-assert_contains "$SDD_SETUP" "Any other status stops Setup until \`register\` succeeds; show its stderr line." "register has a catch-all"
-assert_contains "$SDD_SETUP" "Before that detach, and before any claim, a later session compares \`git rev-parse --show-toplevel\` with the \`at <toplevel>\` of every other session's newest session line" "a later session checks whose worktree it is in before detaching"
-assert_contains "$SDD_SETUP" "do not detach, switch or claim there. Leave it, create your own worktree with a name that carries your session id" "a later session inside another session's worktree leaves it for one of its own"
-assert_contains "$SDD_TASK_LOOP" "\`held\` with \`own=1\` and \`merged=1\` means the task is already merged and its branch deleted: check nothing out and resume it at its completion line" "the owner's retry of a merged task resumes at the completion line"
-assert_contains "$SDD_REVIEW" "\`not-holder owner=<sid>\` (exit 4) means the claim is no longer yours" "merge-back's not-holder is a lost claim"
-assert_contains "$SDD_REVIEW" "stop and hand back with the line; never repair the ledger or take the claim back" "a not-holder merge-back hands back"
-assert_not_contains_sdd "\`not-approved\`, \`not-holder\`, \`blocked\`: your bookkeeping is behind" "not-holder is no bookkeeping repair"
-# The final gate's first round: a takeover of a merged task, and merge-back's blocked apart from not-approved.
-assert_contains "$SDD_TASK_LOOP" "\`claimed\` with \`takeover=1\` and \`merged=1\` means the same after a takeover: the task is already merged, so check nothing out, dispatch nothing, and resume it at its completion line" "a takeover of a merged task resumes at the completion line"
-assert_contains "$SDD_REVIEW" "\`not-approved approved=<sha7|none>\` means your bookkeeping is behind" "not-approved is bookkeeping"
-assert_contains "$SDD_REVIEW" "so append the \`approved\` line for the head the reviewers saw (or pass that head) and retry" "not-approved is repaired by the approved line for the reviewed head"
-assert_contains "$SDD_REVIEW" "\`blocked waiting=<list>\` (exit 7) means an amendment put a prerequisite under your claim after you took it, and merge-back enforces the edge" "merge-back's blocked is an amended edge, not bookkeeping"
-assert_contains "$SDD_REVIEW" "never write a completion line for a task this session did not complete. Run \`next\` and take what it offers" "a blocked merge-back writes no completion line and runs next"
-assert_not_contains_sdd "\`not-approved\`, \`blocked\`: your bookkeeping is behind" "blocked is no bookkeeping repair"
-# The final gate's second round: the post-merge cleanup never force-deletes a task branch.
-assert_contains "$SDD_REVIEW" "\`git switch --detach <merged head>\` then \`git branch -d <task branch>\`" "the post-merge cleanup deletes the task branch with -d"
-assert_contains "$SDD_REVIEW" "If \`-d\` refuses, the branch holds commits that were never approved or merged: keep it, do not force the delete, and hand back to your human partner with git's output." "a refused -d keeps the branch and hands back"
-assert_not_contains_sdd "git branch -D <task branch>" "the post-merge cleanup never force-deletes the task branch"
+for needle in "merge-back" "sdd-state claim" "sdd-state lease" "sdd-state board" "sdd-state sync" "waiting board" \
+  "sdd-state wait" "sdd-state snapshot" "sdd-state handoff" "sdd-state register" "sdd-state verify" \
+  "sdd-state complete" "sdd-state amend" "hyperpowers/state" "--takeover" "one controller per task branch"; do
+  assert_not_contains_sdd_dir "$needle" "no SDD file names the removed $needle"
+done
 
 # finishing-a-development-branch — the session mode (portable dossiers, 2026-10-20)
 assert_contains "$FIN" "A passed \`new-branch\` or \`worktree\` changes nothing here" "new-branch and worktree keep the environment rows"
@@ -662,9 +634,6 @@ assert_contains "$SDD_RATIONALIZATIONS" 'A trailing `&` keeps it out of my way' 
   "rationalization row for the detached launch"
 # Stop guard (spec 2026-10-23): helpers write the ledger's machine lines, the
 # guard's refusal is quoted, long commands go through tracked-job.
-assert_contains "$SDD_REVIEW" 'scripts/sdd-state complete PLAN_FILE N --commits <base7>..<head7>' "completion goes through sdd-state complete"
-assert_contains "$SDD_REVIEW" 'repeat it until it prints `status=complete`' "complete is repeated until it succeeds"
-assert_contains "$SDD_REVIEW" '`busy` and `error` are retried' "complete's retryable statuses are named"
 assert_contains "$SDD" 'scripts/sdd-state handback PLAN_FILE --reason "<why>"' "a hand-back is written with sdd-state handback"
 assert_contains "$SDD" 'SDD stop guard: plan' "the refusal message is quoted"
 assert_contains "$SDD" 'two consecutive attempts per plan, the count resetting after any allow' "the cap is stated as consecutive attempts per plan"
@@ -688,7 +657,7 @@ assert_contains "$SDD_TASK_LOOP" 'report a nonzero `survivors` or `skipped`, or 
 assert_contains "$SDD_TASK_LOOP" '`status=error` means the job directory could not be read, so escalate it the same way, naming the jobdir' "an errored stop on the budget path escalates too"
 assert_contains "$SDD" 'Completing the last task does not end the plan: it opens the final whole-branch review, and the plan ends only after Finish' "the last task opens the final review instead of ending the plan"
 assert_contains "$SDD" 'finishing the tasks is never a reason for it' "a hand-back is not written for finishing the tasks"
-assert_before "$SDD_REVIEW" "scripts/sdd-state complete PLAN_FILE N" "Mark the todo complete" "the task is completed before its todo is marked"
+assert_before "$SDD_REVIEW" "scripts/sdd-state done PLAN_FILE N" "Mark the todo complete" "the task is completed before its todo is marked"
 assert_contains "$SDD_REVIEW" "Mark the todo complete (where you keep todos), and run \`next\`." "the todo step leads back to the loop"
 assert_not_contains_sdd "Append completion to ledger" "the hand-written completion node is gone"
 assert_contains "$SDD_FIX_LOOP" 'a fix round on Claude Code dispatches a fresh foreground implementer; a SendMessage resume is for harnesses without the option' "fix rounds dispatch a fresh foreground implementer on Claude Code"
@@ -717,11 +686,11 @@ assert_contains "$WT" 'path="$LOCATION/<integration branch>-<session id>"' "usin
 assert_contains "$WT" "the later session compares \`git rev-parse --show-toplevel\` with the \`at <toplevel>\` of every other session's newest session line in the plan's ledger" "using-git-worktrees checks whose worktree a later session is in"
 assert_contains "$WT" "it must not detach, switch or claim there. It leaves that worktree" "using-git-worktrees keeps a later session out of another session's worktree"
 assert_contains "$WT" "creates its own, with a name that carries its session id" "using-git-worktrees names the later session's own worktree after its session id"
-assert_contains "$SDD_SETUP" "Read before you settle: run the \`sync\` and \`sdd-dir\` steps below and read the ledger's plan line" "Setup reads the ledger's plan line before it settles the worktree"
-assert_contains "$SDD_SETUP" "When the plan line names an integration branch, this is a later session of a running plan: hand using-git-worktrees that branch and your session id" "a later session hands using-git-worktrees the integration branch and its session id"
+assert_contains "$SDD_SETUP" "Read before you settle: run \`scripts/sdd-dir PLAN_FILE\` and read the ledger it opens" "Setup reads the ledger before it settles the worktree"
+assert_contains "$SDD_SETUP" "work where the earlier session worked: the newest session line's \`on <branch> at <toplevel>\` names the feature branch and its checkout" "a resumed plan continues in the earlier session's checkout"
 assert_not_contains_sdd "Settle where the work happens first" "Setup no longer settles the worktree before it reads the plan line"
 assert_before "$SDD_SETUP" "Read before you settle" "Then settle where the work happens" "the read comes before the worktree is settled"
-assert_contains "$SDD" "sync the state branch and find the plan's workspace, settle where the work happens" "the process outline syncs before it settles where the work happens"
+assert_contains "$SDD" "find the plan's workspace with \`scripts/sdd-dir\`, settle where the work happens" "the process outline finds the workspace before it settles where the work happens"
 assert_not_contains_sdd "Setup: branch question, sync and workspace" "no process-graph label settles the branch before sync"
 
 # Settlement (spec 2026-11-19-usability-asking-showing-finishing, decisions 7 and 8).
@@ -779,24 +748,23 @@ assert_contains "$WPLANS" "Task <the previous checkpoint, when the plan has one>
 assert_contains "$SDD_CHECKPOINT" "There is no implementer and no task reviewer: your human partner approves the design in step 3." "a checkpoint has no implementer"
 assert_contains "$SDD_CHECKPOINT" "scripts/sdd-state handback PLAN_FILE --reason \"checkpoint Task <N>: <the question>\"" "a text question at a checkpoint is a recorded hand-back"
 assert_contains "$SDD_CHECKPOINT" "Task <N>: checkpoint approved: <your human partner's words, one line>" "the approval is a ledger line"
-assert_contains "$SDD_CHECKPOINT" "git -C <plan repo> show <blob> > <workspace>/amend-checkpoint-<N>.md" "the copy is taken from the blob amend checks against, in the plan repository"
-assert_contains "$SDD_CHECKPOINT" "Task <N>: checkpoint amend base <blob>" "the copy's base is ledgered before the copy is edited"
-assert_contains "$SDD_CHECKPOINT" "--base <blob>" "amend's base is the copied blob"
-assert_not_contains "$SDD_CHECKPOINT" "--base \"\$(git rev-parse" "the base is not read at publish time"
-assert_contains "$SDD_CHECKPOINT" "\`status=stale\` means another session amended the plan after your copy" "a stale base takes a fresh copy"
-assert_contains "$SDD_CHECKPOINT" "publish that copy with that base, never with a newly read one" "a compaction mid-step 5 keeps the copy's base"
+assert_contains "$SDD_CHECKPOINT" "**Start** the task with \`scripts/sdd-state start PLAN_FILE N\`" "a checkpoint is started like any task"
+assert_contains "$SDD_CHECKPOINT" "git -C <plan repo> commit -m \"plan: checkpoint Task <N> adds Tasks <first>-<last>\" -- <plan path>" "the new tasks are committed in the plan file on the branch"
+assert_contains "$SDD_CHECKPOINT" "\`deps\` and \`next\` read the committed plan" "the committed plan is what the helpers read"
+assert_contains "$SDD_CHECKPOINT" "scripts/sdd-state done PLAN_FILE N" "a checkpoint completes through done"
+assert_not_contains "$SDD_CHECKPOINT" "amend" "a checkpoint names no amendment"
 # Split layout and the append-only ledger (Task 13, Codex gate round 1).
 assert_contains "$SDD_CHECKPOINT" "\`<plan repo>\` is the repository that holds the plan file" "a checkpoint names the plan repository"
 assert_contains "$SDD_CHECKPOINT" "pass \`--code-repo <code toplevel>\` to every \`sdd-state\` call" "a split-layout checkpoint passes --code-repo"
 assert_contains "$SDD_CHECKPOINT" "git -C <plan repo> commit -m \"docs: checkpoint Task <N> design for <stage name>\" -- <spec path>" "the spec is committed in the plan repository"
 assert_contains "$SDD_CHECKPOINT" "in the split layout it lands on the plan ref in \`<plan repo>\`" "a split-layout spec commit lands on the plan ref"
-assert_contains "$SDD_CHECKPOINT" "merge-back reports \`already=1\`, and the completion range is \`<BASE7>..<BASE7>\`" "a commitless code task branch completes"
+assert_contains "$SDD_CHECKPOINT" "the code repository has no commit of its own, so the completion range is \`<BASE7>..<BASE7>\`" "a commitless code task completes"
 assert_contains "$SDD_CHECKPOINT" "Checkpoints run one at a time:" "checkpoint.md says why checkpoints are ordered"
 assert_contains "$SDD_CHECKPOINT" "so each question says what was learned" "a checkpoint question carries what was learned"
 assert_not_contains "$SDD_CHECKPOINT" "so the context paragraph says what was learned" "a checkpoint asks no context paragraph before the widget"
-assert_contains "$SDD_CHECKPOINT" "Run \`next\` and claim the first in the same turn" "the plan continues without another prompt"
+assert_contains "$SDD_CHECKPOINT" "Run \`next\` and start the first in the same turn" "the plan continues without another prompt"
 assert_before "$SDD_CHECKPOINT" "Add the stage's tasks" "Complete the task" "the tasks are added before completion releases them"
-assert_contains "$SDD" "| this session holds a task whose board \`held\` line ends \`kind=checkpoint\`; this row wins over the task rows below | [checkpoint.md](checkpoint.md) |" "the step table sends a held checkpoint to checkpoint.md"
+assert_contains "$SDD" "| \`status\` lists a started task headed \`### Task N: Checkpoint:\` in the plan; this row wins over the task rows below | [checkpoint.md](checkpoint.md) |" "the step table sends a started checkpoint to checkpoint.md"
 assert_contains "$SDD_TASK_LOOP" "**A checkpoint task is not dispatched.**" "the task loop does not dispatch a checkpoint"
 assert_contains "$EXECP" "**Checkpoint tasks.**" "executing-plans runs checkpoints inline"
 assert_contains "$EXECP" "Write the stage's tasks into the plan file itself" "inline runs edit the plan in place"

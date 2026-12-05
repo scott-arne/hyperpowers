@@ -361,17 +361,38 @@ esac
 
 # A new ledger opens with its identity line. It is written after the import,
 # which would otherwise find a ledger standing where a legacy one belongs,
-# and under the lock, so two first calls cannot both write it.
+# and under the lock, so two first calls cannot both write it. The line is
+# written beside the ledger and checked first, then installed with a hard
+# link, which refuses an existing path: an interrupted write leaves only the
+# temporary file, never a short ledger that every later call would trust.
 # HYPERPOWERS_SDD_DIR_NO_LEDGER=1 resolves the path without it, for tracked-job,
 # which must find a ledger Finish removed still gone.
-if [ -z "${HYPERPOWERS_SDD_DIR_NO_LEDGER:-}" ] && [ ! -e "$dir/progress.md" ]; then
-  rel=$(hp_plan_rel "$plan")
-  hp_lock "$plan_dir" || exit 2
-  if ! hp_contained "$root" "plans/$ws/progress.md"; then hp_unlock; exit 2; fi
+if [ -z "${HYPERPOWERS_SDD_DIR_NO_LEDGER:-}" ]; then
+  identity="# SDD ledger $(printf '\342\200\224') plan: "
   if [ ! -e "$dir/progress.md" ]; then
-    printf '# SDD ledger \342\200\224 plan: %s\n' "$rel" > "$dir/progress.md" || { hp_unlock; exit 2; }
+    line="$identity$(hp_plan_rel "$plan")"
+    hp_lock "$plan_dir" || exit 2
+    if ! hp_contained "$root" "plans/$ws/progress.md"; then hp_unlock; exit 2; fi
+    if [ ! -e "$dir/progress.md" ]; then
+      tmp="$dir/progress.md.tmp.$$"
+      if ! printf '%s\n' "$line" > "$tmp" || [ "$(cat "$tmp")" != "$line" ] || ! ln "$tmp" "$dir/progress.md"; then
+        rm -f "${tmp:?}"; hp_unlock
+        echo "sdd-dir: could not write the ledger identity line at $dir/progress.md" >&2
+        exit 2
+      fi
+      rm -f "${tmp:?}"
+    fi
+    hp_unlock
   fi
-  hp_unlock
+  # A ledger without its identity line is an interrupted first write or a
+  # file nobody here made; appending to it would bury the damage.
+  case "$(head -n 1 "$dir/progress.md" 2>/dev/null)" in
+    "$identity"?*) ;;
+    *)
+      echo "sdd-dir: the ledger at $dir/progress.md does not open with its identity line (${identity}<plan>); if it holds no records, delete it and run sdd-dir again, otherwise restore that first line" >&2
+      exit 2
+      ;;
+  esac
 fi
 
 # Keep the plan repository's plain root fresh: it holds pointers for other

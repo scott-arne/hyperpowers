@@ -338,7 +338,7 @@ if [ "$da" = "$dabs" ]; then pass "relative and absolute plan paths agree"; else
 git -C "$TEST_ROOT/repo-plan" worktree add -q "$TEST_ROOT/repo-plan-wt" -b wt >/dev/null 2>&1
 dwt=$(cd "$TEST_ROOT/repo-plan-wt" && "$SDD_DIR_SCRIPT" "$TEST_ROOT/repo-plan/docs/a/plan.md")
 if [ "$dwt" = "$da" ]; then pass "a linked worktree of the clone resolves to the same workspace"; else fail "a linked worktree of the clone resolves to the same workspace ($dwt vs $da)"; fi
-: > "$da/task-1-brief.md"; : > "$da/review-1111111..2222222.diff"; : > "$da/progress.md"
+: > "$da/task-1-brief.md"; : > "$da/review-1111111..2222222.diff"
 if git -C "$STATE_ROOT/$plan_key" check-ignore -q "$da/task-1-brief.md" && git -C "$STATE_ROOT/$plan_key" check-ignore -q "$da/review-1111111..2222222.diff" && ! git -C "$STATE_ROOT/$plan_key" check-ignore -q "$da/progress.md"; then pass "briefs and packages are ignored in the checkout, the ledger is not"; else fail "briefs and packages are ignored in the checkout, the ledger is not"; fi
 
 echo "Test: nothing inside plans/ is reclaimed automatically"

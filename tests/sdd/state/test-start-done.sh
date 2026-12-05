@@ -17,10 +17,11 @@ fixture() {
 lines() { wc -l < "$1" | tr -d ' '; }
 count() { grep -c "$2" "$1"; }
 
-# 1. sdd-dir writes the identity line into a new ledger.
+# 1. sdd-dir writes the identity line into a new ledger, and nothing else:
+# the ledger is that one line, and no temporary file is left beside it.
 fixture sd "$PLAN3"; r=$FX
 ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); L="$ws/progress.md"
-if [ "$(head -n 1 "$L" 2>/dev/null)" = "# SDD ledger — plan: docs/plan.md" ]; then pass "sdd-dir opens a new ledger with its identity line"; else fail "identity line ($(head -n 1 "$L" 2>/dev/null))"; fi
+if [ "$(cat "$L" 2>/dev/null)" = "# SDD ledger — plan: docs/plan.md" ] && [ "$(lines "$L")" = 1 ] && [ -z "$(find "$ws" -mindepth 1 -maxdepth 1 -name 'progress.md?*')" ]; then pass "sdd-dir opens a new ledger with exactly its identity line"; else fail "identity line ($(cat "$L" 2>/dev/null) | $(find "$ws" -mindepth 1 -maxdepth 1))"; fi
 
 # 2. The first start records the plan line and the start line.
 head1=$(git -C "$r" rev-parse HEAD); root7=$(git -C "$r" rev-list --max-parents=0 HEAD | cut -c1-7)
@@ -132,5 +133,19 @@ ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); a=$(run_state "$r" start docs/p
 fixture ft '# P\n\n**Spec:** docs/spec.md\n\n```\n~~~\n```\n\n### Task 1: A\n\n**Risk tier:** high\n\n**Depends on:** none\n'; r=$FX
 ws=$(run_sdd_dir "$r" docs/plan.md 2>/dev/null); b=$(run_state "$r" start docs/plan.md 1 2>/dev/null; grep -c 'tier=high' "$ws/progress.md")
 if [ "${a##*$'\n'}" = 1 ] && [ "${b##*$'\n'}" = 1 ]; then pass "a fence holding a shorter run or the other character hides no tier"; else fail "fenced tier ($a | $b)"; fi
+
+# 16. A ledger that does not open with its identity line, an empty one or one
+# whose first write was cut short, is refused rather than trusted, and is left
+# as it was.
+for case in empty truncated; do
+  fixture "ri-$case" "$PLAN3"; r=$FX
+  wsr=$(ws_path "$r" "$r/docs/plan.md"); mkdir -p "$wsr"
+  if [ "$case" = empty ]; then : > "$wsr/progress.md"; else printf '# SDD led' > "$wsr/progress.md"; fi
+  cp "$wsr/progress.md" "$TEST_ROOT/ri-before"
+  out=$(run_sdd_dir "$r" docs/plan.md 2>"$TEST_ROOT/ri-err"); rc=$?
+  if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'does not open with its identity line' "$TEST_ROOT/ri-err" && cmp -s "$wsr/progress.md" "$TEST_ROOT/ri-before"; then
+    pass "sdd-dir refuses a ledger left $case and leaves it as it was"
+  else fail "$case ledger (rc=$rc: $out | $(cat "$TEST_ROOT/ri-err"))"; fi
+done
 
 state_suite_status

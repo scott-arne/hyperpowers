@@ -77,7 +77,7 @@ j1=$(newjob soak); j2=$(newjob soak)
 if [ -d "$j1" ] && [ -d "$j2" ] && [ "$j1" != "$j2" ] && [ "$(meta "$j1" state)" = allocated ] && [ "$(meta "$j1" session)" = s1 ]; then pass "new allocates a distinct directory per launch, state allocated"; else fail "new allocates a distinct directory per launch ($j1 / $j2)"; fi
 if [ "$(grep -c "^job s1 .*: soak jobdir=$j1\$" "$ws/progress.md")" = 1 ]; then pass "new appends the allocation line to the ledger"; else fail "new appends the allocation line to the ledger"; fi
 case "$j1" in "$ws/jobs/soak-"*) pass "the job directory lives under the workspace's jobs/" ;; *) fail "the job directory lives under the workspace's jobs/ ($j1)" ;; esac
-lockdir="$( . "$LIB"; hp_checkout_path "$repo" ).lock"; mkdir -p "$lockdir"; printf 'pid=1\n' > "$lockdir/owner"
+lockdir="$( . "$LIB"; hp_plain_root "$repo" ).lock"; mkdir -p "$lockdir"; printf 'pid=1\n' > "$lockdir/owner"
 before=$(wc -l < "$ws/progress.md"); n3=$(ls "$ws/jobs" | wc -l)
 out=$(HYPERPOWERS_LOCK_WAIT_STEPS=2 tj new docs/plan.md held --budget-ms 1000 --session s1); rc=$?
 rm -rf "$lockdir"
@@ -363,6 +363,12 @@ if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ]; then pass "run refuses a job 
 ln -s "$j4" "$ws/jobs/link-x-0000"
 out=$(tj run "$ws/jobs/link-x-0000" -- bash -c 'exit 0'); rc=$?; rm -f "$ws/jobs/link-x-0000"
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ]; then pass "run refuses a symlinked job directory"; else fail "run refuses a symlinked job directory (rc=$rc: $out)"; fi
+# a job directory under the retired state/ root, consistent in every other respect, is refused.
+jst=$(newjob statedir); sws="$XDG_CACHE_HOME/hyperpowers/state/$( . "$LIB"; hp_key "$repo" )/plans/$(basename "$ws")"
+mkdir -p "$sws/jobs"; cp "$ws/progress.md" "$sws/progress.md"; mv "$jst" "$sws/jobs/"; jst="$sws/jobs/$(basename "$jst")"
+node -e 'const fs=require("fs"),p=process.argv[1]+"/meta.json",m=JSON.parse(fs.readFileSync(p,"utf8"));m.ledger=process.argv[2];fs.writeFileSync(p,JSON.stringify(m))' "$jst" "$sws/progress.md"
+out=$(tj run "$jst" -- bash -c 'exit 0'); rc=$?
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$(meta "$jst" state)" = allocated ]; then pass "run refuses a job directory under the retired state/ root"; else fail "run refuses a job directory under the retired state/ root (rc=$rc: $out)"; fi
 # a legitimate job directory whose metadata names another repository: refused before any lock or write.
 repo2="$TEST_ROOT/repo2"; git init -q -b main "$repo2"
 j4b=$(newjob forged)

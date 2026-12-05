@@ -2,9 +2,9 @@
 # Plans in stages and checkpoint tasks (spec
 # docs/hyperpowers/specs/2026-11-19-usability-asking-showing-finishing-design.md,
 # decisions 9 and 10): hp_plan_graph reads "## Stage N: <name>" headings and a
-# task's "**Kind:** checkpoint" line, its default output stays as it was, the
-# board names a held checkpoint task, and an amendment adds a stage's tasks
-# behind a checkpoint. Runs under a temporary cache root and never touches
+# task's "**Kind:** checkpoint" line, its default output stays as it was, a
+# checkpoint starts once its prerequisite is done, and a committed plan edit
+# adds a stage's tasks behind it. Runs under a temporary cache root and never touches
 # the real ~/.cache. No pipefail, as in the sibling suites.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -177,31 +177,26 @@ bad "a kind line between a stage heading and the next task belongs to no task" "
 **Depends on:** Task 1
 '
 
-echo "board and amend"
+echo "start, done and a plan edit at a checkpoint"
 R="$TEST_ROOT/repo"; make_repo "$R"; mkdir -p "$R/docs"; : > "$R/docs/spec.md"
 printf '%s' "$STAGED" > "$R/docs/plan.md"
 git -C "$R" add docs; git -C "$R" commit -qm plan
-WS=$(run_sdd_dir "$R" docs/plan.md 2>/dev/null); printf '# SDD ledger — plan: docs/plan.md\n' > "$WS/progress.md"
-run_state "$R" register docs/plan.md --session s1 --integration main >/dev/null 2>&1
-run_state "$R" claim docs/plan.md 1 --session s1 >/dev/null 2>&1
-out=$(run_state "$R" board docs/plan.md 2>/dev/null)
-held=$(printf '%s\n' "$out" | grep '^held task=1 ')
-if [ -n "$held" ] && [ "${held% kind=checkpoint}" = "$held" ]; then pass "an ordinary held task has no kind field"; else fail "ordinary held line ($held)"; fi
-run_state "$R" complete docs/plan.md 1 --commits 1111111..2222222 >/dev/null 2>&1
-run_state "$R" complete docs/plan.md 2 --commits 2222222..3333333 >/dev/null 2>&1
-out=$(run_state "$R" claim docs/plan.md 3 --session s1 2>/dev/null)
-if [ "${out%% *}" = "status=claimed" ]; then pass "the checkpoint is claimed once its prerequisite completes"; else fail "claim checkpoint ($out)"; fi
-out=$(run_state "$R" board docs/plan.md 2>/dev/null)
-if printf '%s\n' "$out" | grep -Eq '^held task=3 owner=s1 since=[^ ]+ kind=checkpoint$'; then pass "the board names a held checkpoint task"; else fail "board checkpoint ($(printf '%s' "$out" | tr '\n' '|'))"; fi
-base=$(git -C "$R" rev-parse main:docs/plan.md)
-{ printf '%s' "$STAGED"; printf '\n### Task 4: C\n\n**Depends on:** Task 3\n\n### Task 5: D\n\n**Depends on:** Task 4\n'; } > "$WS/amend-checkpoint-3.md"
-out=$(run_state "$R" amend docs/plan.md --from "$WS/amend-checkpoint-3.md" --base "$base" --message "plan: checkpoint Task 3 adds Tasks 4-5" 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=amended" ] && git -C "$R" show main:docs/plan.md | grep -q '^### Task 5: D$'; then pass "an amendment adds the stage's tasks behind the checkpoint"; else fail "amend (rc=$rc: $out)"; fi
-out=$(run_state "$R" next docs/plan.md --session s2 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "status=none reason=held held=3@s1 waiting=4,5" ]; then pass "the stage's tasks wait for the checkpoint"; else fail "Task 4 must wait for the checkpoint (rc=$rc: $out)"; fi
-run_state "$R" complete docs/plan.md 3 --commits 3333333..4444444 >/dev/null 2>&1
-out=$(run_state "$R" next docs/plan.md --session s2 2>/dev/null)
-case "$out" in "status=next tasks=4 "*|"status=next tasks=4") pass "the checkpoint's completion releases the stage's first task" ;; *) fail "release ($out)" ;; esac
+WS=$(run_sdd_dir "$R" docs/plan.md 2>/dev/null)
+run_state "$R" start docs/plan.md 1 >/dev/null 2>&1; run_state "$R" "done" docs/plan.md 1 --commits 1111111..2222222 >/dev/null 2>&1
+run_state "$R" start docs/plan.md 2 >/dev/null 2>&1
+out=$(run_state "$R" start docs/plan.md 3 2>/dev/null); rc=$?
+if [ "$rc" -eq 7 ] && [ "$out" = "status=blocked waiting=2" ]; then pass "the checkpoint waits for its prerequisite"; else fail "checkpoint blocked (rc=$rc: $out)"; fi
+run_state "$R" "done" docs/plan.md 2 --commits 2222222..3333333 >/dev/null 2>&1
+out=$(run_state "$R" start docs/plan.md 3 2>/dev/null)
+if [ "${out%% *}" = "status=started" ]; then pass "the checkpoint starts once its prerequisite is done"; else fail "start checkpoint ($out)"; fi
+# The checkpoint's outcome is a committed plan edit that adds the stage's tasks behind it.
+{ printf '%s' "$STAGED"; printf '\n### Task 4: C\n\n**Depends on:** Task 3\n\n### Task 5: D\n\n**Depends on:** Task 4\n'; } > "$R/docs/plan.md"
+git -C "$R" commit -qam "plan: checkpoint Task 3 adds Tasks 4-5"
+out=$(run_state "$R" next docs/plan.md 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=next tasks=3" ]; then pass "the stage's tasks wait for the checkpoint"; else fail "Task 4 must wait for the checkpoint (rc=$rc: $out)"; fi
+run_state "$R" "done" docs/plan.md 3 --commits 3333333..3333333 >/dev/null 2>&1
+out=$(run_state "$R" next docs/plan.md 2>/dev/null)
+if [ "$out" = "status=next tasks=4" ]; then pass "the checkpoint's completion releases the stage's first task"; else fail "release ($out)"; fi
 
 echo "split layout: the plan in one repository, the code in another"
 SP="$TEST_ROOT/sp"; SC="$TEST_ROOT/sc"; make_repo "$SP"; make_repo "$SC"
@@ -211,28 +206,19 @@ mkdir -p "$SP/docs"; printf '# Spec\n' > "$SP/docs/spec.md"; printf '%s' "$STAGE
 git -C "$SP" add docs; git -C "$SP" commit -qm plan; git -C "$SP" switch -q -c plans
 git -C "$SC" switch -q -c feat
 PF="$SP/docs/plan.md"
-WSS=$(run_sdd_dir "$SP" docs/plan.md 2>/dev/null); printf '# SDD ledger — plan: docs/plan.md\n' > "$WSS/progress.md"
-run_state "$SC" register "$PF" --session s1 --integration feat >/dev/null 2>&1
-run_state "$SC" complete "$PF" 1 --commits 1111111..2222222 --code-repo "$SC" >/dev/null 2>&1
-run_state "$SC" complete "$PF" 2 --commits 2222222..3333333 --code-repo "$SC" >/dev/null 2>&1
-out=$(run_state "$SC" claim "$PF" 3 --session s1 --code-repo "$SC" 2>/dev/null)
-br=$(printf '%s\n' "$out" | sed -n 's/.* branch=\([^ ]*\).*/\1/p')
-if [ "${out%% *}" = "status=claimed" ] && [ -n "$br" ] && git -C "$SC" rev-parse -q --verify "refs/heads/$br" >/dev/null; then pass "the checkpoint's task branch is made in the code repository"; else fail "split claim ($out)"; fi
-git -C "$SC" switch -q "$br"; cbase=$(git -C "$SC" rev-parse HEAD)
+WSS=$(run_sdd_dir "$SC" "$PF" 2>/dev/null)
+for t in 1 2; do run_state "$SC" start "$PF" "$t" --code-repo "$SC" >/dev/null 2>&1; run_state "$SC" "done" "$PF" "$t" --code-repo "$SC" >/dev/null 2>&1; done
+cbase=$(git -C "$SC" rev-parse HEAD)
+out=$(run_state "$SC" start "$PF" 3 --session s1 --code-repo "$SC" 2>/dev/null)
+if [ "$out" = "status=started task=3 base=$cbase" ] && grep -q "^plan: integration feat code-root $(git -C "$SC" rev-list --max-parents=0 HEAD | cut -c1-7) plan-ref plans " "$WSS/progress.md"; then pass "the checkpoint starts at the code repository's HEAD, under the plan line both repositories name"; else fail "split start ($out)"; fi
 printf '# Spec\n\n## Stage 2 design\n' > "$SP/docs/spec.md"
 git -C "$SP" commit -qm "docs: checkpoint Task 3 design for Report" -- docs/spec.md
-pb=$(git -C "$SP" rev-parse plans:docs/plan.md)
-{ git -C "$SP" show "$pb"; printf '\n### Task 4: C\n\n**Depends on:** Task 3\n'; } > "$WSS/amend-checkpoint-3.md"
-out=$(run_state "$SC" amend "$PF" --from "$WSS/amend-checkpoint-3.md" --base "$pb" --message "plan: checkpoint Task 3 adds Task 4" --code-repo "$SC" 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=amended" ] && git -C "$SP" show plans:docs/plan.md | grep -q '^### Task 4: C$' && git -C "$SP" show plans:docs/spec.md | grep -q '^## Stage 2 design$' && [ -z "$(git -C "$SP" status --porcelain)" ]; then pass "the spec commit and the amendment both land on the plan ref"; else fail "split amend (rc=$rc: $out)"; fi
-printf 'Task 3: approved %s\n' "$cbase" >> "$WSS/progress.md"
-out=$(run_state "$SC" merge-back "$PF" 3 --session s1 --commit "$cbase" --code-repo "$SC" 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=3 head=${cbase:0:7} already=1" ] && [ "$(git -C "$SC" rev-parse feat)" = "$cbase" ]; then pass "merge-back of the commitless code task branch moves nothing"; else fail "split merge-back (rc=$rc: $out)"; fi
-git -C "$SC" switch -q --detach feat; git -C "$SC" branch -q -d "$br"
-out=$(run_state "$SC" complete "$PF" 3 --commits "${cbase:0:7}..${cbase:0:7}" --session s1 --code-repo "$SC" 2>/dev/null); rc=$?
-case "$out" in "status=complete task=3 "*) pass "the checkpoint completes with the range BASE..BASE" ;; *) fail "split complete (rc=$rc: $out)" ;; esac
+{ git -C "$SP" show plans:docs/plan.md; printf '\n### Task 4: C\n\n**Depends on:** Task 3\n'; } > "$PF"
+git -C "$SP" commit -qam "plan: checkpoint Task 3 adds Task 4"
+out=$(run_state "$SC" "done" "$PF" 3 --commits "${cbase:0:7}..${cbase:0:7}" --code-repo "$SC" 2>/dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "status=done task=3" ] && grep -qxF "Task 3: complete (commits ${cbase:0:7}..${cbase:0:7})" "$WSS/progress.md"; then pass "the checkpoint completes with the range BASE..BASE"; else fail "split done (rc=$rc: $out)"; fi
 out=$(run_state "$SC" next "$PF" --session s1 --code-repo "$SC" 2>/dev/null)
-case "$out" in "status=next tasks=4 "*|"status=next tasks=4") pass "the completion releases the stage's task in the split layout" ;; *) fail "split release ($out)" ;; esac
+if [ "$out" = "status=next tasks=4" ]; then pass "the completion releases the stage's task in the split layout"; else fail "split release ($out)"; fi
 
 echo
 if [ "$failures" -eq 0 ]; then echo "STATUS: PASSED"; exit 0; else echo "STATUS: FAILED ($failures)"; exit 1; fi

@@ -121,7 +121,7 @@ else
 fi
 selects "a change to sdd-state selects the state suites" skills/subagent-driven-development/scripts/sdd-state "$STATE"
 selects "a change to sdd-common.sh selects the state suites" skills/subagent-driven-development/scripts/sdd-common.sh "$STATE"
-selects "a change to a state suite selects the state suites" tests/sdd/state/test-sync.sh "$STATE"
+selects "a change to a state suite selects the state suites" tests/sdd/state/test-next.sh "$STATE"
 leaves_out "a change to SDD skill prose leaves the state suites out" skills/subagent-driven-development/task-loop.md "$STATE"
 leaves_out "a change to another skill leaves the state suites out" skills/brainstorming/SKILL.md "$STATE"
 leaves_out "a change to a hook leaves the state suites out" hooks/session-start "$STATE"

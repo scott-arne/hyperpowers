@@ -7,7 +7,6 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 HOOK="$REPO_ROOT/hooks/sdd-stop-guard"
 LIB="$REPO_ROOT/skills/subagent-driven-development/scripts/sdd-common.sh"
-SDD_STATE="$REPO_ROOT/skills/subagent-driven-development/scripts/sdd-state"
 FAILURES=0
 TEST_ROOT=$(mktemp -d); TEST_ROOT=$(cd "$TEST_ROOT" && pwd -P)
 trap 'rm -rf "$TEST_ROOT"' EXIT
@@ -97,7 +96,7 @@ echo "=== stop guard: waiting record ==="
 # makes it, so the record sdd-state wait publishes lands where the guard reads.
 wrepo="$TEST_ROOT/wrepo"; git init -q -b main "$wrepo"; git -C "$wrepo" config user.name t; git -C "$wrepo" config user.email t@example.com
 mkdir -p "$wrepo/docs"; printf '# Plan\n\n### Task 1: one\n\n### Task 2: two\n' > "$wrepo/docs/plan.md"; git -C "$wrepo" add docs/plan.md; git -C "$wrepo" commit -q -m plan
-wws=$(bash -c '. "$1"; e=$(hp_ensure_checkout "$2") || exit 2; printf "%s/plans/%s\n" "${e#* }" "$(hp_plan_ws_name "$3")"' _ "$LIB" "$wrepo" "$wrepo/docs/plan.md")
+wws=$(bash -c '. "$1"; printf "%s/plans/%s\n" "$(hp_plain_root "$2")" "$(hp_plan_ws_name "$3")"' _ "$LIB" "$wrepo" "$wrepo/docs/plan.md")
 mkdir -p "$wws"
 printf '# SDD ledger — plan: docs/plan.md\nsession s-wait: mode worktree on main at %s started x\nsession s-e2e: mode worktree on main at %s started x\n' "$wrepo" "$wrepo" > "$wws/progress.md"
 wrec="$wws/waiting/s-wait"
@@ -174,14 +173,17 @@ wait_turn() { printf '{"ok":true,"tooLong":false,"promptTs":"%s","lastAssistantT
 winput='{"session_id":"s-e2e","transcript_path":"/nonexistent","cwd":"'"$wrepo"'","hook_event_name":"Stop","stop_hook_active":false}'
 pts=$(node -e 'process.stdout.write(new Date().toISOString())')
 out0=$(printf '%s' "$winput" | STOP_GUARD_TURN="$(wait_turn "$pts")" bash "$HOOK")
-wout=$(cd "$wrepo" && bash "$SDD_STATE" wait docs/plan.md --session s-e2e --kind tasks --note "final held by s-wait" 2>&1)
+# The record is written in the fields and order sdd-state wait wrote, a
+# second after the prompt, since that subcommand is gone.
+wsec=$(node -e 'process.stdout.write(new Date(Date.parse(process.argv[1]) + 1000).toISOString().replace(/\.[0-9]{3}Z$/, "Z"))' "$pts")
+mkdir -p "$wws/waiting"; printf '%s\n' session=s-e2e task=none kind=tasks "since=$wsec" "note=final held by s-wait" "worktree=$wrepo" branch=main host=h > "$wws/waiting/s-e2e"
 out1=$(printf '%s' "$winput" | STOP_GUARD_TURN="$(wait_turn "$pts")" bash "$HOOK")
 tail -n 1 "$wws/stop-guard.jsonl" > "$TEST_ROOT/wait.last" 2>/dev/null
 wsince=$(sed -n 's/^since=//p' "$wws/waiting/s-e2e" 2>/dev/null | head -n 1)
 next=$(node -e 'process.stdout.write(new Date(Date.parse(process.argv[1]) + 1000).toISOString())' "$wsince")
 out2=$(printf '%s' "$winput" | STOP_GUARD_TURN="$(wait_turn "$next")" bash "$HOOK")
 printf '%s' "$out0" > "$TEST_ROOT/wait0.out"; printf '%s' "$out2" > "$TEST_ROOT/wait2.out"
-if grep -q '"decision":"block"' "$TEST_ROOT/wait0.out" && [ "$wout" = "status=waiting kind=tasks" ] && [ -z "$out1" ] && grep -q '"session":"s-e2e","decision":"allow","reason":"waiting-record"' "$TEST_ROOT/wait.last"; then pass "main: refused before sdd-state wait, then the record it published allows as waiting-record in the plan log"; else fail "main: refused before sdd-state wait, then the record it published allows as waiting-record in the plan log ($out0 / $wout / $out1 / $(cat "$TEST_ROOT/wait.last"))"; fi
+if grep -q '"decision":"block"' "$TEST_ROOT/wait0.out" && [ -z "$out1" ] && grep -q '"session":"s-e2e","decision":"allow","reason":"waiting-record"' "$TEST_ROOT/wait.last"; then pass "main: refused before sdd-state wait, then the record it published allows as waiting-record in the plan log"; else fail "main: refused before sdd-state wait, then the record it published allows as waiting-record in the plan log ($out0 / $wout / $out1 / $(cat "$TEST_ROOT/wait.last"))"; fi
 if grep -q '"decision":"block"' "$TEST_ROOT/wait2.out"; then pass "main: the next turn's prompt, after the record, is refused again"; else fail "main: the next turn's prompt, after the record, is refused again ($out2)"; fi
 
 echo "=== stop guard: key parity ==="

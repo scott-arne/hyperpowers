@@ -87,7 +87,7 @@ job_dir_ok() {
   local dir=$1 root rel real key
   [ -d "$dir" ] && [ -f "$dir/meta.json" ] || return 1
   root=$(hp_cache_root)
-  case "$dir" in "$root"/state/*/plans/*/jobs/*|"$root"/sdd/*/plans/*/jobs/*) ;; *) return 1 ;; esac
+  case "$dir" in "$root"/sdd/*/plans/*/jobs/*) ;; *) return 1 ;; esac
   rel=${dir#"$root"/}
   hp_contained "$root" "$rel" 2>/dev/null || return 1
   real=$(cd "$dir" && pwd -P) || return 1
@@ -170,12 +170,12 @@ cmd_new() {
   # carrying a space or newline could forge a record.
   case "$sid" in *[!A-Za-z0-9._-]*) echo "tracked-job: --session must be a single token of letters, digits, '.', '_' or '-'" >&2; exit 2 ;; esac
   plan_dir=$(hp_plan_dir "$plan") || { echo "status=error"; exit 2; }
-  lock=$(hp_checkout_path "$plan_dir" 2>/dev/null) || { echo "status=error"; exit 2; }
-  # sdd-dir takes this same lock whenever it has to materialize the workspace
-  # (always under the plain backend), so contention surfaces here, before the
-  # allocation's own attempt: a held lock is busy, which the caller retries,
-  # never an error, which it does not. The ledger sdd-dir would open for a
-  # missing one is left unwritten, so the check below still sees it gone.
+  lock=$(hp_plain_root "$plan_dir" 2>/dev/null) || { echo "status=error"; exit 2; }
+  # sdd-dir takes this same lock whenever it has to create the workspace, so
+  # contention surfaces here, before the allocation's own attempt: a held
+  # lock is busy, which the caller retries, never an error, which it does
+  # not. The ledger sdd-dir would open for a missing one is left unwritten,
+  # so the check below still sees it gone.
   if ! ws=$(HYPERPOWERS_SDD_DIR_NO_LEDGER=1 bash "$HERE/sdd-dir" "$plan" 2>/dev/null); then
     if [ -d "$lock.lock" ]; then echo "status=busy"; exit 3; fi
     echo "status=error"; exit 2

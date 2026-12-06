@@ -539,11 +539,24 @@ for needle in "Plans that share the integration branch" "merge withheld" "board 
   assert_not_contains "$FIN" "$needle" "finishing names no removed $needle"
 done
 assert_contains "$FIN" "5. **If tests pass** and the branch has a plan, remove the plan: when the plan file is still in the tree" "finishing removes the plan with no lease bookkeeping first"
-assert_contains "$FIN" "Once the merged result is green: clean up the worktree (Step 6), then delete the branch:" "Option 1 cleans up and deletes the branch with no lease release"
-assert_contains "$FIN" "Then clean up the worktree (Step 6) and force-delete the branch:" "the discard cleans up and force-deletes with no lease release"
-# A pushed or kept branch stays checked out where your human partner works
-# on it, and no option detaches a worktree for a lease that no longer exists.
-assert_not_contains "$FIN" "switch --detach" "no finishing option detaches the session's worktree"
+assert_contains "$FIN" "Once the merged result is green: clean up the worktree (Step 6), then delete the branch." "Option 1 cleans up and deletes the branch with no lease release"
+assert_contains "$FIN" "Then clean up the worktree (Step 6) and force-delete the branch." "the discard cleans up and force-deletes with no lease release"
+# git refuses to delete a branch checked out in any worktree, so Option 1 and
+# the discard detach a worktree Step 6 leaves in place before deleting; a
+# pushed or kept branch stays checked out where your human partner works.
+DETACH='git -C "$WORKTREE_PATH" switch --detach'
+fin_scratch="$(mktemp -d)"
+awk '/^### Option 1:/{f=1;next} /^### Option 2:/{f=0} f' "$FIN" > "$fin_scratch/opt1"
+awk '/^### Option 2:/{f=1;next} /^### If your human partner asks to discard/{f=0} f' "$FIN" > "$fin_scratch/opt23"
+awk '/^Wait for that exact confirmation\./{f=1} /^## Step 6:/{f=0} f' "$FIN" > "$fin_scratch/discard"
+FIN_OPT1="$fin_scratch/opt1"
+FIN_OPT23="$fin_scratch/opt23"
+FIN_DISCARD="$fin_scratch/discard"
+assert_contains "$FIN_OPT1" "git refuses to delete a branch checked out in any worktree" "Option 1 gives the detach's reason"
+assert_contains "$FIN_OPT1" "$DETACH" "Option 1 detaches the worktree before deleting the branch"
+assert_contains "$FIN_DISCARD" "$DETACH" "the discard detaches the worktree before force-deleting"
+assert_not_contains "$FIN_OPT23" "switch --detach" "Options 2 and 3 leave the worktree's branch checked out"
+rm -rf "$fin_scratch"
 assert_contains "$FIN" "If your human partner decides against the merge instead, put the base branch back first, from the main checkout." "Option 1's cancel route puts the base branch back first"
 assert_not_contains "$FIN" "decides against the merge instead, release the lease" "Option 1's cancel route does not release the lease alone"
 # The final gate's third round: a cancelled merge restores the base first.
@@ -669,6 +682,8 @@ assert_contains "$WPLANS" "**Depends on:** none" "writing-plans template carries
 assert_contains "$WPLANS" "names the tasks whose completion lines must exist before this task may be started" "writing-plans defines the Depends on line"
 assert_not_contains "$WPLANS" "may be claimed" "writing-plans names no claim"
 assert_not_contains "$WPLANS" "merge-back" "writing-plans names no merge-back"
+assert_not_contains "$WPLANS" "plan checkout every session shares" "writing-plans names no shared plan checkout"
+assert_contains "$WPLANS" "commits the spec in the plan's repository" "a checkpoint commits the spec in the plan's repository"
 assert_contains "$WPLANS" "two independent tasks that share only those files are not a conflict, because every task commits on the one feature branch, each after the one before." "writing-plans says why merge-expected files are no conflict"
 assert_contains "$WPLANS" "**Merge-expected files:**" "writing-plans names merge-expected files in Global Constraints"
 assert_contains "$WPLANS" "a task without a Depends on line" "writing-plans placeholder scan covers the Depends on line"

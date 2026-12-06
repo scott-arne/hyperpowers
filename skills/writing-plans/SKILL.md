@@ -27,7 +27,7 @@ If the spec covers several parts or subsystems, write one plan in stages: a `## 
 
 ### Checkpoint Tasks
 
-A checkpoint is a brainstorm in the middle of a plan, for a stage whose design waits on what an earlier stage teaches. Write one only where the spec calls for one, or where your human partner asks for one while you write the plan; never add one on your own. The checkpoint is the stage's only task when you write the plan: SDD's checkpoint step adds the stage's other tasks, each depending on it. A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once: each appends to the spec's `## Decisions` list, and when the plan lives in another repository than the code, each commits the spec in the one plan checkout every session shares.
+A checkpoint is a brainstorm in the middle of a plan, for a stage whose design waits on what an earlier stage teaches. Write one only where the spec calls for one, or where your human partner asks for one while you write the plan; never add one on your own. The checkpoint is the stage's only task when you write the plan: SDD's checkpoint step adds the stage's other tasks, each depending on it. A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once: each appends to the spec's `## Decisions` list, and when the plan lives in another repository than the code, each commits the spec in the plan's repository.
 
 ````markdown
 ## Stage N: <name>

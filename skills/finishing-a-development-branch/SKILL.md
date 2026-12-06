@@ -309,9 +309,12 @@ shows no merge in progress and a clean tree); if it is not, stop and
 report.
 
 Once the merged result is green: clean up the worktree (Step 6), then
-delete the branch:
+delete the branch. When Step 6 leaves the worktree in place and it still
+has the feature branch checked out, detach it first, because git refuses
+to delete a branch checked out in any worktree:
 
 ```bash
+git -C "$WORKTREE_PATH" switch --detach   # only when that worktree remains
 git branch -d <feature-branch>
 ```
 
@@ -355,9 +358,11 @@ MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-tople
 cd "$MAIN_ROOT"
 ```
 
-Then clean up the worktree (Step 6) and force-delete the branch:
+Then clean up the worktree (Step 6) and force-delete the branch. Detach
+a worktree Step 6 leaves in place first, as in Option 1:
 
 ```bash
+git -C "$WORKTREE_PATH" switch --detach   # only when that worktree remains
 git branch -D <feature-branch>
 ```
 

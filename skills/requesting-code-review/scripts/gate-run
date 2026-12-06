@@ -33,7 +33,8 @@
 # findings across the lenses that returned. Exit 0 when the round ran,
 # whatever the verdict; 2 on usage; 1 when nothing could be launched or the
 # verdicts file could not be written (the line is still printed,
-# verdict=incomplete, and no verdicts file is left behind).
+# verdict=incomplete, and no verdicts file is left behind; an earlier one that
+# cannot be removed stops the round before launch, and stderr names it).
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -125,7 +126,19 @@ children=()
 # A capture or verdicts file left by an earlier call in this gate dir must not
 # read as this one's.
 for ((i = 0; i < n; i++)); do rm -f "${cap[i]:?}" "${cap[i]:?}.stderr"; done
-rm -f "${verdicts:?}" "${verdicts:?}.tmp"
+# stale PATH: a file (not a directory, which publication refuses on its own)
+# is still at PATH.
+stale() { [ -L "$1" ] || { [ -e "$1" ] && [ ! -d "$1" ]; }; }
+for f in "${verdicts:?}" "${verdicts:?}.tmp"; do
+  rm -f "$f" 2>/dev/null
+  if stale "$f"; then
+    # An earlier verdicts file that stays would be read as this round's, so
+    # the round stops here, before anything launches.
+    echo "gate-run: could not remove the stale $f; nothing launched" >&2
+    echo "gate-run: round=$round lenses=$n verdict=incomplete blocking=0 file=$verdicts"
+    exit 1
+  fi
+done
 
 # helper MODE ARGS...: the JSON reading this script needs, in one place.
 #   ids              stdin `status --json`: every job id it names
@@ -292,6 +305,9 @@ finish() {
   if [ -d "$verdicts" ] || ! printf '%s\n' "$body" >"$tmp" || ! mv -f "$tmp" "$verdicts"; then
     echo "gate-run: could not write $verdicts" >&2
     rm -f "$tmp" "$verdicts" 2>/dev/null
+    if stale "$verdicts"; then
+      echo "gate-run: a stale file remains at $verdicts; it is not this round's verdicts and must not be read as them" >&2
+    fi
     published=0; overall="incomplete"
   fi
   cleanup

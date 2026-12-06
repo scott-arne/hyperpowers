@@ -199,6 +199,22 @@ expect "$r" "gate-run: round=1 lenses=1 verdict=incomplete blocking=0 file=$g/ro
 expect_rc "$r" 1 "8c: a failed publication exits 1"
 [ ! -e "$g/round-1-verdicts.md" ] && pass "8c: no stale verdicts file is left" || fail "8c: no stale verdicts file is left (got: $(cat "$g/round-1-verdicts.md"))"
 
+# A gate dir already read-only at startup cannot lose an earlier approval, so
+# the round stops before any launch rather than leave that approval to be
+# read as this round's. The stub's record alone cannot show the early stop
+# (a capture redirect into the read-only dir also keeps a lens from starting),
+# so stderr must name the removal, and no publication may have been tried.
+newcase
+printf '# Round 1 verdicts (spec gate)\n\n## Lens: a\n\n- verdict: approved\n' > "$g/round-1-verdicts.md"
+chmod 555 "$g"
+r="$(run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+chmod u+w "$g"
+expect "$r" "gate-run: round=1 lenses=1 verdict=incomplete blocking=0 file=$g/round-1-verdicts.md" "8e: an unremovable stale verdicts file gives incomplete"
+expect_rc "$r" 1 "8e: exit 1"
+[ ! -e "$s/tasks" ] && pass "8e: nothing launched" || fail "8e: nothing launched (got: $(cat "$s/tasks"))"
+expect "$(cat "$s/err")" "could not remove the stale $g/round-1-verdicts.md" "8e: stderr names the stale file"
+grep -q "could not write" "$s/err" && fail "8e: no publication was tried (got: $(cat "$s/err"))" || pass "8e: no publication was tried"
+
 newcase
 mkdir "$g/round-1-verdicts.md"
 r="$(run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"

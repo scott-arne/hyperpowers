@@ -197,6 +197,14 @@ run_until() {
   done
 }
 
+# forget PID: drop a reaped child from children. Once reaped, its PID can be
+# handed to an unrelated process, which cleanup must never signal.
+forget() {
+  local p kept=()
+  for p in ${children[@]+"${children[@]}"}; do [ "$p" = "$1" ] || kept+=("$p"); done
+  children=(${kept[@]+"${kept[@]}"})
+}
+
 # stop_child PID: TERM, then KILL if it lingers, then reap.
 stop_child() {
   local pid="$1" t
@@ -206,6 +214,7 @@ stop_child() {
     run_until "$pid" "$t" || kill -KILL "$pid" 2>/dev/null
   fi
   wait "$pid" 2>/dev/null
+  forget "$pid"
 }
 
 # A launch whose job finished exits on its own; give the children that much
@@ -292,7 +301,7 @@ if [ "$code_gate" -eq 0 ]; then
     if ! run_until "$pid" "$deadline"; then
       stop_child "$pid"; why[i]="task still running when the budget ran out"; continue
     fi
-    wait "$pid"; rc=$?
+    wait "$pid"; rc=$?; forget "$pid"
     if [ "$rc" -ne 0 ]; then why[i]="task exited $rc"; continue; fi
     normalize "$i"
   done

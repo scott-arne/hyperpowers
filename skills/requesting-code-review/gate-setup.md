@@ -31,9 +31,9 @@ ledger) to the recipe prompt for this gate type and pass the ledger path, so Cod
 resolutions instead of re-reviewing cold. The first round composes the per-lens prompts from the lens fan-out block in gate-lenses.md instead of this single prompt.
 
 Run `task` in the **foreground** — as written in recipe-document.md, with no `--background`. The
-`gate-run` call in gate-lenses.md makes that call for each document lens, in its own foreground, and every round of every gate
+`gate-run` call in gate-lenses.md is what runs it, for each document lens in its own foreground; you never run `task` yourself, and every round of every gate
 goes through that one call. Never add `--background` to a document review: it enqueues a detached worker and forces you
-into a `status`/`result` polling loop for no benefit. Do not `sleep` and then poll. **Start `gate-run` as a tracked job and wait in the foreground.** In an SDD run, allocate it with `tracked-job new PLAN_FILE codex-<gate>-r<R> --budget-ms 1500000`,
+into a `status`/`result` polling loop for no benefit. Do not `sleep` and then poll. **Start `gate-run` as a tracked job and wait in the foreground.** In an SDD run, allocate it with `tracked-job new PLAN_FILE codex-<gate>-r<R> --budget-ms <ms>`, the round's `--budget` plus 300 s (1500000 for the default 1200 s, at most 1800000), so the cancels, result reads and cleanup after the deadline finish inside the job;
 start `tracked-job run <jobdir> -- <the gate-run command>` through the tracked background option, outside the shell sandbox, and block on `tracked-job wait <jobdir> --max-ms 600000` until it reports `exited`, handling its other answers as task-loop.md says (`tracked-job` lives in `skills/subagent-driven-development/scripts/`).
 Without an SDD ledger, which `tracked-job new` needs (the spec and plan gates, an ad-hoc review), start `<the gate-run command> > <GATE_DIR>/round-<R>.log 2>&1; echo $? > <GATE_DIR>/round-<R>.exit` through the background option, outside the shell sandbox, and block on
 `bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/finishing-a-development-branch/scripts/wait-exit" <GATE_DIR>/round-<R>.exit --max-ms 540000` until it prints `exited`; the log holds the verdict line. Never run `gate-run` as a plain blocking call:

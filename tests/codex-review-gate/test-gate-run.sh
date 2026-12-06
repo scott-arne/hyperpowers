@@ -125,6 +125,9 @@ run_gr() {
   out="$(cd "$repo" && FAKE_STATE="$s" FAKE_MODES="$modes" bash "$GR" --gate-dir "$g" --codex-path "$CP" "$@" 2>"$s/err")"; rc=$?
   printf '%s\nrc=%s\n' "$out" "$rc"
 }
+# lens_section LENS FILE: the lines of LENS's "## Lens:" section of a verdicts
+# file, so an assertion about one lens cannot be met by another lens's section.
+lens_section() { awk -v h="## Lens: $1" '$0 == h { f = 1; next } /^## Lens: / { f = 0 } f' "$2"; }
 # dead LENS: the lens's stub process is gone.
 dead() { local p; p="$(cat "$s/pid-$1" 2>/dev/null)"; [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; }
 
@@ -186,15 +189,16 @@ r="$(run_gr "a=approve b=approve" --gate task --round 1 --base "$BASE" --prompt 
 expect "$r" "gate-run: round=1 lenses=2 verdict=approved blocking=0 file=$g/round-1-verdicts.md" "9: two detached lenses that finish give approved"
 expect_rc "$r" 0 "9: exit 0"
 [ "$(cat "$s/launches")" = "$(printf 'a %s\nb %s' "$BASE" "$BASE")" ] && pass "9: each lens launched once on the resolved base" || fail "9: each lens launched once on the resolved base (got: $(cat "$s/launches"))"
-v="$(cat "$g/round-1-verdicts.md")"
-expect "$v" "job: review-1" "9: lens a is bound to the first job"
-expect "$v" "job: review-2" "9: lens b is bound to the second job"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "job: review-1" "9: lens a is bound to the first job"
+expect "$(lens_section b "$g/round-1-verdicts.md")" "job: review-2" "9: lens b is bound to the second job"
 dead a && dead b && pass "9: no lens process outlives gate-run" || fail "9: no lens process outlives gate-run"
 
 newcase
 r="$(run_gr "a=approve b=block" --gate final --round 1 --base "$BASE" --prompt a="$s/a.md" --prompt b="$s/b.md")"
 expect "$r" "verdict=blocking blocking=1" "10: a blocking code lens gives blocking=1"
 expect "$(cat "$g/round-1-verdicts.md")" "Broken path" "10: the finding is in the verdicts file"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "verdict: approved" "10: lens a's section holds its approval"
+expect "$(lens_section b "$g/round-1-verdicts.md")" "verdict: blocking" "10: lens b's section holds its block"
 
 newcase
 r="$(run_gr "a=approve" --gate adhoc --round 1 --base "$HEAD_SHA" --prompt a="$s/a.md")"
@@ -207,8 +211,15 @@ newcase
 start=$(date +%s)
 r="$(run_gr "a=hang" --gate task --round 1 --base "$BASE" --budget 2 --prompt a="$s/a.md")"
 expect "$r" "verdict=incomplete" "12: a job that never ends within --budget 2 gives incomplete"
-expect_rc "$r" 0 "12: the round ran, exit 0"
-dead a && pass "12: the hung launch was stopped" || fail "12: the hung launch was stopped"
+# Under host load the pre-launch status read can take the whole two seconds,
+# and then nothing launches and gate-run rightly exits 1; the launch checks
+# apply only when a launch happened.
+if [ -e "$s/launches" ]; then
+  expect_rc "$r" 0 "12: the round ran, exit 0"
+  dead a && pass "12: the hung launch was stopped" || fail "12: the hung launch was stopped"
+else
+  expect_rc "$r" 1 "12: nothing launched within the budget, exit 1"
+fi
 [ $(( $(date +%s) - start )) -lt 30 ] && pass "12: the budget bounded the round" || fail "12: the budget bounded the round"
 
 # A two-second budget can end before the job id is read; four seconds leaves

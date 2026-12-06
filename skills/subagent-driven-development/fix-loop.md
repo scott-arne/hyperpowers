@@ -5,6 +5,9 @@ Part of [SKILL.md](SKILL.md); the rules there hold in this step.
 The loop triggers when the review reports spec ❌, any Critical or Important
 finding, a ⚠️ item you confirmed as a real gap, or a blocking finding from
 the per-task Codex gate in [review-and-complete.md](review-and-complete.md).
+The default rules below decide every finding of a review or gate round,
+Minor ones and an approving review's included, before any loop starts; the
+loop runs for the findings they send to it.
 
 Task-reviewer findings are claims too. The fixing implementer verifies
 each finding against the code before fixing it
@@ -13,21 +16,33 @@ refuted or corrected with file:line evidence, which the controller
 records in the ledger; a confirmed finding is fixed or carried open; a
 finding nobody can settle stays open and counts against the round cap.
 
-Before the loop starts, two routes leave it immediately:
+Before the loop starts, each finding is routed:
 
-- Record Minor findings in the progress ledger as you go
-  (`Task <N>: minor (deferred): <one-liner>`), and point the final
-  whole-branch review at that list so it can triage which must be fixed
-  before merge. A roll-up nobody reads is a silent discard. Minor findings
-  never enter the loop.
 - A finding labeled plan-mandated — or any finding that conflicts with what
   the plan's text requires — is your human partner's decision: present the
   finding and the plan text beside it and ask which governs. Do not dismiss
   the finding because the plan mandates it, and do not dispatch a fix that
   contradicts the plan without asking.
+- Every other finding is decided by the ten default rules in [settle-open-items.md](../finishing-a-development-branch/settle-open-items.md)
+  ("Deciding by the Default Rules"), unless your human partner's
+  instructions say otherwise. The first rule that matches decides it, and
+  each decision is a ledger line written as it is made:
+  - Rule 1 (an unrelated critical): ask your human partner, with a recommendation, the impact of the choice and the cost of not fixing.
+  - Rule 2 (a later task resolves it): dismiss it with a ledger line naming the task,
+    `Task <N>: dismissed (rule 2): <one-liner> — Task <M> resolves it`.
+  - Rule 4 (a trivial fix): the controller makes it as the de-minimis fix below, with no extra review round.
+  - Rule 6 (the Minor rules): record it as `Task <N>: minor (deferred): <one-liner>`,
+    and point the final whole-branch review at that list so it can triage
+    which must be fixed before merge. A roll-up nobody reads is a silent
+    discard. A Minor never enters the loop.
+  - Rules 3, 5, 7, 9 (user-facing) and 10 (agreed): the finding enters the loop as a fix.
+  - Rules 8 and 9 (not user-facing): dismiss it,
+    `Task <N>: dismissed (rule <k>): <one-liner> — <reason>`.
+  - Rule 10 when you disagree, and a finding no rule decides: ask, as for rule 1.
 
-Everything else enters the loop — the Claude task reviewer's blocking
-findings and the per-task Codex gate's blocking findings alike. They share
+The findings the rules send to the loop enter it — the Claude task
+reviewer's and the per-task Codex gate's alike. When they send none, the
+task goes on as after an approving review. They share
 the five-round cap SKILL.md sets. A fix round is one fix dispatch — or one
 controller-applied de-minimis fix — plus one scoped re-review.
 
@@ -116,6 +131,16 @@ fix-round schema with the marker inside it:
 Reaching for it twice in the same task means the findings are not de
 minimis — go back to the round's own rule: hand the findings to an
 implementer at rounds 1-3, dispatch the takeover at rounds 4-5.
+
+**A trivial finding (rule 4)** — one whose fix alters no behaviour: a typo,
+a name, a comment, a docstring, a log message — is controller-applied the
+same way, before the loop starts, with no extra review round: it spends no
+fix round, gets no scoped re-review, and neither the 3-line limit nor the
+rule against reaching for it twice applies to it. The rest holds: the covering command runs FIRST
+(a failure means the fix altered behaviour: revert it, and the finding
+enters the loop as a fix), then the commit and the fix report in the task's
+report file, and the ledger line
+`Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7>`.
 
 When the re-review leaves no finding open, go to the per-task Codex gate in [review-and-complete.md](review-and-complete.md), or, for an effective-low task, to step 5 there.
 

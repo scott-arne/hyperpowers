@@ -19,9 +19,8 @@ Every open item gets a decision before the branch action: follow
 [settle-open-items.md](settle-open-items.md).
 
 When this skill was not invoked from SDD, find the plan and the spec first
-(Step 1, item 1), so the owed work they name is among the items. Then settle.
-Fix-now items are fixed in this session before Step 1 runs the suite, and
-deferred entries are committed.
+(Step 1, item 1), so the owed work they name is among the items. Then settle:
+fix-now items are fixed before Step 1.
 
 Invoked from SDD, settlement already ran in Final Review. Carry the hand-off
 message's `open item:` lines into your hand-back, and its `late item:` lines
@@ -166,8 +165,6 @@ if [ -z "$DEFAULT_BRANCH" ]; then
   else DEFAULT_BRANCH=${CONFIGURED:-master}
   fi
 fi
-# An empty DEFAULT_BRANCH here means both branches exist and the config
-# names neither: ask before choosing a row.
 ```
 
 This determines which menu to show and how cleanup works:
@@ -196,10 +193,10 @@ Confirm before merging: merging into the wrong base is expensive to undo.
 
 ## Step 4: Present Options
 
-**Late items first.** Before the message that presents the options, ask each
+**Late items first.** Before the message that presents the options, settle each
 late item (the hand-off's `late item:` lines, and any open item that appeared
 since settlement) per settle-open-items.md, without fix now, and commit any
-deferred entries. The menu is not shown until each has an answer.
+deferred entries. The menu is not shown until each is decided.
 
 **When Step 1 removed the plan,** the options question says so in one
 sentence: the plan's path, the commit that removed it, and that git history
@@ -257,6 +254,7 @@ discard the work" below).
 Once the chosen option completes, run the after-the-branch-action items
 (settle-open-items.md, "After the Branch Action"); an option that fails or
 stops on conflicts runs none of them, and the hand-back lists them as owed.
+A failed item is still owed in the base checkout's `BACKLOG.md`, uncommitted.
 
 ### Mode current-branch on the default branch
 
@@ -360,7 +358,9 @@ MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-tople
 cd "$MAIN_ROOT"
 ```
 
-Then clean up the worktree (Step 6) and force-delete the branch. A worktree
+First copy the branch's deferred `BACKLOG.md` entries here, uncommitted
+(settle-open-items.md, "Discard"). Then clean up the worktree (Step 6) and
+force-delete the branch. A worktree
 Step 6 leaves in place is detached at the base branch first, off the discarded commit:
 
 ```bash

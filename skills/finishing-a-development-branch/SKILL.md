@@ -339,8 +339,10 @@ Report: "Keeping branch <name>. Worktree preserved at <path>."
 
 ### If your human partner asks to discard the work
 
-This path exists only as a response to an explicit request to throw the
-work away. Confirm first:
+This path exists only as a response to an explicit request to discard. If the branch to discard is the default
+branch (mode `current-branch` on `$DEFAULT_BRANCH`), refuse: never detach or
+delete the default branch. Tell your human partner and hand back. Otherwise
+confirm first:
 
 ```
 This will permanently delete:
@@ -358,11 +360,11 @@ MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-tople
 cd "$MAIN_ROOT"
 ```
 
-Then clean up the worktree (Step 6) and force-delete the branch. Detach
-a worktree Step 6 leaves in place first, as in Option 1:
+Then clean up the worktree (Step 6) and force-delete the branch. A worktree
+Step 6 leaves in place is detached at the base branch first, off the discarded commit:
 
 ```bash
-git -C "$WORKTREE_PATH" switch --detach   # only when that worktree remains
+git -C "$WORKTREE_PATH" switch --detach <base-branch>   # only when that worktree remains
 git branch -D <feature-branch>
 ```
 

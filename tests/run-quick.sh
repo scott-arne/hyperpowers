@@ -187,6 +187,15 @@ if [ "$list" -eq 0 ]; then
   esac
 fi
 
+# Suites that run longer than this many seconds are named on stderr, so a
+# suite that has grown slow shows up before it makes the check unusable.
+slow_secs=${RUN_QUICK_SLOW_SECS-300}
+if [ "$list" -eq 0 ]; then
+  case "$slow_secs" in
+    '' | *[!0-9]* | 0*) echo "run-quick: RUN_QUICK_SLOW_SECS must be a positive integer" >&2; exit 2 ;;
+  esac
+fi
+
 if ! selected=$(select_suites); then
   echo "run-quick: full offline set: $selected" >&2
   if [ "$list" -eq 1 ]; then
@@ -250,6 +259,10 @@ while IFS= read -r suite; do
   rc=missing
   secs='?'
   [ -f "$OUT/$name.rc" ] && read -r rc secs < "$OUT/$name.rc"
+  case "$secs" in
+    '' | *[!0-9]*) ;;
+    *) [ "$secs" -le "$slow_secs" ] || echo "run-quick: slow suite $suite (${secs}s)" >&2 ;;
+  esac
   if [ "$rc" = 0 ]; then
     echo "PASS $suite (${secs}s)"
   else

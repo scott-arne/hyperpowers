@@ -259,6 +259,20 @@ assert_contains "$GATE" "--ceiling <2 for document gates" \
   "document reviews pass a ceiling of 2 to gate-round"
 assert_contains "$GATE" "When round two ends with blocking findings still open, the review ends as a backstop exit: the findings are recorded as still open in the round ledger and listed for your human partner when the document is handed to them. The document does not go on to planning or execution until your human partner has seen that list and said to proceed or to fix; never accept an open blocking finding on your own." \
   "a document review that ends round two blocked is a backstop exit the human partner settles"
+# The callers must not undo the backstop exit: the hand-back continuation, the
+# plan handoff and the spec user review each wait on the human partner.
+assert_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch) — except after a document-gate backstop exit with blocking findings still open: present those findings to your human partner and wait for an explicit answer to proceed or to fix before continuing." \
+  "the hand-back continues only after the human partner settles open backstop findings"
+assert_not_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch)." \
+  "the hand-back no longer continues unconditionally"
+assert_contains "$WRITING_PLANS" "A skipped or degraded gate never blocks the handoff. A backstop exit with blocking findings still open does: list those findings for your human partner and wait for them to say proceed or fix before the execution handoff." \
+  "writing-plans holds the handoff on open backstop findings"
+assert_not_contains "$WRITING_PLANS" "This gate never blocks the handoff" \
+  "writing-plans no longer says the plan gate never blocks the handoff"
+assert_contains "$WRITING_PLANS" "If the plan gate ended in a backstop exit with blocking findings still open, hand off only after your human partner has seen them and said to proceed or the fixes they asked for are made." \
+  "the execution handoff waits on open backstop findings"
+assert_contains "$BRAINSTORMING" "After a backstop exit with blocking findings still open, list those findings when you ask for the user review." \
+  "brainstorming lists open backstop findings in the user review request"
 round_two="In round two or later of a code review, a new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup."
 supported_setup="Supported setup: one host, one controller session per plan, and the human partner's own repositories."
 assert_contains "$GATE_FINDINGS" "$round_two" \

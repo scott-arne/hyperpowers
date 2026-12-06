@@ -266,12 +266,12 @@ the convergence fix loop (document-gate backstop of 2 rounds) before the executi
 handoff; if Codex is absent, emit the no-Codex notice and proceed. The plan review also checks each task's declared risk tier against the rubric above — a mis-tiered task is a blocking-eligible finding. Deliver the rubric with the review: include the Risk Tier Rubric's three tier definitions verbatim in the review context (the dossier's adjudications input, or the prompt itself) — the reviewer is stateless and cannot load this skill, so a tier check without the rubric in-context is vacuous. On round 1 the
 gate also runs the Round-1 Algorithm Assessment when the plan has material
 algorithmic or data-structure choices (advisory; adjudicated before the loop's
-exit rule and locked in the round ledger — see the gate doc's §3 and §5). This gate never blocks the
-handoff — at worst it is skipped. When this gate is skipped or degraded (Codex absent, preflight failure), or its outcome is unknown, the plan's low tiers are still honoured at execution.
+exit rule and locked in the round ledger — see the gate doc's §3 and §5). A skipped or degraded gate never blocks the
+handoff. A backstop exit with blocking findings still open does: list those findings for your human partner and wait for them to say proceed or fix before the execution handoff. When this gate is skipped or degraded (Codex absent, preflight failure), or its outcome is unknown, the plan's low tiers are still honoured at execution.
 
 ## Execution Handoff
 
-After saving the plan, hand off to execution. **Subagent-Driven Development is the default** — do not ask your human partner to pick an execution method. Announce the handoff and proceed:
+After saving the plan, hand off to execution. If the plan gate ended in a backstop exit with blocking findings still open, hand off only after your human partner has seen them and said to proceed or the fixes they asked for are made. **Subagent-Driven Development is the default** — do not ask your human partner to pick an execution method. Announce the handoff and proceed:
 
 **"Plan complete and saved to `docs/hyperpowers/plans/<filename>.md`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)."**
 

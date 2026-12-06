@@ -145,5 +145,5 @@ Summarize concisely before returning to the skill's normal next step:
   `${CODEX_HOME:-$HOME/.codex}/config.toml`; the companion runs reviews at
   these config defaults.
 
-Then continue the skill (present to user / mark complete / finish branch).
+Then continue the skill (present to user / mark complete / finish branch) — except after a document-gate backstop exit with blocking findings still open: present those findings to your human partner and wait for an explicit answer to proceed or to fix before continuing.
 

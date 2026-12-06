@@ -113,18 +113,16 @@ signals, and the fix-loop escalation rule are in
 ## Risk Tiers (per-task Codex gate applicability)
 
 Tiers are `low`, `standard`, `high`, declared per task in the plan. A task
-skips the per-task Codex gate only when all three hold: declared low, the
-plan's own Codex gate actually reviewed the plan, and no escalation trigger
-fired at any point during execution. That skip is recorded durably. An
-unreviewed low tier — plan gate skipped, degraded, or outcome unknown —
-executes as standard, and a task demoted that way runs the full train and
-records NO tier-skip event. The Claude task reviewer and the final
-whole-branch train never tier off. When any task did skip, write
-`tier-skips.md` in this plan's workspace; Final Review hands its path to the
-final reviewer and the final Codex gate. The escalation triggers, the
-fallback rules, and the exact ledger line shape are in
-[risk-tiers.md](risk-tiers.md) — read it before dispatching any task declared
-low.
+skips the per-task Codex gate only when it is declared low and neither
+trigger fired at any point during execution: a reviewer finding of
+Important or higher raises the task to standard, and work that touches a
+surface on the high rubric raises it to high. That skip is recorded
+durably. The Claude task reviewer and the final whole-branch train never
+tier off. When any task did skip, write `tier-skips.md` in this plan's
+workspace; Final Review hands its path to the final reviewer and the final
+Codex gate. What leaves a tier alone, the missing-tier fallback, and the
+exact ledger line shape are in [risk-tiers.md](risk-tiers.md) — read it
+before dispatching any task declared low.
 
 ## Common Rationalizations
 

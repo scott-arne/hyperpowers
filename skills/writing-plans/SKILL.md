@@ -132,11 +132,11 @@ mandatory for `low`):
   gate-round, ungated-ledger, or any script whose output other machinery
   trusts), concurrency/locking, security surfaces, destructive git
   operations, or durable-record writers.
-- **standard** — multi-file integration, new scripts, behavior-shaping
-  skill/doc surgery, anything not clearly low or high. The default.
-- **low** — single-file mechanical transcription where the plan contains
-  the complete content to write; doc-reference or typo fixes; test-needle
-  additions whose strings appear verbatim in the plan.
+- **standard** — multi-file integration, new scripts, skill text that
+  changes a behaviour rule, anything not clearly low or high. The default.
+- **low** — documentation; skill prose that changes no behaviour rule;
+  test-only changes; mechanical edits (renames, moves, reference and typo
+  fixes). The plan need not carry the full code.
 
 The tier dials ONLY the per-task Codex gate at execution time (an
 EFFECTIVE-low task — declared low, no escalation trigger fired at any point during execution
@@ -267,7 +267,7 @@ handoff; if Codex is absent, emit the no-Codex notice and proceed. The plan revi
 gate also runs the Round-1 Algorithm Assessment when the plan has material
 algorithmic or data-structure choices (advisory; adjudicated before the loop's
 exit rule and locked in the round ledger — see the gate doc's §3 and §5). This gate never blocks the
-handoff — at worst it is skipped. When this gate is skipped or degraded (Codex absent, preflight failure), or its outcome is unknown, the plan's low tiers are UNREVIEWED — note that in the handoff; unreviewed low tiers execute as standard.
+handoff — at worst it is skipped. When this gate is skipped or degraded (Codex absent, preflight failure), or its outcome is unknown, the plan's low tiers are still honoured at execution.
 
 ## Execution Handoff
 

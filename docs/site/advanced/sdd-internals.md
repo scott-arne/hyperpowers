@@ -59,7 +59,7 @@ The implementer writes its full report to a file named after the brief (`task-N-
 
 Each plan task declares a tier (`low`, `standard`, or `high`) on a line under its heading, and the brief carries it. The tier changes one thing: whether the per-task Codex review runs. {doc}`codex-gates` covers the conditions for skipping it. Two parts live in the SDD files:
 
-- The controller raises a tier when an escalation trigger fires and never lowers a declared tier. Each escalation or fallback is a ledger line of the form `Task N: tier declared <...> -> effective <standard|high> (<trigger>)`. A missing or unparseable tier line becomes `declared none -> effective standard (missing tier line)`.
+- The controller raises a tier only for the two triggers, a reviewer finding of Important or higher and work on a high-rubric surface, and never lowers a declared tier. Each escalation or fallback is a ledger line of the form `Task N: tier declared <...> -> effective <standard|high> (<trigger>)`, ending `(important finding)` or `(high-rubric surface)` for the two triggers. A missing or unparseable tier line becomes `declared none -> effective standard (missing tier line)`.
 - When any task skipped its gate, the controller writes `tier-skips.md` in the workspace, one line per skip, and hands its path to the final reviewer and the final Codex review.
 
 A batch of small same-shape tasks sent to one subagent takes the highest tier among them, so batching low-tier tasks never creates a skip.

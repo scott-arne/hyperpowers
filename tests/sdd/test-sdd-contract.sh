@@ -97,6 +97,24 @@ assert_not_contains_sdd_dir() {
   if [ "$hit" -eq 0 ]; then pass "$description"; else fail "$description"; fi
 }
 
+# The same guard over every Markdown file under skills/, for a rule that must
+# not survive in any skill.
+assert_not_contains_skills() {
+  local needle="$1"
+  local description="$2"
+  local f haystack hit=0
+
+  while IFS= read -r f; do
+    haystack="$(tr '\n\t' '  ' <"$f" | sed 's/  */ /g')"
+    if grep -Fq -- "$needle" < <(printf '%s\n' "$haystack"); then
+      hit=1
+      echo "    did not expect to find: $needle"
+      echo "    in: $f"
+    fi
+  done < <(find "$REPO_ROOT/skills" -name '*.md' -type f)
+  if [ "$hit" -eq 0 ]; then pass "$description"; else fail "$description"; fi
+}
+
 # Positions are compared in the same whitespace-normalized text the other
 # assertions search, so a line wrap inside either needle cannot hide it.
 assert_before() {
@@ -162,24 +180,31 @@ assert_contains "$REREVW" "You Do Not Dispatch Subagents" "re-review no-dispatch
 # tier system (6.6.0)
 assert_contains "$WPLANS" '**Risk tier:** low|standard|high — <one-line rationale>' "plans declare a tier per task"
 assert_contains "$WPLANS" "approval-authority code" "rubric names the high surface"
+assert_contains "$WPLANS" "**low** — documentation; skill prose that changes no behaviour rule; test-only changes; mechanical edits (renames, moves, reference and typo fixes). The plan need not carry the full code." \
+  "rubric's low tier covers docs, rule-neutral prose, tests and mechanical edits"
+assert_contains "$WPLANS" "**standard** — multi-file integration, new scripts, skill text that changes a behaviour rule, anything not clearly low or high. The default." \
+  "rubric's standard tier takes skill text that changes a behaviour rule"
 assert_contains "$WPLANS" "declared risk tier against the rubric" "plan gate reviews tiers"
 assert_contains "$WPLANS" "the reviewer is stateless and cannot load this skill" \
   "rubric is delivered to the plan gate"
-assert_contains "$SDD_RISK_TIERS" "may raise a tier" "escalation is expressible"
+assert_contains "$SDD_RISK_TIERS" "Exactly two things raise a tier: a reviewer finding of Important or higher raises the task to standard, and work that touches a surface on the high rubric raises it to high." \
+  "exactly two triggers raise a tier"
+assert_contains "$SDD_RISK_TIERS" "Nothing else does: a Minor-only fix, a file outside the plan's list and a plan amendment leave the tier alone, and a low tier is honoured when the plan's Codex review did not run." \
+  "nothing else raises a tier, an unrun plan review included"
+assert_contains "$SDD_RISK_TIERS" "(important finding)" "the Important-finding trigger has its ledger phrase"
+assert_contains "$SDD_RISK_TIERS" "(high-rubric surface)" "the high-rubric trigger has its ledger phrase"
 assert_contains "$SDD_RISK_TIERS" "never lower a declared tier" "lowering is not expressible"
 assert_contains "$SDD_RISK_TIERS" "tier declared" "escalation record line format"
 assert_contains "$SDD_RISK_TIERS" "--class tier-skip" "skip appends the durable record"
 assert_contains "$SDD" "tier-skips.md" "final review receives the skip list"
-assert_contains "$SDD" "no escalation trigger fired" "skip precondition is explicit"
+assert_contains "$SDD" "neither trigger fired" "skip precondition is explicit"
 assert_contains "$SDD" "unless the task's effective tier is low, run the per-task Codex gate" "the process outline skips the task gate only at an effective-low tier"
 assert_contains "$SDD_RISK_TIERS" "missing tier line" "fail-closed default is pinned"
 assert_contains "$SDD_REVIEW" "gate dir:" "GATE_DIR is persisted in ledger"
-assert_contains "$WPLANS" "unreviewed low tiers execute as standard" \
-  "plan-gate skip demotes low tiers (authoring side)"
-assert_contains "$SDD_RISK_TIERS" "unreviewed low tiers execute as standard" \
-  "plan-gate skip demotes low tiers (dispatch side)"
-assert_contains "$SDD_RISK_TIERS" "a demoted task runs the full train and records NO tier-skip event" \
-  "demote path never writes a skip record"
+assert_not_contains_skills "unreviewed low tier" \
+  "an unrun plan review no longer demotes a low tier anywhere in skills/"
+assert_not_contains_skills "any fix cycle" \
+  "a fix cycle no longer raises a tier anywhere in skills/"
 assert_contains "$SDD_REVIEW" "recording the tier-skip event instead" \
   "the task gate's skip path records the tier-skip"
 assert_contains "$WPLANS" "no escalation trigger fired at any point during execution" \
@@ -193,12 +218,10 @@ assert_contains "$SDD_FINAL" 'test ! -d' "real deletion assertion not vacuous ls
 assert_contains "$SDD_RATIONALIZATIONS" "stale-forensics trap" "rationalization names forensics trap"
 # Stubs left behind by the 6.x reference-file extraction must keep the
 # operative rules on the main path, not only behind the link.
-assert_contains "$SDD" "A task skips the per-task Codex gate only when all three hold: declared low, the plan's own Codex gate actually reviewed the plan, and no escalation trigger fired at any point during execution." \
-  "risk-tier stub pins all three skip preconditions, including plan-gate-reviewed"
+assert_contains "$SDD" "A task skips the per-task Codex gate only when it is declared low and neither trigger fired at any point during execution: a reviewer finding of Important or higher raises the task to standard, and work that touches a surface on the high rubric raises it to high." \
+  "risk-tier stub pins the skip precondition and both triggers"
 assert_contains "$SDD" "That skip is recorded durably." \
   "risk-tier stub keeps the durable-record requirement"
-assert_contains "$SDD" "An unreviewed low tier — plan gate skipped, degraded, or outcome unknown — executes as standard, and a task demoted that way runs the full train and records NO tier-skip event." \
-  "risk-tier stub pins the demotion rule and that a demoted task records no tier-skip event"
 assert_contains "$SDD" 'write `tier-skips.md` in this plan' \
   "risk-tier stub names the tier-skips.md producer that Final Review consumes"
 assert_contains "$SDD" "The Claude task reviewer and the final whole-branch train never tier off." \

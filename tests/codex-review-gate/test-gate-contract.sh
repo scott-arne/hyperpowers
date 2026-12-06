@@ -353,6 +353,8 @@ assert_contains "$GATE" "the Claude task reviewer and the final whole-branch gat
   "tier relaxation is scoped to the per-task gate"
 assert_contains "$GATE" 'scripts/ungated-ledger" append --class tier-skip' \
   "skips are durably recorded"
+assert_not_contains "$GATE" "reviewed by the plan gate" \
+  "a low tier skips the task gate whether or not the plan's Codex review ran"
 assert_contains "$GATE" "<TIER_SKIPS_PATH>" \
   "final recipes deliver the tier-skip summary"
 assert_contains "$GATE" "include it among the final dossier's --adjudications inputs" \

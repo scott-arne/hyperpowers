@@ -37,7 +37,7 @@ Task reviewer: Spec ✅ - all requirements met, nothing extra.
   Strengths: Good test coverage, clean. Issues: None. Task quality: Approved.
 
 [Ledger: Task 1: review approved subagent-5a1e spec and quality approved]
-[Effective tier still low, plan gate reviewed the plan, no trigger fired: record the tier-skip event, skip the Codex task gate]
+[Effective tier still low, neither trigger fired: record the tier-skip event, skip the Codex task gate]
 [Write tier-skips.md in this plan's workspace — Task 1's skip, one line]
 [scripts/sdd-state done docs/hyperpowers/plans/feature-plan.md 1 --commits a1b2c3d..d4e5f6a → status=done task=1]
 

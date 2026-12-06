@@ -55,14 +55,14 @@ A stage whose design waits on what an earlier stage teaches can open with a chec
 Each task also declares a risk tier on the line under its heading:
 
 - **high:** approval-authority code, concurrency or locking, security surfaces, destructive git operations, or durable-record writers.
-- **standard:** the default. Multi-file integration, new scripts, behavior-shaping skill or doc changes.
-- **low:** single-file mechanical transcription where the plan holds the complete content, doc-reference or typo fixes, and test-needle additions. A low tier needs a written rationale.
+- **standard:** the default. Multi-file integration, new scripts, skill text that changes a behavior rule.
+- **low:** documentation, skill prose that changes no behavior rule, test-only changes, and mechanical edits (renames, moves, reference and typo fixes). The plan need not carry the full code. A low tier needs a written rationale.
 
 The tier decides only one thing at execution time: whether the per-task Codex review runs. The Claude task reviewer and the final whole-branch review never tier off.
 
 The skill forbids placeholders: "TBD", "TODO", "add appropriate error handling", "write tests for the above" without test code, "similar to Task N", and citations that do not resolve. The one allowed unknown names how it will be resolved and before which task. After writing, the agent runs a self-review against the spec: coverage, placeholders, type consistency across tasks, and whether the citations are real.
 
-On Claude Code it then runs the Codex plan review before showing you the plan. Codex checks feasibility, task sizing, missing steps, ordering, signature consistency, spec coverage, and each task's declared tier against the rubric. When the plan has material algorithmic or data-structure choices, the first round also assesses them. If Codex is absent or the review is skipped, the plan's low tiers are marked unreviewed and execute as standard.
+On Claude Code it then runs the Codex plan review before showing you the plan. Codex checks feasibility, task sizing, missing steps, ordering, signature consistency, spec coverage, and each task's declared tier against the rubric. When the plan has material algorithmic or data-structure choices, the first round also assesses them. If Codex is absent or the review is skipped, the plan's low tiers still hold at execution.
 
 The skill then hands off without asking you to pick an execution method. The default is {doc}`subagent-driven-development`: "Plan complete and saved to `<path>`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)." If you explicitly asked for inline execution, it uses {doc}`executing-plans` instead.
 
@@ -76,7 +76,7 @@ An implementer who lacks context fills the gaps with guesses. A plan with exact 
 - A large spec runs as one plan in stages, so the work does not stop between parts, and a checkpoint lets a later stage's design use what the earlier stages built.
 - The dependency lines tell {doc}`subagent-driven-development` which tasks are ready to start, and a plan without them runs serially.
 - Citations to real code keep implementers from imitating patterns that are not in the repository.
-- Risk tiers let mechanical tasks skip the per-task Codex review while risky ones keep it.
+- Risk tiers let documentation, test-only and mechanical tasks skip the per-task Codex review while risky ones keep it.
 - The no-placeholder rule and the self-review catch gaps before execution starts, when they are cheapest to fix.
 - The plan names its spec, so the execution skill can treat the spec as the tiebreaker when the plan conflicts with itself.
 

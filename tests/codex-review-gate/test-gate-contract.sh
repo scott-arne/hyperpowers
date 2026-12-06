@@ -261,8 +261,13 @@ assert_contains "$GATE" "When round two ends with blocking findings still open, 
   "a document review that ends round two blocked is a backstop exit the human partner settles"
 # gate-round says proceed for the ceiling round itself, so the loop's fix step
 # must check for it: a blocking last round goes to the backstop, not to a fix.
-assert_contains "$GATE" "2. Otherwise, if this blocking round was the gate's last (\`gate-round\` printed a \`round\` equal to its \`ceiling\`; for SDD's per-task gate the shared five-round cap is then spent), do not fix its findings by default: go straight to the Backstop-hit stop-condition in step 4 — for a document gate that is the backstop exit, its findings recorded as still open. Short of the ceiling, address each blocking finding:" \
+assert_contains "$GATE" "2. Otherwise, if this blocking round was the gate's last (\`gate-round\` printed a \`round\` equal to its \`ceiling\`), do not fix its findings by default. For SDD's per-task gate the shared five-round cap is then spent and SDD's breaker governs: stop dispatching and surface the task as BLOCKED, per fix-loop.md. For every other gate, go straight to the Backstop-hit stop-condition in step 4 — for a document gate that is the backstop exit, its findings recorded as still open. Short of the ceiling, address each blocking finding:" \
   "a blocking round at the ceiling goes to the backstop stop-condition, not to a fix"
+# SDD's per-task gate at its ceiling has spent the shared cap, so it stops at
+# SDD's BLOCKED breaker; the Backstop-hit dispositions (fix or hand back) would
+# let the task continue past a cap fix-loop.md says must stop it.
+assert_contains "$GATE" "For SDD's per-task gate the shared five-round cap is then spent and SDD's breaker governs: stop dispatching and surface the task as BLOCKED, per fix-loop.md." \
+  "an SDD task gate at its ceiling goes to SDD's BLOCKED breaker, not to Backstop hit"
 # The callers must not undo the backstop exit: the hand-back continuation, the
 # plan handoff and the spec user review each wait on the human partner.
 assert_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch) — except after a document-gate backstop exit with blocking findings still open: present those findings to your human partner and wait for an explicit answer to proceed or to fix before continuing." \

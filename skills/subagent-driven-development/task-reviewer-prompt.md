@@ -213,6 +213,10 @@ Subagent (general-purpose):
     would block a merge over — verbatim duplication of a logic block,
     swallowed errors, tests that assert nothing. "Coverage could be broader"
     and polish suggestions are Minor.
+    In round two or later of a code review, a new finding in a mechanism an
+    earlier round already fixed is recorded as a Minor unless it is
+    reachable in the supported setup. Supported setup: one host, one
+    controller session per plan, and the human partner's own repositories.
     If the plan or brief explicitly mandates something this rubric calls a
     defect (a test that asserts nothing, verbatim duplication of a logic
     block), that IS a finding — report it as Important, labeled

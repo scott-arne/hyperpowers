@@ -84,7 +84,7 @@ and never converges the loop by itself.
    call covers composing and launching every lens prompt in the batch:
 
    ```bash
-   bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/gate-round" "$GATE_DIR" --ceiling <4 for document gates, 3 for final and code-review-request gates> --gate <spec|plan|final|adhoc>   # SDD per-task gate instead: --consumed <the task's non-gate fix rounds so far, read off the ledger> --gate task
+   bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/gate-round" "$GATE_DIR" --ceiling <2 for document gates, 3 for final and code-review-request gates> --gate <spec|plan|final|adhoc>   # SDD per-task gate instead: --consumed <the task's non-gate fix rounds so far, read off the ledger> --gate task
    ```
 
    `"verdict":"proceed"` composes the round. `"verdict":"backstop"` means the ceiling is already spent: do NOT invoke Codex again for this gate — follow the backstop stop-condition below. A non-zero `gate-round` exit is an internal failure: treat it as `backstop` — do not invoke Codex for this round, and if backstop-round fixes ship, use the full append command written in the Backstop-hit stop-condition below (no `reminder` JSON exists on this path).
@@ -108,11 +108,11 @@ If any stop condition conflicts with the mechanical exit rule, the mechanical ru
 
 | Gate | Recipe | Backstop |
 |------|--------|----------|
-| Spec / Plan (document gates) | task | 4 |
+| Spec / Plan (document gates) | task | 2 |
 | SDD per-task (code gate) | adversarial-review | shares SDD's five-round per-task fix cap (see hyperpowers:subagent-driven-development) — no separate Codex ceiling |
 | Final / code-review requests (code gates) | adversarial-review | 3 |
 
-Document gates get 4 rounds (cheap: a text edit + a `task` re-run). Code gates
+Document gates get 2 rounds (cheap: a text edit + a `task` re-run). When round two ends with blocking findings still open, the review ends as a backstop exit: the findings are recorded as still open in the round ledger and listed for your human partner when the document is handed to them. The document does not go on to planning or execution until your human partner has seen that list and said to proceed or to fix; never accept an open blocking finding on your own. Code gates
 get 3 rounds (expensive: fix subagent + Claude-reviewer re-run + a fresh
 `adversarial-review` per round) — except SDD's per-task gate, which has no
 ceiling of its own: its rounds are fix-loop rounds and stop at the task's

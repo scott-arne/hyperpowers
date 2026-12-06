@@ -88,6 +88,11 @@ Subagent (general-purpose):
     declined a finding, the cited code is in scope whether or not the diff
     touched it.
 
+    In round two or later of a code review, a new finding in a mechanism an
+    earlier round already fixed is recorded as a Minor unless it is
+    reachable in the supported setup. Supported setup: one host, one
+    controller session per plan, and the human partner's own repositories.
+
     ## Tests
 
     The implementer re-ran the tests covering the amended code and appended

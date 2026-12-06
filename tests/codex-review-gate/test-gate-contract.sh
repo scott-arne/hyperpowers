@@ -20,6 +20,9 @@ SDD_RATIONALIZATIONS="$REPO_ROOT/skills/subagent-driven-development/common-ratio
 REQUESTING_REVIEW="$REPO_ROOT/skills/requesting-code-review/SKILL.md"
 APPROACH_GATE="$REPO_ROOT/skills/brainstorming/codex-approach-gate.md"
 CODE_REVIEWER="$REPO_ROOT/skills/requesting-code-review/code-reviewer.md"
+GATE_FINDINGS="$REPO_ROOT/skills/requesting-code-review/gate-findings.md"
+SDD_TASK_REVIEWER="$REPO_ROOT/skills/subagent-driven-development/task-reviewer-prompt.md"
+SDD_RE_REVIEW="$REPO_ROOT/skills/subagent-driven-development/re-review-prompt.md"
 TDD_SKILL="$REPO_ROOT/skills/test-driven-development/SKILL.md"
 
 FAILURES=0
@@ -122,8 +125,8 @@ assert_contains "$GATE" "### Round ledger (re-review memory)" \
   "gate defines a round ledger for re-review memory"
 assert_contains "$GATE" "every capture required for the latest round" \
   "approval set covers fan-out and re-review alike"
-assert_contains "$GATE" "Document gates get 4 rounds" \
-  "gate sets the document-gate backstop to 4 rounds"
+assert_contains "$GATE" "Document gates get 2 rounds" \
+  "gate sets the document-gate backstop to 2 rounds"
 assert_contains "$GATE" "Code gates get 3 rounds" \
   "gate sets the code-gate backstop to 3 rounds"
 assert_not_contains "$GATE" "## 5. Fix-and-re-review loop (cap = 2 rounds)" \
@@ -244,12 +247,46 @@ assert_contains "$SDD_RATIONALIZATIONS" "Treat an unfinished or \"still verifyin
   "SDD common-rationalizations echo the incomplete-is-not-approval rule"
 
 # --- Task 5: caller skills reference the new contract ---
-assert_contains "$BRAINSTORMING" "document-gate backstop of 4 rounds" \
+assert_contains "$BRAINSTORMING" "document-gate backstop of 2 rounds" \
   "brainstorming names the document-gate backstop"
-assert_contains "$WRITING_PLANS" "document-gate backstop of 4 rounds" \
+assert_contains "$WRITING_PLANS" "document-gate backstop of 2 rounds" \
   "writing-plans names the document-gate backstop"
 assert_contains "$REQUESTING_REVIEW" "Incomplete Codex results are never treated as approval" \
   "requesting-code-review names the completion contract"
+
+# --- Two-round document reviews, the round-two rule, the supported setup ---
+assert_contains "$GATE" "--ceiling <2 for document gates" \
+  "document reviews pass a ceiling of 2 to gate-round"
+assert_contains "$GATE" "When round two ends with blocking findings still open, the review ends as a backstop exit: the findings are recorded as still open in the round ledger and listed for your human partner when the document is handed to them. The document does not go on to planning or execution until your human partner has seen that list and said to proceed or to fix; never accept an open blocking finding on your own." \
+  "a document review that ends round two blocked is a backstop exit the human partner settles"
+round_two="In round two or later of a code review, a new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup."
+supported_setup="Supported setup: one host, one controller session per plan, and the human partner's own repositories."
+assert_contains "$GATE_FINDINGS" "$round_two" \
+  "gate-findings bounds late code-review findings by the round-two rule"
+assert_contains "$SDD_TASK_REVIEWER" "$round_two" \
+  "the task reviewer prompt carries the round-two rule"
+assert_contains "$SDD_TASK_REVIEWER" "$supported_setup" \
+  "the task reviewer prompt states the supported setup the rule names"
+assert_contains "$SDD_RE_REVIEW" "$round_two" \
+  "the re-review prompt carries the round-two rule"
+assert_contains "$SDD_RE_REVIEW" "$supported_setup" \
+  "the re-review prompt states the supported setup the rule names"
+# Every skill file, not only the gate union: the old figure lived in caller
+# skills too, and a check on one file passes vacuously once text moves.
+stale_backstop=0
+while IFS= read -r f; do
+  haystack="$(tr '\n\t' '  ' <"$f" | sed 's/  */ /g')"
+  if grep -Fq -- "backstop of 4 rounds" < <(printf '%s\n' "$haystack"); then
+    stale_backstop=1
+    echo "    did not expect to find: backstop of 4 rounds"
+    echo "    in: $f"
+  fi
+done < <(find "$REPO_ROOT/skills" -type f -name '*.md')
+if [ "$stale_backstop" -eq 0 ]; then
+  pass "no skill names a document backstop of 4 rounds"
+else
+  fail "no skill names a document backstop of 4 rounds"
+fi
 
 # --- Final-review fix: convergence forbidden while a blocker is still open ---
 assert_contains "$GATE" "the round ledger has no still-open blocking findings" \

@@ -84,7 +84,7 @@ A task's blocking findings come from the task reviewer, from the controller's ow
 
 - Rounds 1 to 3 stay on the original implementer's model. On Claude Code outside fork mode, the controller dispatches a fresh implementer in the foreground on the model recorded in the ledger's identity line, with the brief path, the report path, and the open findings verbatim. On a harness without foreground dispatch, including Claude Code's fork mode, it resumes the original implementer with the findings.
 - Rounds 4 and 5 dispatch a fresh implementer on a more capable model, given the brief path, the report path, and the findings.
-- The re-review covers the fix diff only. It returns ADDRESSED, NOT ADDRESSED, or DECLINED for each finding, and a decline counts only when the re-reviewer confirms its file and line evidence.
+- The re-review covers the fix diff only. It returns ADDRESSED, NOT ADDRESSED, or DECLINED for each finding, and a decline counts only when the re-reviewer confirms its file and line evidence. A new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup.
 - Minor findings never enter the loop. They go to the ledger as deferred, and the final review triages them. Each deferred minor the final reviewer does not mark must-fix is an open item that you settle in Final Review (fix now, defer to `BACKLOG.md`, dismiss, or, for an item that changes no code, after the branch action), as {source}`skills/finishing-a-development-branch/settle-open-items.md` describes. Fix-now items ride the final review's one fix wave.
 - A finding that conflicts with the plan's text goes to you before any fix is dispatched.
 

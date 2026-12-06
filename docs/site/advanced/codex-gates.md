@@ -53,7 +53,7 @@ Findings that cite the same file and offending code and describe the same failur
 
 ## The fix loop and its ceilings
 
-Rounds after the first use a single reviewer and no lenses. Before each one the agent writes a round ledger into the gate's scratch directory and hands Codex its path. The ledger records, per round, what was resolved and how, what was declined with file and line evidence, and what is still open. The round-two preamble tells Codex to confirm that the resolved findings are fixed, to leave declined ones alone unless it can show the stated reasoning is wrong, and to raise only new blocking findings, with no new Minor ones. Minor findings that arrive anyway are recorded and left alone.
+Rounds after the first use a single reviewer and no lenses. Before each one the agent writes a round ledger into the gate's scratch directory and hands Codex its path. The ledger records, per round, what was resolved and how, what was declined with file and line evidence, and what is still open. The round-two preamble tells Codex to confirm that the resolved findings are fixed, to leave declined ones alone unless it can show the stated reasoning is wrong, and to raise only new blocking findings, with no new Minor ones. Minor findings that arrive anyway are recorded and left alone. In round two or later of a code review, a new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup, which the dossier states first: "Supported setup: one host, one controller session per plan, and the human partner's own repositories."
 
 Each blocking finding is treated as a claim to check before fixing. The agent lands it in one of three states:
 
@@ -67,13 +67,15 @@ A script, {source}`skills/requesting-code-review/scripts/gate-round`, counts the
 
 | Gate | Ceiling |
 |---|---|
-| Spec and plan | 4 rounds |
+| Spec and plan | 2 rounds |
 | Final, and ad-hoc code-review requests | 3 rounds |
 | Per-task | no ceiling of its own: its rounds share the task's five-round fix cap with the Claude reviewer's rounds |
 
 For the per-task gate, the SDD skill passes the script the count of the task's non-gate fix rounds, and the script derives the ceiling from the five-round cap, so that gate rounds plus other fix rounds never exceed five. When the cap is already spent, the task is reported BLOCKED to you.
 
 When a ceiling is hit, the agent hands the unresolved blocking findings back to you. A blocking finding first raised in the ceiling round has no round left to confirm its fix, so the skill gives three dispositions: carry it to you as unresolved, fix it and open a follow-on review now, or fix it and defer, after telling you plainly that the fix is unreviewed. Fixes applied in that round ship without a Codex confirmation, and the hand-back says so. For code gates the agent also records them in the ledger of ungated work, which schedules a follow-on review of the range.
+
+A spec or plan review that ends round two with blocking findings still open ends as a backstop exit. The findings stay open in the round ledger and are listed for you when the document is handed to you, and the document does not go on to planning or execution until you have seen that list and said to proceed or to fix. The agent never accepts an open blocking finding on its own.
 
 The hand-back for any gate lists the Codex verdict, the round count and whether the loop converged or hit the ceiling, what was flagged, fixed, and declined, unresolved findings, unreviewed fixes, Minor findings left alone, any incomplete result and how it ended, and the review runtime.
 

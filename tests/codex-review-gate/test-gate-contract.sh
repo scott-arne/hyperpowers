@@ -259,6 +259,10 @@ assert_contains "$GATE" "--ceiling <2 for document gates" \
   "document reviews pass a ceiling of 2 to gate-round"
 assert_contains "$GATE" "When round two ends with blocking findings still open, the review ends as a backstop exit: the findings are recorded as still open in the round ledger and listed for your human partner when the document is handed to them. The document does not go on to planning or execution until your human partner has seen that list and said to proceed or to fix; never accept an open blocking finding on your own." \
   "a document review that ends round two blocked is a backstop exit the human partner settles"
+# gate-round says proceed for the ceiling round itself, so the loop's fix step
+# must check for it: a blocking last round goes to the backstop, not to a fix.
+assert_contains "$GATE" "2. Otherwise, if this blocking round was the gate's last (\`gate-round\` printed a \`round\` equal to its \`ceiling\`; for SDD's per-task gate the shared five-round cap is then spent), do not fix its findings by default: go straight to the Backstop-hit stop-condition in step 4 — for a document gate that is the backstop exit, its findings recorded as still open. Short of the ceiling, address each blocking finding:" \
+  "a blocking round at the ceiling goes to the backstop stop-condition, not to a fix"
 # The callers must not undo the backstop exit: the hand-back continuation, the
 # plan handoff and the spec user review each wait on the human partner.
 assert_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch) — except after a document-gate backstop exit with blocking findings still open: present those findings to your human partner and wait for an explicit answer to proceed or to fix before continuing." \

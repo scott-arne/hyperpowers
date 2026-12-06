@@ -6,6 +6,9 @@
 # lost (result finds no job). The stub records every task call in tasks, every
 # adversarial-review launch in launches, every cancel in cancels, a lens's
 # process id in pid-<lens>, and any other call (--help included) in unexpected.
+# FAKE_LOCK_DIR=DIR makes a task call leave DIR read-only once it has printed;
+# FAKE_STATUS_HANG=1 makes every `status --json` call hang, its process id in
+# pid-status.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -57,6 +60,7 @@ printf '%s\n' \
   '  fs.writeFileSync(`${S}/pid-${lens}`, String(process.pid));' \
   '  if (modes[lens] === "hang") sleep(120000);' \
   '  process.stdout.write(docText(modes[lens]));' \
+  '  if (process.env.FAKE_LOCK_DIR) fs.chmodSync(process.env.FAKE_LOCK_DIR, 0o555);' \
   '} else if (cmd === "adversarial-review" && args[1] === "--base" && args[3] === "--json" && args.length === 5) {' \
   '  const lens = lensOf(args[4]);' \
   '  const mode = modes[lens];' \
@@ -71,6 +75,7 @@ printf '%s\n' \
   '  if (j.status === "running") { j.status = "completed"; writeJob(j); }' \
   '  out({ id, status: j.status });' \
   '} else if (cmd === "status" && args[1] === "--json") {' \
+  '  if (process.env.FAKE_STATUS_HANG) { fs.writeFileSync(`${S}/pid-status`, String(process.pid)); sleep(120000); }' \
   '  const jobs = allJobs();' \
   '  const fin = jobs.filter(j => j.status !== "running" && j.status !== "queued");' \
   '  out({ running: jobs.filter(j => j.status === "running" || j.status === "queued"), latestFinished: fin[0] || null, recent: fin.slice(1) });' \
@@ -183,6 +188,24 @@ kill -TERM "$grpid" 2>/dev/null
 wait "$grpid" 2>/dev/null
 dead a && pass "8b: a TERM to gate-run stops its running lens" || fail "8b: a TERM to gate-run stops its running lens"
 
+# A verdicts file that cannot be published is no verdict: the line says
+# incomplete, the exit is non-zero, and no earlier file is left to be read as
+# this round's.
+newcase
+printf 'stale\n' > "$g/round-1-verdicts.md"
+r="$(FAKE_LOCK_DIR="$g" run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+chmod u+w "$g"
+expect "$r" "gate-run: round=1 lenses=1 verdict=incomplete blocking=0 file=$g/round-1-verdicts.md" "8c: a gate dir gone read-only gives incomplete"
+expect_rc "$r" 1 "8c: a failed publication exits 1"
+[ ! -e "$g/round-1-verdicts.md" ] && pass "8c: no stale verdicts file is left" || fail "8c: no stale verdicts file is left (got: $(cat "$g/round-1-verdicts.md"))"
+
+newcase
+mkdir "$g/round-1-verdicts.md"
+r="$(run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "8d: a directory in the verdicts file's place gives incomplete"
+expect_rc "$r" 1 "8d: exit 1"
+[ -z "$(ls -A "$g/round-1-verdicts.md")" ] && pass "8d: nothing was moved into the directory" || fail "8d: nothing was moved into the directory (got: $(ls -A "$g/round-1-verdicts.md"))"
+
 echo "--- code gates"
 newcase
 r="$(run_gr "a=approve b=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md" --prompt b="$s/b.md")"
@@ -212,13 +235,17 @@ start=$(date +%s)
 r="$(run_gr "a=hang" --gate task --round 1 --base "$BASE" --budget 2 --prompt a="$s/a.md")"
 expect "$r" "verdict=incomplete" "12: a job that never ends within --budget 2 gives incomplete"
 # Under host load the pre-launch status read can take the whole two seconds,
-# and then nothing launches and gate-run rightly exits 1; the launch checks
-# apply only when a launch happened.
-if [ -e "$s/launches" ]; then
-  expect_rc "$r" 0 "12: the round ran, exit 0"
+# and then nothing launches and gate-run rightly exits 1. gate-run's own
+# reason says which happened; the stub's launches file does not, since a
+# launch forked at the deadline can be stopped before the stub records it.
+reason="$(lens_section a "$g/round-1-verdicts.md" | sed -n 's/^- reason: //p')"
+case "$reason" in
+  "status --json unavailable before launch"|"budget spent before launch")
+    expect_rc "$r" 1 "12: nothing launched within the budget, exit 1" ;;
+  *) expect_rc "$r" 0 "12: the round ran, exit 0" ;;
+esac
+if [ -s "$s/pid-a" ]; then
   dead a && pass "12: the hung launch was stopped" || fail "12: the hung launch was stopped"
-else
-  expect_rc "$r" 1 "12: nothing launched within the budget, exit 1"
 fi
 [ $(( $(date +%s) - start )) -lt 30 ] && pass "12: the budget bounded the round" || fail "12: the budget bounded the round"
 
@@ -234,6 +261,42 @@ dead a && pass "12b: the launch was stopped" || fail "12b: the launch was stoppe
 newcase
 r="$(run_gr "a=lost" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
 expect "$r" "verdict=incomplete" "13: a result the job store lost is incomplete"
+
+# A launch that exits by itself is reaped by bash, and its PID can then be
+# handed to an unrelated process. The kill shim plays that process: once the
+# launch is gone, kill -0 on its PID succeeds and any other signal is logged
+# instead of sent. Cleanup must not signal it.
+newcase
+(
+  kill() {
+    local p
+    p="$(cat "$FAKE_STATE/pid-a" 2>/dev/null)"
+    if [ -n "$p" ] && [ "${!#}" = "$p" ] && ! builtin kill -0 "$p" 2>/dev/null; then
+      [ "$1" = "-0" ] || echo "$1 $p" >> "$FAKE_STATE/signals"
+      return 0
+    fi
+    builtin kill "$@"
+  }
+  export -f kill
+  run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md" > "$s/r13b"
+)
+expect "$(cat "$s/r13b")" "verdict=approved" "13b: the round with a self-exiting launch is approved"
+[ ! -e "$s/signals" ] && pass "13b: a launch that exited by itself is never signalled" || fail "13b: a launch that exited by itself is never signalled (got: $(cat "$s/signals"))"
+
+# A TERM while a bounded companion call (status, result, cancel) hangs stops
+# that call too.
+newcase
+(cd "$repo" && FAKE_STATE="$s" FAKE_MODES="a=approve" FAKE_STATUS_HANG=1 exec bash "$GR" --gate task --base "$BASE" --gate-dir "$g" --round 1 --budget 60 --codex-path "$CP" --prompt a="$s/a.md" >/dev/null 2>&1) &
+grpid=$!
+for _ in $(seq 1 100); do [ -s "$s/pid-status" ] && break; sleep 0.1; done
+kill -TERM "$grpid" 2>/dev/null
+wait "$grpid" 2>/dev/null
+if dead status; then
+  pass "13c: a TERM to gate-run stops a hung status call"
+else
+  fail "13c: a TERM to gate-run stops a hung status call"
+  kill -KILL "$(cat "$s/pid-status")" 2>/dev/null
+fi
 
 echo "--- usage"
 newcase

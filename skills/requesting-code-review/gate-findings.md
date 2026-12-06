@@ -17,7 +17,7 @@ A Codex result has three outcomes, not two: *approve*, *blocking findings*, and
 approval or as "no findings."
 
 **Mechanical normalization — the only approval authority.** `gate-run` (gate-lenses.md) writes each
-captured result (the foreground `task` stdout, or `result <job-id> --json` output) to `GATE_DIR/lens-<name>-capture` and runs the command that follows on each; you run it only on a capture you re-fetch in recovery. `gate-run` prints one line, `gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>`, whose `verdict=` is the round's merge (the rule in this section) and `blocking=` the blocking findings of the lenses that returned; it exits 0 when the round ran, 1 when nothing launched (the line still says `incomplete`), and 2 on a usage error
+captured result (the foreground `task` stdout, or `result <job-id> --json` output) to `GATE_DIR/lens-<name>-capture` and runs the command that follows on each; you run it only on a capture you re-fetch in recovery. `gate-run` prints one line, `gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>`, whose `verdict=` is the round's merge (the rule in this section) and `blocking=` the blocking findings of the lenses that returned; it exits 0 when the round ran, 1 when nothing launched or the verdicts file could not be written (the line still says `incomplete`), and 2 on a usage error
 to fix before re-running. The command it runs:
 
 ```bash

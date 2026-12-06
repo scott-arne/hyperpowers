@@ -31,8 +31,9 @@
 # round 1, or a failed base check) outranks blocking (any lens blocking),
 # which outranks approved (every lens approving). blocking= counts blocking
 # findings across the lenses that returned. Exit 0 when the round ran,
-# whatever the verdict; 2 on usage; 1 when nothing could be launched (the
-# line is still printed, verdict=incomplete).
+# whatever the verdict; 2 on usage; 1 when nothing could be launched or the
+# verdicts file could not be written (the line is still printed,
+# verdict=incomplete, and no verdicts file is left behind).
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -121,8 +122,10 @@ for ((i = 0; i < n; i++)); do
 done
 launched=0
 children=()
-# A capture left by an earlier call in this gate dir must not read as this one's.
+# A capture or verdicts file left by an earlier call in this gate dir must not
+# read as this one's.
 for ((i = 0; i < n; i++)); do rm -f "${cap[i]:?}" "${cap[i]:?}.stderr"; done
+rm -f "${verdicts:?}" "${verdicts:?}.tmp"
 
 # helper MODE ARGS...: the JSON reading this script needs, in one place.
 #   ids              stdin `status --json`: every job id it names
@@ -175,7 +178,14 @@ helper() {
   ' "$@"
 }
 
-alive() { kill -0 "$1" 2>/dev/null; }
+# alive PID: PID is a running child of this shell. kill -0 cannot tell: once
+# bash has reaped a child that exited by itself, its PID can belong to an
+# unrelated process, which must never be signalled.
+alive() {
+  local j
+  for j in $(jobs -pr); do [ "$j" != "$1" ] || return 0; done
+  return 1
+}
 
 # left CAP: seconds until the round's deadline, at most CAP and at least 1.
 left() {
@@ -237,9 +247,9 @@ companion_bounded() {
   local secs="$1" out="$2" pid t rc; shift 2
   t=$(( $(date +%s) + secs ))
   node "$companion" "$@" >"$out" 2>>"$gate_dir/round-$round-companion.stderr" &
-  pid=$!
+  pid=$!; children+=("$pid")
   if ! run_until "$pid" "$t"; then stop_child "$pid"; return 124; fi
-  wait "$pid"; rc=$?
+  wait "$pid"; rc=$?; forget "$pid"
   return "$rc"
 }
 
@@ -254,7 +264,7 @@ normalize() {
 }
 
 finish() {
-  local i overall="approved" total=0 tmp="$verdicts.tmp"
+  local i overall="approved" total=0 tmp="$verdicts.tmp" body published=1
   for ((i = 0; i < n; i++)); do
     total=$(( total + blk[i] ))
     case "${res[i]}" in
@@ -262,7 +272,9 @@ finish() {
       blocking) [ "$overall" = "incomplete" ] || overall="blocking" ;;
     esac
   done
-  {
+  # The body is built first so the file is written by one printf, whose
+  # status shows a failed write; the rename then publishes it whole.
+  body="$(
     printf '# Round %s verdicts (%s gate)\n' "$round" "$gate"
     for ((i = 0; i < n; i++)); do
       printf '\n## Lens: %s\n\n' "${lens[i]}"
@@ -275,10 +287,16 @@ finish() {
         printf '\nFindings:\nNone: %s\n' "${why[i]}"
       fi
     done
-  } >"$tmp" && mv "$tmp" "$verdicts"
+  )"
+  # mv onto a directory would move the file into it and still succeed.
+  if [ -d "$verdicts" ] || ! printf '%s\n' "$body" >"$tmp" || ! mv -f "$tmp" "$verdicts"; then
+    echo "gate-run: could not write $verdicts" >&2
+    rm -f "$tmp" "$verdicts" 2>/dev/null
+    published=0; overall="incomplete"
+  fi
   cleanup
   echo "gate-run: round=$round lenses=$n verdict=$overall blocking=$total file=$verdicts"
-  [ "$launched" -gt 0 ] && exit 0
+  [ "$launched" -gt 0 ] && [ "$published" -eq 1 ] && exit 0
   exit 1
 }
 

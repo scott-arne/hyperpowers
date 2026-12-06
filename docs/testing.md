@@ -81,7 +81,9 @@ run-quick: 7 suites, 1 failed (logs: /tmp/quick-logs.Ab12Cd)
 It exits non-zero when any suite failed. Each suite's output goes to a log
 in `$OUT` when that is set, and otherwise in a temporary directory that is
 removed when everything passed and kept when something failed.
-`RUN_QUICK_JOBS` sets how many suites run at once.
+`RUN_QUICK_JOBS` sets how many suites run at once. A suite that runs longer than
+`RUN_QUICK_SLOW_SECS` seconds (default 300) is named on stderr as
+`run-quick: slow suite <path> (<seconds>s)`.
 
 With no argument the changed paths are those of `git diff --name-status`
 from the merge base with `main` to the working tree, so committed and

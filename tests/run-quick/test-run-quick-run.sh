@@ -26,7 +26,7 @@ cleanup() {
 trap cleanup EXIT
 
 # A caller's log directory or job count must not reach the runs below.
-unset OUT RUN_QUICK_JOBS
+unset OUT RUN_QUICK_JOBS RUN_QUICK_SLOW_SECS
 
 pass() { echo "  [PASS] ${1}"; }
 fail() { echo "  [FAIL] ${1}"; failures=$((failures + 1)); }
@@ -213,6 +213,12 @@ check "an empty RUN_QUICK_SLOW_SECS is a usage error" [ "$status" -eq 2 ]
 check "the slow-threshold usage message is printed" has_line "$out" "run-quick: RUN_QUICK_SLOW_SECS must be a positive integer"
 RUN_QUICK_SLOW_SECS=soon run_quick "$d"
 check "a RUN_QUICK_SLOW_SECS that is not a number is a usage error" [ "$status" -eq 2 ]
+
+d="$(make_fixture bad-slow-secs-doubt)"
+printf 'changed\n' >> "$d/src/none.txt"
+RUN_QUICK_SLOW_SECS=0 run_quick "$d"
+check "RUN_QUICK_SLOW_SECS=0 on a doubt is a usage error" [ "$status" -eq 2 ]
+check "the full set did not start on a bad slow threshold" test ! -e "$d/tests/full.ran"
 
 d="$(make_fixture slow-suite)"
 printf 'changed\n' >> "$d/src/slow.txt"

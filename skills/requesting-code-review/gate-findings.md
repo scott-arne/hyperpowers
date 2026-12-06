@@ -16,9 +16,9 @@ A Codex result has three outcomes, not two: *approve*, *blocking findings*, and
 **incomplete**. An incomplete result carries no verdict and must never be read as
 approval or as "no findings."
 
-**Mechanical normalization — the only approval authority.** Write the
-captured result (the foreground `task` stdout, or `result <job-id> --json`
-output) to a file inside `GATE_DIR`, then run:
+**Mechanical normalization — the only approval authority.** `gate-run` (gate-lenses.md) writes each
+captured result (the foreground `task` stdout, or `result <job-id> --json` output) to `GATE_DIR/lens-<name>-capture` and runs the command that follows on each; you run it only on a capture you re-fetch in recovery. `gate-run` prints one line, `gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>`, whose `verdict=` is the round's merge (the rule in this section) and `blocking=` the blocking findings of the lenses that returned; it exits 0 when the round ran, 1 when nothing launched (the line still says `incomplete`), and 2 on a usage error
+to fix before re-running. The command it runs:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/verdict-normalize" "$GATE_DIR/<captured-output-file>"
@@ -26,15 +26,15 @@ bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/verdict-nor
 
 Round-1 captures (every lens, dossier-backed or fallback) add `--require-coverage` to this command; re-review rounds run it without the flag.
 
-**Round-1 lens captures.** Normalize every round-1 capture with `verdict-normalize --require-coverage` — the coverage floor is part of the approval authority. Capture each lens's output to its own file in `GATE_DIR` and normalize each:
+**Round-1 lens captures.** Every round-1 capture is normalized with `verdict-normalize --require-coverage` — the coverage floor is part of the approval authority. `gate-run` captures each lens's output to its own file in `GATE_DIR` and normalizes each:
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/verdict-normalize" --require-coverage "$GATE_DIR/lens-<name>-capture"
 ```
 
-The round's verdict merges fail-closed: ALL lenses `approved` → the round is approved. ANY lens
+The round's verdict merges fail-closed (`gate-run`'s `verdict=` is this merge before any recovery): ALL lenses `approved` → the round is approved. ANY lens
 `incomplete` — after per-lens recovery (the bounded re-fetch below, plus at most one relaunch of
-THAT lens if the failure looked transient) — → the round is incomplete: surviving lenses' blocking
+THAT lens if the failure looked transient, run as one more `gate-run` call with that lens's `--prompt` alone after renaming the first call's verdicts file, the two files' lens verdicts then merged by this rule) — → the round is incomplete: surviving lenses' blocking
 findings still enter the round ledger as actionable work, but nothing approves. Otherwise → blocking.
 Deduplicate findings into the ONE round ledger: same file/section + same defect = ONE merged entry
 — never one entry per lens — written once with every reporting lens's tag appended, e.g. `[lens:
@@ -54,7 +54,7 @@ recovery steps below, re-capture, and re-normalize; if it remains
 **foreground-only**: `handleReviewCommand` always calls `runForegroundCommand`,
 and the review command's own `--wait`/`--background` flags are parsed but
 ignored. The background path for code gates therefore comes from the harness
-side — the detached launch in recipe-code.md — and it is required, not optional. If the
+side — `gate-run`'s child launches, run as a tracked job (gate-lenses.md) — and it is required, not optional. If the
 review is instead run as a plain blocking call and the harness command timeout
 kills it, the companion process dies mid-turn and never writes a terminal job
 state: the job record stays `running` with a dead worker, `status <job-id>
@@ -67,8 +67,8 @@ hitting it is not a review failure, just the cue to issue the next watch call.
 
 - the background launch exits non-zero, or its job never appears in
   `status --json`,
-- the recipe-code.md watch cap is reached with `.job.status` still `queued`/`running`,
-- a foreground call (document review) is aborted by the harness command timeout
+- `gate-run`'s `--budget` is spent with `.job.status` still `queued`/`running`,
+- a document lens's foreground `task` call is stopped by `gate-run`'s `--budget`
   before returning, or exits non-zero,
 - the `--json` payload has no terminal verdict / no structured `result` payload
   (`.storedJob.result.result` null — check `.storedJob.result.parseError` for a
@@ -80,23 +80,23 @@ hitting it is not a review failure, just the cue to issue the next watch call.
 
 1. Do not interpret an incomplete result as approval, and do not interpret it as findings — `verdict-normalize` returns `incomplete` for exactly this case, and only `approved` exits the gate.
 2. Recover best-effort, bounded:
-   - **Code gates:** the recipe-code.md watch loop *is* the recovery path — the job id is
-     known from launch, and `gate-wait <job-id>` / `result <job-id>
-     --json` return the verdict whenever the detached worker finishes, no matter
-     how many individual watch calls timed out along the way. If the watch cap
-     passes with `.job.status` still `queued`/`running`, the worker is stalled
-     or dead: run `status <job-id> --json` one final time, optionally
-     `cancel <job-id>`, and stop — relaunch the review at most once, and only if
+   - **Code gates:** `gate-run` *is* the recovery path for a slow job — it keeps waiting on every job id
+     across as many `gate-wait` calls as its `--budget` allows, and the verdicts file keeps each lens's job id. A lens whose `result <job-id>
+     --json` call failed (the job store has lost entries) gets one re-fetch of that call into a fresh capture, normalized with this section's command.
+     A job still running when the budget ended was cancelled by `gate-run`, and a lens whose job id never appeared has no job: either way the worker
+     was stalled, dead or never registered, so read that lens's launch output in `GATE_DIR`,
+     run `status <job-id> --json` one final time when it has an id,
+     and stop — relaunch that lens at most once, and only if
      the failure looked transient. If the job id was lost, find it again with
      `status --json`, whose snapshot exposes `running` (active jobs),
      `latestFinished`, and `recent` (each job carries `id` and
      `jobClass: "review"`) — there is no flat `jobs[]` array.
-   - **Document gates:** the foreground `task` call returned without a verdict.
+   - **Document gates:** a lens's foreground `task` call inside `gate-run` returned without a verdict.
      Check `status --json` for a completed job holding the result
-     (`result <job-id> --json`); if none, re-run the document review once with
-     the explicit 600000 ms (10 minutes) timeout from gate-setup.md if the failure looked
+     (`result <job-id> --json`); if none, relaunch that lens once through `gate-run`, as the merge rule in this section says,
+     waiting on it as gate-setup.md says, if the failure looked
      transient, otherwise surface it.
-   - The authoritative signals everywhere are `.job.status` (`queued`/`running` = not done; `completed`/`failed`/`cancelled` = terminal) for job lifecycle, and the captured result file + `verdict-normalize` for the review outcome. The raw review text for reading findings remains at `.storedJob.result.rawOutput` or `.storedJob.result.codex.stdout`. Do not hand-roll a `sleep`-then-re-query loop; `status <job-id> --wait --json` is the condition-based primitive (2 s interval, 240 s deadline by default) and returns as soon as Codex is done; agents reach it through `gate-wait`, which applies it to every job of a gate in one call. A wait cycle is not a review round — it does not consume the §5 convergence/backstop budget.
+   - The authoritative signals everywhere are `.job.status` (`queued`/`running` = not done; `completed`/`failed`/`cancelled` = terminal) for job lifecycle, and the captured result file + `verdict-normalize` for the review outcome. The raw review text for reading findings remains at `.storedJob.result.rawOutput` or `.storedJob.result.codex.stdout`. Do not hand-roll a `sleep`-then-re-query loop; `status <job-id> --wait --json` is the condition-based primitive (2 s interval, 240 s deadline by default) and returns as soon as Codex is done; agents reach it through `gate-run`, which runs `gate-wait` over every job of the round. A wait cycle is not a review round — it does not consume the §5 convergence/backstop budget.
 3. If still incomplete after the bounded recovery, hand back to the user as
    "Codex review did not complete (still running / aborted before verdict)" —
    never silently pass. Like every other gate failure this degrades to "no Codex
@@ -109,13 +109,13 @@ hitting it is not a review failure, just the cue to issue the next watch call.
    ```
 
 The companion itself offers no working `--background` for `adversarial-review`;
-the detached launch in recipe-code.md supplies the background path from the harness side.
+`gate-run`'s child launches, started as a tracked job, supply the background path from the harness side.
 A plain blocking call turns any harness timeout into an unrecoverable lost
 review — that is why the detached launch is the required form, not an
 optimization.
 
-Document gates (spec/plan) need none of this watch machinery: run `task` in
-the foreground (gate-setup.md) with the explicit timeout and it blocks and returns the
+Document gates (spec/plan) need none of the job-id machinery: `gate-run` runs `task` in
+its own foreground for each lens, and that call blocks and returns the
 verdict inline. Do not add
 `--background` and do not poll — backgrounding a document review only replaces a
 clean blocking call with a detached worker you then have to chase through
@@ -133,7 +133,7 @@ clean blocking call with a detached worker you then have to chase through
 > before it exists.
 
 > **Red Flag — Never** launch a code review and move on (or fall idle) while it
-> runs. The recipe-code.md watch loop keeps a blocking `gate-wait` call in the
+> runs. The wait in gate-setup.md keeps a blocking wait on `gate-run` in the
 > foreground for the whole review — launch-and-forget hides that work is in
 > flight and risks acting before the verdict exists.
 

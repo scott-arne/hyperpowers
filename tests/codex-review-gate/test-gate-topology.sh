@@ -147,19 +147,14 @@ fi
 #
 # A section file may name a sibling (e.g., "the watch loop in recipe-code.md")
 # for orientation, but only if every route that delivers the mentioning file
-# also delivers the mentioned file. The seven known exceptions are pinned here;
+# also delivers the mentioned file. The two known exceptions are pinned here;
 # a reference outside this list violates the route-aware property, and a stale
 # exception (one whose reference no longer exists) must also fail.
 #
 # Exception format: <mentioning-file>:<line>:<mentioned-file>
 # Each is scoped to the other gate type, with the reading caller's equivalent
 # stated adjacent.
-EXCEPTIONS="gate-findings.md:57:recipe-code.md
-gate-findings.md:70:recipe-code.md
-gate-findings.md:83:recipe-code.md
-gate-findings.md:112:recipe-code.md
-gate-findings.md:136:recipe-code.md
-gate-setup.md:33:recipe-document.md
+EXCEPTIONS="gate-setup.md:33:recipe-document.md
 gate-lenses.md:42:recipe-document.md"
 
 # Find all bare .md references to section files (not inside markdown links).

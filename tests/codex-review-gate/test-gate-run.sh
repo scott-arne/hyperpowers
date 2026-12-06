@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+# Tests gate-run against a fake codex companion. FAKE_MODES maps a lens to its
+# behaviour ("a=approve b=block"); a prompt file's first word names its lens,
+# and the stub reads it from the --prompt-file (document gates) or the focus
+# argument (code gates). Modes: approve, approve-nocov, block, garbage, hang,
+# lost (result finds no job). The stub records every task call in tasks, every
+# adversarial-review launch in launches, every cancel in cancels, a lens's
+# process id in pid-<lens>, and any other call (--help included) in unexpected.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+GR="$REPO_ROOT/skills/requesting-code-review/scripts/gate-run"
+
+FAILURES=0
+pass() { echo "  [PASS] $1"; }
+fail() { echo "  [FAIL] $1"; FAILURES=$((FAILURES + 1)); }
+expect() { grep -Fq -- "$2" < <(printf '%s\n' "$1") && pass "$3" || fail "$3 (got: $1)"; }
+# Exact match on the whole rc= line, so rc=127 cannot satisfy an expected rc=1.
+expect_rc() { grep -Fxq -- "rc=$2" < <(printf '%s\n' "$1") && pass "$3" || fail "$3 (expected rc=$2, got: $1)"; }
+
+# Fail closed: an empty $work would turn later redirects into writes at the root.
+work="$(mktemp -d "${TMPDIR:-/tmp}/gate-run-test.XXXXXX")" && [ -d "$work" ] || { echo "mktemp failed" >&2; exit 1; }
+trap 'rm -rf "$work"' EXIT
+
+CP="$work/codex"
+mkdir -p "$CP/scripts"
+printf '%s\n' \
+  'import fs from "node:fs";' \
+  'const args = process.argv.slice(2);' \
+  'const S = process.env.FAKE_STATE;' \
+  'const modes = Object.fromEntries((process.env.FAKE_MODES || "").split(/\s+/).filter(Boolean).map(p => p.split("=")));' \
+  'const log = (f, line) => fs.appendFileSync(`${S}/${f}`, line + "\n");' \
+  'const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);' \
+  'const jobsDir = `${S}/jobs`;' \
+  'fs.mkdirSync(jobsDir, { recursive: true });' \
+  'const readJob = id => { try { return JSON.parse(fs.readFileSync(`${jobsDir}/${id}.json`, "utf8")); } catch (e) { return null; } };' \
+  'const writeJob = j => { fs.writeFileSync(`${jobsDir}/${j.id}.tmp`, JSON.stringify(j)); fs.renameSync(`${jobsDir}/${j.id}.tmp`, `${jobsDir}/${j.id}.json`); };' \
+  'const allJobs = () => fs.readdirSync(jobsDir).filter(f => f.endsWith(".json")).map(f => readJob(f.slice(0, -5))).filter(Boolean).sort((a, b) => b.seq - a.seq);' \
+  'const lensOf = t => t.trim().split(/\s+/)[0];' \
+  'const cov = "Coverage: documents read - the dossier; adjudicated decisions considered - none";' \
+  'const finding = { severity: "high", title: "Broken path", body: "It breaks.", file: "a.sh", line_start: 3, line_end: 4, confidence: 0.9, recommendation: "Fix it." };' \
+  'const structured = m => m === "approve" ? { verdict: "approve", summary: cov + ". Fine.", findings: [] }' \
+  '  : m === "approve-nocov" ? { verdict: "approve", summary: "Fine.", findings: [] }' \
+  '  : m === "block" ? { verdict: "needs-attention", summary: cov + ". One defect.", findings: [finding] } : null;' \
+  'const docText = m => {' \
+  '  if (m === "garbage") return "still verifying the document, continuing to review\n";' \
+  '  const blocking = m === "block" ? "- severity: high\n  title: Broken path\n  evidence: spec.md:3\n  issue: It breaks.\n  recommendation: Fix it." : "None";' \
+  '  const coverage = m === "approve-nocov" ? "" : "Coverage:\n- documents read: the dossier\n\n";' \
+  '  return `Verdict: ${m === "block" ? "needs-attention" : "approve"}\n\nBlocking Findings:\n${blocking}\n\nNon-blocking Findings:\nNone\n\nCannot verify:\nNone\n\n${coverage}Summary: done.\n`;' \
+  '};' \
+  'const out = o => process.stdout.write(JSON.stringify(o) + "\n");' \
+  'if (args.includes("--help")) { log("unexpected", args.join(" ")); process.exit(9); }' \
+  'const cmd = args[0];' \
+  'if (cmd === "task" && args[1] === "--fresh" && args[2] === "--prompt-file") {' \
+  '  const lens = lensOf(fs.readFileSync(args[3], "utf8"));' \
+  '  log("tasks", lens);' \
+  '  fs.writeFileSync(`${S}/pid-${lens}`, String(process.pid));' \
+  '  if (modes[lens] === "hang") sleep(120000);' \
+  '  process.stdout.write(docText(modes[lens]));' \
+  '} else if (cmd === "adversarial-review" && args[1] === "--base" && args[3] === "--json" && args.length === 5) {' \
+  '  const lens = lensOf(args[4]);' \
+  '  const mode = modes[lens];' \
+  '  log("launches", `${lens} ${args[2]}`);' \
+  '  fs.writeFileSync(`${S}/pid-${lens}`, String(process.pid));' \
+  '  sleep(Number(process.env.FAKE_REGISTER_MS || "150"));' \
+  '  const seq = allJobs().length + 1;' \
+  '  const id = `review-${seq}`;' \
+  '  writeJob({ id, seq, jobClass: "review", status: "running", lens, mode });' \
+  '  sleep(mode === "hang" ? 120000 : Number(process.env.FAKE_REVIEW_MS || "300"));' \
+  '  const j = readJob(id);' \
+  '  if (j.status === "running") { j.status = "completed"; writeJob(j); }' \
+  '  out({ id, status: j.status });' \
+  '} else if (cmd === "status" && args[1] === "--json") {' \
+  '  const jobs = allJobs();' \
+  '  const fin = jobs.filter(j => j.status !== "running" && j.status !== "queued");' \
+  '  out({ running: jobs.filter(j => j.status === "running" || j.status === "queued"), latestFinished: fin[0] || null, recent: fin.slice(1) });' \
+  '} else if (cmd === "status") {' \
+  '  const id = args[1];' \
+  '  let j = readJob(id);' \
+  '  if (!j) { process.stderr.write(`No job found for ${id}\n`); process.exit(1); }' \
+  '  if (args.includes("--wait")) {' \
+  '    const until = Date.now() + Number(args[args.indexOf("--timeout-ms") + 1]);' \
+  '    while (j.status === "running" && Date.now() < until) { sleep(100); j = readJob(id); }' \
+  '  }' \
+  '  out({ job: { id, status: j.status } });' \
+  '} else if (cmd === "result" && args[2] === "--json") {' \
+  '  const j = readJob(args[1]);' \
+  '  if (!j || j.mode === "lost") { process.stderr.write(`No job found for ${args[1]}\n`); process.exit(1); }' \
+  '  out({ job: { id: j.id, status: j.status }, storedJob: { result: { result: structured(j.mode), rawOutput: j.mode === "garbage" ? "still verifying" : "" } } });' \
+  '} else if (cmd === "cancel") {' \
+  '  log("cancels", args[1]);' \
+  '  const j = readJob(args[1]);' \
+  '  if (j) { j.status = "cancelled"; writeJob(j); }' \
+  '  out({ job: { id: args[1], status: "cancelled" } });' \
+  '} else {' \
+  '  log("unexpected", args.join(" "));' \
+  '  process.exit(9);' \
+  '}' > "$CP/scripts/codex-companion.mjs"
+
+# A repository with two commits, so the first is a valid review base.
+repo="$work/repo"
+mkdir -p "$repo"
+git -C "$repo" init -q
+printf 'one\n' > "$repo/a.txt"
+git -C "$repo" add a.txt
+git -C "$repo" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm one
+BASE="$(git -C "$repo" rev-parse HEAD)"
+printf 'two\n' >> "$repo/a.txt"
+git -C "$repo" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qam two
+HEAD_SHA="$(git -C "$repo" rev-parse HEAD)"
+
+# newcase: fresh stub state, gate dir and one prompt file per lens named
+# after it (its content is the lens name). Sets the globals s and g.
+newcase() {
+  s="$(mktemp -d "$work/st.XXXXXX")" && [ -d "$s" ] || { echo "newcase: mktemp failed" >&2; exit 1; }
+  g="$s/gate"; mkdir -p "$g"
+  local l
+  for l in a b c; do printf '%s\n' "$l" > "$s/$l.md"; done
+}
+# run_gr MODES [args...]: runs gate-run from the repository; prints stdout,
+# then "rc=<exit>". stderr goes to $s/err.
+run_gr() {
+  local modes="$1"; shift
+  local out rc
+  out="$(cd "$repo" && FAKE_STATE="$s" FAKE_MODES="$modes" bash "$GR" --gate-dir "$g" --codex-path "$CP" "$@" 2>"$s/err")"; rc=$?
+  printf '%s\nrc=%s\n' "$out" "$rc"
+}
+# dead LENS: the lens's stub process is gone.
+dead() { local p; p="$(cat "$s/pid-$1" 2>/dev/null)"; [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; }
+
+echo "--- document gates"
+newcase
+r="$(run_gr "a=approve b=approve" --gate spec --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "gate-run: round=1 lenses=2 verdict=approved blocking=0 file=$g/round-1-verdicts.md" "1: two approving lenses give approved"
+expect_rc "$r" 0 "1: exit 0"
+[ "$(grep -c '^## Lens: ' "$g/round-1-verdicts.md" 2>/dev/null)" = "2" ] && pass "1: verdicts file has two lens sections" || fail "1: verdicts file has two lens sections"
+[ -s "$g/lens-a-capture" ] && [ -s "$g/lens-b-capture" ] && pass "1: each lens has its capture" || fail "1: each lens has its capture"
+[ "$(cat "$s/tasks")" = "$(printf 'a\nb')" ] && pass "1: lenses ran in order" || fail "1: lenses ran in order (got: $(cat "$s/tasks"))"
+
+newcase
+r="$(run_gr "a=approve b=block" --gate plan --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=blocking blocking=1" "2: one blocking lens gives blocking=1"
+expect "$(cat "$g/round-1-verdicts.md")" "title: Broken path" "2: the blocking finding is in the verdicts file"
+
+newcase
+r="$(run_gr "a=approve b=garbage" --gate spec --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=incomplete" "3: a lens printing garbage gives incomplete"
+
+newcase
+r="$(run_gr "a=block b=garbage" --gate spec --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=incomplete blocking=1" "4: incomplete outranks blocking; the returned finding still counts"
+
+newcase
+r="$(run_gr "a=approve-nocov" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "5: round 1 approval without Coverage is incomplete"
+
+newcase
+r="$(run_gr "a=approve-nocov" --gate spec --round 2 --prompt a="$s/a.md")"
+expect "$r" "gate-run: round=2 lenses=1 verdict=approved blocking=0 file=$g/round-2-verdicts.md" "6: round 2 approval needs no Coverage"
+
+newcase
+r="$(run_gr "a=approve b=approve" --gate spec --round 2 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect_rc "$r" 2 "7: round 2 with two prompts exits 2"
+[ ! -e "$s/tasks" ] && pass "7: nothing ran" || fail "7: nothing ran"
+
+newcase
+start=$(date +%s)
+r="$(run_gr "a=hang" --gate spec --round 1 --budget 2 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "8: a document lens past the budget is incomplete"
+dead a && pass "8: the hung task process was stopped" || fail "8: the hung task process was stopped"
+[ $(( $(date +%s) - start )) -lt 30 ] && pass "8: the budget bounded the round" || fail "8: the budget bounded the round"
+
+# A TERM to gate-run itself (tracked-job stop, a killed shell) still stops
+# the lens it started.
+newcase
+(cd "$repo" && FAKE_STATE="$s" FAKE_MODES="a=hang" exec bash "$GR" --gate spec --gate-dir "$g" --round 1 --budget 60 --codex-path "$CP" --prompt a="$s/a.md" >/dev/null 2>&1) &
+grpid=$!
+for _ in $(seq 1 100); do [ -s "$s/pid-a" ] && break; sleep 0.1; done
+kill -TERM "$grpid" 2>/dev/null
+wait "$grpid" 2>/dev/null
+dead a && pass "8b: a TERM to gate-run stops its running lens" || fail "8b: a TERM to gate-run stops its running lens"
+
+echo "--- code gates"
+newcase
+r="$(run_gr "a=approve b=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "gate-run: round=1 lenses=2 verdict=approved blocking=0 file=$g/round-1-verdicts.md" "9: two detached lenses that finish give approved"
+expect_rc "$r" 0 "9: exit 0"
+[ "$(cat "$s/launches")" = "$(printf 'a %s\nb %s' "$BASE" "$BASE")" ] && pass "9: each lens launched once on the resolved base" || fail "9: each lens launched once on the resolved base (got: $(cat "$s/launches"))"
+v="$(cat "$g/round-1-verdicts.md")"
+expect "$v" "job: review-1" "9: lens a is bound to the first job"
+expect "$v" "job: review-2" "9: lens b is bound to the second job"
+dead a && dead b && pass "9: no lens process outlives gate-run" || fail "9: no lens process outlives gate-run"
+
+newcase
+r="$(run_gr "a=approve b=block" --gate final --round 1 --base "$BASE" --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=blocking blocking=1" "10: a blocking code lens gives blocking=1"
+expect "$(cat "$g/round-1-verdicts.md")" "Broken path" "10: the finding is in the verdicts file"
+
+newcase
+r="$(run_gr "a=approve" --gate adhoc --round 1 --base "$HEAD_SHA" --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "11: a base that fails base-ref-ok gives incomplete"
+expect_rc "$r" 1 "11: nothing launched exits 1"
+[ ! -e "$s/launches" ] && pass "11: the stub records no launch" || fail "11: the stub records no launch"
+expect "$(cat "$g/round-1-verdicts.md")" "base" "11: the verdicts file names the base check"
+
+newcase
+start=$(date +%s)
+r="$(run_gr "a=hang" --gate task --round 1 --base "$BASE" --budget 2 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "12: a job that never ends within --budget 2 gives incomplete"
+expect_rc "$r" 0 "12: the round ran, exit 0"
+dead a && pass "12: the hung launch was stopped" || fail "12: the hung launch was stopped"
+[ $(( $(date +%s) - start )) -lt 30 ] && pass "12: the budget bounded the round" || fail "12: the budget bounded the round"
+
+# A two-second budget can end before the job id is read; four seconds leaves
+# room to bind the job, so the cancel of a job still running is observable.
+newcase
+r="$(FAKE_REGISTER_MS=0 run_gr "a=hang" --gate task --round 1 --base "$BASE" --budget 4 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "12b: a bound job still running at the budget is incomplete"
+expect "$(cat "$s/cancels" 2>/dev/null)" "review-1" "12b: the still-running job was cancelled"
+expect "$(cat "$g/round-1-verdicts.md")" "job: review-1" "12b: the verdicts file keeps the job id for recovery"
+dead a && pass "12b: the launch was stopped" || fail "12b: the launch was stopped"
+
+newcase
+r="$(run_gr "a=lost" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "13: a result the job store lost is incomplete"
+
+echo "--- usage"
+newcase
+r="$(run_gr "a=approve" --gate task --round 1 --prompt a="$s/a.md")"
+expect_rc "$r" 2 "14: a code gate without --base exits 2"
+r="$(run_gr "a=approve" --gate review --round 1 --prompt a="$s/a.md")"
+expect_rc "$r" 2 "15: an unknown --gate exits 2"
+r="$(cd "$repo" && FAKE_STATE="$s" env -u CODEX_PATH bash "$GR" --gate spec --gate-dir "$g" --round 1 --prompt a="$s/a.md" 2>&1; echo "rc=$?")"
+expect_rc "$r" 2 "16: no --codex-path and no CODEX_PATH exits 2"
+expect "$r" "CODEX_PATH" "16: the message names CODEX_PATH"
+r="$(cd "$repo" && FAKE_STATE="$s" FAKE_MODES="a=approve" CODEX_PATH="$CP" bash "$GR" --gate spec --gate-dir "$g" --round 1 --prompt a="$s/a.md" 2>&1; echo "rc=$?")"
+expect "$r" "verdict=approved" "16: CODEX_PATH supplies the install when the flag is absent"
+r="$(run_gr "a=approve" --gate spec --round 1 --budget 1501 --prompt a="$s/a.md")"
+expect_rc "$r" 2 "17: a budget over 1500 exits 2"
+r="$(run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md" --prompt a="$s/b.md")"
+expect_rc "$r" 2 "18: a lens named twice exits 2"
+r="$(run_gr "a=approve" --gate spec --round 1 --prompt a="$s/absent.md")"
+expect_rc "$r" 2 "19: a missing prompt file exits 2"
+r="$(run_gr "a=approve" --gate spec --round 0 --prompt a="$s/a.md")"
+expect_rc "$r" 2 "20: round 0 exits 2"
+
+u="$(cat "$work"/st.*/unexpected 2>/dev/null)"
+[ -z "$u" ] && pass "21: the companion saw no unexpected call (no --help)" || fail "21: the companion saw no unexpected call (got: $u)"
+
+echo
+[ "$FAILURES" -eq 0 ] && { echo "ALL PASS"; exit 0; } || { echo "$FAILURES FAILURES"; exit 1; }

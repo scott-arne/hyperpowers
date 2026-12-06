@@ -150,24 +150,33 @@ assert_contains "$GATE" "foreground-only" \
   "completion check is grounded in the companion's foreground-only review path"
 assert_not_contains "$GATE" "would require changing codex-plugin-cc" \
   "gate no longer claims backgrounding needs a companion change"
-assert_contains "$GATE" "Launch in the background" \
-  "code recipes launch the review detached"
+# gate-run performs the launch, wait and collect steps of a round, so the
+# needles pin its call and the tracked wait around it rather than the steps
+# an agent used to run one by one.
+assert_contains "$GATE" "otherwise it launches each lens as its own child process, so no harness timeout can reach the companion" \
+  "code recipes launch each review as a child of gate-run, out of the harness timeout's reach"
 assert_contains "$GATE" "Watch in the foreground — never idle" \
   "watch loop keeps a blocking foreground call while the review runs"
-assert_contains "$GATE" "2 consecutive \`gate-wait\` calls" \
+assert_contains "$GATE" "\`gate-run\`'s \`--budget\` caps the watch" \
   "watch loop has a bounded cap"
 assert_not_contains "$GATE" "adversarial-review --base <BASE_SHA> --wait" \
   "per-task and code-review recipes drop the ignored --wait flag"
 assert_not_contains "$GATE" "adversarial-review --base <MERGE_BASE_SHA> --wait" \
   "final whole-branch recipe drops the ignored --wait flag"
-assert_contains "$GATE" "skills/requesting-code-review/scripts/gate-wait\" --codex-path <CODEX_PATH> <job-id>..." \
-  "recipe watch step blocks on gate-wait"
+assert_contains "$GATE" "skills/requesting-code-review/scripts/gate-run\" --gate <spec|plan|task|final|adhoc> --gate-dir <GATE_DIR> --round <R>" \
+  "one gate-run call runs the round"
+assert_contains "$GATE" "\`tracked-job run <jobdir> -- <the gate-run command>\`" \
+  "gate-run starts as a tracked job"
+assert_contains "$GATE" "Without an SDD ledger, which \`tracked-job new\` needs" \
+  "a gate with no SDD ledger waits on gate-run's exit file"
+assert_contains "$GATE" "Never run \`gate-run\` as a plain blocking call" \
+  "gate-run never runs as a plain blocking call"
 assert_not_contains "$GATE" "with \`CODEX_PATH\` exported" \
   "the watch call takes the install as a flag, not an assignment prefix"
-assert_contains "$GATE" "watch them all with one \`gate-wait\` call over every recorded id" \
-  "lens fan-out watches every lens with one gate-wait call"
-assert_contains "$GATE" "keeps a blocking \`gate-wait\` call in the" \
-  "red flag names gate-wait as the watch call"
+assert_contains "$GATE" "\`gate-run\` watches them all with \`gate-wait\` over every recorded id" \
+  "lens fan-out: gate-run watches every recorded lens id"
+assert_contains "$GATE" "keeps a blocking wait on \`gate-run\` in the" \
+  "red flag names the wait on gate-run as the watch call"
 assert_not_contains "$GATE" "immediately issue the next \`status <job-id> --wait --json\`" \
   "agents no longer loop status --wait themselves"
 
@@ -182,11 +191,11 @@ assert_contains "$APPROACH_GATE" "No \`cd\` into the scratch directory" \
   "the approach gate keeps its invocation a single command"
 assert_contains "$REPO_ROOT/skills/requesting-code-review/gate-findings.md" "scripts/gate-wait\" --codex-path <CODEX_PATH> <job-id>\` (outside the shell sandbox" \
   "gate-findings names gate-wait with its full path for document routes"
-assert_contains "$REPO_ROOT/skills/requesting-code-review/recipe-code.md" "if it is still unreadable, that review is incomplete per §4b" \
-  "recipe defines the unreadable-job recovery"
+assert_contains "$REPO_ROOT/skills/requesting-code-review/recipe-code.md" "or its \`result\` call fails or finds no job" \
+  "a lens whose result call fails or finds no job is incomplete"
 assert_contains "$GATE" "600000 ms (10 minutes)" \
   "document reviews pin a concrete explicit timeout"
-assert_contains "$GATE" "Write the captured result" \
+assert_contains "$GATE" "writes each captured result" \
   "verdict read via capture + verdict-normalize"
 assert_contains "$GATE" "CODEX_VERSION" \
   "probe contract captures the companion version"

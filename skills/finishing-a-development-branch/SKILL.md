@@ -195,7 +195,7 @@ Confirm before merging: merging into the wrong base is expensive to undo.
 
 **Late items first.** Before the message that presents the options, settle each
 late item (the hand-off's `late item:` lines, and any open item that appeared
-since settlement) per settle-open-items.md, without fix now, and commit any
+since settlement) per settle-open-items.md ("Late Items"), and commit any
 deferred entries. The menu is not shown until each is decided.
 
 **When Step 1 removed the plan,** the options question says so in one

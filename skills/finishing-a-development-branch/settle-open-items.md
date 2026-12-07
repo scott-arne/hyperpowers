@@ -36,22 +36,28 @@ An unrelated critical that a later task resolves is asked (rule 1 comes first); 
 
 The Minor rules: speculative hardening with no failure reachable in the supported setup; a test gap for a path the plan did not name as a deliverable; in round two or later of a code review, a new finding in a mechanism an earlier round already fixed, unless it is reachable in the supported setup. Supported setup: one host, one controller session per plan, and the human partner's own repositories.
 
-An item a rule fixes or removes is fix now. Rule 4's fix is made at once: in an SDD run the controller makes it as the de-minimis fix in `subagent-driven-development/fix-loop.md`, within its bounds, committed before the fix wave and left out of it (a trivial fix beyond those bounds joins the fix wave); outside SDD you make it before Step 1. A late item that a rule would fix is asked instead, without fix now.
+An item a rule fixes or removes is fix now. Rule 4's fix is made at once: in an SDD run the controller makes it as the de-minimis fix in `subagent-driven-development/fix-loop.md`, within its bounds, committed before the fix wave and left out of it (a trivial fix beyond those bounds joins the fix wave); outside SDD you make it before Step 1. A late item is decided by these rules too, under the bound in Late Items.
 
 ## Asking
 
 Ask only the items no rule decides, and those rules 1 and 10 send to you, in their numbered order. Every question carries your recommendation, the impact of the choice and the cost of not fixing. Ask each per hyperpowers:communication's asking.md: a widget question whose text says what the item is, where it came from and what fixing it now would touch, then the impact and the cost of not fixing, with these options, your recommendation first and labelled "(Recommended)":
 
-- **Fix now:** it joins the fix wave (SDD) or is fixed before Step 1 (outside SDD).
+- **Fix now:** it joins the fix wave (SDD) or is fixed before Step 1 (outside SDD); a late item joins the one late fix (Late Items).
 - **After the branch action:** done once the chosen branch option completes. Offered only for an item that changes no code on the branch (a release, a live check, a follow-up outside the repository): a code change made after the merge, push or pull request would land without the final review.
 - **Defer:** appended to `BACKLOG.md` for a later cycle.
 - **Dismiss:** dropped, with your human partner's reason.
 
-Up to four items fit one widget call. Late items are offered without fix now: a fix at that point would bypass the final review, so the step cannot loop.
+Up to four items fit one widget call.
 
 ## Minors
 
-The Minors bucket (rule 6) is settled together at this step, with one question for all of them: fix them now, or record them in `BACKLOG.md`. A standing instruction from your human partner that answers it (always fix Minors before finish, say) settles the bucket without the question. Fixed Minors are one commit per subsystem, reviewed by the task reviewer only: in an SDD run they ride the fix wave, and its scoped re-review is their review. A follow-up plan for Minors is not offered. Late Minors get no question: fix now is not offered for them, so they are deferred.
+The Minors bucket (rule 6) is settled together at this step, with one question for all of them: fix them now, or record them in `BACKLOG.md`. A standing instruction from your human partner that answers it (always fix Minors before finish, say) settles the bucket without the question. Fixed Minors are one commit per subsystem, reviewed by the task reviewer only: in an SDD run they ride the fix wave, and its scoped re-review is their review. A follow-up plan for Minors is not offered. Late Minors get the same question at Step 4, under the bound in Late Items.
+
+## Late Items
+
+Late items are decided by the first matching rule, like every other item, and the rest are asked as above. A late item a rule fixes (rules 3, 5 and 7, rule 9 when it affects the user, rule 10 when you agree), one your human partner answers fix now, and each late Minor when the Minors question is answered fix are fixed before the menu: all of them in one fix, reviewed by the task reviewer only, after which the suite runs again. A late rule-4 fix within the de-minimis bounds (fully specified by the item, at most 3 lines in one file, no new logic) is made at once, with no review, before that fix; one beyond them joins it. Late Minors join the Minors question (fix them now in that one fix, or record them in `BACKLOG.md`) unless a standing instruction answers it.
+
+That one fix is what bounds the step: whatever it leaves open, and any new finding its review raises, is not fixed again here but listed for your human partner in the menu question, and the menu waits on their answer. Deferred late items are committed per Defer before the menu.
 
 ## Recording the Answers
 

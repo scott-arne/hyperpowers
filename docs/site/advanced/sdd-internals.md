@@ -28,7 +28,7 @@ The ledger is the recovery map. The skill says that after compaction the control
 - A hand-back line for each turn ended by a question, a BLOCKED report, or your request to stop, written by `sdd-state handback`.
 - For a checkpoint task, a `Task N: checkpoint approved: <your words>` line.
 - In Final Review, an `open item listed: <n>: ...` line per open item before the first item is decided, and an `open item: <n> <fix-now|after|defer|dismiss>: ...` line per answer as it arrives (`open item: <n> <disposition> (rule <k>): ...` when a default rule decided it), so a compaction loses neither.
-- A `Final: ruling: <entry> -> <ruling>` line for each entry of the final reviewer's "Declined to judge" list, and, once the full suite passes, `Full suite: green at <sha>`.
+- A `Final: ruling: <entry> -> <ruling>` line for each entry of the final reviewer's "Declined to judge" list, a `Final: trivial fix <one line>; commit <a7>` line for each rule-4 fix of a whole-branch item that belongs to no task, and, once the full suite passes, `Full suite: green at <sha>`.
 - Tier lines, described below.
 - The task dependency graph that `sdd-state deps` prints, quoted after the scan table.
 

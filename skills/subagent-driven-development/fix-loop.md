@@ -52,7 +52,9 @@ Before the loop starts, each finding is routed:
 An approving review or gate stays approving: a rule-4 fix of one of its
 notes is made and committed before the next step, and its other notes are
 deferred Minors, apart from one rule 1 or 2 decides (asked or dismissed as
-above). It opens no fix round.
+above). It opens no fix round. The one exception is a note rule 3 decides,
+one you judge a related critical: it enters the loop as a fix, as the
+routing above sends it.
 
 The findings the rules send to the loop enter it — the Claude task
 reviewer's and the per-task Codex gate's alike. When they send none, the
@@ -157,9 +159,14 @@ rule 4 drops is only the extra review round: it spends no fix round and gets
 no scoped re-review. Each rule-4 finding is its own reach, so several
 separate ones may each be applied; the rule against reaching for it twice
 counts the fix rounds above. A trivial finding beyond those bounds enters
-the loop as a fix. The rest holds: the covering command runs FIRST
-(a failure means the fix altered behaviour: revert it, and the finding
-enters the loop as a fix), then the commit and the fix report in the task's
+the loop as a fix only if it would enter the loop anyway (spec ❌, a
+Critical or Important finding, a ⚠️ gap you confirmed, a blocking Codex
+finding); a reviewer-labelled Minor, a note of an approving review or gate,
+or an out-of-scope observation beyond them joins the Minors bucket instead
+(`Task <N>: minor (deferred): <one-liner>`), so it never opens or extends a
+fix round. The rest holds: the covering command runs FIRST
+(a failure means the fix altered behaviour: revert it, and route the
+finding as one beyond the bounds), then the commit and the fix report in the task's
 report file, and the ledger line
 `Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7>`.
 

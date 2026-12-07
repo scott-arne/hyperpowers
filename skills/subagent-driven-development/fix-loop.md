@@ -40,14 +40,16 @@ Before the loop starts, each finding is routed:
   and point the final whole-branch review at that list so it can triage
   which must be fixed before merge. A roll-up nobody reads is a silent
   discard. It never reaches rule 5, so rule 5 never pulls a Minor into the
-  loop. Every other finding continues down the rules from rule 5:
+  loop. Every other finding continues down the rules from rule 5, in rule order:
+  - Rule 5 (a fix you recommend): the finding enters the loop as a fix.
+    Rule 5's recommendation is yours, not the reviewer's "how to fix".
   - Rule 6 (the Minor rules, the round-two rule among them): record it as `Task <N>: minor (deferred): <one-liner>`,
     as for a reviewer-labelled Minor. It never enters the loop.
-  - Rules 5, 7, 9 (user-facing) and 10 (agreed): the finding enters the loop as a fix.
-    Rule 5's recommendation is yours, not the reviewer's "how to fix".
-  - Rules 8 and 9 (not user-facing): dismiss it,
+  - Rule 7 (unused code or text): the finding enters the loop as a fix.
+  - Rule 8 (already resolved): dismiss it,
     `Task <N>: dismissed (rule <k>): <one-liner> — <reason>`.
-  - Rule 10 when you disagree, and a finding no rule decides: ask, as for rule 1.
+  - Rule 9 (cosmetic): a fix when it affects the user; otherwise dismiss it, as for rule 8.
+  - Rule 10 (good practice): a fix when you agree; otherwise ask, as for rule 1. A finding no rule decides is asked too.
 
 An approving review or gate stays approving: a rule-4 fix of one of its
 notes is made and committed before the next step, and its other notes are

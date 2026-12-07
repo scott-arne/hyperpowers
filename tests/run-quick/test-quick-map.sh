@@ -35,7 +35,7 @@ list_for() {
 
 # selects LABEL PATH SUITE: a change to PATH selects SUITE.
 selects() {
-  if list_for "${2}" | grep -qxF -- "${3}"; then
+  if grep -qxF -- "${3}" < <(list_for "${2}"); then
     pass "${1}"
   else
     fail "${1}"
@@ -127,6 +127,23 @@ leaves_out "a change to another skill leaves the state suites out" skills/brains
 leaves_out "a change to a hook leaves the state suites out" hooks/session-start "$STATE"
 leaves_out "a change to the SDD contract test leaves the state suites out" tests/sdd/test-sdd-contract.sh "$STATE"
 
+# tests/sdd/test-tracked-job.sh was split into the test-tracked-job*.sh
+# suites: every rule that names one of them names them all, so a path that
+# selects the original selects every part.
+tj_parts="$(cd "$REPO_ROOT" && printf '%s ' tests/sdd/test-tracked-job*.sh)"
+partial="$(awk -F '\t' -v parts="$tj_parts" '
+  /^#/ || NF < 2 { next }
+  { n = split(parts, p, " "); named = 0; missing = 0
+    for (i = 1; i <= n; i++) { if (index(" " $2 " ", " " p[i] " ")) named++; else missing++ }
+    if (named > 0 && missing > 0) print $1 }
+' "$MAP")"
+if [ "$(printf '%s' "$tj_parts" | wc -w | tr -d ' ')" -gt 1 ] && [ -z "$partial" ]; then
+  pass "every rule that names a tracked-job suite names all of them"
+else
+  fail "rules that name only some of the tracked-job suites ($tj_parts): $(printf '%s' "${partial:-none}" | tr '\n' ' ')"
+fi
+selects "a change to the tracked-job library selects the tracked-job suites" tests/sdd/tracked-job/lib.sh tests/sdd/test-tracked-job-stop.sh
+
 # Every SDD script selects at least one suite of its own, beyond the docs
 # check that every skill file selects.
 while IFS= read -r script; do
@@ -141,6 +158,8 @@ done < <(git -C "$REPO_ROOT" ls-files skills/subagent-driven-development/scripts
 selects "a changed suite selects itself" tests/sdd/test-sdd-layout.sh tests/sdd/test-sdd-layout.sh
 selects "a skill change selects the docs check" skills/test-driven-development/SKILL.md tests/docs/test-docs-skills.sh
 selects "a brainstorm-server change selects its npm suite" skills/brainstorming/scripts/server.cjs tests/brainstorm-server/package.json
+selects "a change to a shell file under tests/ selects the here-string fence" tests/sdd/test-sdd-layout.sh tests/hooks/test-no-heredocs-in-hooks.sh
+selects "a change to a nested state suite selects the here-string fence" tests/sdd/state/test-next.sh tests/hooks/test-no-heredocs-in-hooks.sh
 
 echo
 if [ "$failures" -gt 0 ]; then

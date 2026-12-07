@@ -29,20 +29,4 @@ make_repo "$TEST_ROOT/foreign"; git -C "$TEST_ROOT/foreign" commit -q --amend --
 root7=$(git -C "$r" rev-list --max-parents=0 HEAD | cut -c1-7)
 nx --code-repo "$TEST_ROOT/foreign"
 if [ "$rc" -eq 9 ] && [ "$out" = "status=wrong-repo expected=$root7" ]; then pass "next refuses a foreign --code-repo"; else fail "wrong-repo (rc=$rc: $out)"; fi
-
-# An unreadable ledger is an error, never "not done".
-mkplan ur "$PLAN_INDEP"; r=$MP_REPO
-chmod a-r "$MP_WS/progress.md"; nx; chmod u+r "$MP_WS/progress.md"
-if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ]; then pass "an unreadable ledger is status=error"; else fail "unreadable ledger (rc=$rc: $out)"; fi
-rm -f "$MP_WS/progress.md"; nx
-if [ "$rc" -eq 2 ] && [ "$out" = "status=no-workspace" ]; then pass "a workspace without a ledger is no-workspace"; else fail "no ledger (rc=$rc: $out)"; fi
-
-# A heading that carries shell text is a parse error, and nothing runs it.
-mark="$TEST_ROOT/nx.pwned"
-mkplan inj "$(printf '# P\n\n### Task 1: A\n\n### Task 2:x$(touch %s)\n' "$mark")"; r=$MP_REPO
-err=$(run_state "$r" next docs/plan.md 2>&1 >"$TEST_ROOT/inj.out"); rc=$?
-if [ "$rc" -eq 2 ] && [ "$(sed 's/ plan=.*//' "$TEST_ROOT/inj.out")" = "status=invalid" ] && [ ! -e "$mark" ] && printf '%s' "$err" | grep -q 'malformed task heading'; then pass "a task heading carrying shell text is invalid and runs nothing"; else fail "heading injection (rc=$rc: $(cat "$TEST_ROOT/inj.out"): $err)"; fi
-# A plan with no task headings is a plan whose headings were not read, never a finished one.
-mkplan none $'# P\n\nNo tasks.\n'; r=$MP_REPO; nx
-if [ "$rc" -eq 2 ] && [ "${out%% plan=*}" = "status=invalid" ]; then pass "a plan with no task headings is invalid, not complete"; else fail "no headings (rc=$rc: $out)"; fi
 state_suite_status

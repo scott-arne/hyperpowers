@@ -121,6 +121,30 @@ has_line() {
   case "$nl${1}" in *"$nl${2}"*) return 0 ;; *) return 1 ;; esac
 }
 
+# matches TEXT ERE: a line of TEXT matches ERE. grep reads all of its input,
+# so the printf on the left of the pipe never meets a closed pipe.
+matches() {
+  printf '%s\n' "${1}" | grep -E "${2}" > /dev/null
+}
+
+# slow_lines_ok: every slow-suite line in $slow_err names a suite whose
+# seconds exceed the threshold of 1 and agree with its line in $slow_out, and
+# tests/slow.sh is among them. Under load a fast fixture suite can run past one
+# second too, so the number of lines is not fixed.
+slow_lines_ok() {
+  local line suite secs seen=0 re='^run-quick: slow suite ([^ ]+) \(([0-9]+)s\)$'
+  while IFS= read -r line; do
+    case "$line" in *'slow suite'*) ;; *) continue ;; esac
+    [[ "$line" =~ $re ]] || return 1
+    suite=${BASH_REMATCH[1]}
+    secs=${BASH_REMATCH[2]}
+    [ "$secs" -gt 1 ] || return 1
+    has_line "$slow_out" "PASS $suite (${secs}s)" || return 1
+    [ "$suite" != tests/slow.sh ] || seen=1
+  done < <(printf '%s\n' "$slow_err")
+  [ "$seen" -eq 1 ]
+}
+
 # check LABEL COMMAND...: pass when the command succeeds; print $out when not.
 check() {
   local label="${1}"
@@ -208,7 +232,7 @@ check "the full set did not start" test ! -e "$d/tests/full.ran"
 d="$(make_fixture bad-slow-secs)"
 RUN_QUICK_SLOW_SECS=0 run_quick "$d"
 check "RUN_QUICK_SLOW_SECS=0 is a usage error" [ "$status" -eq 2 ]
-RUN_QUICK_SLOW_SECS= run_quick "$d"
+RUN_QUICK_SLOW_SECS='' run_quick "$d"
 check "an empty RUN_QUICK_SLOW_SECS is a usage error" [ "$status" -eq 2 ]
 check "the slow-threshold usage message is printed" has_line "$out" "run-quick: RUN_QUICK_SLOW_SECS must be a positive integer"
 RUN_QUICK_SLOW_SECS=soon run_quick "$d"
@@ -225,8 +249,8 @@ printf 'changed\n' >> "$d/src/slow.txt"
 RUN_QUICK_SLOW_SECS=1 run_quick_split "$d"
 slow_out=$out
 slow_err=$err
-check "a suite over the threshold is named on stderr" grep -Eq '^run-quick: slow suite tests/slow\.sh \(([2-9]|[0-9]{2,})s\)$' <<< "$slow_err"
-check "only the slow suite is named" [ "$(printf '%s\n' "$slow_err" | grep -c 'slow suite')" -eq 1 ]
+check "a suite over the threshold is named on stderr" matches "$slow_err" '^run-quick: slow suite tests/slow\.sh \(([2-9]|[0-9]{2,})s\)$'
+check "only suites over the threshold are named, the slow suite among them" slow_lines_ok
 run_quick_split "$d"
 check "with the default threshold no slow suite is named" [ -z "$(printf '%s\n' "$err" | grep 'slow suite')" ]
 strip_secs() { printf '%s\n' "$1" | sed 's/[0-9?]*s)/Ns)/; s/[0-9?]*s,/Ns,/'; }

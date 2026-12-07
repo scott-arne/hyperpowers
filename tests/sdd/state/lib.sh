@@ -5,6 +5,8 @@
 # once (tests/sdd/test-sdd-state.sh runs them in parallel). No pipefail:
 # several checks pipe a producer into grep -q, and under pipefail the
 # producer's SIGPIPE would read as a failure.
+# The suites that source this file read its variables.
+# shellcheck disable=SC2034
 set -u
 
 STATE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -52,6 +54,31 @@ mkplan() {
 }
 # Three independent tasks.
 PLAN_INDEP=$'# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Depends on:** none\n\n### Task 2: B\n\n**Depends on:** none\n\n### Task 3: C\n\n**Depends on:** none\n'
+# Task 2 waits on Task 1; Task 3 is independent and has no tier line.
+PLAN3='# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n\n### Task 2: B\n\n**Risk tier:** high\n\n**Depends on:** Task 1\n\n### Task 3: C\n\n**Depends on:** none\n'
+# The same three tasks as a chain, for status: Task 3 waits on Task 2.
+CHAIN='# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Risk tier:** standard\n\n**Depends on:** none\n\n### Task 2: B\n\n**Risk tier:** high\n\n**Depends on:** Task 1\n\n### Task 3: C\n\n**Depends on:** Task 2\n'
+# fixture <name> <plan text>: a repository holding docs/plan.md and docs/spec.md, committed. Sets FX.
+fixture() {
+  FX="$TEST_ROOT/$1"; make_repo "$FX"; mkdir -p "$FX/docs"; : > "$FX/docs/spec.md"
+  # shellcheck disable=SC2059
+  printf "$2" > "$FX/docs/plan.md"; git -C "$FX" add docs; git -C "$FX" commit -qm plan
+}
+lines() { wc -l < "$1" | tr -d ' '; }
+count() { grep -c "$2" "$1"; }
+# deps_fixture: the deps suites' repository $dp, whose committed docs/plan.md has
+# three tasks, and the flat and deps helpers that read it.
+deps_fixture() {
+  make_repo "$TEST_ROOT/dp"; dp="$TEST_ROOT/dp"; mkdir -p "$dp/docs"
+  # Tasks 1 and 3 share a Test path and an interface without an edge; CHANGELOG.md is merge-expected.
+  printf '%s\n' '# Plan' '' '**Spec:** docs/spec.md' '' '## Global Constraints' '' '- **Merge-expected files:** `CHANGELOG.md`' '' \
+    '### Task 1: A' '' '**Depends on:** none' '' '**Files:**' '- Create: `src/a.sh`' '- Test: `tests/t.sh`' '' '**Interfaces:**' '- Produces: `a_fn`' '' \
+    '### Task 2: B' '' '**Depends on:** Task 1' '' '**Files:**' '- Modify: `src/b.sh`' '- Modify: `CHANGELOG.md`' '' '**Interfaces:**' '- Consumes: `a_fn`' '' \
+    '### Task 3: C' '' '**Depends on:** none' '' '**Files:**' '- Modify: `tests/t.sh`' '- Modify: `CHANGELOG.md`' '' '**Interfaces:**' '- Consumes: `a_fn`' > "$dp/docs/plan.md"
+  git -C "$dp" add docs; git -C "$dp" commit -qm plan
+}
+flat() { printf '%s' "$1" | tr '\n' '|'; }
+deps() { out=$(run_state "$dp" deps "$@" 2>"$TEST_ROOT/deps.err"); rc=$?; err=$(cat "$TEST_ROOT/deps.err"); }
 # The closing lines of every suite; the exit status is the suite's.
 state_suite_status() {
     if [ "$failures" -gt 0 ]; then echo "STATUS: FAILED ($failures failures)"; exit 1; fi

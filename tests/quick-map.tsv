@@ -27,8 +27,8 @@ skills/receiving-code-review/*	tests/codex-review-gate/test-gate-topology.sh tes
 skills/requesting-code-review/*.md	tests/codex-review-gate/test-assemble-gate.sh tests/codex-review-gate/test-gate-contract.sh tests/codex-review-gate/test-gate-placement.sh tests/codex-review-gate/test-gate-split-lossless.sh tests/codex-review-gate/test-gate-topology.sh tests/sdd/test-sdd-contract.sh
 skills/requesting-code-review/scripts/*	tests/codex-review-gate/test-assemble-gate.sh tests/codex-review-gate/test-base-ref-ok.sh tests/codex-review-gate/test-broker-health.sh tests/codex-review-gate/test-broker-state-dir.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-broker-sweep.sh tests/codex-review-gate/test-codex-preflight.sh tests/codex-review-gate/test-gate-contract.sh tests/codex-review-gate/test-gate-placement.sh tests/codex-review-gate/test-gate-round.sh tests/codex-review-gate/test-gate-run.sh tests/codex-review-gate/test-gate-split-lossless.sh tests/codex-review-gate/test-gate-telemetry.sh tests/codex-review-gate/test-gate-topology.sh tests/codex-review-gate/test-gate-wait.sh tests/codex-review-gate/test-review-dossier.sh tests/codex-review-gate/test-sweep-toolchain.sh tests/codex-review-gate/test-ungated-ledger.sh tests/codex-review-gate/test-verdict-normalize.sh tests/hooks/test-broker-janitor.sh tests/hooks/test-session-start.sh tests/hooks/test-ungated-notice.sh tests/claude-code/test-codex-review-dir-path.sh
 skills/subagent-driven-development/*.md	tests/sdd/test-sdd-contract.sh tests/sdd/test-sdd-layout.sh tests/sdd/test-compaction-reread.sh tests/codex-review-gate/test-gate-contract.sh tests/communication/test-communication-contract.sh tests/hooks/test-sdd-dispatch-guard.sh tests/hooks/test-sdd-stop-guard.sh
-skills/subagent-driven-development/scripts/sdd-*	tests/sdd/test-sdd-common.sh tests/sdd/test-plan-stages.sh tests/sdd/test-sdd-state.sh tests/sdd/test-sdd-state-finish-receipt.sh tests/sdd/test-tracked-job.sh tests/sdd/test-sdd-contract.sh tests/claude-code/test-sdd-dir-path.sh tests/hooks/test-sdd-stop-guard.sh tests/hooks/test-sdd-dispatch-guard.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-gate-telemetry.sh tests/codex-review-gate/test-ungated-ledger.sh
-skills/subagent-driven-development/scripts/tracked-job	tests/sdd/test-tracked-job.sh tests/sdd/test-sdd-state-finish-receipt.sh tests/sdd/test-sdd-contract.sh tests/hooks/test-sdd-stop-guard.sh
+skills/subagent-driven-development/scripts/sdd-*	tests/sdd/test-sdd-common.sh tests/sdd/test-plan-stages.sh tests/sdd/test-sdd-state.sh tests/sdd/test-sdd-state-finish-receipt.sh tests/sdd/test-tracked-job.sh tests/sdd/test-tracked-job-barrier.sh tests/sdd/test-tracked-job-stop.sh tests/sdd/test-tracked-job-sweep.sh tests/sdd/test-tracked-job-wait.sh tests/sdd/test-sdd-contract.sh tests/claude-code/test-sdd-dir-path.sh tests/hooks/test-sdd-stop-guard.sh tests/hooks/test-sdd-dispatch-guard.sh tests/hooks/test-session-start.sh tests/codex-review-gate/test-gate-telemetry.sh tests/codex-review-gate/test-ungated-ledger.sh
+skills/subagent-driven-development/scripts/tracked-job	tests/sdd/test-tracked-job.sh tests/sdd/test-tracked-job-barrier.sh tests/sdd/test-tracked-job-stop.sh tests/sdd/test-tracked-job-sweep.sh tests/sdd/test-tracked-job-wait.sh tests/sdd/test-sdd-state-finish-receipt.sh tests/sdd/test-sdd-contract.sh tests/hooks/test-sdd-stop-guard.sh
 skills/subagent-driven-development/scripts/task-brief	tests/claude-code/test-sdd-dir-path.sh tests/sdd/test-sdd-contract.sh
 skills/subagent-driven-development/scripts/review-package	tests/claude-code/test-sdd-dir-path.sh tests/sdd/test-sdd-contract.sh
 skills/systematic-debugging/*	tests/systematic-debugging/test-find-polluter.sh
@@ -45,6 +45,8 @@ scripts/*	tests/packaging/test-package-skill.sh tests/docs/test-docs-skills.sh
 
 # Tests: a changed suite selects itself, and a changed helper the suites
 # that use it.
+# Every shell file under tests/ is in the here-string fence's scope.
+tests/*.sh	tests/hooks/test-no-heredocs-in-hooks.sh
 tests/run-offline.sh	tests/run-quick/test-quick-map.sh
 tests/run-quick.sh	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh
 tests/quick-map.tsv	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh
@@ -77,7 +79,8 @@ tests/sdd/test-sdd-contract.sh	tests/sdd/test-sdd-contract.sh
 tests/sdd/test-sdd-layout.sh	tests/sdd/test-sdd-layout.sh
 tests/sdd/test-sdd-state-finish-receipt.sh	tests/sdd/test-sdd-state-finish-receipt.sh
 tests/sdd/test-sdd-state.sh	tests/sdd/test-sdd-state.sh
-tests/sdd/test-tracked-job.sh	tests/sdd/test-tracked-job.sh
+tests/sdd/test-tracked-job*.sh	tests/sdd/test-tracked-job.sh tests/sdd/test-tracked-job-barrier.sh tests/sdd/test-tracked-job-stop.sh tests/sdd/test-tracked-job-sweep.sh tests/sdd/test-tracked-job-wait.sh
+tests/sdd/tracked-job/*	tests/sdd/test-tracked-job.sh tests/sdd/test-tracked-job-barrier.sh tests/sdd/test-tracked-job-stop.sh tests/sdd/test-tracked-job-sweep.sh tests/sdd/test-tracked-job-wait.sh
 tests/shell-lint/*	tests/shell-lint/test-lint-shell.sh
 tests/skill-size/*	tests/shell-lint/test-lint-shell.sh
 tests/systematic-debugging/*	tests/systematic-debugging/test-find-polluter.sh

@@ -59,22 +59,29 @@ gates use a code-gate backstop of 3 rounds). If the backstop is hit with
 unresolved blocking findings, surface them to your human partner rather than
 looping.
 
-**Run the full suite once, here.** When the final review, its fix wave and
-the final gate are done, and before Finish removes the workspace, run the
+**Run the full suite once, here.** A resumed Final Review first looks in
+the ledger for `Full suite: green at <sha>` with `<sha>` equal to
+`git rev-parse HEAD`, and runs no suite when it finds one. When the final
+review, its fix wave and the final gate are done, and before Finish removes the workspace, run the
 project's full test suite (`bash tests/run-offline.sh` where the repository
 has that script) as a tracked job, as [task-loop.md](task-loop.md) describes
 under "Waiting on subagents and long commands":
 `scripts/tracked-job new PLAN_FILE full-suite --budget-ms <budget>`, then
 `scripts/tracked-job run <jobdir> -- <suite command>` through the tracked
-background option, then `scripts/tracked-job wait <jobdir> --max-ms 600000`
-in the foreground until it reports `exited`. A tracked job is not held to a
+background option, then one blocking
+`scripts/tracked-job wait <jobdir> --max-ms 540000` call in the foreground,
+repeated only while it prints `running`. A tracked job is not held to a
 foreground call's time limit, so a suite that runs for an hour still ends
-with a result. Tasks ran the per-task check only, so this is the suite's one
-run. `exited code=0` is a green suite: append
+with a result. Tasks ran the per-task check only (the quick check, or the
+project's own test command when it names none), and the full suite runs here,
+once. `exited code=0` is a green suite: append
 `Full suite: green at <HEAD sha>` to the ledger and copy that line into the
 hand-off message in Finish step 1, so
-hyperpowers:finishing-a-development-branch does not run the suite again. Any
-other result is a failing suite: write the `out.log` tail to
+hyperpowers:finishing-a-development-branch does not run the suite again. A
+suite the project's testing docs mark as needing an unsandboxed shell
+(`docs/testing.md`, where the repository has it) is rerun unsandboxed before
+its failure counts, and a run whose only failures pass that rerun is green.
+Any other result is a failing suite: write the `out.log` tail to
 `<workspace>/reports/job-full-suite.txt`, fix it with one fix subagent
 composed from [fix-subagent-prompt.md](fix-subagent-prompt.md), put that fix
 through the scoped re-review this section gives a fix wave, re-run the final

@@ -79,7 +79,7 @@ hitting it is not a review failure, just the cue to issue the next watch call.
 **Required handling:**
 
 1. Do not interpret an incomplete result as approval, and do not interpret it as findings — `verdict-normalize` returns `incomplete` for exactly this case, and only `approved` exits the gate.
-2. Recover best-effort, bounded:
+2. Recover best-effort, bounded. When `gate-run` could not write the verdicts file, the lens captures stay in `GATE_DIR` and `gate-run`'s stderr names the failure: recover from those.
    - **Code gates:** `gate-run` *is* the recovery path for a slow job — it keeps waiting on every job id
      across as many `gate-wait` calls as its `--budget` allows, and the verdicts file keeps each lens's job id. A lens whose `result <job-id>
      --json` call failed (the job store has lost entries) gets one re-fetch of that call into a fresh capture, normalized with this section's command.
@@ -117,7 +117,7 @@ optimization.
 Document gates (spec/plan) need none of the job-id machinery: `gate-run` runs `task` in
 its own foreground for each lens, and that call blocks and returns the
 verdict inline. Do not add
-`--background` and do not poll — backgrounding a document review only replaces a
+`--background` and do not poll beyond the round's one blocking wait (gate-setup.md) — backgrounding a document review only replaces a
 clean blocking call with a detached worker you then have to chase through
 `status`/`result`. If you ever do need a job's terminal state, use
 `bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/gate-wait" --codex-path <CODEX_PATH> <job-id>` (outside the shell sandbox, and with the install passed as the flag rather than a `CODEX_PATH=…` prefix), never a blind `sleep`.
@@ -127,8 +127,8 @@ clean blocking call with a detached worker you then have to chase through
 > `status`/`result` or surface it — do not infer a verdict Codex did not give.
 
 > **Red Flag — Never** background a document review, and never `sleep`-then-poll
-> for any Codex result. Foreground `task` returns the verdict inline; when a job
-> genuinely needs awaiting, `bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/gate-wait" --codex-path <CODEX_PATH> <job-id>` returns the instant it is
+> for any Codex result. Foreground `task` returns the verdict inline, and a round
+> is awaited with one blocking `tracked-job wait <jobdir> --max-ms 540000` (or `wait-exit <file> --max-ms 540000`) call, repeated only while it prints `running`, that returns the instant `gate-run` is
 > done. A blind wait-then-poll burns wall-clock and risks reading a verdict
 > before it exists.
 

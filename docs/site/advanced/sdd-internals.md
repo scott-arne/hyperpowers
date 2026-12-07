@@ -28,7 +28,7 @@ The ledger is the recovery map. The skill says that after compaction the control
 - A hand-back line for each turn ended by a question, a BLOCKED report, or your request to stop, written by `sdd-state handback`.
 - For a checkpoint task, a `Task N: checkpoint approved: <your words>` line.
 - In Final Review, an `open item listed: <n>: ...` line per open item before the first item is decided, and an `open item: <n> <fix-now|after|defer|dismiss>: ...` line per answer as it arrives (`open item: <n> <disposition> (rule <k>): ...` when a default rule decided it), so a compaction loses neither.
-- A `Final: ruling: <entry> -> <ruling>` line for each entry of the final reviewer's "Declined to judge" list, a `Final: trivial fix <one line>; commit <a7>` line for each rule-4 fix of a whole-branch item that belongs to no task, and, once the full suite passes, `Full suite: green at <sha>`.
+- A `Final: ruling: <behavior> — stands: <reason>` or `— finding: <severity>` line for each entry of the final reviewer's "Declined to judge" list, a `Final: trivial fix <one line>; commit <a7>` line for each rule-4 fix of a whole-branch item that belongs to no task, and, once the full suite passes, `Full suite: green at <sha>`.
 - Tier lines, described below.
 - The task dependency graph that `sdd-state deps` prints, quoted after the scan table.
 
@@ -62,7 +62,7 @@ Each plan task declares a tier (`low`, `standard`, or `high`) on a line under it
 - The controller raises a tier only for the two triggers, a reviewer finding of Important or higher and work on a high-rubric surface, and never lowers a declared tier. Each escalation or fallback is a ledger line of the form `Task N: tier declared <...> -> effective <standard|high> (<trigger>)`, ending `(important finding)` or `(high-rubric surface)` for the two triggers. A missing or unparseable tier line becomes `declared none -> effective standard (missing tier line)`.
 - When any task skipped its gate, the controller writes `tier-skips.md` in the workspace, one line per skip, and hands its path to the final reviewer and the final Codex review.
 
-A batch of small same-shape tasks sent to one subagent takes the highest tier among them, so batching low-tier tasks never creates a skip.
+A batch of small same-shape tasks sent to one subagent takes the highest effective tier among them, a trigger's raise included, so batching low-tier tasks never creates a skip.
 
 ## Model selection
 
@@ -98,7 +98,7 @@ On Claude Code the controller waits in the foreground. It dispatches implementer
 
 - `tracked-job new PLAN_FILE <name> --budget-ms <budget>` allocates the job and writes its `jobdir=` line in the ledger.
 - `tracked-job run <jobdir> -- <command>` runs the command in its own process group, launched through the harness's background option.
-- `tracked-job wait <jobdir> --max-ms 600000`, called repeatedly in the foreground, reports `running`, `exited code=<n>`, `lost`, or `lost-unswept`.
+- `tracked-job wait <jobdir> --max-ms 540000` reports `running`, `exited code=<n>`, `lost`, or `lost-unswept`. The controller makes it one blocking call in the foreground, repeated only while it reports `running`.
 - `tracked-job stop <jobdir>` ends a job and sweeps what is left of its process group.
 
 The watch budget for one job is three times the plan's stated runtime for it, or 60 minutes when the plan states none, capped at 7200000 ms on Claude Code.
@@ -119,4 +119,4 @@ Three things bring a controller back to its place.
 
 ## Finish
 
-Before that, the controller runs the project's full suite once as a tracked job, after the final review and the final Codex gate, and records `Full suite: green at <sha>`. At the end the controller removes the plan's directory from the cache with `sdd-state finish PLAN_FILE`. Finish refuses with `open-tasks tasks=<list>`, removing nothing, while a started task has no completion line, and with `live-jobs` while a tracked job it names is still live. On success it prints `status=finished backend=plain receipt=<path>`. The receipt is a copy of the ledger, the stop guard's log, and the job records, kept under the user cache, and the controller names its path in the closing message. `sdd-state prune --receipts --days N` lists receipts older than N days, and removes them with `--apply`. Nothing else removes a workspace.
+The controller runs the project's full suite once as a tracked job, after the final review and the final Codex gate, and records `Full suite: green at <sha>`; a resumed Final Review that finds that line for the current `HEAD` runs no suite. At the end the controller removes the plan's directory from the cache with `sdd-state finish PLAN_FILE`. Finish refuses with `open-tasks tasks=<list>`, removing nothing, while a started task has no completion line, and with `live-jobs` while a tracked job it names is still live. On success it prints `status=finished backend=plain receipt=<path>`. The receipt is a copy of the ledger, the stop guard's log, and the job records, kept under the user cache, and the controller names its path in the closing message. `sdd-state prune --receipts --days N` lists receipts older than N days, and removes them with `--apply`. Nothing else removes a workspace.

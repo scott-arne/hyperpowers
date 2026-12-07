@@ -643,8 +643,8 @@ for template in "$IMPL" "$REVW" "$REREVW" "$FIXP"; do
   template_name="$(basename "$template")"
   assert_contains "$template" 'Print no separator lines such as `echo ====`: zsh expands a word that starts with `=` and aborts the command.' \
     "$template_name forbids echo separator lines"
-  assert_contains "$template" 'block on `wait-exit <file> --max-ms <N>`, or on `tracked-job wait <jobdir> --max-ms <N>` for a tracked job' \
-    "$template_name waits with wait-exit or tracked-job wait"
+  assert_contains "$template" 'block on one `wait-exit <file> --max-ms 540000` call, or `tracked-job wait <jobdir> --max-ms 540000` for a tracked job' \
+    "$template_name waits with one blocking wait-exit or tracked-job wait call"
   assert_contains "$template" 'Never `sleep N; cat`.' \
     "$template_name forbids sleep-then-cat polling"
   assert_contains "$template" 'Scratch files go in the plan workspace, the directory that holds [REPORT_FILE], never in the repository.' \
@@ -677,7 +677,7 @@ assert_contains "$SDD" 'writing a question you do not need answered to get past 
 assert_contains "$SDD_TASK_LOOP" 'scripts/tracked-job new PLAN_FILE <name> --budget-ms <budget>' "long commands are allocated with tracked-job new"
 assert_contains "$SDD_TASK_LOOP" 'the helper writes the `jobdir=` line in the ledger itself' "the allocation line is the helper's, not the controller's"
 assert_contains "$SDD_TASK_LOOP" 'scripts/tracked-job run <jobdir> -- <command>' "long commands are launched with tracked-job run"
-assert_contains "$SDD_TASK_LOOP" 'scripts/tracked-job wait <jobdir> --max-ms 600000' "long commands are watched with tracked-job wait"
+assert_contains "$SDD_TASK_LOOP" 'one blocking `scripts/tracked-job wait <jobdir> --max-ms 540000` call, repeated only while it prints `running`' "long commands are watched with one blocking tracked-job wait call"
 assert_contains "$SDD_TASK_LOOP" '`exited code=0` is success; any other `exited` code is a failed command' "only code 0 is success"
 assert_contains "$SDD_TASK_LOOP" 'on `lost`, run `tracked-job stop <jobdir>` first' "a lost job is swept before it is handled as failed"
 assert_contains "$SDD_TASK_LOOP" '`lost-unswept pgid=<n>`' "the unswept outcome is reported to the human partner"
@@ -971,6 +971,31 @@ assert_contains "$SDD_FINAL" "append \`Full suite: green at <HEAD sha>\` to the 
 assert_before "$SDD_FINAL" "**Run the full suite once, here.**" "## Finish" "the suite runs before Finish removes the workspace"
 assert_contains "$FIN" "unless SDD already ran it (the last paragraph of this item):" "finishing points at the SDD hand-off before running the suite"
 assert_contains "$FIN" "Invoked from SDD with a hand-off line \`Full suite: green at <sha>\` whose \`<sha>\` is the current \`HEAD\`" "finishing does not run the suite twice"
+
+# Waits, the quick-check fallback and the final suite run (audit Part 5).
+SITE_INTERNALS="$REPO_ROOT/docs/site/advanced/sdd-internals.md"
+SITE_SDD="$REPO_ROOT/docs/site/skills/subagent-driven-development.md"
+assert_contains "$SDD_TASK_LOOP" "is the MAX of the batched tasks' effective tiers" "a batch takes the MAX of its tasks' effective tiers"
+assert_not_contains "$SDD_TASK_LOOP" "declared tiers" "a batch's tier no longer ignores the tier triggers"
+assert_contains "$SDD_TASK_LOOP" "A project that names no quick check runs its own test command per task instead. Either way the full suite runs once" "the task loop covers a project with no quick check"
+assert_contains "$SDD_TASK_LOOP" "the implementer runs the suites the quick map names for its changed files instead" "a fallen-back quick check runs the mapped suites"
+assert_not_contains "$SDD_TASK_LOOP" "run that set as a tracked job before the review" "the controller no longer runs the full set per task"
+assert_contains "$SDD_FINAL" 'A resumed Final Review first looks in the ledger for `Full suite: green at <sha>` with `<sha>` equal to `git rev-parse HEAD`, and runs no suite when it finds one.' "a resumed Final Review does not rerun a green suite"
+assert_contains "$SDD_FINAL" "needing an unsandboxed shell" "the final suite names suites that need an unsandboxed shell"
+assert_contains "$SDD_FINAL" "is rerun unsandboxed before its failure counts" "a sandbox-sensitive failure is rerun unsandboxed first"
+assert_contains "$SDD_FINAL" 'one blocking `scripts/tracked-job wait <jobdir> --max-ms 540000` call in the foreground, repeated only while it prints `running`' "the final suite is watched with one blocking call"
+assert_contains "$SDD_FINAL" "the project's own test command when it names none), and the full suite runs here, once." "the final suite covers a project with no quick check"
+assert_not_contains "$SDD_FINAL" "this is the suite's one run" "the final suite no longer assumes a quick check"
+assert_contains "$FIN" 'Then block on one `bash <this skill'"'"'s directory>/scripts/wait-exit <dir>/suite.exit --max-ms 540000` call with a 600000 ms tool timeout, repeated only while it prints `running`' "finishing waits with one blocking call"
+assert_contains "$IMPL" 'run the suites the quick map (`tests/quick-map.tsv`) names for your changed files instead, and say in your report that the quick check fell back' "the implementer runs the mapped suites when the quick check falls back"
+assert_not_contains "$IMPL" "name that line in your report and run your covering command instead" "the implementer no longer stops at the covering command"
+assert_contains "$REVW" 'A report that says the quick check fell back to `tests/run-offline.sh` and shows the suites the quick map names for the changed files is complete too.' "the task reviewer accepts a fallen-back quick check"
+assert_contains "$SITE_INTERNALS" '`Final: ruling: <behavior> — stands: <reason>` or `— finding: <severity>`' "the internals page shows the ruling line as written"
+assert_not_contains "$SITE_INTERNALS" "<entry> -> <ruling>" "the internals page drops the old ruling form"
+assert_not_contains "$SITE_INTERNALS" "Before that, the controller" "the internals Finish section has no dangling opener"
+assert_contains "$SITE_INTERNALS" '`tracked-job wait <jobdir> --max-ms 540000`' "the internals page names the 540000 ms wait bound"
+assert_contains "$SITE_SDD" "Once it returns, the controller rules on each line" "the SDD page rules after the reviewer returns"
+assert_not_contains "$SITE_SDD" "and not the full suite" "the SDD page drops the no-quick-check slip"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

@@ -78,13 +78,12 @@ alone.
      background option (`run_in_background` on Claude Code, with a timeout
      above its expected runtime), never with a trailing `&` or `nohup`, as
      `<suite> > <dir>/suite.log 2>&1; echo $? > <dir>/suite.exit`. `<dir>`
-     is the scratch directory from item 2. Then wait in the foreground with
-     repeated
+     is the scratch directory from item 2. Then block on one
      `bash <this skill's directory>/scripts/wait-exit <dir>/suite.exit --max-ms 540000`
-     calls, each with a 600000 ms tool timeout: `running` means call it
-     again; `exited code=0` is a green suite; any other code is a failing
-     suite, read from `<dir>/suite.log`. A launch whose timeout passes with
-     no exit file is a failing suite too.
+     call with a 600000 ms tool timeout, repeated only while it prints
+     `running`, never a sleep or short poll; `exited code=0` is a green
+     suite; any other code is a failing suite, read from `<dir>/suite.log`.
+     A launch whose timeout passes with no exit file is a failing suite too.
 
    Ending the turn while the suite runs leaves an editor such as Zed
    showing the session idle, and there the result goes unreported until

@@ -653,6 +653,21 @@ assert_contains "$BRAINSTORMING" "the plan will attach the deadline" \
 assert_contains "$BRAINSTORMING" "The placeholder scan accepts that form and flags bare TBD or TODO." \
   "the placeholder scan accepts the sanctioned form"
 
+# --- one blocking wait per round (audit Part 5) ---------------------------
+GATE_SETUP_FILE="$REPO_ROOT/skills/requesting-code-review/gate-setup.md"
+assert_contains "$GATE_SETUP_FILE" 'block on one `tracked-job wait <jobdir> --max-ms 540000` call, repeated only while it prints `running`' \
+  "an SDD round is awaited with one blocking tracked-job wait call"
+assert_contains "$GATE_SETUP_FILE" '--max-ms 540000`, one blocking call repeated only while it prints `running`' \
+  "a ledger-less round is awaited with one blocking wait-exit call"
+assert_not_contains "$GATE_SETUP_FILE" 'tracked-job wait <jobdir> --max-ms 600000' \
+  "a round's wait bound leaves room under the 600000 ms tool timeout"
+assert_contains "$GATE_FINDINGS" "do not poll beyond the round's one blocking wait (gate-setup.md)" \
+  "document gates poll nothing beyond the round's wait"
+assert_contains "$GATE_FINDINGS" 'is awaited with one blocking `tracked-job wait <jobdir> --max-ms 540000`' \
+  "the red flag names the round's one blocking wait"
+assert_contains "$GATE_FINDINGS" "the lens captures stay in \`GATE_DIR\` and \`gate-run\`'s stderr names the failure" \
+  "recovery says what to read when the verdicts file was not written"
+
 if [ "$FAILURES" -gt 0 ]; then
   echo "STATUS: FAILED ($FAILURES failure(s))"
   exit 1

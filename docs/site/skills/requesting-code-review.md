@@ -40,7 +40,7 @@ Codex severities map onto the skill's own vocabulary:
 | high | Important | yes |
 | medium or low | Minor | no |
 
-Blocking means Critical plus Important. Minor findings are noted and not fixed in the loop. An incomplete Codex result is never treated as approval: a script normalizes each captured result to approved, blocking, or incomplete, and only approved counts. After any fix that Codex's findings triggered, the agent re-runs the Claude code reviewer before running Codex again.
+Blocking means Critical plus Important. Minor findings are noted and not fixed in the loop; under SDD the default rules still decide each one, so a trivial one is fixed at once outside the loop and the rest are deferred. An incomplete Codex result is never treated as approval: a script normalizes each captured result to approved, blocking, or incomplete, and only approved counts. After any fix that Codex's findings triggered, the agent re-runs the Claude code reviewer before running Codex again.
 
 When Codex is absent, the agent tells you once with a notice that names a status (`not-installed`, `not-ready`, `stale-broker`, or `preflight-error`), records the skipped review in a ledger, and finishes the review without it. For the not-installed case the notice includes the plugin install commands. The gate never blocks completion; at worst it is skipped.
 

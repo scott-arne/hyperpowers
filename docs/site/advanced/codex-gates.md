@@ -47,7 +47,7 @@ The round's result merges across lenses so that a failure cannot hide:
 
 Findings that cite the same file and offending code and describe the same failure merge into one ledger entry with every reporting lens's tag, and the strictest severity survives.
 
-**Severity mapping.** Codex `critical` maps to Critical and `high` to Important, and both block. `medium` and `low` map to Minor, which is noted and not fixed in the loop.
+**Severity mapping.** Codex `critical` maps to Critical and `high` to Important, and both block. `medium` and `low` map to Minor, which is noted and not fixed in the loop; under SDD the default rules still decide each one, so a trivial one is fixed at once outside the loop and the rest are deferred.
 
 **Incomplete is not approval.** A result is incomplete when, for example, a launch exits non-zero or its job never appears, the budget runs out with the job still running, a document lens's call is stopped by the budget or exits non-zero, the result cannot be read because the companion's job store lost the job, the payload has no terminal verdict, or the text reads as in progress. The agent recovers within a bound (one re-read of a lost result, a final `status`, and at most one relaunch of that lens if the failure looked transient). If it is still incomplete, the agent reports "Codex review did not complete" and does not pass it. The unrecovered event is recorded in the ledger of ungated work.
 

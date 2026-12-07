@@ -295,6 +295,8 @@ round_two="In round two or later of a code review, a new finding in a mechanism 
 supported_setup="Supported setup: one host, one controller session per plan, and the human partner's own repositories."
 assert_contains "$GATE_FINDINGS" "$round_two" \
   "gate-findings bounds late code-review findings by the round-two rule"
+assert_contains "$GATE_FINDINGS" "Minor findings are noted, not fixed in the loop; a skill with default settlement rules still decides each one by them, so a trivial one is fixed at once, outside the loop (subagent-driven-development's fix-loop.md)." \
+  "gate-findings: a skill's settlement rules still reach a Minor"
 assert_contains "$SDD_TASK_REVIEWER" "$round_two" \
   "the task reviewer prompt carries the round-two rule"
 assert_contains "$SDD_TASK_REVIEWER" "$supported_setup" \

@@ -8,7 +8,7 @@ Map Codex severities to Hyperpowers' vocabulary:
 | high | Important | yes |
 | medium / low | Minor | no |
 
-**Blocking = Critical + Important.** Minor findings are noted, not fixed in the loop. In round two or later of a code review, a new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup. The dossier's `## Supported setup` section states that setup.
+**Blocking = Critical + Important.** Minor findings are noted, not fixed in the loop; a skill with default settlement rules still decides each one by them, so a trivial one is fixed at once, outside the loop (subagent-driven-development's fix-loop.md). In round two or later of a code review, a new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup. The dossier's `## Supported setup` section states that setup.
 
 ## 4b. Completion check — incomplete is not approval
 

@@ -568,11 +568,38 @@ git commit -m "tests: the per-task check runs in under ten minutes; run-quick te
 
 ---
 
+### Task 15: Rule 4 reaches reviewer-labelled Minors in the fix loop
+
+**Risk tier:** high — the review fix loop's settlement rules (Task 10's area: what gets fixed without asking)
+
+**Depends on:** Task 10, Task 11
+
+**Files:**
+- Modify: `skills/subagent-driven-development/fix-loop.md`, and every other text Task 10's fix round 1 aligned with it that now says reviewer-labelled Minors or an approving review's notes never meet the rules: `skills/subagent-driven-development/SKILL.md` (the Minor line in the rules for every step), `skills/subagent-driven-development/common-rationalizations.md`, `skills/requesting-code-review/gate-findings.md` (its Minor handling; a split file: post-split edit rows as before), `docs/site/skills/subagent-driven-development.md`, `docs/site/advanced/sdd-internals.md`, `docs/site/advanced/codex-gates.md`, `docs/site/skills/requesting-code-review.md` where they say the same
+- Test: `tests/sdd/test-sdd-contract.sh`, `tests/codex-review-gate/test-gate-contract.sh`, the gate split suites
+
+Task 12's campaign found it: in `sdd-review-rules-mixed-findings`, a review's finding labelled "Minor (trivial)" (a docstring typo) is to be fixed at once by rule 4, and the treatment arm deferred it, because Task 10's fix round 1 sent every reviewer-labelled Minor to the deferred route before any rule ran. The global constraints' rules decide an item by the first matching rule, and rule 4 comes before rule 6.
+
+What the fix loop says afterwards: the ten rules decide every finding of a task review, scoped re-review or per-task Codex gate, reviewer-labelled Minors and an approving review's notes included, the first matching rule deciding. Rules 1 to 4 apply to every finding: rule 1 asks, rule 2 dismisses naming the task, rule 3 fixes, rule 4 is the bounded de-minimis fix made at once with no extra review round. A reviewer-labelled Minor that rules 1 to 4 do not decide joins the Minors bucket (rule 6) and is recorded `Task <N>: minor (deferred): ...`, so rule 5 never pulls a Minor into the loop. Every other finding continues down the rules from rule 5 as today (rule 5's recommendation is the controller's). An approving review stays approving: a rule-4 fix of one of its notes is made and committed before the next step, and its other notes are deferred Minors.
+
+- [ ] **Step 1: Write the failing needles** for the sentences above in `tests/sdd/test-sdd-contract.sh` (and the gate contract where gate-findings changes), and negative needles for the sentences that say reviewer Minors never meet the rules.
+- [ ] **Step 2: Run them to see them fail**
+- [ ] **Step 3: Edit the files**
+- [ ] **Step 4: Run the listed suites, `docs-check`, `test-skill-size` and the quick check**
+- [ ] **Step 5: Commit**
+
+```bash
+git add skills docs/site tests
+git commit -m "fix loop: rules 1 to 4 decide reviewer-labelled Minors too; the rest join the Minors bucket"
+```
+
+---
+
 ### Task 12: The time target and Part 5's campaign
 
 **Risk tier:** high — its readings decide what ships
 
-**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 14
+**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 14, Task 15
 
 **Files:**
 - Create (evals): `$E/manifest-b.tsv`, launch splits, `$E/bars-b.tsv`, `$E/b-runs/`, `$E/logs/*` (`$E` = `evals/evidence/2026-11-30-workflow-audit-remediation`)
@@ -589,7 +616,7 @@ Correction (2026-12-07): the first measurement failed the time target (1325 s an
 
 From a clean tree with no other suite or campaign running: `c=$(git log -1 --format=%H -- skills/subagent-driven-development/scripts/sdd-state)`, then three runs of `bash tests/run-quick.sh "$c^..$c"`, each timed (`start=$(date +%s); ...; echo $(( $(date +%s) - start ))`), recording any `run-quick: slow suite` lines. Expected: the median is under 600 seconds. A median at or over 600 fails a Part 4 acceptance criterion: stop, report BLOCKED with the three times and the slow suites, and do not run the campaign. The controller asks the human partner whether to add a fix task to this plan or to waive the target, which is a spec-level decision recorded as a correction under this task; the release does not run while the target is failed and unwaived.
 
-- [ ] **Step 3: Create the treatment arm and write the manifest and bars**
+Correction (2026-12-07, second): Step 2's re-measurement ran on the remote host bergen at the human partner's direction (this host is busy): 65, 66 and 66 s at 0d0b1c62, median 66 s. The campaign runs on bergen too. Its first launch was stopped after eleven minutes, because the treatment arm deferred the mixed-findings scenario's trivial Minor (Task 10's fix round 1 kept reviewer Minors from the rules); Task 15 fixes that, Task 12 depends on it, and the campaign restarts from scratch with the treatment arm at the integration head after Task 15. No session of the stopped launch counts.\n\n- [ ] **Step 3: Create the treatment arm and write the manifest and bars**
 
 With the sandbox off: `git worktree add --detach /Users/johnss51/.cache/hyperpowers/audit-eval/arms/treatment <integration head>`. `manifest-b.tsv`: pin rows `harness <evals HEAD>`, `control <v6.22.0 sha>`, `treatment <integration head sha>`, `model claude-opus-5-5`, `cc <claude --version>`; then, rep-major, `control` and `treatment` rows of both scenarios, procs `p1` to `p10` (40 rows), split into launch files of at most 16 rows with the pin rows in each. `bars-b.tsv`:
 

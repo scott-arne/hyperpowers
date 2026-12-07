@@ -538,11 +538,41 @@ git commit -m "sdd, finishing: one blocking wait, the quick-check fallback, the 
 
 ## Stage 3: Measurement and close-out
 
+### Task 14: The per-task check meets its time target
+
+**Risk tier:** standard — test-suite runtime and test fixes; no skill text and no script other machinery trusts
+
+**Depends on:** Task 6
+
+**Files:**
+- Modify: `tests/sdd/test-tracked-job.sh`, `tests/sdd/test-sdd-state.sh` (or split either into several suite files under `tests/sdd/`), `tests/run-quick/test-run-quick-run.sh`, `tests/quick-map.tsv`, `docs/testing.md` (only where it names a suite this task renames or splits)
+
+Task 12's first measurement failed the time target: `bash tests/run-quick.sh "$c^..$c"` (`c=26c09c43cdf952b510fc582f4e4069ebdde594b1`) took 1325 s and 1342 s with the host's load average between 8 and 15; `tests/sdd/test-tracked-job.sh` took 742 to 770 s and `tests/sdd/test-sdd-state.sh` 358 to 370 s. The same runs found two defects Task 6 left: `tests/run-quick/test-run-quick-run.sh:228` feeds a check with a here-string, which `tests/hooks/test-no-heredocs-in-hooks.sh` forbids under `tests/`, and the check "only the slow suite is named" fails under load because a fast fixture suite can also run longer than `RUN_QUICK_SLOW_SECS=1`.
+
+Requirements:
+- Every suite that `bash tests/run-quick.sh --list "$c^..$c"` selects finishes in under 300 seconds on this host under the load above, so the run's wall time is under 600 seconds with the default four jobs. Make the slow suites faster by removing waste (fixed sleeps that can become waits on a condition, timeouts longer than the case needs, repeated setup that can be shared) or by splitting a suite into several files that run in parallel; every existing assertion stays, and the total count of checks across the old and new files is the same or higher.
+- A split suite's files are each named in `tests/quick-map.tsv` wherever the original was, so every path that selected the original selects all of them; `tests/run-quick/test-quick-map.sh` passes.
+- `tests/run-quick/test-run-quick-run.sh` feeds its checks with `printf` pipes, never a here-string or heredoc, and "only the slow suite is named" holds under load: it asserts that every slow-suite line names a suite whose reported seconds exceed the threshold and that the slow fixture suite is among them, not that exactly one line appears.
+- `tests/quick-map.tsv` gains a rule so that a change to a shell file under `tests/` selects `tests/hooks/test-no-heredocs-in-hooks.sh`.
+
+- [ ] **Step 1: Measure.** Time each suite `bash tests/run-quick.sh --list "$c^..$c"` selects, alone, and record where the slow suites spend their time.
+- [ ] **Step 2: Fix the two Task 6 defects and add the quick-map rule;** run `bash tests/hooks/test-no-heredocs-in-hooks.sh; bash tests/run-quick/test-run-quick-run.sh; bash tests/run-quick/test-quick-map.sh`. Expected: pass.
+- [ ] **Step 3: Speed up or split the slow suites.** Run each changed or new suite alone and record its time. Expected: each under 300 s, and the check count no lower than before.
+- [ ] **Step 4: Run** `RUN_QUICK_JOBS=1 bash tests/run-quick.sh <BASE>..HEAD`. Expected: pass.
+- [ ] **Step 5: Commit**
+
+```bash
+git add tests docs/testing.md
+git commit -m "tests: the per-task check runs in under ten minutes; run-quick test fixes"
+```
+
+---
+
 ### Task 12: The time target and Part 5's campaign
 
 **Risk tier:** high — its readings decide what ships
 
-**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11
+**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 14
 
 **Files:**
 - Create (evals): `$E/manifest-b.tsv`, launch splits, `$E/bars-b.tsv`, `$E/b-runs/`, `$E/logs/*` (`$E` = `evals/evidence/2026-11-30-workflow-audit-remediation`)
@@ -552,6 +582,8 @@ git commit -m "sdd, finishing: one blocking wait, the quick-check fallback, the 
 - [ ] **Step 1: Confirm the inputs**
 
 The evals plan's scenarios exist on evals `main` (`ls evals/scenarios/sdd-low-tier-catches-planted-defect evals/scenarios/sdd-review-rules-mixed-findings`) and its pilot paragraph is in `$E/README.md`; the control arm is at `v6.22.0`. Any gap stops the task.
+
+Correction (2026-12-07): the first measurement failed the time target (1325 s and 1342 s; `tests/sdd/test-tracked-job.sh` 742 to 770 s, `tests/sdd/test-sdd-state.sh` 358 to 370 s). The human partner chose a fix task over a waiver: Task 14, which this task now depends on. Step 2 runs again after Task 14 completes; a second failure goes back to the human partner the same way.
 
 - [ ] **Step 2: Measure the per-task check time**
 

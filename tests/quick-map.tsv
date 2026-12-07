@@ -44,47 +44,48 @@ hooks/*	tests/hooks/test-broker-janitor.sh tests/hooks/test-no-heredocs-in-hooks
 scripts/*	tests/packaging/test-package-skill.sh tests/docs/test-docs-skills.sh
 
 # Tests: a changed suite selects itself, and a changed helper the suites
-# that use it.
-# Every shell file under tests/ is in the here-string fence's scope.
-tests/*.sh	tests/hooks/test-no-heredocs-in-hooks.sh
-tests/run-offline.sh	tests/run-quick/test-quick-map.sh
-tests/run-quick.sh	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh
+# that use it. Every rule that covers a shell file also names the here-string
+# fence, tests/hooks/test-no-heredocs-in-hooks.sh, whose scope is every shell
+# file under tests/. There is no tests/ catch-all on purpose: a new suite that
+# no rule names must fall back to the full offline set, which runs it.
+tests/run-offline.sh	tests/run-quick/test-quick-map.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/run-quick.sh	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/quick-map.tsv	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh
-tests/run-quick/*	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh
-tests/antigravity/*	tests/antigravity/test-antigravity-tools.sh
-tests/brainstorm-server/*	tests/brainstorm-server/package.json tests/brainstorm-server/windows-lifecycle.test.sh
-tests/claude-code/*	tests/shell-lint/test-lint-shell.sh
-tests/claude-code/test-sdd-dir-path.sh	tests/claude-code/test-sdd-dir-path.sh
-tests/claude-code/test-codex-review-dir-path.sh	tests/claude-code/test-codex-review-dir-path.sh
-tests/claude-code/test-delivery-resolution.sh	tests/claude-code/test-delivery-resolution.sh
-tests/claude-code/test-worktree-path-policy.sh	tests/claude-code/test-worktree-path-policy.sh
-tests/claude-code/test-docs-allowlist.sh	tests/claude-code/test-docs-allowlist.sh
-tests/claude-code/test-wait-exit.sh	tests/claude-code/test-wait-exit.sh
-tests/claude-code/test-plan-removal.sh	tests/claude-code/test-plan-removal.sh
-tests/codex-review-gate/*	tests/codex-review-gate/test-assemble-gate.sh tests/codex-review-gate/test-base-ref-ok.sh tests/codex-review-gate/test-broker-health.sh tests/codex-review-gate/test-broker-state-dir.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-broker-sweep.sh tests/codex-review-gate/test-codex-preflight.sh tests/codex-review-gate/test-gate-contract.sh tests/codex-review-gate/test-gate-placement.sh tests/codex-review-gate/test-gate-round.sh tests/codex-review-gate/test-gate-split-lossless.sh tests/codex-review-gate/test-gate-telemetry.sh tests/codex-review-gate/test-gate-topology.sh tests/codex-review-gate/test-gate-wait.sh tests/codex-review-gate/test-review-dossier.sh tests/codex-review-gate/test-sweep-toolchain.sh tests/codex-review-gate/test-ungated-ledger.sh tests/codex-review-gate/test-verdict-normalize.sh
-tests/codex-review-gate/test-gate-run.sh	tests/codex-review-gate/test-gate-run.sh
-tests/communication/*	tests/communication/test-communication-contract.sh tests/communication/test-render-screen.sh tests/communication/test-show-diff.sh tests/communication/test-show-file.sh tests/communication/test-show-forge.sh
-tests/docs/*	tests/docs/test-docs-check.sh tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh
-tests/explicit-skill-requests/*	tests/shell-lint/test-lint-shell.sh
+tests/run-quick/*	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/antigravity/*	tests/antigravity/test-antigravity-tools.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/brainstorm-server/*	tests/brainstorm-server/package.json tests/brainstorm-server/windows-lifecycle.test.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/claude-code/*	tests/shell-lint/test-lint-shell.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/claude-code/test-sdd-dir-path.sh	tests/claude-code/test-sdd-dir-path.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/claude-code/test-codex-review-dir-path.sh	tests/claude-code/test-codex-review-dir-path.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/claude-code/test-delivery-resolution.sh	tests/claude-code/test-delivery-resolution.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/claude-code/test-worktree-path-policy.sh	tests/claude-code/test-worktree-path-policy.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/claude-code/test-docs-allowlist.sh	tests/claude-code/test-docs-allowlist.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/claude-code/test-wait-exit.sh	tests/claude-code/test-wait-exit.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/claude-code/test-plan-removal.sh	tests/claude-code/test-plan-removal.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/codex-review-gate/*	tests/codex-review-gate/test-assemble-gate.sh tests/codex-review-gate/test-base-ref-ok.sh tests/codex-review-gate/test-broker-health.sh tests/codex-review-gate/test-broker-state-dir.sh tests/codex-review-gate/test-codex-available.sh tests/codex-review-gate/test-codex-broker-sweep.sh tests/codex-review-gate/test-codex-preflight.sh tests/codex-review-gate/test-gate-contract.sh tests/codex-review-gate/test-gate-placement.sh tests/codex-review-gate/test-gate-round.sh tests/codex-review-gate/test-gate-split-lossless.sh tests/codex-review-gate/test-gate-telemetry.sh tests/codex-review-gate/test-gate-topology.sh tests/codex-review-gate/test-gate-wait.sh tests/codex-review-gate/test-review-dossier.sh tests/codex-review-gate/test-sweep-toolchain.sh tests/codex-review-gate/test-ungated-ledger.sh tests/codex-review-gate/test-verdict-normalize.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/codex-review-gate/test-gate-run.sh	tests/codex-review-gate/test-gate-run.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/communication/*	tests/communication/test-communication-contract.sh tests/communication/test-render-screen.sh tests/communication/test-show-diff.sh tests/communication/test-show-file.sh tests/communication/test-show-forge.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/docs/*	tests/docs/test-docs-check.sh tests/docs/test-docs-skills.sh tests/docs/test-changelog-version.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/explicit-skill-requests/*	tests/shell-lint/test-lint-shell.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/hooks/*	tests/hooks/test-broker-janitor.sh tests/hooks/test-no-heredocs-in-hooks.sh tests/hooks/test-sdd-dispatch-guard.sh tests/hooks/test-sdd-stop-guard.sh tests/hooks/test-session-start.sh tests/hooks/test-ungated-notice.sh
-tests/kimi/*	tests/kimi/test-plugin-manifest.sh
-tests/opencode/*	tests/opencode/test-bootstrap-caching.sh tests/opencode/test-plugin-loading.sh
-tests/packaging/*	tests/packaging/test-skill-frontmatter-rejects.sh
+tests/kimi/*	tests/kimi/test-plugin-manifest.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/opencode/*	tests/opencode/test-bootstrap-caching.sh tests/opencode/test-plugin-loading.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/packaging/*	tests/packaging/test-skill-frontmatter-rejects.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/pi/*	tests/pi/test-pi-extension.mjs
-tests/sdd/state/*	tests/sdd/test-sdd-state.sh
-tests/sdd/test-compaction-reread.sh	tests/sdd/test-compaction-reread.sh
-tests/sdd/test-plan-stages.sh	tests/sdd/test-plan-stages.sh
-tests/sdd/test-sdd-common.sh	tests/sdd/test-sdd-common.sh
-tests/sdd/test-sdd-contract.sh	tests/sdd/test-sdd-contract.sh
-tests/sdd/test-sdd-layout.sh	tests/sdd/test-sdd-layout.sh
-tests/sdd/test-sdd-state-finish-receipt.sh	tests/sdd/test-sdd-state-finish-receipt.sh
-tests/sdd/test-sdd-state.sh	tests/sdd/test-sdd-state.sh
-tests/sdd/test-tracked-job*.sh	tests/sdd/test-tracked-job.sh tests/sdd/test-tracked-job-barrier.sh tests/sdd/test-tracked-job-stop.sh tests/sdd/test-tracked-job-sweep.sh tests/sdd/test-tracked-job-wait.sh
-tests/sdd/tracked-job/*	tests/sdd/test-tracked-job.sh tests/sdd/test-tracked-job-barrier.sh tests/sdd/test-tracked-job-stop.sh tests/sdd/test-tracked-job-sweep.sh tests/sdd/test-tracked-job-wait.sh
-tests/shell-lint/*	tests/shell-lint/test-lint-shell.sh
-tests/skill-size/*	tests/shell-lint/test-lint-shell.sh
-tests/systematic-debugging/*	tests/systematic-debugging/test-find-polluter.sh
-tests/writing-skills/*	tests/writing-skills/test-render-graphs.sh
+tests/sdd/state/*	tests/sdd/test-sdd-state.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/sdd/test-compaction-reread.sh	tests/sdd/test-compaction-reread.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/sdd/test-plan-stages.sh	tests/sdd/test-plan-stages.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/sdd/test-sdd-common.sh	tests/sdd/test-sdd-common.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/sdd/test-sdd-contract.sh	tests/sdd/test-sdd-contract.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/sdd/test-sdd-layout.sh	tests/sdd/test-sdd-layout.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/sdd/test-sdd-state-finish-receipt.sh	tests/sdd/test-sdd-state-finish-receipt.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/sdd/test-sdd-state.sh	tests/sdd/test-sdd-state.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/sdd/test-tracked-job*.sh	tests/sdd/test-tracked-job.sh tests/sdd/test-tracked-job-barrier.sh tests/sdd/test-tracked-job-stop.sh tests/sdd/test-tracked-job-sweep.sh tests/sdd/test-tracked-job-wait.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/sdd/tracked-job/*	tests/sdd/test-tracked-job.sh tests/sdd/test-tracked-job-barrier.sh tests/sdd/test-tracked-job-stop.sh tests/sdd/test-tracked-job-sweep.sh tests/sdd/test-tracked-job-wait.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/shell-lint/*	tests/shell-lint/test-lint-shell.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/skill-size/*	tests/shell-lint/test-lint-shell.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/systematic-debugging/*	tests/systematic-debugging/test-find-polluter.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/writing-skills/*	tests/writing-skills/test-render-graphs.sh tests/hooks/test-no-heredocs-in-hooks.sh
 
 # Documentation.
 docs/*	tests/docs/test-docs-skills.sh

@@ -4,8 +4,11 @@
 # other tracked-job suites under tests/run-quick.sh.
 # shellcheck source=tests/sdd/tracked-job/lib.sh
 . "$(cd "$(dirname "$0")" && pwd)/tracked-job/lib.sh"
-# A finished job, for the not-running case.
+# A finished job, for the not-running case. It is waited on, so its terminal
+# line is already in the ledger and stop takes the already-recorded path (j28
+# below covers the unwaited one).
 j4=$(newjob failing); tj run "$j4" -- bash -c 'exit 3' >/dev/null 2>&1
+tj wait "$j4" --max-ms 1000 >/dev/null
 
 echo "=== tracked-job stop ==="
 # The grace that matters here is the supervisor's (its sweep waits GRACE

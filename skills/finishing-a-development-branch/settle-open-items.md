@@ -34,9 +34,9 @@ Number the items 1, 2, 3 and decide each by these rules, unless your human partn
 
 An unrelated critical that a later task resolves is asked (rule 1 comes first); a trivial item that a later task resolves is dismissed (rule 2 comes first).
 
-The Minor rules: speculative hardening with no failure reachable in the supported setup; a test gap for a path the plan did not name as a deliverable; in round two or later of a code review, a new finding in a mechanism an earlier round already fixed, unless it is reachable in the supported setup. The supported setup is one host, one controller, and your human partner's own repositories.
+The Minor rules: speculative hardening with no failure reachable in the supported setup; a test gap for a path the plan did not name as a deliverable; in round two or later of a code review, a new finding in a mechanism an earlier round already fixed, unless it is reachable in the supported setup. Supported setup: one host, one controller session per plan, and the human partner's own repositories.
 
-An item a rule fixes or removes is fix now. Rule 4's fix is made at once: in an SDD run the controller makes it as the de-minimis fix in `subagent-driven-development/fix-loop.md`, committed before the fix wave and left out of it; outside SDD you make it before Step 1. A late item that a rule would fix is asked instead, without fix now.
+An item a rule fixes or removes is fix now. Rule 4's fix is made at once: in an SDD run the controller makes it as the de-minimis fix in `subagent-driven-development/fix-loop.md`, within its bounds, committed before the fix wave and left out of it (a trivial fix beyond those bounds joins the fix wave); outside SDD you make it before Step 1. A late item that a rule would fix is asked instead, without fix now.
 
 ## Asking
 
@@ -118,7 +118,17 @@ Source: <as for a deferred entry>
 
 ## Discard
 
-When your human partner discards the branch, the deferred entries the branch committed to `BACKLOG.md` are appended to the base checkout's `BACKLOG.md`, uncommitted, and the hand-back names them. Read them before the branch is deleted, as the entries `git diff "$MERGE_BASE" <feature-branch> -- BACKLOG.md` adds, and append them as After the Branch Action appends an entry: no heading twice, an uncommitted change left as it is, and no commit.
+When your human partner discards the branch, the deferred entries the branch committed to `BACKLOG.md` are appended to the base checkout's `BACKLOG.md`, uncommitted, and the hand-back names them. In this order, from the main checkout:
+
+1. Read the entries first, as the ones this diff adds:
+
+   ```bash
+   git diff "$(git merge-base <base-branch> <feature-branch>)" <feature-branch> -- BACKLOG.md
+   ```
+
+2. Move every checkout off the branch, which deleting it requires anyway. In a normal repository (`GIT_DIR == GIT_COMMON`) the main checkout has the feature branch checked out, and its `BACKLOG.md` is the branch's: switch it to the base branch with `git switch <base-branch>` before appending, or the switch would drop the entries. If the switch is refused, stop and show your human partner the refusal. With a worktree, clean it up (Step 6), and detach a worktree Step 6 leaves in place at the base branch.
+3. Append the entries to the main checkout's `BACKLOG.md` as After the Branch Action appends an entry: no heading twice, an uncommitted change left as it is, and no commit.
+4. Then force-delete the branch.
 
 ## In the Hand-back
 

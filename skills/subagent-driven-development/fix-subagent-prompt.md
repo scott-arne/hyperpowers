@@ -58,6 +58,7 @@ Subagent (general-purpose):
     ## Commit hygiene
 
     - stage ONLY the files named in this dispatch
+    - fixed Minors: one commit per subsystem
     - NEVER `git add -A` or `git add .`
     - no AI-attribution lines in the commit message
 

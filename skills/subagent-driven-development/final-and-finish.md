@@ -31,7 +31,7 @@ wave: follow
 [settle-open-items.md](../finishing-a-development-branch/settle-open-items.md).
 Its items are the deferred minors the reviewer did not mark must-fix, its
 own Minor findings, and owed work the plan or spec names; its default rules decide each item, the Minors are settled together with one question, and only what no rule decides is asked. Each decision and answer is an
-`open item:` ledger line written as it is made. Fixed Minors ride the fix wave as one commit per subsystem; a rule-4 trivial fix is the controller's de-minimis fix ([fix-loop.md](fix-loop.md)), committed before the wave and left out of it.
+`open item:` ledger line written as it is made. Fixed Minors ride the fix wave as one commit per subsystem; a rule-4 trivial fix within the de-minimis bounds is the controller's de-minimis fix ([fix-loop.md](fix-loop.md)), committed before the wave and left out of it; one beyond them joins the wave.
 
 If the final whole-branch review returns Critical or Important findings, or settlement chose fix now for any item, dispatch ONE fix subagent with the complete list (the review's Critical and Important findings, which include any deferred minor it marked must-fix, and the items settlement answered fix now; an item answered after, defer or dismiss stays out of it) — not one fixer per finding. A review with only Minor findings, none answered fix now, has no fix wave and no re-review. Compose the
 dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md).

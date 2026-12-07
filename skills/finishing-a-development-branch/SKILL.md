@@ -358,13 +358,13 @@ MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-tople
 cd "$MAIN_ROOT"
 ```
 
-First copy the branch's deferred `BACKLOG.md` entries here, uncommitted
-(settle-open-items.md, "Discard"). Then clean up the worktree (Step 6) and
-force-delete the branch. A worktree
-Step 6 leaves in place is detached at the base branch first, off the discarded commit:
+Read the branch's deferred `BACKLOG.md` entries first and clean up a
+worktree (Step 6); then, in this order (settle-open-items.md, "Discard"):
 
 ```bash
-git -C "$WORKTREE_PATH" switch --detach <base-branch>   # only when that worktree remains
+git switch <base-branch>   # normal repo: this checkout has the branch
+git -C "$WORKTREE_PATH" switch --detach <base-branch>   # a linked worktree Step 6 kept
+# now append the entries to BACKLOG.md here, uncommitted
 git branch -D <feature-branch>
 ```
 

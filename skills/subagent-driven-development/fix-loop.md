@@ -52,9 +52,11 @@ Before the loop starts, each finding is routed:
   - Rule 10 (good practice): a fix when you agree; otherwise ask, as for rule 1. A finding no rule decides is asked too.
 
 An approving review or gate stays approving: a rule-4 fix of one of its
-notes is made and committed before the next step, and its other notes are
-deferred Minors, apart from one rule 1 or 2 decides (asked or dismissed as
-above). It opens no fix round. The one exception is a note rule 3 decides,
+notes is made and committed before the next step, and before you append
+that review's `approved` line or that gate round's `approved` line, so the
+approved head, and the completion range `done` records from it, include the
+fix; its other notes are deferred Minors, apart from one rule 1 or 2
+decides (asked or dismissed as above). It opens no fix round. The one exception is a note rule 3 decides,
 one you judge a related critical: it enters the loop as a fix, as the
 routing above sends it.
 
@@ -164,9 +166,9 @@ counts the fix rounds above. A trivial finding beyond those bounds enters
 the loop as a fix only if it would enter the loop anyway (spec ❌, a
 Critical or Important finding, a ⚠️ gap you confirmed, a blocking Codex
 finding); a reviewer-labelled Minor, a note of an approving review or gate,
-or an out-of-scope observation beyond them joins the Minors bucket instead
-(`Task <N>: minor (deferred): <one-liner>`), so it never opens or extends a
-fix round. The rest holds: the covering command runs FIRST
+or an out-of-scope observation beyond those bounds joins the Minors bucket
+instead (`Task <N>: minor (deferred): <one-liner>`), so it never opens or
+extends a fix round. The rest holds: the covering command runs FIRST
 (a failure means the fix altered behaviour: revert it, and route the
 finding as one beyond the bounds), then the commit and the fix report in the task's
 report file, and the ledger line

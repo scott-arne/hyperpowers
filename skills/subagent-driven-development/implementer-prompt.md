@@ -71,15 +71,15 @@ Subagent (general-purpose):
 
     - Print no separator lines such as `echo ====`: zsh expands a word that
       starts with `=` and aborts the command. Use `echo "--- <label>"`.
-    - To wait on a long command, write its exit status to a file and block
-      on one `wait-exit <file> --max-ms 540000` call, or
+    - Write a long command's exit status to a file and block on one
+      `wait-exit <file> --max-ms 540000` call, or
       `tracked-job wait <jobdir> --max-ms 540000` for a tracked job (both
-      under this plugin's `skills/*/scripts/`), repeated only on `running`.
+      under this plugin's `skills/*/scripts/`), repeated only on `running`,
+      with a 600000 ms tool timeout, not the 120000 ms default.
       Never `sleep N; cat`.
     - Scratch files go in the plan workspace, the directory that holds
       [REPORT_FILE], never in the repository.
-    - `rm` on a path built from a variable uses `"${VAR:?}"`, so an empty
-      variable stops the command.
+    - `rm` on a path built from a variable uses `"${VAR:?}"`.
     - Load a deferred tool's schema before you call it.
 
     ## You Do Not Dispatch Subagents

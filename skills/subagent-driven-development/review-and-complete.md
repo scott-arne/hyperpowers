@@ -46,7 +46,8 @@ step 5's per-task Codex gate does.
   was a starting point, not evidence that its weaknesses were chosen.
 
 Append `Task <N>: review <approved|blocking> <reviewer id> <one line>` when a
-task review or scoped re-review returns.
+task review or scoped re-review returns; for an approving one, once the
+rule-4 fixes of its notes are committed ([fix-loop.md](fix-loop.md)).
 
 The task reviewer may report "⚠️ Cannot verify from diff" items — requirements
 that live in unchanged code or span tasks. These do not block the rest of the
@@ -125,7 +126,8 @@ approved or was skipped by tier — in this order:
 
 - Complete the task: run `scripts/sdd-state done PLAN_FILE N
   --commits <base7>..<head7>`, BASE's first seven characters and those of
-  the head the reviewers saw, and repeat it until it prints `status=done`
+  the approved head (the head the reviewers saw, or the rule-4 commit made
+  on their approval), and repeat it until it prints `status=done`
   (`busy` (exit 3) is retried; `already=1` means the completion line was
   written before, on a resume; `not-started` (exit 4) means the ledger has
   no `start` line for the task, `unknown-task` that the number is not a

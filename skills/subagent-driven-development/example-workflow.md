@@ -87,7 +87,7 @@ Re-reviewer: Missing progress reporting — ADDRESSED (src/recovery.js:41).
 Final reviewer: All requirements met. Deferred minors triaged: none block merge.
 [Codex final code gate over the branch range, tier-skips.md among the dossier adjudications — approved]
 [scripts/tracked-job new docs/hyperpowers/plans/feature-plan.md full-suite --budget-ms 1800000; scripts/tracked-job run <jobdir> -- bash tests/run-offline.sh through the tracked background option; one blocking scripts/tracked-job wait <jobdir> --max-ms 540000 call in the foreground → exited code=0]
-[Append to the ledger: Full suite: green at 6e7f8a9 — the feature branch's HEAD after the last task]
+[Append to the ledger: Full suite: green at 6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f — the full git rev-parse HEAD of the feature branch after the last task]
 
 [Read my session line (mode worktree); scripts/sdd-state finish docs/hyperpowers/plans/feature-plan.md → status=finished backend=plain receipt=…/hyperpowers/receipts/feature-plan-a1b2c3d4-20261023T184500Z; test ! -d the workspace — the receipt keeps the ledger, and the feature branch keeps the code]
 

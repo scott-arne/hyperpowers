@@ -59,15 +59,15 @@ assert_not_contains() {
   fi
 }
 
-# A negative guard on SDD text must cover SKILL.md and every step file: the
-# forbidden text can live in any of them, so a SKILL.md-only check passes
-# vacuously once text moves out.
-assert_not_contains_sdd() {
+# A negative guard over a list of files: assert_not_contains_files NEEDLE
+# DESCRIPTION FILE... passes only when no file holds the needle.
+assert_not_contains_files() {
   local needle="$1"
   local description="$2"
+  shift 2
   local f haystack hit=0
 
-  for f in "$SDD" "$SDD_SETUP" "$SDD_TASK_LOOP" "$SDD_REVIEW" "$SDD_FIX_LOOP" "$SDD_FINAL"; do
+  for f in "$@"; do
     haystack="$(tr '\n\t' '  ' <"$f" | sed 's/  */ /g')"
     if grep -Fq -- "$needle" < <(printf '%s\n' "$haystack"); then
       hit=1
@@ -76,43 +76,33 @@ assert_not_contains_sdd() {
     fi
   done
   if [ "$hit" -eq 0 ]; then pass "$description"; else fail "$description"; fi
+}
+
+# A negative guard on SDD text must cover SKILL.md and every step file: the
+# forbidden text can live in any of them, so a SKILL.md-only check passes
+# vacuously once text moves out.
+assert_not_contains_sdd() {
+  assert_not_contains_files "$1" "$2" "$SDD" "$SDD_SETUP" "$SDD_TASK_LOOP" \
+    "$SDD_REVIEW" "$SDD_FIX_LOOP" "$SDD_FINAL"
 }
 
 # The same guard over every Markdown file in the SDD directory, for text that
 # must not survive anywhere in the skill (the example and the checkpoint
 # step included).
 assert_not_contains_sdd_dir() {
-  local needle="$1"
-  local description="$2"
-  local f haystack hit=0
-
-  for f in "$REPO_ROOT"/skills/subagent-driven-development/*.md; do
-    haystack="$(tr '\n\t' '  ' <"$f" | sed 's/  */ /g')"
-    if grep -Fq -- "$needle" < <(printf '%s\n' "$haystack"); then
-      hit=1
-      echo "    did not expect to find: $needle"
-      echo "    in: $f"
-    fi
-  done
-  if [ "$hit" -eq 0 ]; then pass "$description"; else fail "$description"; fi
+  assert_not_contains_files "$1" "$2" \
+    "$REPO_ROOT"/skills/subagent-driven-development/*.md
 }
 
 # The same guard over every Markdown file under skills/, for a rule that must
 # not survive in any skill.
 assert_not_contains_skills() {
-  local needle="$1"
-  local description="$2"
-  local f haystack hit=0
-
+  local files=()
+  local f
   while IFS= read -r f; do
-    haystack="$(tr '\n\t' '  ' <"$f" | sed 's/  */ /g')"
-    if grep -Fq -- "$needle" < <(printf '%s\n' "$haystack"); then
-      hit=1
-      echo "    did not expect to find: $needle"
-      echo "    in: $f"
-    fi
+    files+=("$f")
   done < <(find "$REPO_ROOT/skills" -name '*.md' -type f)
-  if [ "$hit" -eq 0 ]; then pass "$description"; else fail "$description"; fi
+  assert_not_contains_files "$1" "$2" "${files[@]}"
 }
 
 # Positions are compared in the same whitespace-normalized text the other
@@ -645,6 +635,8 @@ for template in "$IMPL" "$REVW" "$REREVW" "$FIXP"; do
     "$template_name forbids echo separator lines"
   assert_contains "$template" 'block on one `wait-exit <file> --max-ms 540000` call, or `tracked-job wait <jobdir> --max-ms 540000` for a tracked job' \
     "$template_name waits with one blocking wait-exit or tracked-job wait call"
+  assert_contains "$template" 'repeated only on `running`, with a 600000 ms tool timeout, not the 120000 ms default.' \
+    "$template_name gives the wait a 600000 ms tool timeout"
   assert_contains "$template" 'Never `sleep N; cat`.' \
     "$template_name forbids sleep-then-cat polling"
   assert_contains "$template" 'Scratch files go in the plan workspace, the directory that holds [REPORT_FILE], never in the repository.' \
@@ -677,7 +669,7 @@ assert_contains "$SDD" 'writing a question you do not need answered to get past 
 assert_contains "$SDD_TASK_LOOP" 'scripts/tracked-job new PLAN_FILE <name> --budget-ms <budget>' "long commands are allocated with tracked-job new"
 assert_contains "$SDD_TASK_LOOP" 'the helper writes the `jobdir=` line in the ledger itself' "the allocation line is the helper's, not the controller's"
 assert_contains "$SDD_TASK_LOOP" 'scripts/tracked-job run <jobdir> -- <command>' "long commands are launched with tracked-job run"
-assert_contains "$SDD_TASK_LOOP" 'one blocking `scripts/tracked-job wait <jobdir> --max-ms 540000` call, repeated only while it prints `running`' "long commands are watched with one blocking tracked-job wait call"
+assert_contains "$SDD_TASK_LOOP" 'one blocking `scripts/tracked-job wait <jobdir> --max-ms 540000` call whose own tool timeout is 600000 ms (the default Bash timeout of 120000 ms cuts the wait short), repeated only while it prints `running`' "long commands are watched with one blocking tracked-job wait call under a 600000 ms tool timeout"
 assert_contains "$SDD_TASK_LOOP" '`exited code=0` is success; any other `exited` code is a failed command' "only code 0 is success"
 assert_contains "$SDD_TASK_LOOP" 'on `lost`, run `tracked-job stop <jobdir>` first' "a lost job is swept before it is handled as failed"
 assert_contains "$SDD_TASK_LOOP" '`lost-unswept pgid=<n>`' "the unswept outcome is reported to the human partner"
@@ -865,7 +857,7 @@ assert_contains "$SDD_FIX_LOOP" "Each rule-4 finding is its own reach, so severa
 assert_contains "$SDD_FIX_LOOP" "A trivial finding beyond those bounds enters the loop as a fix only if it would enter the loop anyway (spec ❌, a Critical or Important finding, a ⚠️ gap you confirmed, a blocking Codex finding)" "a blocking trivial finding beyond the bounds enters the loop"
 # Task 15 fix round 1: a Minor, an approving review's note or an
 # out-of-scope observation beyond rule 4's bounds is deferred, never a round.
-assert_contains "$SDD_FIX_LOOP" "a reviewer-labelled Minor, a note of an approving review or gate, or an out-of-scope observation beyond them joins the Minors bucket instead (\`Task <N>: minor (deferred): <one-liner>\`), so it never opens or extends a fix round" "a Minor beyond rule 4's bounds joins the Minors bucket"
+assert_contains "$SDD_FIX_LOOP" "a reviewer-labelled Minor, a note of an approving review or gate, or an out-of-scope observation beyond those bounds joins the Minors bucket instead (\`Task <N>: minor (deferred): <one-liner>\`), so it never opens or extends a fix round" "a Minor beyond rule 4's bounds joins the Minors bucket"
 assert_contains "$SDD_FIX_LOOP" "revert it, and route the finding as one beyond the bounds" "a failed rule-4 fix routes as one beyond the bounds"
 assert_not_contains "$SDD_FIX_LOOP" "A trivial finding beyond those bounds enters the loop as a fix." "an over-bounds Minor no longer enters the loop unqualified"
 assert_not_contains "$SDD_FIX_LOOP" "and the finding enters the loop as a fix)" "a failed rule-4 fix of a Minor no longer enters the loop"
@@ -885,7 +877,7 @@ assert_contains "$SDD_FIX_LOOP" "Rule 3 (a related critical): the finding enters
 assert_contains "$SDD_FIX_LOOP" "A finding a reviewer labels Minor (a Codex medium or low note among them) that rules 1 to 4 do not decide joins the Minors bucket (rule 6): record it in the progress ledger as you go (\`Task <N>: minor (deferred): <one-liner>\`)" "a Minor rules 1 to 4 leave joins the bucket as a deferred minor"
 assert_contains "$SDD_FIX_LOOP" "so rule 5 never pulls a Minor into the loop" "rule 5 never pulls a Minor into the loop"
 assert_contains "$SDD_FIX_LOOP" "Every other finding continues down the rules from rule 5, in rule order:" "the other findings continue from rule 5 in rule order"
-assert_contains "$SDD_FIX_LOOP" "An approving review or gate stays approving: a rule-4 fix of one of its notes is made and committed before the next step, and its other notes are deferred Minors" "an approving review stays approving; its rule-4 notes are fixed first"
+assert_contains "$SDD_FIX_LOOP" "An approving review or gate stays approving: a rule-4 fix of one of its notes is made and committed before the next step, and before you append that review's \`approved\` line or that gate round's \`approved\` line, so the approved head, and the completion range \`done\` records from it, include the fix; its other notes are deferred Minors" "an approving review stays approving; its rule-4 notes are fixed before the approved line"
 assert_before "$SDD_FIX_LOOP" "Rule 4 (a trivial fix):" "that rules 1 to 4 do not decide joins the Minors bucket" "rule 4 is applied before a Minor joins the bucket"
 assert_before "$SDD_FIX_LOOP" "that rules 1 to 4 do not decide joins the Minors bucket" "Rule 6 (the Minor rules" "the Minor bucket rule comes before the rule-5 route"
 assert_not_contains "$SDD_FIX_LOOP" "keep their route" "reviewer Minors no longer bypass the rules"
@@ -950,6 +942,12 @@ assert_not_contains "$SDD_CHECKPOINT" "so the context paragraph says what was le
 assert_contains "$SDD_CHECKPOINT" "Run \`next\` and start the first in the same turn" "the plan continues without another prompt"
 assert_before "$SDD_CHECKPOINT" "Add the stage's tasks" "Complete the task" "the tasks are added before completion releases them"
 assert_contains "$SDD" "| \`status\` lists a started task headed \`### Task N: Checkpoint:\` in the plan; this row wins over the task rows below | [checkpoint.md](checkpoint.md) |" "the step table sends a started checkpoint to checkpoint.md"
+assert_contains "$SDD" '| no ledger in the workspace, or no `setup complete` line of this session in it | [setup.md](setup.md) |' "the step table sends a missing ledger or setup line to setup.md"
+assert_contains "$SDD" '| `status` lists no started task, and a task is not done (`next=` names it) | [task-loop.md](task-loop.md) |' "the step table sends no started task to task-loop.md"
+assert_contains "$SDD" "| the started task's newest line is its \`start\` or \`report\` line (\`newest=start\` or \`newest=report\`) | [task-loop.md](task-loop.md) |" "the step table sends newest=start or newest=report to task-loop.md"
+assert_contains "$SDD" '| its newest line is a `review` or Codex gate line approving it | [review-and-complete.md](review-and-complete.md) |' "the step table sends an approving review or gate line to review-and-complete.md"
+assert_contains "$SDD" '| its newest line is a `fix round` line, or a `review` or Codex gate line with blocking findings | [fix-loop.md](fix-loop.md) |' "the step table sends a fix round or blocking line to fix-loop.md"
+assert_contains "$SDD" '| every task is done (`final=ready`) | [final-and-finish.md](final-and-finish.md) |' "the step table sends final=ready to final-and-finish.md"
 assert_contains "$SDD_TASK_LOOP" "**A checkpoint task is not dispatched.**" "the task loop does not dispatch a checkpoint"
 assert_contains "$EXECP" "**Checkpoint tasks.**" "executing-plans runs checkpoints inline"
 assert_contains "$EXECP" "Write the stage's tasks into the plan file itself" "inline runs edit the plan in place"
@@ -1002,7 +1000,7 @@ assert_contains "$REVW" "When the project names no quick check, the per-task che
 assert_contains "$SDD_TASK_LOOP" "The per-task check is the project's quick check, not its full suite." "the task loop separates the per-task check from the full suite"
 assert_contains "$SDD_FINAL" "**Run the full suite once, here.**" "the full suite runs once, in Final Review"
 assert_contains "$SDD_FINAL" "\`scripts/tracked-job new PLAN_FILE full-suite --budget-ms <budget>\`" "the full suite is launched through tracked-job"
-assert_contains "$SDD_FINAL" "append \`Full suite: green at <HEAD sha>\` to the ledger and copy that line into the hand-off message" "a green suite is recorded and handed off"
+assert_contains "$SDD_FINAL" "append \`Full suite: green at <sha>\` to the ledger, \`<sha>\` being the full 40-character \`git rev-parse HEAD\`, and copy that line into the hand-off message" "a green suite is recorded and handed off"
 assert_before "$SDD_FINAL" "**Run the full suite once, here.**" "## Finish" "the suite runs before Finish removes the workspace"
 assert_contains "$FIN" "unless SDD already ran it (the last paragraph of this item):" "finishing points at the SDD hand-off before running the suite"
 assert_contains "$FIN" "Invoked from SDD with a hand-off line \`Full suite: green at <sha>\` whose \`<sha>\` is the current \`HEAD\`" "finishing does not run the suite twice"
@@ -1012,13 +1010,16 @@ SITE_INTERNALS="$REPO_ROOT/docs/site/advanced/sdd-internals.md"
 SITE_SDD="$REPO_ROOT/docs/site/skills/subagent-driven-development.md"
 assert_contains "$SDD_TASK_LOOP" "is the MAX of the batched tasks' effective tiers" "a batch takes the MAX of its tasks' effective tiers"
 assert_not_contains "$SDD_TASK_LOOP" "declared tiers" "a batch's tier no longer ignores the tier triggers"
+assert_contains "$SDD_RATIONALIZATIONS" "A batch's tier is the MAX of its members' effective tiers." "the rationalization table batches by effective tiers"
+assert_not_contains "$SDD_RATIONALIZATIONS" "declared tiers" "the rationalization table no longer batches by declared tiers"
+assert_contains "$SDD_TASK_LOOP" "A task whose \`start\` answers \`blocked\` depends on another task and leaves the batch." "a blocked start leaves the batch"
 assert_contains "$SDD_TASK_LOOP" "A project that names no quick check runs its own test command per task instead. Either way the full suite runs once" "the task loop covers a project with no quick check"
 assert_contains "$SDD_TASK_LOOP" "the implementer runs the suites the quick map names for its changed files instead" "a fallen-back quick check runs the mapped suites"
 assert_not_contains "$SDD_TASK_LOOP" "run that set as a tracked job before the review" "the controller no longer runs the full set per task"
 assert_contains "$SDD_FINAL" 'A resumed Final Review first looks in the ledger for `Full suite: green at <sha>` with `<sha>` equal to `git rev-parse HEAD`, and runs no suite when it finds one.' "a resumed Final Review does not rerun a green suite"
 assert_contains "$SDD_FINAL" "needing an unsandboxed shell" "the final suite names suites that need an unsandboxed shell"
 assert_contains "$SDD_FINAL" "is rerun unsandboxed before its failure counts" "a sandbox-sensitive failure is rerun unsandboxed first"
-assert_contains "$SDD_FINAL" 'one blocking `scripts/tracked-job wait <jobdir> --max-ms 540000` call in the foreground, repeated only while it prints `running`' "the final suite is watched with one blocking call"
+assert_contains "$SDD_FINAL" 'one blocking `scripts/tracked-job wait <jobdir> --max-ms 540000` call in the foreground, with the tool call'"'"'s own timeout at 600000 ms (the default Bash timeout of 120000 ms cuts the wait short), repeated only while it prints `running`' "the final suite is watched with one blocking call under a 600000 ms tool timeout"
 assert_contains "$SDD_FINAL" "the project's own test command when it names none), and the full suite runs here, once." "the final suite covers a project with no quick check"
 assert_not_contains "$SDD_FINAL" "this is the suite's one run" "the final suite no longer assumes a quick check"
 assert_contains "$FIN" 'Then block on one `bash <this skill'"'"'s directory>/scripts/wait-exit <dir>/suite.exit --max-ms 540000` call with a 600000 ms tool timeout, repeated only while it prints `running`' "finishing waits with one blocking call"
@@ -1047,6 +1048,26 @@ SITE_GATES="$REPO_ROOT/docs/site/advanced/codex-gates.md"
 SITE_RCR="$REPO_ROOT/docs/site/skills/requesting-code-review.md"
 assert_contains "$SITE_GATES" "under SDD the default rules still decide each one, so a trivial one is fixed at once outside the loop" "the gates page: SDD's rule 4 reaches Codex Minors"
 assert_contains "$SITE_RCR" "under SDD the default rules still decide each one, so a trivial one is fixed at once outside the loop" "the requesting-code-review page: SDD's rule 4 reaches Codex Minors"
+
+# The one-host cut removed these commands and concepts; no site page may still
+# describe them.
+site_pages=()
+while IFS= read -r f; do
+  site_pages+=("$f")
+done < <(find "$REPO_ROOT/docs/site" -name '*.md' -type f)
+for needle in 'merge-back' 'sdd-state claim' 'sdd-state lease' 'sdd-state board' 'sdd-state sync' 'waiting board'; do
+  assert_not_contains_files "$needle" "no site page names $needle" "${site_pages[@]}"
+done
+
+# Final review fix wave: settlement, checkpoint and the late-fix review.
+assert_contains "$SETTLE" "The one exception is Late Items' bound: what the one late fix leaves open, and any new finding its review raises, is listed undecided in the menu question" "the menu rule names the late-fix exception"
+assert_contains "$SETTLE" "Record the head before the late fix in your next message to your human partner, or in the hand-back" "the late fix's base head has a named place"
+assert_contains "$SETTLE" "\`[DESCRIPTION]\` is a one-line summary of the late fix" "the late-fix review maps the description placeholder"
+assert_contains "$SETTLE" "Outside SDD their reviewer is the one Late Items names" "fixed Minors outside SDD have a named reviewer"
+assert_contains "$SETTLE" "so run \`git status --porcelain\` there first; when it prints anything, show it to your human partner and ask whether to go on" "a discard shows uncommitted changes before the switch"
+assert_before "$SETTLE" "git status --porcelain\` there first" "switch it to the base branch with \`git switch <base-branch>\` before appending" "the discard checks the working tree before switching"
+assert_contains "$SDD_CHECKPOINT" "\`status=conflicts\` is followed by one \`conflict tasks=A,B\` line per pair of tasks" "checkpoint names status=conflicts"
+assert_contains "$SDD_CHECKPOINT" "\`status=invalid\` means the committed plan's task graph does not parse" "checkpoint gives status=invalid its own remedy"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

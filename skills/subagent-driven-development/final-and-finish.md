@@ -70,12 +70,14 @@ under "Waiting on subagents and long commands":
 `scripts/tracked-job run <jobdir> -- <suite command>` through the tracked
 background option, then one blocking
 `scripts/tracked-job wait <jobdir> --max-ms 540000` call in the foreground,
-repeated only while it prints `running`. A tracked job is not held to a
-foreground call's time limit, so a suite that runs for an hour still ends
-with a result. Tasks ran the per-task check only (the quick check, or the
-project's own test command when it names none), and the full suite runs here,
-once. `exited code=0` is a green suite: append
-`Full suite: green at <HEAD sha>` to the ledger and copy that line into the
+with the tool call's own timeout at 600000 ms (the default Bash timeout of
+120000 ms cuts the wait short), repeated only while it prints `running`. A
+tracked job is not held to a foreground call's time limit, so a suite that
+runs for an hour still ends with a result. Tasks ran the per-task check only
+(the quick check, or the project's own test command when it names none), and
+the full suite runs here, once. `exited code=0` is a green suite: append
+`Full suite: green at <sha>` to the ledger, `<sha>` being the full
+40-character `git rev-parse HEAD`, and copy that line into the
 hand-off message in Finish step 1, so
 hyperpowers:finishing-a-development-branch does not run the suite again. A
 suite the project's testing docs mark as needing an unsandboxed shell

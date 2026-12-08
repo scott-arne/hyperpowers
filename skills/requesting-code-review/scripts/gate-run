@@ -11,9 +11,13 @@
 # in turn, in this script's foreground. Code gates (task, final, adhoc) need
 # --base: it must pass base-ref-ok before anything launches. Each lens's
 # `adversarial-review` runs as a child of this script, because the companion
-# has no working detach flag for it, and each job id is read from
-# `status --json` before the next lens launches, so the newest new review job
-# can only be that lens's. gate-wait then waits on every id, and
+# has no working detach flag for it. Each lens is bound to the running review
+# job whose record carries its launch's process id (the companion writes its
+# own pid into the job it runs), read from `status --json` before the next lens
+# launches, so another session's review in the same job store is never taken
+# for it. A launch that exits before its job is seen running leaves the lens
+# incomplete: a finished record carries no pid, and its completion output no
+# job id. gate-wait then waits on every bound id, and
 # `result <id> --json` fills each capture. Round 1 normalizes with
 # --require-coverage; a re-review round (2 and later) takes exactly one
 # --prompt and normalizes without it.
@@ -142,14 +146,14 @@ done
 
 # helper MODE ARGS...: the JSON reading this script needs, in one place.
 #   ids              stdin `status --json`: every job id it names
-#   newid SNAPSHOT   stdin `status --json`: the newest review job not listed in
-#                    SNAPSHOT, running jobs first
+#   newid SNAPSHOT PID  stdin `status --json`: the running review job whose
+#                    pid is PID and which SNAPSHOT does not list
 #   norm             stdin verdict-normalize JSON: "result<TAB>count<TAB>reason"
 #   findings FILE    the findings section of one capture, as markdown
 helper() {
   node -e '
     const fs = require("fs");
-    const [mode, arg] = process.argv.slice(1);
+    const [mode, arg, pid] = process.argv.slice(1);
     const stdin = () => { try { return JSON.parse(fs.readFileSync(0, "utf8")); } catch (e) { return null; } };
     const listed = s => s ? [...(s.running || []), ...(s.latestFinished ? [s.latestFinished] : []), ...(s.recent || [])] : [];
     if (mode === "ids") {
@@ -158,7 +162,8 @@ helper() {
       for (const j of listed(s)) if (j && j.id) console.log(j.id);
     } else if (mode === "newid") {
       const known = new Set(fs.readFileSync(arg, "utf8").split("\n").filter(Boolean));
-      const j = listed(stdin()).find(j => j && j.id && j.jobClass === "review" && !known.has(j.id));
+      const s = stdin();
+      const j = ((s && s.running) || []).find(j => j && j.id && j.jobClass === "review" && j.status === "running" && String(j.pid) === pid && !known.has(j.id));
       if (j) process.stdout.write(j.id);
     } else if (mode === "norm") {
       const v = stdin();
@@ -353,8 +358,8 @@ snapshot="$gate_dir/round-$round-status-snapshot"
 st_out="$gate_dir/round-$round-status.json"
 for ((i = 0; i < n; i++)); do
   if [ "$(date +%s)" -ge "$deadline" ]; then why[i]="budget spent before launch"; continue; fi
-  # The jobs the store already knows, so a job of another lens or an earlier
-  # round can never be taken for this launch.
+  # The jobs the store already knows: a second guard, beside the process id,
+  # against taking a job of another lens or an earlier round for this launch.
   if ! companion_bounded "$(left 30)" "$st_out" status --json || ! helper ids <"$st_out" >"$snapshot"; then
     why[i]="status --json unavailable before launch"; continue
   fi
@@ -367,17 +372,21 @@ for ((i = 0; i < n; i++)); do
   while :; do
     exited=0; alive "$pid" || exited=1
     if companion_bounded "$(left 30)" "$st_out" status --json; then
-      id="$(helper newid "$snapshot" <"$st_out")"
+      id="$(helper newid "$snapshot" "$pid" <"$st_out")"
     fi
     [ -z "$id" ] || break
     [ "$exited" -eq 0 ] && [ "$(date +%s)" -lt "$id_deadline" ] || break
     sleep 0.5
   done
   if [ -z "$id" ]; then
-    # Stop the launch before the next one: a job that registered late would
-    # otherwise be the newest new job when the next lens's id is read.
+    # Stop the launch before the next one: an unbound job would review on with
+    # nothing to read its result or cancel it.
     stop_child "$pid"
-    why[i]="job id never appeared in status --json"
+    if [ "$exited" -eq 1 ]; then
+      why[i]="launch exited before its job was seen running"
+    else
+      why[i]="job id never appeared in status --json"
+    fi
     continue
   fi
   job[i]="$id"

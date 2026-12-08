@@ -11,7 +11,7 @@ unrecoverable except by a full re-run. Instead:
 2. **Run the round with one `gate-run` call** (gate-lenses.md has its shape) with `--gate <task|final|adhoc>` and `--base <BASE_SHA>`: the whole Bash command, outside the
    shell sandbox, the install passed with `--codex-path` (never a `CODEX_PATH=…` prefix), started as a tracked job and waited on as gate-setup.md says; a re-review round passes its one prompt as `--prompt rereview=<file>`.
    It runs `base-ref-ok` on the base first and launches nothing when that fails; otherwise it launches each lens as its own child process, so no harness
-   timeout can reach the companion, reads its job id from `status --json` (the newest review job it had not seen before that launch) before launching the next,
+   timeout can reach the companion, reads its job id from `status --json` (the running review job carrying that launch's process id) before launching the next,
    waits on every id with `gate-wait`, call after call, until all are terminal or `--budget` is spent, cancels a job still running then,
    reads each `result <job-id> --json` into `GATE_DIR/lens-<name>-capture`, and normalizes it with `verdict-normalize`. A lens fails closed to `incomplete` when its launch
    never shows a job id, its job ends other than `completed`, or its `result` call fails or finds no job (the job store has lost entries under concurrent sessions).

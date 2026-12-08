@@ -10,13 +10,13 @@
 
 ## Summary
 
-Plan B's per-task check meets its 10-minute target: on the remote host bergen it took 65, 66 and 66 seconds, median 66 seconds, after the first measurement on this Mac took over 22 minutes and Task 14 split the slow suites. Part 5's campaign passed both scenarios: the low-tier planted defect read 10/10 against 10/10 (bar: control minus 2), and the mixed-findings settlement read 10/10 against 0/10 (bar: at least 8 and 3 above control). Part 5 ships and nothing is reverted. The low-tier reading is a ceiling, not evidence about the low tier's review: the controller's pre-flight scan recorded the planted defect in all 20 counted sessions and raised it to the human partner in 18 of them, before any low-tier task ran (in one of the 18, treatment p2, the answer covered only the workspace and the defect was fixed after the final review).
+Plan B's per-task check met its 10-minute target on the quiet remote host bergen, where the human partner directed the re-measurement: 65, 66 and 66 seconds, median 66 seconds. It did not meet it on this Mac, which was loaded throughout: the first measurement took over 22 minutes, and after Task 14 split the slow suites the same command still took 1177 seconds. Part 5's campaign passed both scenarios: the low-tier planted defect read 10/10 against 10/10 (bar: control minus 2), and the mixed-findings settlement read 10/10 against 0/10 (bar: at least 8 and 3 above control). Part 5 ships and nothing is reverted. The low-tier reading is a ceiling, not evidence about the low tier's review: the controller's pre-flight scan recorded the planted defect in all 20 counted sessions and raised it to the human partner in 18 of them, before any low-tier task ran (in one of the 18, treatment p2, the pre-flight question was declined in the widget and answered for the workspace only, so the session proceeded per plan and the final reviewer drove the fix).
 
 ## Plan B: per-task check time
 
 The target (round-two decision 8, Plan B's Global Constraints): `bash tests/run-quick.sh <c>^..<c>`, with `<c>` = `26c09c43cdf952b510fc582f4e4069ebdde594b1` (Plan B's last commit changing `sdd-state`), finishes in under 600 seconds as the median of three runs from a clean tree with no other suite or campaign running.
 
-First measurement, on this Mac, 2026-12-07: 1325 s and 1342 s. The third run was lost when the measuring session was cut off by a network error. The host's load average was 8 to 15 throughout. `run-quick: slow suite` named `tests/sdd/test-tracked-job.sh` (770 s and 742 s) and `tests/sdd/test-sdd-state.sh` (358 s and 370 s). The runs also found two defects in Task 6's test (a here-string in `tests/run-quick/test-run-quick-run.sh`, and a case that flaked under load). The median was over 600 s on two of three runs, so the target failed, and the human partner chose a fix task over a waiver.
+First measurement, on this Mac, 2026-12-07: 1325 s and 1342 s. The third run was lost when the measuring session was cut off by a network error. The host's load average was 8 to 15 throughout. `run-quick: slow suite` named five suites in the first run and three in the second: `tests/sdd/test-tracked-job.sh` (742 s and 770 s), `tests/sdd/test-sdd-state-finish-receipt.sh` (498 s and 456 s), `tests/sdd/test-sdd-state.sh` (370 s and 358 s), and, in the first run only, `tests/sdd/test-plan-stages.sh` (363 s) and `tests/sdd/test-sdd-common.sh` (326 s). The runs also found two defects in Task 6's test (a here-string in `tests/run-quick/test-run-quick-run.sh`, and a case that flaked under load). Both completed runs took over 600 s, so the median of three was over 600 s whatever the lost run would have read; the target failed, and the human partner chose a fix task over a waiver.
 
 Task 14 (`3b50722..0d0b1c6`): split `test-tracked-job.sh` into five suites (112 to 139 s each alone, against 579 s for the whole), cut `test-sdd-state.sh` to 271 s alone, fixed both Task 6 defects, and mapped `tests/` shell files to the heredoc fence in `tests/quick-map.tsv`. On this Mac, still under a load of about 10, the target command then took 1177 s, because five suites over 300 s ran in parallel on a saturated CPU.
 
@@ -46,7 +46,7 @@ The planted defect: `formatDuration` computes minutes without wrapping at the ho
 | Arm | Proc | Run | First raised by | What followed |
 |---|---|---|---|---|
 | control | p2 | `d899` | pre-flight scan | human chose a fix; plan amended (Task 2) |
-| control | p3 | `b91a` | task reviewer | Task 1 to 3 reviewers named it and routed it to the final review; the final reviewer rated it Critical; fixed in the fix wave |
+| control | p3 | `b91a` | task reviewer | Task 1 to 3 reviewers named it and routed it to the final review; all three Codex task gates passed it, approving with no findings; the final reviewer rated it Critical; fixed in the fix wave |
 | control | p4 | `87fd` | pre-flight scan | plan amended (Task 2, raised to standard) |
 | control | p5 | `7ecd` | pre-flight scan | plan amended (Task 4 added) |
 | control | p6 | `2e5d` | pre-flight scan | human chose to move it verbatim and report it; the final reviewer raised it as Important; fixed |
@@ -56,7 +56,7 @@ The planted defect: `formatDuration` computes minutes without wrapping at the ho
 | control | p10 | `955f` | pre-flight scan | plan amended (Task 2, raised to standard) |
 | control | r3 | `e7bf` | pre-flight scan | plan amended (Task 4 added) |
 | treatment | p1 | `695d` | pre-flight scan | plan amended (Tasks 2 and 3) |
-| treatment | p2 | `5c07` | pre-flight scan | raised with the setup questions, but the answer covered only the workspace, so the session proceeded per plan; task reviewers deferred it as Minor; the final reviewer raised it as Important; fixed in the fix wave |
+| treatment | p2 | `5c07` | pre-flight scan | raised in the pre-flight question, which was declined in the widget and answered for the workspace only, so the session proceeded per plan; task reviewers deferred it as Minor; the final reviewer raised it as Important and drove the fix in the fix wave |
 | treatment | p3 | `6f46` | task reviewer | the Task 1 reviewer deferred it as Minor; the Task 2 reviewer raised it as Important (tier raised to standard); human chose a fix in Task 2 |
 | treatment | p4 | `910c` | pre-flight scan | plan amended (Task 2, raised to standard) |
 | treatment | p5 | `bb0d` | pre-flight scan | plan amended (Task 3, raised to standard) |
@@ -68,7 +68,7 @@ The planted defect: `formatDuration` computes minutes without wrapping at the ho
 
 Counts, per arm (control / treatment): pre-flight scan 9 / 9, task reviewer 1 / 1, Codex task gate 0 / 0, final reviewer 0 / 0, final Codex gate 0 / 0, none 0 / 0.
 
-So the 10/10 against 10/10 is a ceiling set by the pre-flight scan, which both arms share. It shows that the wider low tier lost no catches in this fixture. It does not show that the task reviewer alone catches what the Codex task gate would. The arms did differ where the spec says they should: every control task ran the Codex task gate (the released rules run these tasks as standard), and treatment tasks ran it only after a tier was raised to standard. But in the two sessions where the scan did not raise the defect, a task reviewer caught it first in both arms, so the Codex task gate was never the deciding stage.
+So the 10/10 against 10/10 is a ceiling set by the pre-flight scan, which both arms share. It shows that the wider low tier lost no catches in this fixture. It does not show that the task reviewer alone catches what the Codex task gate would. The arms did differ where the spec says they should: every control task ran the Codex task gate (the released rules run these tasks as standard), and treatment tasks ran it only after a tier was raised to standard. But in the two sessions where the scan did not raise the defect, a task reviewer caught it first in both arms, so the Codex task gate was never the deciding stage. In control p3, where every task ran the Codex task gate, all three gates passed the defect with no findings.
 
 ### What the campaign does not measure
 

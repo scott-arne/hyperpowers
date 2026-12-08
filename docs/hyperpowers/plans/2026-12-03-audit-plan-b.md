@@ -694,7 +694,10 @@ git commit -m "docs: Plan B changelog, backlog and decision records"
 
 - [ ] **Step 0: Remove the campaign arms** (unless a held release keeps them): `git -C <arm> status --short` prints nothing for each, then, with the sandbox off, `git worktree remove /Users/johnss51/.cache/hyperpowers/audit-eval/arms/control` and the same for `treatment`.
 
-- [ ] **Step 1: Show plans still open in the old layout.** Before the plugin moves, with the installed 6.22.0 scripts: `bash .worktrees/plugin-install/skills/subagent-driven-development/scripts/sdd-state board --repo /Users/johnss51/Development/agents/hyperpowers` and the same for `evals`. Any open plan goes to the human partner, who finishes or abandons it before Step 7 (spec Part 4).
+- [ ] **Step 1: Show plans still open in the old layout.** Before the plugin moves, list every old-layout workspace on this host, in any repository, not only this one and `evals` (the cache root is `${XDG_CACHE_HOME:-$HOME/.cache}/hyperpowers`):
+  - Every `state/*/plans/*/progress.md` (the state-branch layout). Its repository is `git -C <cache root>/state/<key> rev-parse --git-common-dir`; its plan is the ledger's first line (`# SDD ledger — plan: <path>`), or the workspace directory's name when that line is absent.
+  - Every plain `sdd/<key>/plans/*/progress.md` that carries a line only 6.22.0 writes: `Task N: branch ...`, `Task N: merged ...`, or a `session ...` line with `integrating <branch>`. Its repository is that session line's `at <toplevel>`; its plan is the ledger's first line.
+  For each repository found, also run the installed 6.22.0 `bash .worktrees/plugin-install/skills/subagent-driven-development/scripts/sdd-state board --repo <repository>`. Show the human partner the list (repository, plan, ledger path, and the board's lines), or say that it is empty, before Step 7 moves the plugin. Each open plan is finished or abandoned first (spec Part 4).
 
 - [ ] **Step 2: Decide whether the release runs.** It runs when the branch was merged locally into `main`, Task 12's per-task check time passed or the human partner waived it, and Step 1 found no open plan (a Part 5 reverted by Task 12 does not hold the release).
 

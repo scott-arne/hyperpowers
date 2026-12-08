@@ -35,7 +35,7 @@ export XDG_CACHE_HOME="$TEST_ROOT/cache"
 repo="$TEST_ROOT/repo"; git init -q -b main "$repo"; git -C "$repo" config user.name t; git -C "$repo" config user.email t@example.com
 mkdir -p "$repo/docs"; printf '# Plan\n\n### Task 1: one\n' > "$repo/docs/plan.md"; git -C "$repo" add docs/plan.md; git -C "$repo" commit -q -m plan
 key=$(bash -c '. "$1"; hp_key "$2"' _ "$LIB" "$repo")
-ws="$XDG_CACHE_HOME/hyperpowers/state/$key/plans/plan-00000000"
+ws="$XDG_CACHE_HOME/hyperpowers/sdd/$key/plans/plan-00000000"
 printf '%s\n' '{"type":"assistant","timestamp":"2026-11-10T10:00:01.000Z","isSidechain":false,"message":{"role":"assistant","content":[{"type":"tool_use","id":"tu1","name":"Agent","input":{"description":"Implement Task 1","prompt":"brief","run_in_background":false}}]}}' '{"type":"user","timestamp":"2026-11-10T10:00:02.000Z","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu1","content":[{"type":"text","text":"done"}]}]},"toolUseResult":{"status":"completed","agentId":"a1"}}' > "$TEST_ROOT/t.jsonl"
 # payload <tool> <tool_input JSON> [<extra fields, each with a leading comma>]
 payload() { printf '{"session_id":"s-wrap","transcript_path":"%s","cwd":"%s","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s,"tool_use_id":"toolu_w"%s}' "$TEST_ROOT/t.jsonl" "$repo" "$1" "$2" "${3:-}"; }

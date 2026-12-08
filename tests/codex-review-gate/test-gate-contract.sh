@@ -20,6 +20,9 @@ SDD_RATIONALIZATIONS="$REPO_ROOT/skills/subagent-driven-development/common-ratio
 REQUESTING_REVIEW="$REPO_ROOT/skills/requesting-code-review/SKILL.md"
 APPROACH_GATE="$REPO_ROOT/skills/brainstorming/codex-approach-gate.md"
 CODE_REVIEWER="$REPO_ROOT/skills/requesting-code-review/code-reviewer.md"
+GATE_FINDINGS="$REPO_ROOT/skills/requesting-code-review/gate-findings.md"
+SDD_TASK_REVIEWER="$REPO_ROOT/skills/subagent-driven-development/task-reviewer-prompt.md"
+SDD_RE_REVIEW="$REPO_ROOT/skills/subagent-driven-development/re-review-prompt.md"
 TDD_SKILL="$REPO_ROOT/skills/test-driven-development/SKILL.md"
 
 FAILURES=0
@@ -122,8 +125,8 @@ assert_contains "$GATE" "### Round ledger (re-review memory)" \
   "gate defines a round ledger for re-review memory"
 assert_contains "$GATE" "every capture required for the latest round" \
   "approval set covers fan-out and re-review alike"
-assert_contains "$GATE" "Document gates get 4 rounds" \
-  "gate sets the document-gate backstop to 4 rounds"
+assert_contains "$GATE" "Document gates get 2 rounds" \
+  "gate sets the document-gate backstop to 2 rounds"
 assert_contains "$GATE" "Code gates get 3 rounds" \
   "gate sets the code-gate backstop to 3 rounds"
 assert_not_contains "$GATE" "## 5. Fix-and-re-review loop (cap = 2 rounds)" \
@@ -147,24 +150,33 @@ assert_contains "$GATE" "foreground-only" \
   "completion check is grounded in the companion's foreground-only review path"
 assert_not_contains "$GATE" "would require changing codex-plugin-cc" \
   "gate no longer claims backgrounding needs a companion change"
-assert_contains "$GATE" "Launch in the background" \
-  "code recipes launch the review detached"
+# gate-run performs the launch, wait and collect steps of a round, so the
+# needles pin its call and the tracked wait around it rather than the steps
+# an agent used to run one by one.
+assert_contains "$GATE" "otherwise it launches each lens as its own child process, so no harness timeout can reach the companion" \
+  "code recipes launch each review as a child of gate-run, out of the harness timeout's reach"
 assert_contains "$GATE" "Watch in the foreground — never idle" \
   "watch loop keeps a blocking foreground call while the review runs"
-assert_contains "$GATE" "2 consecutive \`gate-wait\` calls" \
+assert_contains "$GATE" "\`gate-run\`'s \`--budget\` caps the watch" \
   "watch loop has a bounded cap"
 assert_not_contains "$GATE" "adversarial-review --base <BASE_SHA> --wait" \
   "per-task and code-review recipes drop the ignored --wait flag"
 assert_not_contains "$GATE" "adversarial-review --base <MERGE_BASE_SHA> --wait" \
   "final whole-branch recipe drops the ignored --wait flag"
-assert_contains "$GATE" "skills/requesting-code-review/scripts/gate-wait\" --codex-path <CODEX_PATH> <job-id>..." \
-  "recipe watch step blocks on gate-wait"
+assert_contains "$GATE" "skills/requesting-code-review/scripts/gate-run\" --gate <spec|plan|task|final|adhoc> --gate-dir <GATE_DIR> --round <R>" \
+  "one gate-run call runs the round"
+assert_contains "$GATE" "\`tracked-job run <jobdir> -- <the gate-run command>\`" \
+  "gate-run starts as a tracked job"
+assert_contains "$GATE" "Without an SDD ledger, which \`tracked-job new\` needs" \
+  "a gate with no SDD ledger waits on gate-run's exit file"
+assert_contains "$GATE" "Never run \`gate-run\` as a plain blocking call" \
+  "gate-run never runs as a plain blocking call"
 assert_not_contains "$GATE" "with \`CODEX_PATH\` exported" \
   "the watch call takes the install as a flag, not an assignment prefix"
-assert_contains "$GATE" "watch them all with one \`gate-wait\` call over every recorded id" \
-  "lens fan-out watches every lens with one gate-wait call"
-assert_contains "$GATE" "keeps a blocking \`gate-wait\` call in the" \
-  "red flag names gate-wait as the watch call"
+assert_contains "$GATE" "\`gate-run\` watches them all with \`gate-wait\` over every recorded id" \
+  "lens fan-out: gate-run watches every recorded lens id"
+assert_contains "$GATE" "keeps a blocking wait on \`gate-run\` in the" \
+  "red flag names the wait on gate-run as the watch call"
 assert_not_contains "$GATE" "immediately issue the next \`status <job-id> --wait --json\`" \
   "agents no longer loop status --wait themselves"
 
@@ -179,11 +191,11 @@ assert_contains "$APPROACH_GATE" "No \`cd\` into the scratch directory" \
   "the approach gate keeps its invocation a single command"
 assert_contains "$REPO_ROOT/skills/requesting-code-review/gate-findings.md" "scripts/gate-wait\" --codex-path <CODEX_PATH> <job-id>\` (outside the shell sandbox" \
   "gate-findings names gate-wait with its full path for document routes"
-assert_contains "$REPO_ROOT/skills/requesting-code-review/recipe-code.md" "if it is still unreadable, that review is incomplete per §4b" \
-  "recipe defines the unreadable-job recovery"
+assert_contains "$REPO_ROOT/skills/requesting-code-review/recipe-code.md" "or its \`result\` call fails or finds no job" \
+  "a lens whose result call fails or finds no job is incomplete"
 assert_contains "$GATE" "600000 ms (10 minutes)" \
   "document reviews pin a concrete explicit timeout"
-assert_contains "$GATE" "Write the captured result" \
+assert_contains "$GATE" "writes each captured result" \
   "verdict read via capture + verdict-normalize"
 assert_contains "$GATE" "CODEX_VERSION" \
   "probe contract captures the companion version"
@@ -244,12 +256,71 @@ assert_contains "$SDD_RATIONALIZATIONS" "Treat an unfinished or \"still verifyin
   "SDD common-rationalizations echo the incomplete-is-not-approval rule"
 
 # --- Task 5: caller skills reference the new contract ---
-assert_contains "$BRAINSTORMING" "document-gate backstop of 4 rounds" \
+assert_contains "$BRAINSTORMING" "document-gate backstop of 2 rounds" \
   "brainstorming names the document-gate backstop"
-assert_contains "$WRITING_PLANS" "document-gate backstop of 4 rounds" \
+assert_contains "$WRITING_PLANS" "document-gate backstop of 2 rounds" \
   "writing-plans names the document-gate backstop"
 assert_contains "$REQUESTING_REVIEW" "Incomplete Codex results are never treated as approval" \
   "requesting-code-review names the completion contract"
+
+# --- Two-round document reviews, the round-two rule, the supported setup ---
+assert_contains "$GATE" "--ceiling <2 for document gates" \
+  "document reviews pass a ceiling of 2 to gate-round"
+assert_contains "$GATE" "When round two ends with blocking findings still open, the review ends as a backstop exit: the findings are recorded as still open in the round ledger and listed for your human partner when the document is handed to them. The document does not go on to planning or execution until your human partner has seen that list and said to proceed or to fix; never accept an open blocking finding on your own." \
+  "a document review that ends round two blocked is a backstop exit the human partner settles"
+# gate-round says proceed for the ceiling round itself, so the loop's fix step
+# must check for it: a blocking last round goes to the backstop, not to a fix.
+assert_contains "$GATE" "2. Otherwise, if this blocking round was the gate's last (\`gate-round\` printed a \`round\` equal to its \`ceiling\`), do not fix its findings by default. For SDD's per-task gate the shared five-round cap is then spent and SDD's breaker governs: stop dispatching and surface the task as BLOCKED, per fix-loop.md. For every other gate, go straight to the Backstop-hit stop-condition in step 4 — for a document gate that is the backstop exit, its findings recorded as still open. Short of the ceiling, address each blocking finding:" \
+  "a blocking round at the ceiling goes to the backstop stop-condition, not to a fix"
+# SDD's per-task gate at its ceiling has spent the shared cap, so it stops at
+# SDD's BLOCKED breaker; the Backstop-hit dispositions (fix or hand back) would
+# let the task continue past a cap fix-loop.md says must stop it.
+assert_contains "$GATE" "For SDD's per-task gate the shared five-round cap is then spent and SDD's breaker governs: stop dispatching and surface the task as BLOCKED, per fix-loop.md." \
+  "an SDD task gate at its ceiling goes to SDD's BLOCKED breaker, not to Backstop hit"
+# The callers must not undo the backstop exit: the hand-back continuation, the
+# plan handoff and the spec user review each wait on the human partner.
+assert_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch) — except after a document-gate backstop exit with blocking findings still open: present those findings to your human partner and wait for an explicit answer to proceed or to fix before continuing." \
+  "the hand-back continues only after the human partner settles open backstop findings"
+assert_not_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch)." \
+  "the hand-back no longer continues unconditionally"
+assert_contains "$WRITING_PLANS" "A skipped or degraded gate never blocks the handoff. A backstop exit with blocking findings still open does: list those findings for your human partner and wait for them to say proceed or fix before the execution handoff." \
+  "writing-plans holds the handoff on open backstop findings"
+assert_not_contains "$WRITING_PLANS" "This gate never blocks the handoff" \
+  "writing-plans no longer says the plan gate never blocks the handoff"
+assert_contains "$WRITING_PLANS" "If the plan gate ended in a backstop exit with blocking findings still open, hand off only after your human partner has seen them and said to proceed or the fixes they asked for are made." \
+  "the execution handoff waits on open backstop findings"
+assert_contains "$BRAINSTORMING" "After a backstop exit with blocking findings still open, list those findings when you ask for the user review." \
+  "brainstorming lists open backstop findings in the user review request"
+round_two="In round two or later of a code review, a new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup."
+supported_setup="Supported setup: one host, one controller session per plan, and the human partner's own repositories."
+assert_contains "$GATE_FINDINGS" "$round_two" \
+  "gate-findings bounds late code-review findings by the round-two rule"
+assert_contains "$GATE_FINDINGS" "Minor findings are noted, not fixed in the loop; a skill with default settlement rules still decides each one by them, so a trivial one is fixed at once, outside the loop (subagent-driven-development's fix-loop.md)." \
+  "gate-findings: a skill's settlement rules still reach a Minor"
+assert_contains "$SDD_TASK_REVIEWER" "$round_two" \
+  "the task reviewer prompt carries the round-two rule"
+assert_contains "$SDD_TASK_REVIEWER" "$supported_setup" \
+  "the task reviewer prompt states the supported setup the rule names"
+assert_contains "$SDD_RE_REVIEW" "$round_two" \
+  "the re-review prompt carries the round-two rule"
+assert_contains "$SDD_RE_REVIEW" "$supported_setup" \
+  "the re-review prompt states the supported setup the rule names"
+# Every skill file, not only the gate union: the old figure lived in caller
+# skills too, and a check on one file passes vacuously once text moves.
+stale_backstop=0
+while IFS= read -r f; do
+  haystack="$(tr '\n\t' '  ' <"$f" | sed 's/  */ /g')"
+  if grep -Fq -- "backstop of 4 rounds" < <(printf '%s\n' "$haystack"); then
+    stale_backstop=1
+    echo "    did not expect to find: backstop of 4 rounds"
+    echo "    in: $f"
+  fi
+done < <(find "$REPO_ROOT/skills" -type f -name '*.md')
+if [ "$stale_backstop" -eq 0 ]; then
+  pass "no skill names a document backstop of 4 rounds"
+else
+  fail "no skill names a document backstop of 4 rounds"
+fi
 
 # --- Final-review fix: convergence forbidden while a blocker is still open ---
 assert_contains "$GATE" "the round ledger has no still-open blocking findings" \
@@ -353,6 +424,8 @@ assert_contains "$GATE" "the Claude task reviewer and the final whole-branch gat
   "tier relaxation is scoped to the per-task gate"
 assert_contains "$GATE" 'scripts/ungated-ledger" append --class tier-skip' \
   "skips are durably recorded"
+assert_not_contains "$GATE" "reviewed by the plan gate" \
+  "a low tier skips the task gate whether or not the plan's Codex review ran"
 assert_contains "$GATE" "<TIER_SKIPS_PATH>" \
   "final recipes deliver the tier-skip summary"
 assert_contains "$GATE" "include it among the final dossier's --adjudications inputs" \
@@ -581,6 +654,21 @@ assert_contains "$BRAINSTORMING" "the plan will attach the deadline" \
   "the plan supplies the assumption's deadline"
 assert_contains "$BRAINSTORMING" "The placeholder scan accepts that form and flags bare TBD or TODO." \
   "the placeholder scan accepts the sanctioned form"
+
+# --- one blocking wait per round (audit Part 5) ---------------------------
+GATE_SETUP_FILE="$REPO_ROOT/skills/requesting-code-review/gate-setup.md"
+assert_contains "$GATE_SETUP_FILE" 'block on one `tracked-job wait <jobdir> --max-ms 540000` call, repeated only while it prints `running`' \
+  "an SDD round is awaited with one blocking tracked-job wait call"
+assert_contains "$GATE_SETUP_FILE" '--max-ms 540000`, one blocking call repeated only while it prints `running`' \
+  "a ledger-less round is awaited with one blocking wait-exit call"
+assert_not_contains "$GATE_SETUP_FILE" 'tracked-job wait <jobdir> --max-ms 600000' \
+  "a round's wait bound leaves room under the 600000 ms tool timeout"
+assert_contains "$GATE_FINDINGS" "do not poll beyond the round's one blocking wait (gate-setup.md)" \
+  "document gates poll nothing beyond the round's wait"
+assert_contains "$GATE_FINDINGS" 'is awaited with one blocking `tracked-job wait <jobdir> --max-ms 540000`' \
+  "the red flag names the round's one blocking wait"
+assert_contains "$GATE_FINDINGS" "the lens captures stay in \`GATE_DIR\` and \`gate-run\`'s stderr names the failure" \
+  "recovery says what to read when the verdicts file was not written"
 
 if [ "$FAILURES" -gt 0 ]; then
   echo "STATUS: FAILED ($FAILURES failure(s))"

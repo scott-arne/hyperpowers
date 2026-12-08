@@ -2,7 +2,7 @@
 # Behavior tests for the receipt finish leaves behind: the durable copy of
 # the workspace it removes, published in two phases (a dot-prefixed staging
 # built before anything is removed, renamed into place only after the
-# removal and its commit succeed), and the prune that reclaims old ones.
+# removal succeeds), and the prune that reclaims old ones.
 # Everything runs under a temporary cache root and never touches the real
 # ~/.cache. No pipefail: several checks pipe a producer into grep -q, and
 # under pipefail the producer's SIGPIPE would read as a failure.
@@ -38,12 +38,6 @@ make_repo() { # <path>
 }
 run_state() { ( cd "$1" && shift && bash "$SDD_STATE" "$@" ); }
 run_sdd_dir() { ( cd "$1" && shift && bash "$SDD_DIR" "$@" ); }
-# finish removes a dossier only for the session holding claims/final, and
-# claim final waits for every task's completion line, which these ledgers
-# do not carry: the receipt cases write the final claim in place.
-hold_final() { # <ws> <session>
-    mkdir -p "$1/claims/final" && printf 'session=%s\n' "$2" > "$1/claims/final/owner"
-}
 
 repo="$TEST_ROOT/r"; make_repo "$repo"
 mkdir -p "$repo/docs"; printf '# Plan\n\n### Task 1: one\n' > "$repo/docs/plan.md"
@@ -53,7 +47,6 @@ printf '# SDD ledger — plan: docs/plan.md\nsession s1: mode worktree on main a
 
 RECEIPTS="$XDG_CACHE_HOME/hyperpowers/receipts"
 echo "=== finish writes a receipt ==="
-hold_final "$ws" s1
 out=$(run_state "$repo" finish docs/plan.md --session s1); rc=$?
 r=$(printf '%s' "$out" | sed -n 's/.*receipt=\([^ ]*\).*/\1/p')
 # The marker goes in before the rename (it says the removal and its commit
@@ -70,23 +63,19 @@ printf '{"name":"c","state":"exited"}\n' > "$ws/jobs/c-x-0003/meta.json"; printf
 # a job that never got its metadata, and a write-failure record beside the ledger: neither is copied, neither stops the finish
 mkdir -p "$ws/jobs/d-x-0004"; printf 'noise\n' > "$ws/jobs/d-x-0004/out.log"
 printf '2026-10-23T00:00:00Z handback s2 2026-10-23T00:00:0\n' > "$ws/fragments.log"
-hold_final "$ws" s2
 out=$(run_state "$repo" finish docs/plan.md --session s2); rc=$?
 r=$(printf '%s' "$out" | sed -n 's/.*receipt=\([^ ]*\).*/\1/p')
 if [ "$rc" -eq 0 ] && [ -f "$r/stop-guard.jsonl" ] && [ -f "$r/jobs/a-x-0001/meta.json" ] && [ -f "$r/jobs/b-x-0002/meta.json" ] && [ ! -e "$r/jobs/b-x-0002/exit" ] && [ -f "$r/jobs/c-x-0003/exit" ] && [ ! -e "$r/jobs/b-x-0002/out.log" ] && [ ! -e "$r/jobs/d-x-0004" ] && [ ! -e "$r/fragments.log" ]; then pass "the receipt copies the hook log, every meta.json and the exit files that exist, and nothing else"; else fail "the receipt copies the hook log, every meta.json and the exit files that exist, and nothing else (rc=$rc: $out)"; fi
 ws=$(run_sdd_dir "$repo" docs/plan.md 2>/dev/null)
 printf '# SDD ledger — plan: docs/plan.md\nsession s3: mode worktree on main at %s started 2026-10-23T00:00:00Z\n' "$repo" > "$ws/progress.md"
 chmod 500 "$RECEIPTS"
-hold_final "$ws" s3
 out=$(run_state "$repo" finish docs/plan.md --session s3 2>"$TEST_ROOT/stage.err"); rc=$?
 chmod 700 "$RECEIPTS"
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -f "$ws/progress.md" ] && grep -q 'could not be staged' "$TEST_ROOT/stage.err"; then pass "a receipt that cannot be staged stops finish with the workspace intact and says why"; else fail "a receipt that cannot be staged stops finish with the workspace intact and says why (rc=$rc: $out; $(cat "$TEST_ROOT/stage.err"))"; fi
 # a failure after staging (the removal refused) removes the staging and leaves no receipt.
-hold_final "$ws" s3
 out=$(HYPERPOWERS_TEST_FAIL_REMOVE=1 run_state "$repo" finish docs/plan.md --session s3); rc=$?
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -f "$ws/progress.md" ] && ! ls -d "$RECEIPTS"/.staging-* >/dev/null 2>&1 && [ "$(find "$RECEIPTS" -maxdepth 1 -mindepth 1 ! -name '.*' | wc -l | tr -d ' ')" = 2 ]; then pass "a finish that fails after staging removes the staging and writes no receipt"; else fail "a finish that fails after staging removes the staging and writes no receipt (rc=$rc: $out)"; fi
 # a rename that fails after the removal: the record stays as a FINISHED staging and finish still succeeds.
-hold_final "$ws" s3
 out=$(HYPERPOWERS_TEST_FAIL_RENAME=1 run_state "$repo" finish docs/plan.md --session s3); rc=$?
 r=$(printf '%s' "$out" | sed -n 's/.*receipt=\([^ ]*\).*/\1/p')
 case "$(basename "$r")" in .staging-*) staged=1 ;; *) staged=0 ;; esac
@@ -94,7 +83,6 @@ if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '^status=finished' && [ "$sta
 # neither the rename nor the marker: finish still succeeds and says receipt=none with the staging path.
 ws=$(run_sdd_dir "$repo" docs/plan.md 2>/dev/null)
 printf '# SDD ledger — plan: docs/plan.md\nsession s4: mode worktree on main at %s started 2026-10-23T00:00:00Z\n' "$repo" > "$ws/progress.md"
-hold_final "$ws" s4
 out=$(HYPERPOWERS_TEST_FAIL_RENAME=1 HYPERPOWERS_TEST_FAIL_MARKER=1 run_state "$repo" finish docs/plan.md --session s4); rc=$?
 st=$(printf '%s' "$out" | sed -n 's/.*staging=\([^ ]*\).*/\1/p')
 if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '^status=finished' && printf '%s' "$out" | grep -q ' receipt=none staging=' && [ -f "$st/progress.md" ] && [ ! -e "$st/FINISHED" ] && [ ! -d "$ws" ]; then pass "a staging that can be neither renamed nor marked is reported as receipt=none with its path"; else fail "a staging that can be neither renamed nor marked is reported as receipt=none with its path (rc=$rc: $out)"; fi
@@ -102,7 +90,6 @@ if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q '^status=finished' && printf 
 # refreshed from the copy the removal verified, not from the older bytes.
 ws=$(run_sdd_dir "$repo" docs/plan.md 2>/dev/null)
 printf '# SDD ledger — plan: docs/plan.md\nsession s5: mode worktree on main at %s started 2026-10-23T00:00:00Z\n' "$repo" > "$ws/progress.md"
-hold_final "$ws" s5
 out=$(cd "$repo" && HYPERPOWERS_TEST_WRITER_AT="finish-after-stage:progress.md" bash "$SDD_STATE" finish docs/plan.md --session s5); rc=$?
 r=$(printf '%s' "$out" | sed -n 's/.*receipt=\([^ ]*\).*/\1/p')
 if [ "$rc" -eq 0 ] && [ -f "$r/progress.md" ] && grep -q '^concurrent write$' "$r/progress.md" && [ ! -d "$ws" ]; then pass "a line appended after the staging is in the receipt the finish publishes"; else fail "a line appended after the staging is in the receipt the finish publishes (rc=$rc: $out)"; fi
@@ -112,7 +99,6 @@ if [ ! -e "$r/owner" ] && [ -f "$r/FINISHED" ]; then pass "the owner file does n
 # rename never replaces it or nests inside it, the receipt takes a suffix.
 ws=$(run_sdd_dir "$repo" docs/plan.md 2>/dev/null)
 printf '# SDD ledger — plan: docs/plan.md\nsession s6: mode worktree on main at %s started 2026-10-23T00:00:00Z\n' "$repo" > "$ws/progress.md"
-hold_final "$ws" s6
 out=$(cd "$repo" && HYPERPOWERS_TEST_OCCUPY_RECEIPT=1 bash "$SDD_STATE" finish docs/plan.md --session s6); rc=$?
 r=$(printf '%s' "$out" | sed -n 's/.*receipt=\([^ ]*\).*/\1/p')
 if [ "$rc" -eq 0 ] && [ "${r%-2}" != "$r" ] && [ -f "$r/FINISHED" ] && grep -q '^session s6' "$r/progress.md" && [ "$(cat "${r%-2}/progress.md")" = "theirs" ]; then pass "a receipt whose name is taken is published beside it under a numeric suffix"; else fail "a receipt whose name is taken is published beside it under a numeric suffix (rc=$rc: $out)"; fi
@@ -122,7 +108,6 @@ if [ "$rc" -eq 0 ] && [ "${r%-2}" != "$r" ] && [ -f "$r/FINISHED" ] && grep -q '
 # free name.
 ws=$(run_sdd_dir "$repo" docs/plan.md 2>/dev/null)
 printf '# SDD ledger — plan: docs/plan.md\nsession s6b: mode worktree on main at %s started 2026-10-23T00:00:00Z\n' "$repo" > "$ws/progress.md"
-hold_final "$ws" s6b
 rm -f "$TEST_ROOT/occupied.mark"
 out=$(cd "$repo" && HYPERPOWERS_TEST_OCCUPY_RECEIPT=after-check HYPERPOWERS_TEST_SEAM_MARK="$TEST_ROOT/occupied.mark" bash "$SDD_STATE" finish docs/plan.md --session s6b); rc=$?
 r=$(printf '%s' "$out" | sed -n 's/.*receipt=\([^ ]*\).*/\1/p'); occ=$(cat "$TEST_ROOT/occupied.mark" 2>/dev/null)
@@ -132,7 +117,6 @@ mkdir -p "$repo/docs"; printf '# Plan\n\n### Task 1: one\n' > "$repo/docs/my pla
 git -C "$repo" add "docs/my plan.md"; git -C "$repo" commit -qm "plan with a space"
 wsx=$(run_sdd_dir "$repo" "docs/my plan.md" 2>/dev/null)
 printf '# SDD ledger — plan: docs/my plan.md\nsession s7: mode worktree on main at %s started 2026-10-23T00:00:00Z\n' "$repo" > "$wsx/progress.md"
-hold_final "$wsx" s7
 out=$(run_state "$repo" finish "docs/my plan.md" --session s7); rc=$?
 r=$(printf '%s' "$out" | sed -n 's/.*receipt=\([^ ]*\).*/\1/p')
 dec=$(printf '%s' "$r" | sed 's/%20/ /g')
@@ -166,7 +150,6 @@ out=$(run_state "$repo" prune --receipts --days 0 --apply); rc=$?
 if [ "$rc" -eq 0 ] && [ -d "$act" ] && [ -f "$act/progress.md" ] && [ ! -d "$gone" ] && printf '%s' "$out" | grep -q '.staging-active.*active=1'; then pass "prune leaves a staging whose owner is alive and removes one whose owner is gone"; else fail "prune leaves a staging whose owner is alive and removes one whose owner is gone (rc=$rc: $out)"; fi
 # a workspace with no ledger is a workspace with no record to keep: finish says so and removes nothing
 wsn=$(run_sdd_dir "$repo" docs/plan.md 2>/dev/null); rm -f "$wsn/progress.md"
-hold_final "$wsn" s8
 out=$(run_state "$repo" finish docs/plan.md --session s8 2>"$TEST_ROOT/noledger.err"); rc=$?
 if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && grep -q 'no progress.md' "$TEST_ROOT/noledger.err" && [ -d "$wsn" ]; then pass "a workspace with no ledger is refused with the reason named"; else fail "a workspace with no ledger is refused with the reason named (rc=$rc: $out; $(cat "$TEST_ROOT/noledger.err"))"; fi
 
@@ -186,40 +169,29 @@ receipts_now() { find "$RECEIPTS" -maxdepth 1 -mindepth 1 | wc -l | tr -d ' '; }
 kept() { [ -f "$ws/progress.md" ] && [ -f "$ws/jobs/soak-x-0001/out.log" ] && [ -e "$ws/jobs/soak-x-0001/meta.json" ] && [ "$(receipts_now)" = "$1" ]; }
 job_ws s9 '{"name":"soak","state":"running"}'
 n=$(receipts_now)
-hold_final "$ws" s9
 out=$(run_state "$repo" finish docs/plan.md --session s9); rc=$?
 if [ "$rc" -eq 13 ] && [ "$out" = "status=live-jobs jobs=soak-x-0001" ] && kept "$n"; then pass "finish refuses a running job with no exit and removes nothing"; else fail "finish refuses a running job with no exit and removes nothing (rc=$rc: $out)"; fi
-hold_final "$ws" s9
-out=$(run_state "$repo" finish docs/plan.md --session s9 --force); rc=$?
-if [ "$rc" -eq 13 ] && [ "$out" = "status=live-jobs jobs=soak-x-0001" ] && kept "$n"; then pass "--force does not finish over a live job"; else fail "--force does not finish over a live job (rc=$rc: $out)"; fi
 mkdir -p "$ws/jobs/test-x-0002"; printf '{"name":"test","state":"running"}\n' > "$ws/jobs/test-x-0002/meta.json"
-hold_final "$ws" s9
 out=$(run_state "$repo" finish docs/plan.md --session s9); rc=$?
 if [ "$rc" -eq 13 ] && [ "$out" = "status=live-jobs jobs=soak-x-0001,test-x-0002" ] && kept "$n"; then pass "the refusal names every live job, comma-separated"; else fail "the refusal names every live job, comma-separated (rc=$rc: $out)"; fi
 job_ws s10 '{"name":"soak","state":"lost-unswept"}'
-hold_final "$ws" s10
 out=$(run_state "$repo" finish docs/plan.md --session s10); rc=$?
 if [ "$rc" -eq 13 ] && [ "$out" = "status=live-jobs jobs=soak-x-0001" ] && kept "$n"; then pass "finish refuses a lost-unswept job"; else fail "finish refuses a lost-unswept job (rc=$rc: $out)"; fi
 job_ws s11 '{"name":"soak","state":"running"'
-hold_final "$ws" s11
 out=$(run_state "$repo" finish docs/plan.md --session s11); rc=$?
 if [ "$rc" -eq 13 ] && [ "$out" = "status=live-jobs jobs=soak-x-0001" ] && kept "$n"; then pass "a meta.json that does not parse counts as live"; else fail "a meta.json that does not parse counts as live (rc=$rc: $out)"; fi
 job_ws s12 '{}'; rm -f "$ws/jobs/soak-x-0001/meta.json"; mkdir "$ws/jobs/soak-x-0001/meta.json"
-hold_final "$ws" s12
 out=$(run_state "$repo" finish docs/plan.md --session s12); rc=$?
 if [ "$rc" -eq 13 ] && [ "$out" = "status=live-jobs jobs=soak-x-0001" ] && kept "$n" && [ -d "$ws/jobs/soak-x-0001/meta.json" ]; then pass "a meta.json that cannot be read counts as live"; else fail "a meta.json that cannot be read counts as live (rc=$rc: $out)"; fi
 # tracked-job's allocation staging is not a job, whatever its metadata says
 job_ws s13 '{"name":"soak","state":"exited"}'; mkdir -p "$ws/jobs/.new-abc123"; printf '{"name":"x","state":"running"}\n' > "$ws/jobs/.new-abc123/meta.json"
-hold_final "$ws" s13
 out=$(run_state "$repo" finish docs/plan.md --session s13); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=finished" ] && [ ! -d "$ws" ]; then pass "a .new-* staging directory with a running meta.json does not block finish"; else fail "a .new-* staging directory with a running meta.json does not block finish (rc=$rc: $out)"; fi
 job_ws s14 '{"name":"soak","state":"running"}'; printf '0\n' > "$ws/jobs/soak-x-0001/exit"
-hold_final "$ws" s14
 out=$(run_state "$repo" finish docs/plan.md --session s14); rc=$?
 r=$(printf '%s' "$out" | sed -n 's/.*receipt=\([^ ]*\).*/\1/p')
 if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=finished" ] && [ ! -d "$ws" ] && [ -f "$r/jobs/soak-x-0001/exit" ]; then pass "a running state with an exit file present finishes"; else fail "a running state with an exit file present finishes (rc=$rc: $out)"; fi
 job_ws s15 '{"name":"soak","state":"exited"}'
-hold_final "$ws" s15
 out=$(run_state "$repo" finish docs/plan.md --session s15); rc=$?
 if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=finished" ] && [ ! -d "$ws" ]; then pass "an exited job does not block finish"; else fail "an exited job does not block finish (rc=$rc: $out)"; fi
 

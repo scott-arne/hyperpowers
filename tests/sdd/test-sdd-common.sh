@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Unit tests for skills/subagent-driven-development/scripts/sdd-common.sh:
-# the state key, config lookups, the backend file, plan naming, the lock, and
-# the private-index commit. Runs under a temporary cache root and never
+# the key, plan naming, the lock, the ledger reader, containment and the
+# one-rename helper. Runs under a temporary cache root and never
 # touches the real ~/.cache. No pipefail: several checks pipe a producer into
 # grep -q, and under pipefail the producer's SIGPIPE would read as a failure.
 set -u
@@ -46,7 +46,6 @@ if [ "$(hp_legacy_key "$repo_a")" != "$(hp_legacy_key "$TEST_ROOT/a-wt")" ]; the
 if [ "$key_a" = "$(hp_legacy_key "$repo_a")" ]; then pass "for the main checkout the new key equals the legacy key"; else fail "for the main checkout the new key equals the legacy key"; fi
 ln -s "$repo_a" "$TEST_ROOT/a-link"
 if [ "$(hp_key "$TEST_ROOT/a-link")" = "$key_a" ]; then pass "a symlinked path yields the physical key"; else fail "a symlinked path yields the physical key"; fi
-case "$(hp_zero_oid "$repo_a")" in 0000000000000000000000000000000000000000) pass "the zero oid matches the repository's hash length" ;; *) fail "the zero oid matches the repository's hash length ($(hp_zero_oid "$repo_a"))" ;; esac
 
 # --- message prefix ----------------------------------------------------------
 # Every message the library prints names the tool that called it.
@@ -56,30 +55,11 @@ case "$msg" in "probe-tool: "*) pass "a library message carries HP_PROG as its p
 msg=$(bash -c '. "$1"; hp_contained "$2" plans/link' probe-default "$LIB" "$root_px" 2>&1 >/dev/null)
 case "$msg" in "probe-default: "*) pass "without HP_PROG the prefix is the calling script's basename (\$0)" ;; *) fail "without HP_PROG the prefix is the calling script's basename (got: $msg)" ;; esac
 
-# --- config ----------------------------------------------------------------
-if [ "$(hp_state_branch "$repo_a")" = "hyperpowers/state" ]; then pass "default state branch"; else fail "default state branch"; fi
-if [ "$(hp_state_remote "$repo_a")" = "origin" ]; then pass "default state remote"; else fail "default state remote"; fi
-git -C "$repo_b" config hyperpowers.stateBranch team/state
-git -C "$repo_b" config hyperpowers.stateRemote upstream
-if [ "$(hp_state_branch "$repo_b")" = "team/state" ] && [ "$(hp_state_remote "$repo_b")" = "upstream" ]; then pass "config overrides branch and remote"; else fail "config overrides branch and remote"; fi
-if hp_has_remote "$repo_a"; then fail "no remote configured means hp_has_remote fails"; else pass "no remote configured means hp_has_remote fails"; fi
-git -C "$repo_a" remote add origin "$TEST_ROOT/nowhere.git"
-if hp_has_remote "$repo_a"; then pass "a configured remote means hp_has_remote succeeds"; else fail "a configured remote means hp_has_remote succeeds"; fi
-
-# --- paths and backend -----------------------------------------------------
-case "$(hp_checkout_path "$repo_a")" in
-    "$XDG_CACHE_HOME/hyperpowers/state/$key_a") pass "checkout path is state/<key> under the cache" ;;
-    *) fail "checkout path is state/<key> under the cache (got $(hp_checkout_path "$repo_a"))" ;;
-esac
+# --- paths -----------------------------------------------------------------
 case "$(hp_plain_root "$repo_a")" in
     "$XDG_CACHE_HOME/hyperpowers/sdd/$key_a") pass "plain root is sdd/<key> under the cache" ;;
     *) fail "plain root is sdd/<key> under the cache" ;;
 esac
-if [ "$(hp_backend "$repo_a")" = "none" ]; then pass "no backend file reads as none"; else fail "no backend file reads as none"; fi
-hp_write_backend "$repo_a" "plain source=abc"
-if [ "$(hp_backend "$repo_a")" = "plain" ] && [ -f "$(hp_checkout_path "$repo_a").backend" ] && [ ! -e "$(hp_checkout_path "$repo_a").backend.tmp.$$" ]; then pass "backend file written atomically and read by first word"; else fail "backend file written atomically and read by first word"; fi
-hp_write_backend "$repo_a" branch
-if [ "$(hp_backend "$repo_a")" = "branch" ]; then pass "backend file rewritten"; else fail "backend file rewritten"; fi
 
 # --- plan naming -----------------------------------------------------------
 mkdir -p "$repo_a/docs/x" "$repo_a/docs/y"
@@ -107,12 +87,10 @@ stub_dir=$(PATH="$stub:$PATH" hp_common_dir "$repo_a")
 if [ "$stub_dir" = "$(cd "$repo_a/.git" && pwd -P)" ]; then pass "hp_common_dir survives a git that echoes --path-format"; else fail "hp_common_dir survives a git that echoes --path-format (got '$stub_dir')"; fi
 nogit="$TEST_ROOT/nogit"; mkdir -p "$nogit"
 bad=0
-for fn in hp_checkout_path hp_plain_root hp_stamp_path hp_backend; do
-    if (cd "$nogit" && $fn "$nogit") >/dev/null 2>&1; then bad=1; fi
-done
+if (cd "$nogit" && hp_plain_root "$nogit") >/dev/null 2>&1; then bad=1; fi
 if (cd "$nogit" && hp_lock "$nogit") >/dev/null 2>&1; then bad=1; fi
-state_root="$XDG_CACHE_HOME/hyperpowers/state"
-if [ "$bad" -eq 0 ] && [ ! -e "$state_root/.lock" ] && [ ! -e "$state_root/.backend" ] && [ ! -e "$state_root/.fetched" ] && [ ! -e "$state_root/.lock-history" ]; then pass "keyed paths and the lock fail outside a repository without unkeyed files"; else fail "keyed paths and the lock fail outside a repository without unkeyed files"; fi
+sdd_root="$XDG_CACHE_HOME/hyperpowers/sdd"
+if [ "$bad" -eq 0 ] && [ ! -e "$sdd_root/.lock" ] && [ ! -e "$sdd_root/.lock-history" ]; then pass "keyed paths and the lock fail outside a repository without unkeyed files"; else fail "keyed paths and the lock fail outside a repository without unkeyed files"; fi
 
 # --- lock ------------------------------------------------------------------
 # The staleness cases need owner pids that are certainly not live. A literal
@@ -123,11 +101,12 @@ dead_pid() { local p; ( exit 0 ) & p=$!; wait "$p" 2>/dev/null; printf '%s\n' "$
 DEAD_A=$(dead_pid); DEAD_B=$(dead_pid)
 while [ "$DEAD_B" = "$DEAD_A" ]; do DEAD_B=$(dead_pid); done
 lock_repo="$TEST_ROOT/lock"; make_repo "$lock_repo"
-lock_dir="$(hp_checkout_path "$lock_repo").lock"
+# The repository lock sits beside the plain root.
+lock_dir="$XDG_CACHE_HOME/hyperpowers/sdd/$(hp_key "$lock_repo").lock"
 # The holder releases only once the caller has taken a wait step, so the
 # caller blocks however the two are scheduled; the holder writes the release
 # marker before it unlocks, so the caller finds it only if it took the lock
-# after the release. HYPERPOWERS_TEST_LOCK_WAITED is hp_lock_at's test seam:
+# after the release. HYPERPOWERS_TEST_LOCK_WAITED is hp_lock's test seam:
 # each wait step touches the file. The holder's own bound only ends a run in
 # which the caller never waits, and that run fails.
 rm -f "$TEST_ROOT/lock.waited"
@@ -230,45 +209,6 @@ total=$(wc -l < "$ap" | tr -d ' ')
 malformed=$(grep -vcE '^(alpha|beta) line [0-9]+ of (a|another) controller writing its ledger entry with enough text to matter$' "$ap")
 if [ "$total" -eq 400 ] && [ "$malformed" -eq 0 ]; then pass "400 concurrent heredoc appends arrive whole, none interleaved"; else fail "400 concurrent heredoc appends arrive whole ($total lines, $malformed malformed)"; fi
 
-# --- private-index commit --------------------------------------------------
-co="$TEST_ROOT/co"
-git init -q -b hyperpowers/state "$co"
-mkdir -p "$co/plans/p1" "$co/plans/p2"
-printf 'ledger\n' > "$co/plans/p1/progress.md"
-printf 'other\n' > "$co/plans/p2/progress.md"
-# A failing pre-commit hook and a staged unrelated file: neither may matter.
-mkdir -p "$co/.git/hooks"; printf '#!/bin/sh\nexit 1\n' > "$co/.git/hooks/pre-commit"; chmod +x "$co/.git/hooks/pre-commit"
-git -C "$co" add plans/p2/progress.md
-git -C "$co" config commit.gpgsign true
-sha1=$(hp_commit_paths "$co" hyperpowers/state "first" plans/p1)
-if [ -n "$sha1" ] && [ "$sha1" != none ] && git -C "$co" cat-file -e "$sha1" 2>/dev/null; then pass "hp_commit_paths creates a root commit on an unborn branch"; else fail "hp_commit_paths creates a root commit on an unborn branch (got '$sha1')"; fi
-if git -C "$co" ls-tree -r --name-only "$sha1" | grep -qx 'plans/p1/progress.md' && ! git -C "$co" ls-tree -r --name-only "$sha1" | grep -q 'plans/p2'; then pass "the commit holds only the given paths, not the shared index's staged file"; else fail "the commit holds only the given paths, not the shared index's staged file"; fi
-if [ "$(git -C "$co" rev-parse hyperpowers/state)" = "$sha1" ]; then pass "the branch ref moved to the new commit"; else fail "the branch ref moved to the new commit"; fi
-if [ "$(hp_commit_paths "$co" hyperpowers/state "again" plans/p1)" = none ]; then pass "an unchanged path commits nothing"; else fail "an unchanged path commits nothing"; fi
-git -C "$co" config --unset user.email
-printf 'more\n' >> "$co/plans/p1/progress.md"
-sha2=$(hp_commit_paths "$co" hyperpowers/state "second" plans/p1)
-if [ "$(git -C "$co" log -1 --format=%ae "$sha2")" = "hyperpowers@localhost" ]; then pass "a missing user.email falls back to the hyperpowers identity"; else fail "a missing user.email falls back to the hyperpowers identity"; fi
-git -C "$co" config user.email test@example.com; git -C "$co" config --unset user.name
-printf 'again\n' >> "$co/plans/p1/progress.md"
-sha3=$(hp_commit_paths "$co" hyperpowers/state "third" plans/p1)
-if [ "$(git -C "$co" log -1 --format=%an "$sha3")" = "hyperpowers" ]; then pass "a missing user.name falls back to the hyperpowers identity"; else fail "a missing user.name falls back to the hyperpowers identity"; fi
-if [ "$(git -C "$co" rev-parse "$sha3^")" = "$sha2" ] && [ "$(git -C "$co" rev-parse "$sha2^")" = "$sha1" ]; then pass "successive commits chain"; else fail "successive commits chain"; fi
-rm -rf "$co/plans/p1"
-sha4=$(hp_commit_paths "$co" hyperpowers/state "remove" plans/p1)
-if [ "$sha4" != none ] && ! git -C "$co" ls-tree -r --name-only "$sha4" | grep -q 'plans/p1'; then pass "a removed directory commits as a deletion"; else fail "a removed directory commits as a deletion"; fi
-mkdir -p "$co/plans/p3"; printf 'kept on disk\n' > "$co/plans/p3/progress.md"
-sha5=$(hp_commit_paths "$co" hyperpowers/state "p3" plans/p3)
-printf 'recreated after verification\n' > "$co/plans/p3/progress.md"
-sha6=$(hp_commit_paths --remove "$co" hyperpowers/state "remove p3" plans/p3)
-if [ -n "$sha6" ] && [ "$sha6" != none ] && ! git -C "$co" ls-tree -r --name-only "$sha6" | grep -q 'plans/p3' && [ "$(git -C "$co" rev-parse "$sha6^")" = "$sha5" ] && [ "$(cat "$co/plans/p3/progress.md")" = "recreated after verification" ]; then pass "--remove drops the path from the tip without reading the working tree"; else fail "--remove drops the path from the tip without reading the working tree (got '$sha6')"; fi
-if [ "$(hp_commit_paths --remove "$co" hyperpowers/state "remove p3 again" plans/p3)" = none ]; then pass "--remove of a path the tip lacks commits nothing"; else fail "--remove of a path the tip lacks commits nothing"; fi
-rm -rf "$co/plans/p3"
-# A remove with no paths at all would drop every tracked file from the tip.
-tip_before=$(git -C "$co" rev-parse hyperpowers/state)
-hp_commit_paths --remove "$co" hyperpowers/state "remove nothing" >/dev/null 2>&1; rc=$?
-if [ "$rc" -eq 2 ] && [ "$(git -C "$co" rev-parse hyperpowers/state)" = "$tip_before" ]; then pass "--remove with no paths refuses and leaves the branch where it was"; else fail "--remove with no paths refuses and leaves the branch where it was (rc=$rc)"; fi
-
 # --- containment ------------------------------------------------------------
 croot="$TEST_ROOT/contained"; outside_c="$TEST_ROOT/outside-contained"
 mkdir -p "$croot/plans/ws" "$outside_c"; printf 'ledger\n' > "$croot/plans/ws/progress.md"; printf 'untouched\n' > "$outside_c/sentinel"
@@ -280,121 +220,6 @@ if [ "$rc" -ne 0 ] && grep -q 'plans/link-ws' < <(printf '%s\n' "$err"); then pa
 ln -s "$outside_c/sentinel" "$croot/plans/ws/linked-ledger"
 err=$(hp_contained "$croot" "plans/ws/linked-ledger" 2>&1); rc=$?
 if [ "$rc" -ne 0 ] && grep -q 'linked-ledger' < <(printf '%s\n' "$err"); then pass "hp_contained refuses a leaf that is a symbolic link"; else fail "hp_contained refuses a leaf that is a symbolic link (rc=$rc: $err)"; fi
-# Two concurrent first commits on an unborn branch: one creates it, the other chains.
-co2="$TEST_ROOT/co2"; git init -q -b hyperpowers/state "$co2"; mkdir -p "$co2/plans/a" "$co2/plans/b"
-printf 'a\n' > "$co2/plans/a/progress.md"; printf 'b\n' > "$co2/plans/b/progress.md"
-bash -c '. "$1"; hp_commit_paths "$2" hyperpowers/state a plans/a' _ "$LIB" "$co2" > "$TEST_ROOT/co2.a" &
-bash -c '. "$1"; hp_commit_paths "$2" hyperpowers/state b plans/b' _ "$LIB" "$co2" > "$TEST_ROOT/co2.b" &
-wait
-if [ "$(git -C "$co2" rev-list --count hyperpowers/state)" -eq 2 ] && git -C "$co2" ls-tree -r --name-only hyperpowers/state | grep -qx 'plans/a/progress.md' && git -C "$co2" ls-tree -r --name-only hyperpowers/state | grep -qx 'plans/b/progress.md'; then pass "two concurrent first commits both land in order"; else fail "two concurrent first commits both land in order ($(cat "$TEST_ROOT/co2.a") / $(cat "$TEST_ROOT/co2.b"))"; fi
-
-
-# --- tree refusal ----------------------------------------------------------
-# One validation of a whole tree, used before a checkout is created and
-# before a commit is applied: a dossier holds plain files, and the recovery
-# sidecars are local state, never branch content.
-tr_repo="$TEST_ROOT/treefusal"; make_repo "$tr_repo"
-tr_idx="$TEST_ROOT/treefusal.index"
-tr_blob=$(printf 'a file\n' | git -C "$tr_repo" hash-object -w --stdin)
-tr_sent=$(printf 'hyperpowers-state 1\n' | git -C "$tr_repo" hash-object -w --stdin)
-tr_link=$(printf '/etc/passwd' | git -C "$tr_repo" hash-object -w --stdin)
-# <name> <extra cacheinfo>... -> a commit whose tree holds the root files,
-# one plain workspace and whatever else the caller names.
-tr_commit() {
-    local spec
-    rm -f "$tr_idx"
-    GIT_INDEX_FILE=$tr_idx git -C "$tr_repo" update-index --add --cacheinfo "100644,$tr_sent,.hyperpowers-state"
-    GIT_INDEX_FILE=$tr_idx git -C "$tr_repo" update-index --add --cacheinfo "100644,$tr_blob,.gitignore"
-    GIT_INDEX_FILE=$tr_idx git -C "$tr_repo" update-index --add --cacheinfo "100644,$tr_blob,.gitattributes"
-    GIT_INDEX_FILE=$tr_idx git -C "$tr_repo" update-index --add --cacheinfo "100644,$tr_blob,README.md"
-    GIT_INDEX_FILE=$tr_idx git -C "$tr_repo" update-index --add --cacheinfo "100644,$tr_blob,plans/plan-deadbeef/progress.md"
-    for spec in "$@"; do
-        GIT_INDEX_FILE=$tr_idx git -C "$tr_repo" update-index --add --cacheinfo "$spec"
-    done
-    printf 'tree under test\n' | git -C "$tr_repo" commit-tree "$(GIT_INDEX_FILE=$tr_idx git -C "$tr_repo" write-tree)"
-}
-tr_clean=$(tr_commit)
-tr_out=$(hp_tree_refusal "$tr_repo" "$tr_clean"); tr_rc=$?
-if [ "$tr_rc" -eq 0 ] && [ -z "$tr_out" ]; then pass "hp_tree_refusal passes the root files and a plain workspace in silence"; else fail "hp_tree_refusal passes the root files and a plain workspace in silence (rc=$tr_rc: $tr_out)"; fi
-tr_out=$(hp_tree_refusal "$tr_repo" "$(tr_commit "120000,$tr_link,plans/plan-deadbeef/task-1-report.md")"); tr_rc=$?
-if [ "$tr_rc" -eq 1 ] && [ "$tr_out" = "symbolic link plans/plan-deadbeef/task-1-report.md" ]; then pass "hp_tree_refusal names a symbolic link and its path"; else fail "hp_tree_refusal names a symbolic link and its path (rc=$tr_rc: $tr_out)"; fi
-tr_out=$(hp_tree_refusal "$tr_repo" "$(tr_commit "160000,$tr_clean,plans/plan-deadbeef/vendor")"); tr_rc=$?
-if [ "$tr_rc" -eq 1 ] && [ "$tr_out" = "submodule entry plans/plan-deadbeef/vendor" ]; then pass "hp_tree_refusal names a submodule entry and its path"; else fail "hp_tree_refusal names a submodule entry and its path (rc=$tr_rc: $tr_out)"; fi
-tr_out=$(hp_tree_refusal "$tr_repo" "$(tr_commit "100644,$tr_blob,.rewrite/plan-deadbeef.journal")"); tr_rc=$?
-if [ "$tr_rc" -eq 1 ] && [ "$tr_out" = "recovery sidecar .rewrite/plan-deadbeef.journal" ]; then pass "hp_tree_refusal names a committed rewrite journal, regular as it is"; else fail "hp_tree_refusal names a committed rewrite journal, regular as it is (rc=$tr_rc: $tr_out)"; fi
-tr_out=$(hp_tree_refusal "$tr_repo" "$(tr_commit "100644,$tr_blob,.sync-applying")"); tr_rc=$?
-if [ "$tr_rc" -eq 1 ] && [ "$tr_out" = "recovery sidecar .sync-applying" ]; then pass "hp_tree_refusal names a committed sync marker"; else fail "hp_tree_refusal names a committed sync marker (rc=$tr_rc: $tr_out)"; fi
-tr_out=$(hp_tree_refusal "$tr_repo" "$(tr_commit "100644,$tr_blob,.restore/12345.1")"); tr_rc=$?
-if [ "$tr_rc" -eq 1 ] && [ "$tr_out" = "recovery sidecar .restore/12345.1" ]; then pass "hp_tree_refusal names a committed restore copy"; else fail "hp_tree_refusal names a committed restore copy (rc=$tr_rc: $tr_out)"; fi
-# The sidecar names as exact entries: a blob at .restore or .rewrite would
-# otherwise pass the whole-tree check, reach disk, and have the next
-# recover_apply refuse every publishing subcommand on the tracked sidecar.
-tr_out=$(hp_tree_refusal "$tr_repo" "$(tr_commit "100644,$tr_blob,.restore")"); tr_rc=$?
-if [ "$tr_rc" -eq 1 ] && [ "$tr_out" = "recovery sidecar .restore" ]; then pass "hp_tree_refusal names a root blob at the restore sidecar's own name"; else fail "hp_tree_refusal names a root blob at the restore sidecar's own name (rc=$tr_rc: $tr_out)"; fi
-tr_out=$(hp_tree_refusal "$tr_repo" "$(tr_commit "100644,$tr_blob,.rewrite")"); tr_rc=$?
-if [ "$tr_rc" -eq 1 ] && [ "$tr_out" = "recovery sidecar .rewrite" ]; then pass "hp_tree_refusal names a root blob at the rewrite sidecar's own name"; else fail "hp_tree_refusal names a root blob at the rewrite sidecar's own name (rc=$tr_rc: $tr_out)"; fi
-tr_out=$(hp_tree_refusal "$tr_repo" "$(tr_commit "100644,$tr_blob,.sync-applying/held")"); tr_rc=$?
-if [ "$tr_rc" -eq 1 ] && [ "$tr_out" = "recovery sidecar .sync-applying/held" ]; then pass "hp_tree_refusal names a tree at the sync marker's name"; else fail "hp_tree_refusal names a tree at the sync marker's name (rc=$tr_rc: $tr_out)"; fi
-tr_out=$(hp_tree_refusal "$tr_repo" "$(tr_commit "120000,$tr_link,escape")"); tr_rc=$?
-if [ "$tr_rc" -eq 1 ] && [ "$tr_out" = "symbolic link escape" ]; then pass "hp_tree_refusal reaches a link at the tree's root"; else fail "hp_tree_refusal reaches a link at the tree's root (rc=$tr_rc: $tr_out)"; fi
-# A tree this host cannot read is its own sentence. The refusal above is
-# parsed as two kind words and a path, so free text pushed through that
-# parser came out garbled, with a remedy that does not apply here.
-tr_err=$(hp_refuse_tip "$tr_repo" 0000000000000000000000000000000000000001 2>&1 >/dev/null); tr_rc=$?
-if [ "$tr_rc" -eq 2 ] && printf '%s' "$tr_err" | grep -q 'could not be read as a tree' && ! printf '%s' "$tr_err" | grep -q 'tree this'; then pass "hp_refuse_tip reports an unreadable tree in its own words"; else fail "hp_refuse_tip reports an unreadable tree in its own words (rc=$tr_rc: $tr_err)"; fi
-
-# --- pid liveness ----------------------------------------------------------
-sleep 0.01 & gone_pid=$!; wait "$gone_pid" 2>/dev/null
-if hp_pid_gone "$gone_pid"; then pass "hp_pid_gone: a reaped pid is gone"; else fail "hp_pid_gone: a reaped pid is gone"; fi
-if ! hp_pid_gone $$; then pass "hp_pid_gone: our own pid is alive"; else fail "hp_pid_gone: our own pid is alive"; fi
-if ! hp_pid_gone 1; then pass "hp_pid_gone: a pid we may not signal (EPERM) is alive"; else fail "hp_pid_gone: a pid we may not signal (EPERM) is alive"; fi
-
-# --- fetch stamp --------------------------------------------------------------
-repo_st="$TEST_ROOT/st"; make_repo "$repo_st"
-stamp_st=$(hp_stamp_path "$repo_st"); mkdir -p "$(dirname "$stamp_st")"
-if ! hp_stamp_ok "$repo_st"; then pass "hp_stamp_ok: no stamp is not ok"; else fail "hp_stamp_ok: no stamp is not ok"; fi
-: > "$stamp_st"
-if ! hp_stamp_ok "$repo_st"; then pass "hp_stamp_ok: an empty stamp (a pre-6.17 file) is not ok"; else fail "hp_stamp_ok: an empty stamp is not ok"; fi
-if [ "$(hp_remote_fingerprint "$repo_st")" = none ]; then pass "hp_remote_fingerprint: a remote without a URL is none"; else fail "hp_remote_fingerprint: a remote without a URL is none (got: $(hp_remote_fingerprint "$repo_st"))"; fi
-printf 'origin hyperpowers/state none\n' > "$stamp_st"
-if hp_stamp_ok "$repo_st"; then pass "hp_stamp_ok: the configured remote, branch and fingerprint are ok"; else fail "hp_stamp_ok: the configured remote, branch and fingerprint are ok"; fi
-printf 'origin hyperpowers/state\n' > "$stamp_st"
-if ! hp_stamp_ok "$repo_st"; then pass "hp_stamp_ok: a stamp without the fingerprint is not ok"; else fail "hp_stamp_ok: a stamp without the fingerprint is not ok"; fi
-git -C "$repo_st" remote add origin "$TEST_ROOT/one.git"
-fp_one=$(hp_remote_fingerprint "$repo_st")
-if [ "${#fp_one}" -eq 12 ] && [ "$fp_one" != none ]; then pass "hp_remote_fingerprint: a URL gives twelve hex digits"; else fail "hp_remote_fingerprint: a URL gives twelve hex digits (got: $fp_one)"; fi
-printf 'origin hyperpowers/state %s\n' "$fp_one" > "$stamp_st"
-if hp_stamp_ok "$repo_st"; then pass "hp_stamp_ok: the stamp matches the current URL"; else fail "hp_stamp_ok: the stamp matches the current URL"; fi
-git -C "$repo_st" remote set-url origin "$TEST_ROOT/two.git"
-if ! hp_stamp_ok "$repo_st"; then pass "hp_stamp_ok: a repointed remote invalidates the stamp"; else fail "hp_stamp_ok: a repointed remote invalidates the stamp"; fi
-git -C "$repo_st" config hyperpowers.stateBranch other/state
-printf 'origin other/state %s\n' "$(hp_remote_fingerprint "$repo_st")" > "$stamp_st"
-if hp_stamp_ok "$repo_st"; then pass "hp_stamp_ok: the stamp follows the configured branch"; else fail "hp_stamp_ok: the stamp follows the configured branch"; fi
-# A digest that cannot be computed is a failure, never an empty identity.
-mkdir -p "$TEST_ROOT/fakebin"; printf '#!/bin/sh\nexit 9\n' > "$TEST_ROOT/fakebin/node"; chmod 755 "$TEST_ROOT/fakebin/node"
-fp_fail=$(PATH="$TEST_ROOT/fakebin:$PATH" hp_remote_fingerprint "$repo_st"); rc=$?
-if [ "$rc" -eq 1 ] && [ -z "$fp_fail" ]; then pass "hp_remote_fingerprint: a failing node is return 1 with no output"; else fail "hp_remote_fingerprint: a failing node is return 1 with no output (rc=$rc: '$fp_fail')"; fi
-if [ "$(hp_url_fingerprint "$TEST_ROOT/one.git")" = "$fp_one" ]; then pass "hp_url_fingerprint: the URL's own digest is the remote's"; else fail "hp_url_fingerprint: the URL's own digest is the remote's"; fi
-if ! PATH="$TEST_ROOT/fakebin:$PATH" hp_stamp_ok "$repo_st"; then pass "hp_stamp_ok: a stamp is not ok when the fingerprint cannot be computed"; else fail "hp_stamp_ok: a stamp is not ok when the fingerprint cannot be computed"; fi
-
-# --- kept copies beside a referent -----------------------------------------
-# The plain-cache reclaim can move the whole root while a pointer still names
-# the workspace inside it: the copy is then under the staging name a claim in
-# progress carries, or under the quarantine it becomes.
-kc_root="$TEST_ROOT/cache/hyperpowers/sdd/keptkey0000000000001"
-kc_ref="$kc_root/plans/some-plan-deadbeef"
-if hp_kept_copy_exists "$kc_ref"; then fail "hp_kept_copy_exists: no copy anywhere is 1"; else pass "hp_kept_copy_exists: no copy anywhere is 1"; fi
-mkdir -p "$kc_root/plans/some-plan-deadbeef.imported-20240101T000000Z-1"
-if hp_kept_copy_exists "$kc_ref"; then pass "hp_kept_copy_exists: a kept copy beside the live referent"; else fail "hp_kept_copy_exists: a kept copy beside the live referent"; fi
-mv "$kc_root" "$kc_root.claiming-1"
-if hp_kept_copy_exists "$kc_ref"; then pass "hp_kept_copy_exists: a kept copy under a root a claim is staging"; else fail "hp_kept_copy_exists: a kept copy under a root a claim is staging"; fi
-mv "$kc_root.claiming-1/plans/some-plan-deadbeef.imported-20240101T000000Z-1" "$kc_root.claiming-1/plans/some-plan-deadbeef.importing-4242"
-if hp_kept_copy_exists "$kc_ref"; then pass "hp_kept_copy_exists: an import's backup under a staged root counts too"; else fail "hp_kept_copy_exists: an import's backup under a staged root counts too"; fi
-mv "$kc_root.claiming-1/plans/some-plan-deadbeef.importing-4242" "$kc_root.claiming-1/plans/some-plan-deadbeef.imported-20240101T000000Z-1"
-mv "$kc_root.claiming-1" "$kc_root.reclaiming-1"
-if hp_kept_copy_exists "$kc_ref"; then pass "hp_kept_copy_exists: a kept copy under a quarantined root"; else fail "hp_kept_copy_exists: a kept copy under a quarantined root"; fi
-rm -rf "$kc_root.reclaiming-1"
-if hp_kept_copy_exists "$kc_ref"; then fail "hp_kept_copy_exists: the quarantine deleted is 1 again"; else pass "hp_kept_copy_exists: the quarantine deleted is 1 again"; fi
 # --- lookup memo ---------------------------------------------------------------
 # hp_memo_prime answers the plan repository's identity questions once, in the
 # calling shell. Every check primes inside its own bash, so no memo reaches
@@ -402,17 +227,12 @@ if hp_kept_copy_exists "$kc_ref"; then fail "hp_kept_copy_exists: the quarantine
 memo_git=$(command -v git)
 memo_repo="$TEST_ROOT/memo repo"; make_repo "$memo_repo"
 memo_dir=$(cd "$memo_repo" && pwd -P)
-git -C "$memo_repo" config hyperpowers.stateBranch memo/state
-git -C "$memo_repo" config hyperpowers.stateRemote upstream
 memo_plain="$TEST_ROOT/memo-plain"; make_repo "$memo_plain"
 memo_plain=$(cd "$memo_plain" && pwd -P)
-memo_empty="$TEST_ROOT/memo-empty"; make_repo "$memo_empty"
-memo_empty=$(cd "$memo_empty" && pwd -P)
-git -C "$memo_empty" config hyperpowers.stateBranch ""
-: > "$memo_repo/plan.md"; : > "$memo_plain/plan.md"; : > "$memo_empty/plan.md"
+: > "$memo_repo/plan.md"; : > "$memo_plain/plan.md"
 # shellcheck disable=SC2016
-memo_ask='d=$2; hp_common_dir "$d"; hp_key "$d"; hp_state_branch "$d"; hp_state_remote "$d"; hp_git_toplevel "$d"; hp_plan_dir "$d/plan.md"; hp_plan_rel "$d/plan.md"'
-for md in "$memo_dir" "$memo_plain" "$memo_empty"; do
+memo_ask='d=$2; hp_common_dir "$d"; hp_key "$d"; hp_git_toplevel "$d"; hp_plan_dir "$d/plan.md"; hp_plan_rel "$d/plan.md"'
+for md in "$memo_dir" "$memo_plain"; do
   cold=$(bash -c '. "$1"; '"$memo_ask" _ "$LIB" "$md" 2>&1)
   warm=$(bash -c '. "$1"; hp_memo_prime "$2"; '"$memo_ask" _ "$LIB" "$md" 2>&1)
   if [ -n "$cold" ] && [ "$cold" = "$warm" ]; then pass "primed lookups return what git returns ($(basename "$md"))"; else fail "primed lookups return what git returns ($(basename "$md")): cold '$cold' warm '$warm'"; fi
@@ -434,14 +254,6 @@ if [ "$(memo_count "$memo_dir" "$stub")" = 0 ]; then pass "a git that echoes --p
 if [ "$(memo_count "$nogit" /nonexistent)" = 0 ]; then pass "a directory outside any repository records nothing"; else fail "a directory outside any repository records nothing"; fi
 if [ "$(cd "$memo_dir" && memo_count . /nonexistent)" = 0 ]; then pass "a relative directory records nothing"; else fail "a relative directory records nothing"; fi
 if [ "$(memo_count "$memo_dir" /nonexistent)" = 4 ]; then pass "a clean prime records four answers"; else fail "a clean prime records four answers (got $(memo_count "$memo_dir" /nonexistent))"; fi
-
-# sync re-reads the state config after its fetch to catch a change made
-# meanwhile, so a prime must never freeze it.
-live=$(bash -c '. "$1"; hp_memo_prime "$2"; git -C "$2" config hyperpowers.stateBranch moved/state; git -C "$2" config hyperpowers.stateRemote moved; hp_state_branch "$2"; hp_state_remote "$2"' _ "$LIB" "$memo_dir")
-git -C "$memo_repo" config hyperpowers.stateBranch memo/state
-git -C "$memo_repo" config hyperpowers.stateRemote upstream
-if [ "$live" = "moved/state
-moved" ]; then pass "the state branch and remote stay live reads after a prime"; else fail "the state branch and remote stay live reads after a prime (got '$live')"; fi
 
 other=$(bash -c '. "$1"; hp_memo_prime "$2"; hp_key "$3"' _ "$LIB" "$memo_dir" "$repo_b")
 if [ "$other" = "$key_b" ]; then pass "a primed directory never answers for another"; else fail "a primed directory never answers for another"; fi

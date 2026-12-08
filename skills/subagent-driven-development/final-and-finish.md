@@ -2,22 +2,12 @@
 
 Part of [SKILL.md](SKILL.md); the rules there hold in this step.
 
-The final train is claimed. When `next` says `complete`, run
-`scripts/sdd-state claim PLAN_FILE final --session <sid>`: `claimed` means
-this session runs the final review, the final gate and Finish; `blocked`
-names tasks still open (claims without completion lines elsewhere: wait or
-ask); `held` with your own session id (`own=1`, a resume after compaction)
-means this session already holds the train: continue as its holder; `held`
-names the session that holds it, or `lease=<sid> plan=<ws>`
-when a sibling plan's final holds the branch: post a `tasks` record naming
-the holder, print the board, and hand back. The holder checks the
-integration branch out in its own worktree (`git switch <integration>`), the
-one time a session does so, and runs the review package, the final
-reviewer, the fix wave and the final Codex gate on it; its fix commits land
-on the integration branch directly, which the lease makes safe.
+When `next` prints `status=complete` (`status` shows `final=ready`), the
+final review runs on the feature branch in this session's worktree, with no
+claim and no lease: the review package, the final reviewer, the fix wave and
+the final Codex gate all run there, and the fix commits land on that branch.
 
-Once you hold the train and have checked the integration branch out, the
-final whole-branch review gets a package too: run
+The final whole-branch review gets a package too: run
 `scripts/review-package PLAN_FILE MERGE_BASE HEAD` (MERGE_BASE = the commit the
 branch started from, e.g. `git merge-base main HEAD`) — take the path from the
 `wrote <path>: ...` line and include it in the final review dispatch, so the
@@ -40,8 +30,8 @@ findings at that severity. Nothing on that list is dropped silently.
 wave: follow
 [settle-open-items.md](../finishing-a-development-branch/settle-open-items.md).
 Its items are the deferred minors the reviewer did not mark must-fix, its
-own Minor findings, and owed work the plan or spec names. Each answer is an
-`open item:` ledger line written as it arrives.
+own Minor findings, and owed work the plan or spec names; its default rules decide each item, the Minors are settled together with one question, and only what no rule decides is asked. Each decision and answer is an
+`open item:` ledger line written as it is made. Fixed Minors ride the fix wave as one commit per subsystem; a rule-4 trivial fix within the de-minimis bounds is the controller's de-minimis fix ([fix-loop.md](fix-loop.md)), committed before the wave and left out of it; one beyond them joins the wave. For a whole-branch item that belongs to no task, its fix report goes in the final-review findings file (the final wave's report file in [fix-subagent-prompt.md](fix-subagent-prompt.md)) and its ledger line is `Final: trivial fix <one line>; commit <a7>`.
 
 If the final whole-branch review returns Critical or Important findings, or settlement chose fix now for any item, dispatch ONE fix subagent with the complete list (the review's Critical and Important findings, which include any deferred minor it marked must-fix, and the items settlement answered fix now; an item answered after, defer or dismiss stays out of it) — not one fixer per finding. A review with only Minor findings, none answered fix now, has no fix wave and no re-review. Compose the
 dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md).
@@ -50,7 +40,7 @@ session's final-review fix wave cost more than all its tasks combined.
 Then run exactly one scoped re-review of the fix wave
 (`scripts/review-package PLAN_FILE FIX_BASE HEAD` over the fix range,
 [re-review-prompt.md](re-review-prompt.md) using its Final-wave usage note).
-There is no second fix wave: anything the re-review leaves open is a late item, which finishing asks at Step 4 without fix now, and any finding that conflicts with the plan's text goes to your human partner with the evidence, as BLOCKED, when finishing-a-development-branch presents the options.
+There is no second fix wave: anything the re-review leaves open is a late item, which finishing settles at Step 4 by the rules, with one bounded fix (settle-open-items.md, "Late Items"), and any finding that conflicts with the plan's text goes to your human partner with the evidence, as BLOCKED, when finishing-a-development-branch presents the options.
 
 **Codex Review Gate — final whole-branch (Claude Code only).** After the final code-reviewer
 subagent and its fix wave, and before hyperpowers:finishing-a-development-branch,
@@ -69,22 +59,31 @@ gates use a code-gate backstop of 3 rounds). If the backstop is hit with
 unresolved blocking findings, surface them to your human partner rather than
 looping.
 
-**Run the full suite once, here.** When the final review, its fix wave and
-the final gate are done, and before Finish removes the workspace, run the
+**Run the full suite once, here.** A resumed Final Review first looks in
+the ledger for `Full suite: green at <sha>` with `<sha>` equal to
+`git rev-parse HEAD`, and runs no suite when it finds one. When the final
+review, its fix wave and the final gate are done, and before Finish removes the workspace, run the
 project's full test suite (`bash tests/run-offline.sh` where the repository
 has that script) as a tracked job, as [task-loop.md](task-loop.md) describes
 under "Waiting on subagents and long commands":
 `scripts/tracked-job new PLAN_FILE full-suite --budget-ms <budget>`, then
 `scripts/tracked-job run <jobdir> -- <suite command>` through the tracked
-background option, then `scripts/tracked-job wait <jobdir> --max-ms 600000`
-in the foreground until it reports `exited`. A tracked job is not held to a
-foreground call's time limit, so a suite that runs for an hour still ends
-with a result. Tasks ran the per-task check only, so this is the suite's one
-run. `exited code=0` is a green suite: append
-`Full suite: green at <HEAD sha>` to the ledger and copy that line into the
+background option, then one blocking
+`scripts/tracked-job wait <jobdir> --max-ms 540000` call in the foreground,
+with the tool call's own timeout at 600000 ms (the default Bash timeout of
+120000 ms cuts the wait short), repeated only while it prints `running`. A
+tracked job is not held to a foreground call's time limit, so a suite that
+runs for an hour still ends with a result. Tasks ran the per-task check only
+(the quick check, or the project's own test command when it names none), and
+the full suite runs here, once. `exited code=0` is a green suite: append
+`Full suite: green at <sha>` to the ledger, `<sha>` being the full
+40-character `git rev-parse HEAD`, and copy that line into the
 hand-off message in Finish step 1, so
-hyperpowers:finishing-a-development-branch does not run the suite again. Any
-other result is a failing suite: write the `out.log` tail to
+hyperpowers:finishing-a-development-branch does not run the suite again. A
+suite the project's testing docs mark as needing an unsandboxed shell
+(`docs/testing.md`, where the repository has it) is rerun unsandboxed before
+its failure counts, and a run whose only failures pass that rerun is green.
+Any other result is a failing suite: write the `out.log` tail to
 `<workspace>/reports/job-full-suite.txt`, fix it with one fix subagent
 composed from [fix-subagent-prompt.md](fix-subagent-prompt.md), put that fix
 through the scoped re-review this section gives a fix wave, re-run the final
@@ -95,7 +94,7 @@ the line stale: run the suite again before Finish.
 ## Finish
 
 When the final whole-branch review is done (its one fix wave and that wave's
-re-review included) and its fixes are merged; a finding the re-review left
+re-review included) and its fixes are committed on the feature branch; a finding the re-review left
 open goes on as a late item and does not hold Finish back:
 
 1. **Read your session line** from the ledger (its `mode`), and copy
@@ -103,51 +102,35 @@ open goes on as a late item and does not hold Finish back:
    for each re-review leftover, each Minor finding of a final-reviewer
    re-run, and each final Codex gate medium or low note, into the hand-off
    message you are about to send: the next
-   step removes the ledger from the working tree, and
+   step removes the ledger, and
    hyperpowers:finishing-a-development-branch takes the mode, the plan and
    the spec as its input; after a compaction, that message is what you resume from.
-2. **Finish the workspace** with `scripts/sdd-state finish PLAN_FILE --session <sid>`:
-   it refuses with `open-claims` while any claimed task lacks a completion line
-   (that is a plan not finished, not a reason for `--force`), and with
-   `busy` (exit 3) when another session is writing the workspace or a copy
-   from an interrupted removal sits beside it (report the stderr line, wait
-   for the other session or ask your human partner about the copy, then run
-   `finish` again); it also refuses with `live-jobs` while a tracked job it
+2. **Finish the workspace** with `scripts/sdd-state finish PLAN_FILE`:
+   it refuses with `open-tasks tasks=<list>` (exit 6) while a started task
+   lacks a completion line (that is a plan not finished: complete the
+   tasks it names first); with `live-jobs` (exit 13) while a tracked job it
    names is still live (run `tracked-job wait` on it, or `tracked-job stop`
-   when the job is no longer wanted, then run `finish` again). `not-holder`
-   or `no-final-claim` (exit 11): this session does not hold the final
-   train; stop and hand back. Otherwise it
-   removes the plan's directory, commits the removal to the state branch,
-   and prints `last=<sha>`, the commit that still holds the dossier,
-   `push=<remote>/<branch>` and `receipt=<path>`, the durable copy of the
-   ledger, the guard's log and the job records; record the receipt path in
-   your closing message. A line reading `receipt=none staging=<path>` means
-   the record exists only under that staging path: name the path to your
-   human partner in the closing message. A space in either path prints as
-   `%20`, so decode it before you name the path. On the plain backend it
-   prints `backend=plain` instead of `last=` and `push=`, and there is
-   nothing to push. `none` means there was no workspace to remove, and
-   `error` (exit 2) that the removal or its commit failed: any status other
-   than `finished` stops Finish until the command
-   succeeds; show its stderr line.
+   when the job is no longer wanted, then run `finish` again); and with
+   `busy` (exit 3) when the lock is held or a copy from an interrupted
+   removal sits beside the workspace (report the stderr line, ask your
+   human partner about the copy, then run `finish` again). Otherwise it
+   writes the receipt, removes the plan's directory, and prints
+   `status=finished backend=plain receipt=<path>`: the receipt is the
+   durable copy of the ledger, the guard's log and the job records; record
+   its path in your closing message. A line reading
+   `receipt=none staging=<path>` means the record exists only under that
+   staging path: name the path to your human partner in the closing
+   message. A space in either path prints as `%20`, so decode it before you
+   name the path. `none` means there was no workspace to remove, and
+   `error` (exit 2) that the removal failed: any status other than
+   `finished` stops Finish until the command succeeds; show its stderr
+   line.
 3. **Verify deletion** with `test ! -d "<workspace>"` to confirm it is gone.
-   The push command is `git -C <checkout> push <remote> <branch>`, the
-   checkout being the parent of the `plans/` directory `sdd-dir` printed;
-   run it only if your human partner asks.
-4. **Keep the lease through the branch action.** `finish` leaves the branch
-   lease in place; hyperpowers:finishing-a-development-branch marks the
-   branch closing before a merge and releases the lease after whichever
-   option your human partner chose. Hand it the plan path and your session
-   id for that. When the final ends with a hand-back instead, detach your
-   worktree first (`git switch --detach`) and then release the lease
-   yourself, as the last action:
-   `scripts/sdd-state lease PLAN_FILE --release --session <sid>`.
 
 A clean finish that leaves the workspace behind is an INCOMPLETE finish —
-"keeping it for reference" is not an option; the repo's commits are the
-durable record. Sibling directories belong to other plans; leave them
-alone. `scripts/sdd-state prune --repo <dir>` is the only other remover, and it
-runs only when asked.
+"keeping it for reference" is not an option; the repo's commits and the
+receipt are the durable record. Sibling directories belong to other plans;
+leave them alone. Nothing else removes a workspace.
 
 Use hyperpowers:finishing-a-development-branch, passing the mode from your
 session line. Hand it the plan and the spec; when the plan has no spec, say

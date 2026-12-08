@@ -9,7 +9,7 @@ import * as dg from './dispatch-guard.mjs';
 import { cloneKey, discover } from './stop-guard.mjs';
 
 // Fixtures in the shape of stop-guard.test.mjs: a repository with a plan, a
-// state workspace under its clone key, a ledger that carries the session.
+// workspace under its clone key, a ledger that carries the session.
 const SID = 'sess-5678';
 const PLAN = 'docs/plan.md';
 function makeRepo(root) {
@@ -25,7 +25,7 @@ function makeRepo(root) {
 }
 function env() { const root = mkdtempSync(join(tmpdir(), 'dg-')); return { root, cache: join(root, 'cache'), repo: makeRepo(root) }; }
 function workspaceFor(e, name = 'plan-abcdef12') {
-  const ws = join(e.cache, 'hyperpowers', 'state', cloneKey(e.repo), 'plans', name);
+  const ws = join(e.cache, 'hyperpowers', 'sdd', cloneKey(e.repo), 'plans', name);
   mkdirSync(ws, { recursive: true });
   return ws;
 }

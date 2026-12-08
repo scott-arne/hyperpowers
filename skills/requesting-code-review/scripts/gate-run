@@ -1,0 +1,437 @@
+#!/usr/bin/env bash
+# gate-run --gate <spec|plan|task|final|adhoc> --gate-dir DIR --round R
+#          --prompt LENS=FILE [--prompt LENS=FILE...] [--base SHA]
+#          [--codex-path PATH] [--budget SECONDS]
+# One whole Codex review round: launch every lens, wait for each, collect its
+# result into $GATE_DIR/lens-<lens>-capture, normalize it with
+# verdict-normalize, and write $GATE_DIR/round-<R>-verdicts.md (one section
+# per lens: name, normalized verdict, findings).
+#
+# Document gates (spec, plan) run each lens's `task --fresh --prompt-file`
+# in turn, in this script's foreground. Code gates (task, final, adhoc) need
+# --base: it must pass base-ref-ok before anything launches. Each lens's
+# `adversarial-review` runs as a child of this script, because the companion
+# has no working detach flag for it. Each lens is bound to the running review
+# job whose record carries its launch's process id (the companion writes its
+# own pid into the job it runs), read from `status --json` before the next lens
+# launches, so another session's review in the same job store is never taken
+# for it. A launch that exits before its job is seen running leaves the lens
+# incomplete: a finished record carries no pid, and its completion output no
+# job id. gate-wait then waits on every bound id, and
+# `result <id> --json` fills each capture. Round 1 normalizes with
+# --require-coverage; a re-review round (2 and later) takes exactly one
+# --prompt and normalizes without it.
+#
+# SECONDS bounds the whole round, launches included: an integer from 1 to
+# 1500, default 1200. A job still running at the end is cancelled; the cancel
+# and the result reads after the wait are bounded on their own (30 s and 60 s
+# a call). No child outlives the script on any path. The install comes from --codex-path, else
+# CODEX_PATH. Like every companion command, run it outside the shell sandbox,
+# from the repository or worktree root.
+#
+# Stdout: one line,
+#   gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>
+# incomplete (any lens failed, timed out, unparseable, without coverage in
+# round 1, or a failed base check) outranks blocking (any lens blocking),
+# which outranks approved (every lens approving). blocking= counts blocking
+# findings across the lenses that returned. Exit 0 when the round ran,
+# whatever the verdict; 2 on usage; 1 when nothing could be launched or the
+# verdicts file could not be written (the line is still printed,
+# verdict=incomplete, and no verdicts file is left behind; an earlier one that
+# cannot be removed stops the round before launch, and stderr names it).
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+USAGE="usage: gate-run --gate <spec|plan|task|final|adhoc> --gate-dir DIR --round R --prompt LENS=FILE [--prompt LENS=FILE...] [--base SHA] [--codex-path PATH] [--budget SECONDS (1-1500, default 1200)]"
+usage_error() { echo "gate-run: $1" >&2; echo "$USAGE" >&2; exit 2; }
+
+# How long one lens's job may take to appear in `status --json` (measured: up
+# to about a minute), and the grace a finished launch gets to exit by itself.
+ID_WAIT=90
+EXIT_GRACE=10
+
+gate=""; gate_dir=""; round=""; base=""; budget=1200
+codex_path="${CODEX_PATH:-}"
+prompts=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --gate|--gate-dir|--round|--prompt|--base|--codex-path|--budget)
+      [ $# -ge 2 ] || usage_error "$1 needs a value"
+      case "$1" in
+        --gate) gate="$2" ;;
+        --gate-dir) gate_dir="$2" ;;
+        --round) round="$2" ;;
+        --prompt) prompts+=("$2") ;;
+        --base) base="$2" ;;
+        --codex-path) codex_path="$2" ;;
+        --budget) budget="$2" ;;
+      esac
+      shift 2 ;;
+    *) usage_error "unknown arg $1" ;;
+  esac
+done
+
+# int_in RAW MAX: prints RAW as a decimal from 1 to MAX, or fails. Leading
+# zeros are stripped first so "008" is not read as octal, and the length is
+# checked before any integer test, which an overlong number would break.
+int_in() {
+  local v="$1"
+  case "$v" in ''|*[!0-9]*) return 1 ;; esac
+  v="${v#"${v%%[!0]*}"}"
+  [ -n "$v" ] && [ "${#v}" -le 4 ] && [ "$v" -ge 1 ] && [ "$v" -le "$2" ] || return 1
+  printf '%s' "$v"
+}
+
+case "$gate" in
+  spec|plan) code_gate=0 ;;
+  task|final|adhoc) code_gate=1 ;;
+  "") usage_error "--gate is required" ;;
+  *) usage_error "unknown --gate '$gate'" ;;
+esac
+[ -n "$gate_dir" ] && [ -d "$gate_dir" ] || usage_error "--gate-dir must name an existing directory"
+round="$(int_in "$round" 9999)" || usage_error "--round must be a positive integer"
+budget="$(int_in "$budget" 1500)" || usage_error "--budget must be an integer from 1 to 1500"
+[ "${#prompts[@]}" -ge 1 ] || usage_error "at least one --prompt LENS=FILE is required"
+if [ "$round" -ge 2 ] && [ "${#prompts[@]}" -ne 1 ]; then
+  usage_error "round $round is a re-review: exactly one --prompt, no lenses"
+fi
+if [ "$code_gate" -eq 1 ]; then
+  [ -n "$base" ] || usage_error "--gate $gate needs --base"
+else
+  [ -z "$base" ] || usage_error "--base applies to code gates (task, final, adhoc) only"
+fi
+[ -n "$codex_path" ] || usage_error "no companion install given (--codex-path, or CODEX_PATH in the environment)"
+
+lens=(); pfile=()
+for p in "${prompts[@]}"; do
+  l="${p%%=*}"; f="${p#*=}"
+  [ "$l" != "$p" ] || usage_error "--prompt needs LENS=FILE (got '$p')"
+  case "$l" in ''|.*|*[!A-Za-z0-9._-]*) usage_error "lens name '$l' must be letters, digits, '.', '_' or '-'" ;; esac
+  for seen in ${lens[@]+"${lens[@]}"}; do
+    [ "$seen" != "$l" ] || usage_error "lens '$l' is named twice"
+  done
+  [ -f "$f" ] && [ -r "$f" ] || usage_error "prompt file for lens '$l' is not readable: $f"
+  lens+=("$l"); pfile+=("$f")
+done
+
+n=${#lens[@]}
+companion="$codex_path/scripts/codex-companion.mjs"
+verdicts="$gate_dir/round-$round-verdicts.md"
+deadline=$(( $(date +%s) + budget ))
+if [ "$round" -eq 1 ]; then cov_flag=(--require-coverage); else cov_flag=(); fi
+
+# Per-lens state. A lens starts incomplete and only a normalized result moves it.
+res=(); blk=(); why=(); cap=(); job=(); job_done=(); lpid=()
+for ((i = 0; i < n; i++)); do
+  res[i]="incomplete"; blk[i]=0; why[i]="not run"; cap[i]="$gate_dir/lens-${lens[i]}-capture"; job[i]=""
+done
+launched=0
+children=()
+# A capture or verdicts file left by an earlier call in this gate dir must not
+# read as this one's.
+for ((i = 0; i < n; i++)); do rm -f "${cap[i]:?}" "${cap[i]:?}.stderr"; done
+# stale PATH: a file (not a directory, which publication refuses on its own)
+# is still at PATH.
+stale() { [ -L "$1" ] || { [ -e "$1" ] && [ ! -d "$1" ]; }; }
+for f in "${verdicts:?}" "${verdicts:?}.tmp"; do
+  rm -f "$f" 2>/dev/null
+  if stale "$f"; then
+    # An earlier verdicts file that stays would be read as this round's, so
+    # the round stops here, before anything launches.
+    echo "gate-run: could not remove the stale $f; nothing launched" >&2
+    echo "gate-run: round=$round lenses=$n verdict=incomplete blocking=0 file=$verdicts"
+    exit 1
+  fi
+done
+
+# helper MODE ARGS...: the JSON reading this script needs, in one place.
+#   ids              stdin `status --json`: every job id it names
+#   newid SNAPSHOT PID  stdin `status --json`: the running review job whose
+#                    pid is PID and which SNAPSHOT does not list
+#   norm             stdin verdict-normalize JSON: "result<TAB>count<TAB>reason"
+#   findings FILE    the findings section of one capture, as markdown
+helper() {
+  node -e '
+    const fs = require("fs");
+    const [mode, arg, pid] = process.argv.slice(1);
+    const stdin = () => { try { return JSON.parse(fs.readFileSync(0, "utf8")); } catch (e) { return null; } };
+    const listed = s => s ? [...(s.running || []), ...(s.latestFinished ? [s.latestFinished] : []), ...(s.recent || [])] : [];
+    if (mode === "ids") {
+      const s = stdin();
+      if (!s || typeof s !== "object") process.exit(1);
+      for (const j of listed(s)) if (j && j.id) console.log(j.id);
+    } else if (mode === "newid") {
+      const known = new Set(fs.readFileSync(arg, "utf8").split("\n").filter(Boolean));
+      const s = stdin();
+      const j = ((s && s.running) || []).find(j => j && j.id && j.jobClass === "review" && j.status === "running" && String(j.pid) === pid && !known.has(j.id));
+      if (j) process.stdout.write(j.id);
+    } else if (mode === "norm") {
+      const v = stdin();
+      if (!v || !/^(approved|blocking|incomplete)$/.test(v.result)) process.exit(1);
+      process.stdout.write([v.result, Number(v.blockingCount) || 0, String(v.reason || "").replace(/\s+/g, " ")].join("\t"));
+    } else if (mode === "findings") {
+      const text = fs.readFileSync(arg, "utf8");
+      let d = null;
+      try { d = JSON.parse(text); } catch (e) {}
+      if (d && typeof d === "object") {
+        const sr = d.storedJob && d.storedJob.result;
+        const roots = [sr && sr.result, d.result && d.result.result, d.result, d];
+        const v = roots.find(r => r && typeof r === "object" && Array.isArray(r.findings));
+        if (v) {
+          if (!v.findings.length) { console.log("None"); process.exit(0); }
+          for (const f of v.findings) {
+            const where = f.file ? " (" + f.file + (f.line_start ? ":" + f.line_start : "") + ")" : "";
+            console.log("- " + (f.severity || "unknown") + ": " + (f.title || "untitled") + where);
+            if (f.body) console.log("  " + String(f.body).replace(/\n/g, "\n  "));
+            if (f.recommendation) console.log("  recommendation: " + String(f.recommendation).replace(/\n/g, "\n  "));
+          }
+          process.exit(0);
+        }
+      }
+      const raw = d && typeof d === "object" ? ((d.storedJob && d.storedJob.result && (d.storedJob.result.rawOutput || (d.storedJob.result.codex && d.storedJob.result.codex.stdout))) || "") : text;
+      const at = raw.search(/^\s*Blocking Findings:\s*$/m);
+      if (at === -1) { console.log("(no findings section in the capture)"); process.exit(0); }
+      console.log(raw.slice(at).split(/^\s*Summary:/m)[0].trimEnd());
+    }
+  ' "$@"
+}
+
+# alive PID: PID is a running child of this shell. kill -0 cannot tell: once
+# bash has reaped a child that exited by itself, its PID can belong to an
+# unrelated process, which must never be signalled.
+alive() {
+  local j
+  for j in $(jobs -pr); do [ "$j" != "$1" ] || return 0; done
+  return 1
+}
+
+# left CAP: seconds until the round's deadline, at most CAP and at least 1.
+left() {
+  local s=$(( deadline - $(date +%s) ))
+  [ "$s" -le "$1" ] || s="$1"
+  [ "$s" -ge 1 ] || s=1
+  printf '%s' "$s"
+}
+
+# run_until PID DEADLINE: wait for a child to exit by DEADLINE (epoch seconds).
+# The poll starts short, since most calls here are quick companion reads, and
+# backs off to a second for a review that runs for minutes.
+run_until() {
+  local step=0.1
+  while alive "$1"; do
+    [ "$(date +%s)" -lt "$2" ] || return 1
+    sleep "$step"
+    case "$step" in 0.1) step=0.2 ;; 0.2) step=0.5 ;; *) step=1 ;; esac
+  done
+}
+
+# forget PID: drop a reaped child from children. Once reaped, its PID can be
+# handed to an unrelated process, which cleanup must never signal.
+forget() {
+  local p kept=()
+  for p in ${children[@]+"${children[@]}"}; do [ "$p" = "$1" ] || kept+=("$p"); done
+  children=(${kept[@]+"${kept[@]}"})
+}
+
+# stop_child PID: TERM, then KILL if it lingers, then reap.
+stop_child() {
+  local pid="$1" t
+  if alive "$pid"; then
+    kill -TERM "$pid" 2>/dev/null
+    t=$(( $(date +%s) + 5 ))
+    run_until "$pid" "$t" || kill -KILL "$pid" 2>/dev/null
+  fi
+  wait "$pid" 2>/dev/null
+  forget "$pid"
+}
+
+# A launch whose job finished exits on its own; give the children that much
+# grace, then stop whatever is left. Runs on every exit path.
+cleanup() {
+  local pid t=$(( $(date +%s) + EXIT_GRACE ))
+  for pid in ${children[@]+"${children[@]}"}; do
+    run_until "$pid" "$t" || true
+    stop_child "$pid"
+  done
+  children=()
+}
+trap cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
+# companion_bounded SECONDS OUT ARGS...: one short companion call (status,
+# result, cancel) to OUT, stopped if it outlives SECONDS or the round.
+companion_bounded() {
+  local secs="$1" out="$2" pid t rc; shift 2
+  t=$(( $(date +%s) + secs ))
+  node "$companion" "$@" >"$out" 2>>"$gate_dir/round-$round-companion.stderr" &
+  pid=$!; children+=("$pid")
+  if ! run_until "$pid" "$t"; then stop_child "$pid"; return 124; fi
+  wait "$pid"; rc=$?; forget "$pid"
+  return "$rc"
+}
+
+# normalize I: verdict-normalize lens I's capture into its state.
+normalize() {
+  local i="$1" out line
+  if [ ! -s "${cap[i]}" ]; then why[i]="empty capture"; return; fi
+  out="$(bash "$HERE/verdict-normalize" ${cov_flag[@]+"${cov_flag[@]}"} "${cap[i]}")" || { why[i]="verdict-normalize failed"; return; }
+  line="$(printf '%s' "$out" | helper norm)" || { why[i]="verdict-normalize printed no verdict"; return; }
+  res[i]="${line%%$'\t'*}"; line="${line#*$'\t'}"
+  blk[i]="${line%%$'\t'*}"; why[i]="${line#*$'\t'}"
+}
+
+finish() {
+  local i overall="approved" total=0 tmp="$verdicts.tmp" body published=1
+  for ((i = 0; i < n; i++)); do
+    total=$(( total + blk[i] ))
+    case "${res[i]}" in
+      incomplete) overall="incomplete" ;;
+      blocking) [ "$overall" = "incomplete" ] || overall="blocking" ;;
+    esac
+  done
+  # The body is built first so the file is written by one printf, whose
+  # status shows a failed write; the rename then publishes it whole.
+  body="$(
+    printf '# Round %s verdicts (%s gate)\n' "$round" "$gate"
+    for ((i = 0; i < n; i++)); do
+      printf '\n## Lens: %s\n\n' "${lens[i]}"
+      printf -- '- verdict: %s\n- blocking: %s\n- reason: %s\n' "${res[i]}" "${blk[i]}" "${why[i]}"
+      [ -z "${job[i]}" ] || printf -- '- job: %s\n' "${job[i]}"
+      if [ -s "${cap[i]}" ]; then
+        printf -- '- capture: %s\n\nFindings:\n' "${cap[i]}"
+        helper findings "${cap[i]}" || echo "(the capture could not be read)"
+      else
+        printf '\nFindings:\nNone: %s\n' "${why[i]}"
+      fi
+    done
+  )"
+  # mv onto a directory would move the file into it and still succeed.
+  if [ -d "$verdicts" ] || ! printf '%s\n' "$body" >"$tmp" || ! mv -f "$tmp" "$verdicts"; then
+    echo "gate-run: could not write $verdicts" >&2
+    rm -f "$tmp" "$verdicts" 2>/dev/null
+    if stale "$verdicts"; then
+      echo "gate-run: a stale file remains at $verdicts; it is not this round's verdicts and must not be read as them" >&2
+    fi
+    published=0; overall="incomplete"
+  fi
+  cleanup
+  echo "gate-run: round=$round lenses=$n verdict=$overall blocking=$total file=$verdicts"
+  [ "$launched" -gt 0 ] && [ "$published" -eq 1 ] && exit 0
+  exit 1
+}
+
+# all_incomplete REASON: no lens can run.
+all_incomplete() {
+  local i
+  echo "gate-run: $1" >&2
+  for ((i = 0; i < n; i++)); do why[i]="$1"; done
+  finish
+}
+
+command -v node >/dev/null 2>&1 || all_incomplete "node not found"
+[ -f "$companion" ] || all_incomplete "no companion at $companion"
+
+if [ "$code_gate" -eq 0 ]; then
+  for ((i = 0; i < n; i++)); do
+    if [ "$(date +%s)" -ge "$deadline" ]; then why[i]="budget spent before launch"; continue; fi
+    node "$companion" task --fresh --prompt-file "${pfile[i]}" >"${cap[i]}" 2>"${cap[i]}.stderr" &
+    pid=$!; children+=("$pid"); launched=$((launched + 1))
+    if ! run_until "$pid" "$deadline"; then
+      stop_child "$pid"; why[i]="task still running when the budget ran out"; continue
+    fi
+    wait "$pid"; rc=$?; forget "$pid"
+    if [ "$rc" -ne 0 ]; then why[i]="task exited $rc"; continue; fi
+    normalize "$i"
+  done
+  finish
+fi
+
+bro="$(bash "$HERE/base-ref-ok" "$base")"
+resolved="$(printf '%s' "$bro" | sed -n 's/.*"ok":true,"resolvedBase":"\([0-9a-f]*\)".*/\1/p')"
+if [ -z "$resolved" ]; then
+  reason="$(printf '%s' "$bro" | sed -n 's/.*"reason":"\([^"]*\)".*/\1/p')"
+  all_incomplete "base: base-ref-ok refused $base (${reason:-no answer})"
+fi
+
+snapshot="$gate_dir/round-$round-status-snapshot"
+st_out="$gate_dir/round-$round-status.json"
+for ((i = 0; i < n; i++)); do
+  if [ "$(date +%s)" -ge "$deadline" ]; then why[i]="budget spent before launch"; continue; fi
+  # The jobs the store already knows: a second guard, beside the process id,
+  # against taking a job of another lens or an earlier round for this launch.
+  if ! companion_bounded "$(left 30)" "$st_out" status --json || ! helper ids <"$st_out" >"$snapshot"; then
+    why[i]="status --json unavailable before launch"; continue
+  fi
+  node "$companion" adversarial-review --base "$resolved" --json "$(cat "${pfile[i]}")" \
+    >"$gate_dir/lens-${lens[i]}-launch" 2>&1 &
+  pid=$!; children+=("$pid"); lpid[i]=$pid; launched=$((launched + 1))
+  id_deadline=$(( $(date +%s) + ID_WAIT ))
+  [ "$id_deadline" -le "$deadline" ] || id_deadline=$deadline
+  id=""
+  while :; do
+    exited=0; alive "$pid" || exited=1
+    if companion_bounded "$(left 30)" "$st_out" status --json; then
+      id="$(helper newid "$snapshot" "$pid" <"$st_out")"
+    fi
+    [ -z "$id" ] || break
+    [ "$exited" -eq 0 ] && [ "$(date +%s)" -lt "$id_deadline" ] || break
+    sleep 0.5
+  done
+  if [ -z "$id" ]; then
+    # Stop the launch before the next one: an unbound job would review on with
+    # nothing to read its result or cancel it.
+    stop_child "$pid"
+    if [ "$exited" -eq 1 ]; then
+      why[i]="launch exited before its job was seen running"
+    else
+      why[i]="job id never appeared in status --json"
+    fi
+    continue
+  fi
+  job[i]="$id"
+done
+
+# Wait on every recorded id. gate-wait's own budget tops out at 570 s, so a
+# longer round takes several calls; each consumes budget, so the loop ends.
+pend=()
+for ((i = 0; i < n; i++)); do [ -z "${job[i]}" ] || pend+=("$i"); done
+while [ "${#pend[@]}" -gt 0 ]; do
+  remaining=$(( deadline - $(date +%s) ))
+  [ "$remaining" -gt 0 ] || break
+  [ "$remaining" -le 570 ] || remaining=570
+  ids=(); for i in "${pend[@]}"; do ids+=("${job[i]}"); done
+  out="$(bash "$HERE/gate-wait" --codex-path "$codex_path" --budget "$remaining" "${ids[@]}" 2>>"$gate_dir/round-$round-companion.stderr")"; rc=$?
+  still=()
+  for i in "${pend[@]}"; do
+    st="$(printf '%s\n' "$out" | awk -v id="${job[i]}" '$1 == id { print $2; exit }')"
+    case "$st" in
+      completed|failed|cancelled) job_done[i]=1 ;;
+      unreadable) why[i]="job status unreadable" ;;
+      *) still+=("$i") ;;
+    esac
+  done
+  # A gate-wait that failed without reporting the jobs cannot be retried
+  # into an answer.
+  if [ "$rc" -eq 1 ] && [ "${#still[@]}" -eq "${#pend[@]}" ]; then
+    for i in "${still[@]}"; do why[i]="gate-wait failed"; done
+    still=()
+  fi
+  pend=(${still[@]+"${still[@]}"})
+done
+for i in ${pend[@]+"${pend[@]}"}; do
+  why[i]="job still running when the budget ran out"
+  companion_bounded 30 /dev/null cancel "${job[i]}" --json || true
+  stop_child "${lpid[i]}"
+done
+
+for ((i = 0; i < n; i++)); do
+  [ "${job_done[i]:-0}" -eq 1 ] || continue
+  # The job store has lost entries under concurrent sessions: a result call
+  # that fails or finds no job leaves the lens incomplete.
+  if ! companion_bounded 60 "${cap[i]}" result "${job[i]}" --json; then
+    why[i]="result ${job[i]} unavailable"; continue
+  fi
+  normalize "$i"
+done
+finish

@@ -93,7 +93,7 @@ Tell the agent to write in your own style, give it a writing sample, or put a st
 - {doc}`brainstorming` requires it for everything you read during design: the questions, the comparison, the design, and the spec. Its Deciding Together section points at `asking.md`, and it starts its visual companion the way `showing.md` says.
 - {doc}`writing-plans` requires it for the plan's prose and the handoff message.
 - {doc}`using-hyperpowers` routes writing for you (a summary, a finding, a design, a plan, a recommendation, or a reply longer than a few sentences) to this skill before the agent writes it, and states the asking and showing rules in short form at session start.
-- {doc}`finishing-a-development-branch` requires it for the test-failure report and the PR description, and asks each open item and the branch-action menu through the widget.
+- {doc}`finishing-a-development-branch` requires it for the test-failure report and the PR description, and asks each open item its default rules leave undecided, and the branch-action menu, through the widget.
 - {doc}`dispatching-parallel-agents` requires it for the report to you after integration.
 - {doc}`executing-plans` requires it for the concerns the agent raises before starting and for the completion report, and asks a checkpoint task's questions per `asking.md`.
 - {doc}`subagent-driven-development` requires it for anything written to you: the pre-flight question, an escalation, a BLOCKED hand-back. The pre-flight question and a checkpoint task's questions follow `asking.md`.

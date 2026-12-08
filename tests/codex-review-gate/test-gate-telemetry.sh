@@ -415,20 +415,28 @@ node -e 'const r=JSON.parse(process.argv[1]).repos[0];process.exit(r.tasks===4&&
 xall2="$(bash "$GT" --all --json)"
 node -e 'const a=JSON.parse(process.argv[1]).aggregate,b=JSON.parse(process.argv[2]).aggregate;process.exit(a.tasks===b.tasks&&a.fixBriefs===b.fixBriefs&&a.sharedWorkspaces===b.sharedWorkspaces?0:1)' "$xall" "$xall2" \
   && pass "a duplicate alias leaves the fleet tasks, fix briefs, and shared workspaces unchanged" || fail "a duplicate alias leaves the fleet tasks, fix briefs, and shared workspaces unchanged"
-# --- the state checkout layout (portable dossiers) ---
+# --- the one root: sdd/<key>/plans, and the retired state/ tree ignored ---
 LIB="$REPO_ROOT/skills/subagent-driven-development/scripts/sdd-common.sh"
 srepo="$work/state-repo"; git init -q "$srepo"; git -C "$srepo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m one
 # shellcheck source=../../skills/subagent-driven-development/scripts/sdd-common.sh
 skey="$( ( . "$LIB"; hp_key "$srepo" ) )"
-st="$XDG_CACHE_HOME/hyperpowers/state/$skey/plans/plan-00000001"; mkdir -p "$st"
-echo brief > "$st/task-1-brief.md"; echo brief > "$st/task-2-brief.md"; echo fix > "$st/task-2-codex-fix-brief.md"
-: > "$XDG_CACHE_HOME/hyperpowers/state/$skey.backend"
-mkdir -p "$XDG_CACHE_HOME/hyperpowers/state/$skey.lock" "$XDG_CACHE_HOME/hyperpowers/state/$skey.tmp-123"
+sw="$XDG_CACHE_HOME/hyperpowers/sdd/$skey/plans/plan-00000001"; mkdir -p "$sw"
+echo brief > "$sw/task-1-brief.md"; echo brief > "$sw/task-2-brief.md"; echo fix > "$sw/task-2-codex-fix-brief.md"
+mkdir -p "$XDG_CACHE_HOME/hyperpowers/sdd/$skey.lock"; : > "$XDG_CACHE_HOME/hyperpowers/sdd/$skey.lock-history"
+# A state/ tree left by an older release: the same key with more briefs, and
+# a key no other root has. Neither is read.
+st="$XDG_CACHE_HOME/hyperpowers/state/$skey/plans/plan-00000002"; mkdir -p "$st"
+echo brief > "$st/task-1-brief.md"; echo fix > "$st/task-1-codex-fix-brief.md"
+okey=0123456789abcdef0123456789abcdef01234567
+ost="$XDG_CACHE_HOME/hyperpowers/state/$okey/plans/plan-00000003"; mkdir -p "$ost"
+echo brief > "$ost/task-1-brief.md"
 smd="$( (cd "$srepo" && bash "$GT") )"
-expect "$smd" "Fix-cycle rate: 1/2 tasks" "plan workspaces inside the state checkout are counted"
+expect "$smd" "Fix-cycle rate: 1/2 tasks" "plan workspaces under sdd/<key>/plans are counted and the state/ tree is not"
 sall="$(bash "$GT" --all --json)"
 node -e 'const j=JSON.parse(process.argv[1]);process.exit(j.repos.every(r=>/^[0-9a-f]+$/.test(r.key))?0:1)' "$sall" \
-  && pass "the fleet view skips the backend, lock and stamp files beside a checkout" || fail "the fleet view skips the backend, lock and stamp files beside a checkout"
+  && pass "the fleet view skips the lock files beside a key" || fail "the fleet view skips the lock files beside a key"
+node -e 'const j=JSON.parse(process.argv[1]);process.exit(j.repos.some(r=>r.key===process.argv[2])?1:0)' "$sall" "$okey" \
+  && pass "--all ignores a key found only under the retired state/ tree" || fail "--all ignores a key found only under the retired state/ tree"
 # A pre-6.17 worktree event swept under the clone's key is closed in both views.
 lw="$work/legacy-wt"; git -C "$srepo" worktree add -q "$lw" -b lw >/dev/null 2>&1
 # shellcheck source=../../skills/subagent-driven-development/scripts/sdd-common.sh

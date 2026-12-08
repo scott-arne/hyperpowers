@@ -26,7 +26,7 @@ cleanup() {
 trap cleanup EXIT
 
 # A caller's log directory or job count must not reach the runs below.
-unset OUT RUN_QUICK_JOBS
+unset OUT RUN_QUICK_JOBS RUN_QUICK_SLOW_SECS
 
 pass() { echo "  [PASS] ${1}"; }
 fail() { echo "  [FAIL] ${1}"; failures=$((failures + 1)); }
@@ -44,6 +44,7 @@ ALWAYS="tests/shell-lint/test-lint-shell.sh tests/packaging/test-skill-frontmatt
 #   src/die.txt   -> tests/zz-die.sh   kills its worker before a record is written;
 #                    named to sort last, because xargs launches nothing more
 #                    once a worker has died of a signal
+#   src/slow.txt  -> tests/slow.sh     sleeps 2 seconds, then passes
 #   src/none.txt  -> no rule, so the full set
 # and a tests/run-offline.sh that prints "stub offline set ran", leaves
 # tests/full.ran behind and exits 7.
@@ -73,7 +74,8 @@ make_fixture() {
     > "$dir/tests/right.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'echo "stub offline set ran"' ': > "$(dirname "$0")/full.ran"' 'exit 7' > "$dir/tests/run-offline.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'kill -9 "$PPID"' > "$dir/tests/zz-die.sh"
-  for name in ok bad node npm pair die none; do printf '%s\n' "$name" > "$dir/src/$name.txt"; done
+  printf '%s\n' '#!/usr/bin/env bash' 'sleep 2' > "$dir/tests/slow.sh"
+  for name in ok bad node npm pair die slow none; do printf '%s\n' "$name" > "$dir/src/$name.txt"; done
   printf '%s\t%s\n' \
     'src/ok.txt' 'tests/ok.sh' \
     'src/bad.txt' 'tests/bad.sh' \
@@ -81,6 +83,7 @@ make_fixture() {
     'src/npm.txt' 'pkg/package.json' \
     'src/pair.txt' 'tests/left.sh tests/right.sh' \
     'src/die.txt' 'tests/zz-die.sh' \
+    'src/slow.txt' 'tests/slow.sh' \
     > "$dir/tests/quick-map.tsv"
   printf '%s\n' '*.started' > "$dir/.gitignore"
   git init -q -b main "$dir"
@@ -101,11 +104,45 @@ run_quick() {
   out="$(bash "$QUICK" --root "$dir" "$@" 2>&1)" || status=$?
 }
 
+# run_quick_split DIR [ARGS...]: like run_quick, with stdout in $out and
+# stderr in $err.
+run_quick_split() {
+  local dir="${1}"
+  shift
+  status=0
+  out="$(bash "$QUICK" --root "$dir" "$@" 2> "$TEST_ROOT/stderr")" || status=$?
+  err="$(cat "$TEST_ROOT/stderr")"
+}
+
 # has_line TEXT PREFIX: TEXT has a line that starts with PREFIX.
 has_line() {
   local nl='
 '
   case "$nl${1}" in *"$nl${2}"*) return 0 ;; *) return 1 ;; esac
+}
+
+# matches TEXT ERE: a line of TEXT matches ERE. grep reads all of its input,
+# so the printf on the left of the pipe never meets a closed pipe.
+matches() {
+  printf '%s\n' "${1}" | grep -E "${2}" > /dev/null
+}
+
+# slow_lines_ok: every slow-suite line in $slow_err names a suite whose
+# seconds exceed the threshold of 1 and agree with its line in $slow_out, and
+# tests/slow.sh is among them. Under load a fast fixture suite can run past one
+# second too, so the number of lines is not fixed.
+slow_lines_ok() {
+  local line suite secs seen=0 re='^run-quick: slow suite ([^ ]+) \(([0-9]+)s\)$'
+  while IFS= read -r line; do
+    case "$line" in *'slow suite'*) ;; *) continue ;; esac
+    [[ "$line" =~ $re ]] || return 1
+    suite=${BASH_REMATCH[1]}
+    secs=${BASH_REMATCH[2]}
+    [ "$secs" -gt 1 ] || return 1
+    has_line "$slow_out" "PASS $suite (${secs}s)" || return 1
+    [ "$suite" != tests/slow.sh ] || seen=1
+  done < <(printf '%s\n' "$slow_err")
+  [ "$seen" -eq 1 ]
 }
 
 # check LABEL COMMAND...: pass when the command succeeds; print $out when not.
@@ -184,6 +221,9 @@ RUN_QUICK_JOBS=00 run_quick "$d"
 check "RUN_QUICK_JOBS=00 is a usage error" [ "$status" -eq 2 ]
 RUN_QUICK_JOBS=05 run_quick "$d"
 check "a RUN_QUICK_JOBS with a leading zero is a usage error" [ "$status" -eq 2 ]
+RUN_QUICK_JOBS=9223372036854775808 run_quick "$d"
+check "a RUN_QUICK_JOBS past the integer range is a usage error" [ "$status" -eq 2 ]
+check "the over-long job count gets the usage message" has_line "$out" "run-quick: RUN_QUICK_JOBS must be a positive integer"
 
 d="$(make_fixture bad-jobs-doubt)"
 printf 'changed\n' >> "$d/src/none.txt"
@@ -191,6 +231,42 @@ RUN_QUICK_JOBS=0 run_quick "$d"
 check "RUN_QUICK_JOBS=0 on a doubt is a usage error" [ "$status" -eq 2 ]
 check "the usage message is printed" has_line "$out" "run-quick: RUN_QUICK_JOBS must be a positive integer"
 check "the full set did not start" test ! -e "$d/tests/full.ran"
+
+d="$(make_fixture bad-slow-secs)"
+RUN_QUICK_SLOW_SECS=0 run_quick "$d"
+check "RUN_QUICK_SLOW_SECS=0 is a usage error" [ "$status" -eq 2 ]
+RUN_QUICK_SLOW_SECS='' run_quick "$d"
+check "an empty RUN_QUICK_SLOW_SECS is a usage error" [ "$status" -eq 2 ]
+check "the slow-threshold usage message is printed" has_line "$out" "run-quick: RUN_QUICK_SLOW_SECS must be a positive integer"
+RUN_QUICK_SLOW_SECS=soon run_quick "$d"
+check "a RUN_QUICK_SLOW_SECS that is not a number is a usage error" [ "$status" -eq 2 ]
+# A value past bash's integer range would wrap in the comparison and read
+# every suite as slow, so anything longer than 9 digits is refused.
+RUN_QUICK_SLOW_SECS=9223372036854775808 run_quick "$d"
+check "a RUN_QUICK_SLOW_SECS past the integer range is a usage error" [ "$status" -eq 2 ]
+check "the over-long slow threshold gets the usage message" has_line "$out" "run-quick: RUN_QUICK_SLOW_SECS must be a positive integer"
+RUN_QUICK_SLOW_SECS=1234567890 run_quick "$d"
+check "a 10-digit RUN_QUICK_SLOW_SECS is a usage error" [ "$status" -eq 2 ]
+RUN_QUICK_SLOW_SECS=999999999 run_quick "$d"
+check "a 9-digit RUN_QUICK_SLOW_SECS is accepted" [ "$status" -eq 0 ]
+
+d="$(make_fixture bad-slow-secs-doubt)"
+printf 'changed\n' >> "$d/src/none.txt"
+RUN_QUICK_SLOW_SECS=0 run_quick "$d"
+check "RUN_QUICK_SLOW_SECS=0 on a doubt is a usage error" [ "$status" -eq 2 ]
+check "the full set did not start on a bad slow threshold" test ! -e "$d/tests/full.ran"
+
+d="$(make_fixture slow-suite)"
+printf 'changed\n' >> "$d/src/slow.txt"
+RUN_QUICK_SLOW_SECS=1 run_quick_split "$d"
+slow_out=$out
+slow_err=$err
+check "a suite over the threshold is named on stderr" matches "$slow_err" '^run-quick: slow suite tests/slow\.sh \(([2-9]|[0-9]{2,})s\)$'
+check "only suites over the threshold are named, the slow suite among them" slow_lines_ok
+run_quick_split "$d"
+check "with the default threshold no slow suite is named" [ -z "$(printf '%s\n' "$err" | grep 'slow suite')" ]
+strip_secs() { printf '%s\n' "$1" | sed 's/[0-9?]*s)/Ns)/; s/[0-9?]*s,/Ns,/'; }
+check "stdout is the same with and without the slow lines" [ "$(strip_secs "$slow_out")" = "$(strip_secs "$out")" ]
 
 d="$(make_fixture stale-record)"
 printf 'changed\n' >> "$d/src/ok.txt"

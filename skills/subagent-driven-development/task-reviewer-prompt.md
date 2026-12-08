@@ -61,14 +61,15 @@ Subagent (general-purpose):
 
     - Print no separator lines such as `echo ====`: zsh expands a word that
       starts with `=` and aborts the command. Use `echo "--- <label>"`.
-    - To wait on a long command, have it write its exit status to a file and
-      block on `wait-exit <file> --max-ms <N>`, or on
-      `tracked-job wait <jobdir> --max-ms <N>` for a tracked job (both under
-      this plugin's `skills/*/scripts/`). Never `sleep N; cat`.
+    - Write a long command's exit status to a file and block on one
+      `wait-exit <file> --max-ms 540000` call, or
+      `tracked-job wait <jobdir> --max-ms 540000` for a tracked job (both
+      under this plugin's `skills/*/scripts/`), repeated only on `running`,
+      with a 600000 ms tool timeout, not the 120000 ms default.
+      Never `sleep N; cat`.
     - Scratch files go in the plan workspace, the directory that holds
       [REPORT_FILE], never in the repository.
-    - `rm` on a path built from a variable uses `"${VAR:?}"`, so an empty
-      variable stops the command.
+    - `rm` on a path built from a variable uses `"${VAR:?}"`.
     - Load a deferred tool's schema before you call it.
 
     ## You Do Not Dispatch Subagents
@@ -106,7 +107,9 @@ Subagent (general-purpose):
     project's test command, run once before committing. When the project
     names a quick check, the full suite runs once, at finish, under the
     controller: a report that shows the per-task check and no full-suite run
-    is complete, and the full suite is never yours to start.
+    is complete, and the full suite is never yours to start. A report that
+    says the quick check fell back to `tests/run-offline.sh` and shows the
+    suites the quick map names for the changed files is complete too.
 
     Warnings or other noise in the implementer's reported test output are
     findings — test output should be pristine.
@@ -213,6 +216,10 @@ Subagent (general-purpose):
     would block a merge over — verbatim duplication of a logic block,
     swallowed errors, tests that assert nothing. "Coverage could be broader"
     and polish suggestions are Minor.
+    In round two or later of a code review, a new finding in a mechanism an
+    earlier round already fixed is recorded as a Minor unless it is
+    reachable in the supported setup. Supported setup: one host, one
+    controller session per plan, and the human partner's own repositories.
     If the plan or brief explicitly mandates something this rubric calls a
     defect (a test that asserts nothing, verbatim duplication of a logic
     block), that IS a finding — report it as Important, labeled

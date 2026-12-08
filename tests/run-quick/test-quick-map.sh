@@ -35,7 +35,7 @@ list_for() {
 
 # selects LABEL PATH SUITE: a change to PATH selects SUITE.
 selects() {
-  if list_for "${2}" | grep -qxF -- "${3}"; then
+  if grep -qxF -- "${3}" < <(list_for "${2}"); then
     pass "${1}"
   else
     fail "${1}"
@@ -121,11 +121,28 @@ else
 fi
 selects "a change to sdd-state selects the state suites" skills/subagent-driven-development/scripts/sdd-state "$STATE"
 selects "a change to sdd-common.sh selects the state suites" skills/subagent-driven-development/scripts/sdd-common.sh "$STATE"
-selects "a change to a state suite selects the state suites" tests/sdd/state/test-sync.sh "$STATE"
+selects "a change to a state suite selects the state suites" tests/sdd/state/test-next.sh "$STATE"
 leaves_out "a change to SDD skill prose leaves the state suites out" skills/subagent-driven-development/task-loop.md "$STATE"
 leaves_out "a change to another skill leaves the state suites out" skills/brainstorming/SKILL.md "$STATE"
 leaves_out "a change to a hook leaves the state suites out" hooks/session-start "$STATE"
 leaves_out "a change to the SDD contract test leaves the state suites out" tests/sdd/test-sdd-contract.sh "$STATE"
+
+# tests/sdd/test-tracked-job.sh was split into the test-tracked-job*.sh
+# suites: every rule that names one of them names them all, so a path that
+# selects the original selects every part.
+tj_parts="$(cd "$REPO_ROOT" && printf '%s ' tests/sdd/test-tracked-job*.sh)"
+partial="$(awk -F '\t' -v parts="$tj_parts" '
+  /^#/ || NF < 2 { next }
+  { n = split(parts, p, " "); named = 0; missing = 0
+    for (i = 1; i <= n; i++) { if (index(" " $2 " ", " " p[i] " ")) named++; else missing++ }
+    if (named > 0 && missing > 0) print $1 }
+' "$MAP")"
+if [ "$(printf '%s' "$tj_parts" | wc -w | tr -d ' ')" -gt 1 ] && [ -z "$partial" ]; then
+  pass "every rule that names a tracked-job suite names all of them"
+else
+  fail "rules that name only some of the tracked-job suites ($tj_parts): $(printf '%s' "${partial:-none}" | tr '\n' ' ')"
+fi
+selects "a change to the tracked-job library selects the tracked-job suites" tests/sdd/tracked-job/lib.sh tests/sdd/test-tracked-job-stop.sh
 
 # Every SDD script selects at least one suite of its own, beyond the docs
 # check that every skill file selects.
@@ -141,6 +158,58 @@ done < <(git -C "$REPO_ROOT" ls-files skills/subagent-driven-development/scripts
 selects "a changed suite selects itself" tests/sdd/test-sdd-layout.sh tests/sdd/test-sdd-layout.sh
 selects "a skill change selects the docs check" skills/test-driven-development/SKILL.md tests/docs/test-docs-skills.sh
 selects "a brainstorm-server change selects its npm suite" skills/brainstorming/scripts/server.cjs tests/brainstorm-server/package.json
+selects "a change to a shell file under tests/ selects the here-string fence" tests/sdd/test-sdd-layout.sh tests/hooks/test-no-heredocs-in-hooks.sh
+selects "a change to a nested state suite selects the here-string fence" tests/sdd/state/test-next.sh tests/hooks/test-no-heredocs-in-hooks.sh
+
+# The fence reaches shell files under tests/ through the rules that already
+# cover them, not through a catch-all: a catch-all would match a new suite no
+# rule names, and that path has to fall back to the full offline set, which
+# runs the new suite and this file's unmapped-suite check. The rules are
+# matched here the way run-quick matches them (bash case, * crosses "/"), over
+# the files the fence scans: a .sh name or a sh/bash shebang.
+fence=tests/hooks/test-no-heredocs-in-hooks.sh
+fence_globs=()
+fence_named=()
+while IFS=$'\t' read -r glob rule_suites; do
+  case "$glob" in "" | "#"*) continue ;; esac
+  fence_globs+=("$glob")
+  case " $rule_suites " in *" $fence "*) fence_named+=(1) ;; *) fence_named+=(0) ;; esac
+done < "$MAP"
+missing_fence=""
+shell_files=0
+shebang_re='^#!.*(/|[[:space:]])(ba)?sh([[:space:]]|$)'
+while IFS= read -r -d '' f; do
+  case "$f" in
+    *.sh) ;;
+    *)
+      first=""
+      IFS= read -r first < "$REPO_ROOT/$f" 2>/dev/null || true
+      [[ "$first" =~ $shebang_re ]] || continue
+      ;;
+  esac
+  shell_files=$((shell_files + 1))
+  hit=0
+  named=0
+  for i in "${!fence_globs[@]}"; do
+    # shellcheck disable=SC2254 # the map's glob is a pattern by design
+    case "$f" in
+      ${fence_globs[$i]}) hit=1; [ "${fence_named[$i]}" -eq 1 ] && named=1 ;;
+    esac
+  done
+  [ "$hit" -eq 1 ] && [ "$named" -eq 0 ] && missing_fence="$missing_fence $f"
+done < <(git -C "$REPO_ROOT" ls-files -z -- tests)
+if [ "$shell_files" -gt 0 ] && [ -z "$missing_fence" ]; then
+  pass "every mapped shell file under tests/ selects the here-string fence ($shell_files files)"
+else
+  fail "mapped shell files under tests/ that do not select the here-string fence:${missing_fence:- none of $shell_files}"
+fi
+out="$(list_for tests/sdd/test-unmapped-suite.sh)"
+if [ "$out" = "$FULL" ]; then
+  pass "a new suite under tests/ that no rule names selects the full offline set"
+else
+  fail "a new suite under tests/ that no rule names selects the full offline set"
+  printf '%s\n' "$out" | sed 's/^/      /'
+fi
 
 echo
 if [ "$failures" -gt 0 ]; then

@@ -46,7 +46,8 @@ step 5's per-task Codex gate does.
   was a starting point, not evidence that its weaknesses were chosen.
 
 Append `Task <N>: review <approved|blocking> <reviewer id> <one line>` when a
-task review or scoped re-review returns.
+task review or scoped re-review returns; for an approving one, once the
+rule-4 fixes of its notes are committed ([fix-loop.md](fix-loop.md)).
 
 The task reviewer may report "⚠️ Cannot verify from diff" items — requirements
 that live in unchanged code or span tasks. These do not block the rest of the
@@ -121,50 +122,20 @@ no-Codex notice once and run both gates as no-ops.
 
 When the review comes back clean — the task reviewer approved, every
 fix-loop finding is addressed or declined, and the per-task Codex gate
-approved or was skipped by tier — in this order, each step idempotent on a
-resume:
+approved or was skipped by tier — in this order:
 
-- Append `Task <N>: approved <full id>` with the head the reviewers saw,
-  written with `git rev-parse <head>` (every later approval of the same task
-  appends a new line; the newest is what merges). merge-back compares the
-  whole id, so a shortened id reads as no approval.
-- Merge back: `scripts/sdd-state merge-back PLAN_FILE N --session <sid> --commit <sha>`.
-  `merged` continues (`already=1` on a resume means the ref was moved
-  before the crash). `conflict paths=<list>`: merge the integration branch
-  into the task branch in your worktree (`git merge <integration>`), resolve
-  through one implementer dispatch whose brief names the paths and both
-  sides, re-run the task reviewer over the resolution and the task gate's
-  re-review lens, append the new `approved` line, and retry. `checked-out`
-  names a worktree or `lease:<sid>`: a final train holds the branch; post a
-  `tasks` record and retry after it ends, or ask your human partner to move
-  the checkout. `not-approved approved=<sha7|none>` means your bookkeeping
-  is behind: the commit you passed is not the task's newest `approved` line,
-  so append the `approved` line for the head the reviewers saw (or pass that
-  head) and retry. `blocked waiting=<list>` (exit 7) means an amendment put a
-  prerequisite under your claim after you took it, and merge-back enforces
-  the edge: leave the `approved` line as it is, and never write a completion
-  line for a task this session did not complete. Run `next` and take what it
-  offers; on `own-blocked`, post, print the board and hand back as the
-  `own-blocked` text in [task-loop.md](task-loop.md) says. Retry merge-back once every waiting task has
-  its completion line, or after your human partner removes the edge.
-  `not-holder owner=<sid>` (exit 4)
-  means the claim is no longer yours (after a takeover your human partner
-  granted, that session holds it): stop and hand back with the line; never
-  repair the ledger or take the claim back.
-- Detach at the merged head and drop the task branch:
-  `git switch --detach <merged head>` then `git branch -d <task branch>`
-  (its commits are on the integration branch now; a missing branch on a
-  resume is fine). If `-d` refuses, the branch holds commits that were never
-  approved or merged: keep it, do not force the delete, and hand back to
-  your human partner with git's output.
-- Complete the task: run `scripts/sdd-state complete PLAN_FILE N
-  --commits <base7>..<head7>` and repeat it until it prints `status=complete`
-  (`busy` and `error` are retried; `unknown-task` means the number is not a
-  heading in the plan, `no-workspace` that the ledger is gone, and a usage
-  error that the arguments are wrong: each of those stops you, not the loop).
-  Its `snapshot=` is the completion's durable record.
+- Complete the task: run `scripts/sdd-state done PLAN_FILE N
+  --commits <base7>..<head7>`, BASE's first seven characters and those of
+  the approved head (the head the reviewers saw, or the rule-4 commit made
+  on their approval), and repeat it until it prints `status=done`
+  (`busy` (exit 3) is retried; `already=1` means the completion line was
+  written before, on a resume; `not-started` (exit 4) means the ledger has
+  no `start` line for the task, `unknown-task` that the number is not a
+  heading in the plan, `no-workspace` that the ledger is gone, `wrong-repo`
+  that this is not the plan's code repository, and a usage error that the
+  arguments are wrong: each of those, and any other status, stops you, not
+  the loop; show its stderr line).
 - Mark the todo complete (where you keep todos), and run `next`.
 
-A task whose ledger has a `merged` line and no completion line is resumed
-at the completion line, never redispatched.
-
+A task whose reviews and gate approved but that has no completion line is
+resumed at `done`, never redispatched.

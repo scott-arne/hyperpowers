@@ -1,4 +1,4 @@
-**Code reviews — launch detached, watch in the foreground.** Every companion call in this file is the whole Bash command, run with the sandbox off from the repo or worktree root, with `$CODEX_PATH` and every other path pasted in literally — §1 of gate-preflight.md has the reason. The three code
+**Code reviews — one `gate-run` call per round, waited on in the foreground.** Every companion call in this file is the whole Bash command, run with the sandbox off from the repo or worktree root, with `$CODEX_PATH` and every other path pasted in literally — §1 of gate-preflight.md has the reason; `gate-run` makes a round's companion calls for you. The three code
 recipes below all use `adversarial-review`, which the companion runs as one
 long turn (typically 2–5 minutes, sometimes 10+). Never run it as a plain
 blocking shell call: if the harness command timeout kills that call, the
@@ -6,30 +6,30 @@ companion dies mid-turn and never writes a terminal job state — the job is
 orphaned as `running`, `result` refuses it forever, and the verdict is
 unrecoverable except by a full re-run. Instead:
 
-1. **Launch in the background.** Run the recipe command with the shell tool's
-   run-in-background option (not `nohup`, not a trailing `&`). The detached
-   process survives watcher timeouts and always persists a terminal result;
-   its captured output also holds the full `--json` payload as a fallback.
-2. **Capture the job id.** Immediately run
-   `node "$CODEX_PATH/scripts/codex-companion.mjs" status --json` in the
-   foreground and take the `id` of the newest `.running[]` entry with
-   `jobClass: "review"`; if the job has not registered yet, re-run the status
-   call after a couple of seconds.
-3. **Watch in the foreground — never idle.** Block on one shell call (timeout 600000 ms) that watches every job id at once:
-   `bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/gate-wait" --codex-path <CODEX_PATH> <job-id>...`, outside the shell sandbox like every companion command. Pass the install with `--codex-path`, never as a `CODEX_PATH=…` prefix: the sandbox exclusions do not match a call that carries one;
-   it re-reads every job without blocking, waits on one at a time in slices of at most 30 s, and returns when all are terminal (exit 0, last line `all-terminal`) or after its 480 s budget (exit 2, last line `running: <ids>`).
-   On exit 2, immediately issue the next `gate-wait` over the ids still running. On exit 1 from a usage error, fix the call and re-run; on exit 1 for a job it could not read (last line `unreadable: <ids>`; the `running:` line before it, when present, lists the ids still running; stderr names the cause), first check that lens's captured launch output for its `--json` payload, then run one `status <job-id> --json` for that job: if it is still unreadable, that review is incomplete per §4b, with at most one relaunch if the failure looked transient; keep watching the ids still running with `gate-wait`.
-   Never call `status <job-id> --wait` yourself; it is the primitive `gate-wait` runs for you.
+1. **Put the focus string in the prompt files.** `gate-run` passes each prompt file's whole content as that launch's `adversarial-review` focus, so each lens's
+   `lens-<name>-prompt.md` (round 1) and the one re-review prompt file (rounds 2+) carry this file's complete focus string for the gate, as gate-lenses.md says.
+2. **Run the round with one `gate-run` call** (gate-lenses.md has its shape) with `--gate <task|final|adhoc>` and `--base <BASE_SHA>`: the whole Bash command, outside the
+   shell sandbox, the install passed with `--codex-path` (never a `CODEX_PATH=…` prefix), started as a tracked job and waited on as gate-setup.md says; a re-review round passes its one prompt as `--prompt rereview=<file>`.
+   It runs `base-ref-ok` on the base first and launches nothing when that fails; otherwise it launches each lens as its own child process, so no harness
+   timeout can reach the companion, reads its job id from `status --json` (the running review job carrying that launch's process id) before launching the next,
+   waits on every id with `gate-wait`, call after call, until all are terminal or `--budget` is spent, cancels a job still running then,
+   reads each `result <job-id> --json` into `GATE_DIR/lens-<name>-capture`, and normalizes it with `verdict-normalize`. A lens fails closed to `incomplete` when its launch
+   never shows a job id, its job ends other than `completed`, or its `result` call fails or finds no job (the job store has lost entries under concurrent sessions).
+3. **Watch in the foreground — never idle.** Block on the job's wait call (`tracked-job wait`, or `wait-exit` without an SDD ledger) until `gate-run` has exited:
+   each wait call ends at its own bound (600000 ms at most) while the round runs on in its job, so on `running` issue the next wait call at once.
+   Never launch `adversarial-review`, run `gate-wait` or `result`, or call `status <job-id> --wait` yourself for a round: `gate-run` does each, and a launch of yours beside it could be taken for a lens's job.
+   `gate-run`'s stderr names what stopped it (a refused base, a missing companion); companion errors collect in `GATE_DIR/round-<R>-companion.stderr`, and each lens's launch output in `GATE_DIR/lens-<name>-launch`.
+   A wait call that returns `running` is not a review round: it does not consume the §5 convergence/backstop budget.
    While the review runs, the session must always be inside one of these
    blocking watch calls — never `sleep`, never fire-and-forget and move on.
    This keeps the session visibly working in harness UIs and the wait
    interruptible, while the review itself is immune to any single call being
    killed.
-4. **Read the verdict.** Once `.job.status` is terminal, run `node "$CODEX_PATH/scripts/codex-companion.mjs" result <job-id> --json`: write the full `result <job-id> --json` output to a file inside `GATE_DIR` and run `verdict-normalize` on it; the raw review text for reading findings remains at `.storedJob.result.rawOutput`.
+4. **Read the verdict.** `gate-run` prints one line in the job's `out.log` (or the round log), `gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>`: `verdict=` is the round's fail-closed merge from gate-findings.md §4b, and the verdicts file holds each lens's verdict, reason, job id and findings; the raw review text for reading findings remains at `.storedJob.result.rawOutput` in each capture.
 
-Cap the watch at **2 consecutive `gate-wait` calls** (~16 minutes). If the job is
-still not terminal, treat the result as incomplete per §4b — optionally
-`cancel <job-id>` to stop a stalled worker — and never read the absence of a
+`gate-run`'s `--budget` caps the watch (default 1200 s, about 20 minutes; at most 1500). If a job is
+still not terminal then, its lens is incomplete per §4b — `gate-run` has already
+cancelled the job to stop the stalled worker — and never read the absence of a
 verdict as approval.
 
 **Base validation — required before every `adversarial-review` launch.** Run:
@@ -59,7 +59,7 @@ report, review package, and global constraints carry the real context.
 
 **Tier applicability (SDD tasks only).** Per-task code gates run for
 standard- and high-tier tasks. An SDD task whose EFFECTIVE tier is low —
-declared at plan time, reviewed by the plan gate, never lowered at
+declared at plan time, never lowered at
 dispatch, with no escalation trigger fired — skips this gate entirely:
 record the skip with `bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/ungated-ledger" append --class tier-skip --gate task --base <TASK_BASE> --head <HEAD> --tier-declared low --tier-effective low --note "Task N: <rationale>"` and move on; the Claude task reviewer and the final whole-branch gates never tier off. Ad-hoc code-review requests have no tier and always run.
 Within SDD's per-task loop, gate rounds count against the task's shared five-round fix cap; the scoped re-review (not a full task-reviewer re-run) precedes each Codex re-round.

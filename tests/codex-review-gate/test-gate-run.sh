@@ -1,0 +1,416 @@
+#!/usr/bin/env bash
+# Tests gate-run against a fake codex companion. FAKE_MODES maps a lens to its
+# behaviour ("a=approve b=block"); a prompt file's first word names its lens,
+# and the stub reads it from the --prompt-file (document gates) or the focus
+# argument (code gates). Modes: approve, approve-nocov, block, garbage, hang,
+# lost (result finds no job). The stub records every task call in tasks, every
+# adversarial-review launch in launches, every cancel in cancels, a lens's
+# process id in pid-<lens>, and any other call (--help included) in unexpected.
+# Like the real companion, a review job's record carries the launch's process
+# id while it runs and null once it ends; a launch's job ends only after a
+# `status --json` call has listed it running (or 10 s), since a real review
+# runs for minutes and gate-run binds a job only while it runs.
+# FAKE_LOCK_DIR=DIR makes a task call leave DIR read-only once it has printed;
+# FAKE_STATUS_HANG=1 makes every `status --json` call hang, its process id in
+# pid-status; FAKE_STATUS_FAIL=1 makes every `status --json` call exit 1, and
+# FAKE_JOB_STATUS_FAIL=1 every `status <id>` call (gate-wait's read).
+# FAKE_FOREIGN=1 makes a launch first register an unrelated running review
+# (another process id, never finishing) before its own; FAKE_UNSEEN=1 makes a
+# launch register its job already finished and exit, so it is never seen
+# running.
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+GR="$REPO_ROOT/skills/requesting-code-review/scripts/gate-run"
+
+FAILURES=0
+pass() { echo "  [PASS] $1"; }
+fail() { echo "  [FAIL] $1"; FAILURES=$((FAILURES + 1)); }
+expect() { grep -Fq -- "$2" < <(printf '%s\n' "$1") && pass "$3" || fail "$3 (got: $1)"; }
+# Exact match on the whole rc= line, so rc=127 cannot satisfy an expected rc=1.
+expect_rc() { grep -Fxq -- "rc=$2" < <(printf '%s\n' "$1") && pass "$3" || fail "$3 (expected rc=$2, got: $1)"; }
+
+# Fail closed: an empty $work would turn later redirects into writes at the root.
+work="$(mktemp -d "${TMPDIR:-/tmp}/gate-run-test.XXXXXX")" && [ -d "$work" ] || { echo "mktemp failed" >&2; exit 1; }
+trap 'rm -rf "$work"' EXIT
+
+CP="$work/codex"
+mkdir -p "$CP/scripts"
+printf '%s\n' \
+  'import fs from "node:fs";' \
+  'const args = process.argv.slice(2);' \
+  'const S = process.env.FAKE_STATE;' \
+  'const modes = Object.fromEntries((process.env.FAKE_MODES || "").split(/\s+/).filter(Boolean).map(p => p.split("=")));' \
+  'const log = (f, line) => fs.appendFileSync(`${S}/${f}`, line + "\n");' \
+  'const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);' \
+  'const jobsDir = `${S}/jobs`;' \
+  'fs.mkdirSync(jobsDir, { recursive: true });' \
+  'const readJob = id => { try { return JSON.parse(fs.readFileSync(`${jobsDir}/${id}.json`, "utf8")); } catch (e) { return null; } };' \
+  'const writeJob = j => { fs.writeFileSync(`${jobsDir}/${j.id}.tmp`, JSON.stringify(j)); fs.renameSync(`${jobsDir}/${j.id}.tmp`, `${jobsDir}/${j.id}.json`); };' \
+  'const allJobs = () => fs.readdirSync(jobsDir).filter(f => f.endsWith(".json")).map(f => readJob(f.slice(0, -5))).filter(Boolean).sort((a, b) => b.seq - a.seq);' \
+  'const lensOf = t => t.trim().split(/\s+/)[0];' \
+  'const cov = "Coverage: documents read - the dossier; adjudicated decisions considered - none";' \
+  'const finding = { severity: "high", title: "Broken path", body: "It breaks.", file: "a.sh", line_start: 3, line_end: 4, confidence: 0.9, recommendation: "Fix it." };' \
+  'const structured = m => m === "approve" ? { verdict: "approve", summary: cov + ". Fine.", findings: [] }' \
+  '  : m === "approve-nocov" ? { verdict: "approve", summary: "Fine.", findings: [] }' \
+  '  : m === "block" ? { verdict: "needs-attention", summary: cov + ". One defect.", findings: [finding] } : null;' \
+  'const docText = m => {' \
+  '  if (m === "garbage") return "still verifying the document, continuing to review\n";' \
+  '  const blocking = m === "block" ? "- severity: high\n  title: Broken path\n  evidence: spec.md:3\n  issue: It breaks.\n  recommendation: Fix it." : "None";' \
+  '  const coverage = m === "approve-nocov" ? "" : "Coverage:\n- documents read: the dossier\n\n";' \
+  '  return `Verdict: ${m === "block" ? "needs-attention" : "approve"}\n\nBlocking Findings:\n${blocking}\n\nNon-blocking Findings:\nNone\n\nCannot verify:\nNone\n\n${coverage}Summary: done.\n`;' \
+  '};' \
+  'const out = o => process.stdout.write(JSON.stringify(o) + "\n");' \
+  'if (args.includes("--help")) { log("unexpected", args.join(" ")); process.exit(9); }' \
+  'const cmd = args[0];' \
+  'if (cmd === "task" && args[1] === "--fresh" && args[2] === "--prompt-file") {' \
+  '  const lens = lensOf(fs.readFileSync(args[3], "utf8"));' \
+  '  log("tasks", lens);' \
+  '  fs.writeFileSync(`${S}/pid-${lens}`, String(process.pid));' \
+  '  if (modes[lens] === "hang") sleep(120000);' \
+  '  process.stdout.write(docText(modes[lens]));' \
+  '  if (process.env.FAKE_LOCK_DIR) fs.chmodSync(process.env.FAKE_LOCK_DIR, 0o555);' \
+  '} else if (cmd === "adversarial-review" && args[1] === "--base" && args[3] === "--json" && args.length === 5) {' \
+  '  const lens = lensOf(args[4]);' \
+  '  const mode = modes[lens];' \
+  '  log("launches", `${lens} ${args[2]}`);' \
+  '  fs.writeFileSync(`${S}/pid-${lens}`, String(process.pid));' \
+  '  if (process.env.FAKE_FOREIGN) { const seq = allJobs().length + 1; writeJob({ id: `review-${seq}`, seq, jobClass: "review", status: "running", pid: process.pid + 1000000, lens: "foreign", mode: "approve" }); }' \
+  '  sleep(Number(process.env.FAKE_REGISTER_MS || "150"));' \
+  '  const seq = allJobs().length + 1;' \
+  '  const id = `review-${seq}`;' \
+  '  if (process.env.FAKE_UNSEEN) { writeJob({ id, seq, jobClass: "review", status: "completed", pid: null, lens, mode }); out({ review: "Adversarial Review", status: "completed" }); process.exit(0); }' \
+  '  writeJob({ id, seq, jobClass: "review", status: "running", pid: process.pid, lens, mode });' \
+  '  for (let t = 0; t < 100 && !fs.existsSync(`${S}/seen-${id}`); t++) sleep(100);' \
+  '  sleep(mode === "hang" ? 120000 : Number(process.env.FAKE_REVIEW_MS || "300"));' \
+  '  const j = readJob(id);' \
+  '  if (j.status === "running") { j.status = "completed"; j.pid = null; writeJob(j); }' \
+  '  out({ review: "Adversarial Review", status: j.status });' \
+  '} else if (cmd === "status" && args[1] === "--json") {' \
+  '  if (process.env.FAKE_STATUS_HANG) { fs.writeFileSync(`${S}/pid-status`, String(process.pid)); sleep(120000); }' \
+  '  if (process.env.FAKE_STATUS_FAIL) { process.stderr.write("status failed\n"); process.exit(1); }' \
+  '  const jobs = allJobs();' \
+  '  for (const j of jobs) if (j.status === "running") fs.writeFileSync(`${S}/seen-${j.id}`, "");' \
+  '  const fin = jobs.filter(j => j.status !== "running" && j.status !== "queued");' \
+  '  out({ running: jobs.filter(j => j.status === "running" || j.status === "queued"), latestFinished: fin[0] || null, recent: fin.slice(1) });' \
+  '} else if (cmd === "status") {' \
+  '  const id = args[1];' \
+  '  if (process.env.FAKE_JOB_STATUS_FAIL) { process.stderr.write("status failed\n"); process.exit(1); }' \
+  '  let j = readJob(id);' \
+  '  if (!j) { process.stderr.write(`No job found for ${id}\n`); process.exit(1); }' \
+  '  if (args.includes("--wait")) {' \
+  '    const until = Date.now() + Number(args[args.indexOf("--timeout-ms") + 1]);' \
+  '    while (j.status === "running" && Date.now() < until) { sleep(100); j = readJob(id); }' \
+  '  }' \
+  '  out({ job: { id, status: j.status } });' \
+  '} else if (cmd === "result" && args[2] === "--json") {' \
+  '  const j = readJob(args[1]);' \
+  '  if (!j || j.mode === "lost") { process.stderr.write(`No job found for ${args[1]}\n`); process.exit(1); }' \
+  '  out({ job: { id: j.id, status: j.status }, storedJob: { result: { result: structured(j.mode), rawOutput: j.mode === "garbage" ? "still verifying" : "" } } });' \
+  '} else if (cmd === "cancel") {' \
+  '  log("cancels", args[1]);' \
+  '  const j = readJob(args[1]);' \
+  '  if (j) { j.status = "cancelled"; j.pid = null; writeJob(j); }' \
+  '  out({ job: { id: args[1], status: "cancelled" } });' \
+  '} else {' \
+  '  log("unexpected", args.join(" "));' \
+  '  process.exit(9);' \
+  '}' > "$CP/scripts/codex-companion.mjs"
+
+# A repository with two commits, so the first is a valid review base.
+repo="$work/repo"
+mkdir -p "$repo"
+git -C "$repo" init -q
+printf 'one\n' > "$repo/a.txt"
+git -C "$repo" add a.txt
+git -C "$repo" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm one
+BASE="$(git -C "$repo" rev-parse HEAD)"
+printf 'two\n' >> "$repo/a.txt"
+git -C "$repo" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qam two
+HEAD_SHA="$(git -C "$repo" rev-parse HEAD)"
+
+# newcase: fresh stub state, gate dir and one prompt file per lens named
+# after it (its content is the lens name). Sets the globals s and g.
+newcase() {
+  s="$(mktemp -d "$work/st.XXXXXX")" && [ -d "$s" ] || { echo "newcase: mktemp failed" >&2; exit 1; }
+  g="$s/gate"; mkdir -p "$g"
+  local l
+  for l in a b c; do printf '%s\n' "$l" > "$s/$l.md"; done
+}
+# run_gr MODES [args...]: runs gate-run from the repository; prints stdout,
+# then "rc=<exit>". stderr goes to $s/err.
+run_gr() {
+  local modes="$1"; shift
+  local out rc
+  out="$(cd "$repo" && FAKE_STATE="$s" FAKE_MODES="$modes" bash "$GR" --gate-dir "$g" --codex-path "$CP" "$@" 2>"$s/err")"; rc=$?
+  printf '%s\nrc=%s\n' "$out" "$rc"
+}
+# lens_section LENS FILE: the lines of LENS's "## Lens:" section of a verdicts
+# file, so an assertion about one lens cannot be met by another lens's section.
+lens_section() { awk -v h="## Lens: $1" '$0 == h { f = 1; next } /^## Lens: / { f = 0 } f' "$2"; }
+# dead LENS: the lens's stub process is gone.
+dead() { local p; p="$(cat "$s/pid-$1" 2>/dev/null)"; [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; }
+
+echo "--- document gates"
+newcase
+r="$(run_gr "a=approve b=approve" --gate spec --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "gate-run: round=1 lenses=2 verdict=approved blocking=0 file=$g/round-1-verdicts.md" "1: two approving lenses give approved"
+expect_rc "$r" 0 "1: exit 0"
+[ "$(grep -c '^## Lens: ' "$g/round-1-verdicts.md" 2>/dev/null)" = "2" ] && pass "1: verdicts file has two lens sections" || fail "1: verdicts file has two lens sections"
+[ -s "$g/lens-a-capture" ] && [ -s "$g/lens-b-capture" ] && pass "1: each lens has its capture" || fail "1: each lens has its capture"
+[ "$(cat "$s/tasks")" = "$(printf 'a\nb')" ] && pass "1: lenses ran in order" || fail "1: lenses ran in order (got: $(cat "$s/tasks"))"
+
+newcase
+r="$(run_gr "a=approve b=block" --gate plan --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=blocking blocking=1" "2: one blocking lens gives blocking=1"
+expect_rc "$r" 0 "2: exit 0"
+expect "$(cat "$g/round-1-verdicts.md")" "title: Broken path" "2: the blocking finding is in the verdicts file"
+
+newcase
+r="$(run_gr "a=approve b=garbage" --gate spec --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=incomplete" "3: a lens printing garbage gives incomplete"
+expect_rc "$r" 0 "3: exit 0"
+
+newcase
+r="$(run_gr "a=block b=garbage" --gate spec --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=incomplete blocking=1" "4: incomplete outranks blocking; the returned finding still counts"
+expect_rc "$r" 0 "4: exit 0"
+
+newcase
+r="$(run_gr "a=approve-nocov" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "5: round 1 approval without Coverage is incomplete"
+expect_rc "$r" 0 "5: exit 0"
+
+newcase
+r="$(run_gr "a=approve-nocov" --gate spec --round 2 --prompt a="$s/a.md")"
+expect "$r" "gate-run: round=2 lenses=1 verdict=approved blocking=0 file=$g/round-2-verdicts.md" "6: round 2 approval needs no Coverage"
+expect_rc "$r" 0 "6: exit 0"
+
+newcase
+r="$(run_gr "a=approve b=approve" --gate spec --round 2 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect_rc "$r" 2 "7: round 2 with two prompts exits 2"
+[ ! -e "$s/tasks" ] && pass "7: nothing ran" || fail "7: nothing ran"
+
+newcase
+start=$(date +%s)
+r="$(run_gr "a=hang" --gate spec --round 1 --budget 2 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "8: a document lens past the budget is incomplete"
+expect_rc "$r" 0 "8: exit 0"
+dead a && pass "8: the hung task process was stopped" || fail "8: the hung task process was stopped"
+[ $(( $(date +%s) - start )) -lt 30 ] && pass "8: the budget bounded the round" || fail "8: the budget bounded the round"
+
+# A TERM to gate-run itself (tracked-job stop, a killed shell) still stops
+# the lens it started.
+newcase
+(cd "$repo" && FAKE_STATE="$s" FAKE_MODES="a=hang" exec bash "$GR" --gate spec --gate-dir "$g" --round 1 --budget 60 --codex-path "$CP" --prompt a="$s/a.md" >/dev/null 2>&1) &
+grpid=$!
+for _ in $(seq 1 100); do [ -s "$s/pid-a" ] && break; sleep 0.1; done
+kill -TERM "$grpid" 2>/dev/null
+wait "$grpid" 2>/dev/null
+dead a && pass "8b: a TERM to gate-run stops its running lens" || fail "8b: a TERM to gate-run stops its running lens"
+
+# A verdicts file that cannot be published is no verdict: the line says
+# incomplete, the exit is non-zero, and no earlier file is left to be read as
+# this round's.
+newcase
+printf 'stale\n' > "$g/round-1-verdicts.md"
+r="$(FAKE_LOCK_DIR="$g" run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+chmod u+w "$g"
+expect "$r" "gate-run: round=1 lenses=1 verdict=incomplete blocking=0 file=$g/round-1-verdicts.md" "8c: a gate dir gone read-only gives incomplete"
+expect_rc "$r" 1 "8c: a failed publication exits 1"
+[ ! -e "$g/round-1-verdicts.md" ] && pass "8c: no stale verdicts file is left" || fail "8c: no stale verdicts file is left (got: $(cat "$g/round-1-verdicts.md"))"
+
+# A gate dir already read-only at startup cannot lose an earlier approval, so
+# the round stops before any launch rather than leave that approval to be
+# read as this round's. The stub's record alone cannot show the early stop
+# (a capture redirect into the read-only dir also keeps a lens from starting),
+# so stderr must name the removal, and no publication may have been tried.
+newcase
+printf '# Round 1 verdicts (spec gate)\n\n## Lens: a\n\n- verdict: approved\n' > "$g/round-1-verdicts.md"
+chmod 555 "$g"
+r="$(run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+chmod u+w "$g"
+expect "$r" "gate-run: round=1 lenses=1 verdict=incomplete blocking=0 file=$g/round-1-verdicts.md" "8e: an unremovable stale verdicts file gives incomplete"
+expect_rc "$r" 1 "8e: exit 1"
+[ ! -e "$s/tasks" ] && pass "8e: nothing launched" || fail "8e: nothing launched (got: $(cat "$s/tasks"))"
+expect "$(cat "$s/err")" "could not remove the stale $g/round-1-verdicts.md" "8e: stderr names the stale file"
+grep -q "could not write" "$s/err" && fail "8e: no publication was tried (got: $(cat "$s/err"))" || pass "8e: no publication was tried"
+
+newcase
+mkdir "$g/round-1-verdicts.md"
+r="$(run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "8d: a directory in the verdicts file's place gives incomplete"
+expect_rc "$r" 1 "8d: exit 1"
+[ -z "$(ls -A "$g/round-1-verdicts.md")" ] && pass "8d: nothing was moved into the directory" || fail "8d: nothing was moved into the directory (got: $(ls -A "$g/round-1-verdicts.md"))"
+
+echo "--- code gates"
+newcase
+r="$(run_gr "a=approve b=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "gate-run: round=1 lenses=2 verdict=approved blocking=0 file=$g/round-1-verdicts.md" "9: two detached lenses that finish give approved"
+expect_rc "$r" 0 "9: exit 0"
+[ "$(cat "$s/launches")" = "$(printf 'a %s\nb %s' "$BASE" "$BASE")" ] && pass "9: each lens launched once on the resolved base" || fail "9: each lens launched once on the resolved base (got: $(cat "$s/launches"))"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "job: review-1" "9: lens a is bound to the first job"
+expect "$(lens_section b "$g/round-1-verdicts.md")" "job: review-2" "9: lens b is bound to the second job"
+dead a && dead b && pass "9: no lens process outlives gate-run" || fail "9: no lens process outlives gate-run"
+
+# Another session's review can register in the shared job store after the
+# pre-launch snapshot and before this launch's own job. The long register
+# delay keeps gate-run polling while the foreign job is the only new one; it
+# never finishes, so a lens bound to it would wait out the budget and cancel
+# it. gate-run must bind the job whose process id is its launch's.
+newcase
+r="$(FAKE_FOREIGN=1 FAKE_REGISTER_MS=3000 run_gr "a=block" --gate task --round 1 --base "$BASE" --budget 15 --prompt a="$s/a.md")"
+expect "$r" "gate-run: round=1 lenses=1 verdict=blocking blocking=1 file=$g/round-1-verdicts.md" "9b: a foreign review registering first does not take the lens's place"
+expect_rc "$r" 0 "9b: exit 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "job: review-2" "9b: the lens is bound to its own launch's job"
+grep -q "job: review-1" "$g/round-1-verdicts.md" && fail "9b: the foreign job is bound to no lens" || pass "9b: the foreign job is bound to no lens"
+grep -qx "review-1" "$s/cancels" 2>/dev/null && fail "9b: the foreign job is never cancelled" || pass "9b: the foreign job is never cancelled"
+
+# A launch whose job is never seen running cannot be told from another
+# session's finished review, so the lens stays incomplete rather than take
+# the newest finished job.
+newcase
+r="$(FAKE_UNSEEN=1 run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "gate-run: round=1 lenses=1 verdict=incomplete blocking=0 file=$g/round-1-verdicts.md" "9c: a job never seen running is not bound by recency"
+expect_rc "$r" 0 "9c: exit 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "reason: launch exited before its job was seen running" "9c: the reason names the unseen job"
+grep -q "job: review-1" "$g/round-1-verdicts.md" && fail "9c: no job is bound" || pass "9c: no job is bound"
+
+newcase
+r="$(run_gr "a=approve b=block" --gate final --round 1 --base "$BASE" --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=blocking blocking=1" "10: a blocking code lens gives blocking=1"
+expect_rc "$r" 0 "10: exit 0"
+expect "$(cat "$g/round-1-verdicts.md")" "Broken path" "10: the finding is in the verdicts file"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "verdict: approved" "10: lens a's section holds its approval"
+expect "$(lens_section b "$g/round-1-verdicts.md")" "verdict: blocking" "10: lens b's section holds its block"
+
+newcase
+r="$(run_gr "a=approve" --gate adhoc --round 1 --base "$HEAD_SHA" --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "11: a base that fails base-ref-ok gives incomplete"
+expect_rc "$r" 1 "11: nothing launched exits 1"
+[ ! -e "$s/launches" ] && pass "11: the stub records no launch" || fail "11: the stub records no launch"
+expect "$(cat "$g/round-1-verdicts.md")" "base" "11: the verdicts file names the base check"
+
+newcase
+start=$(date +%s)
+r="$(run_gr "a=hang" --gate task --round 1 --base "$BASE" --budget 2 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "12: a job that never ends within --budget 2 gives incomplete"
+# Under host load the pre-launch status read can take the whole two seconds,
+# and then nothing launches and gate-run rightly exits 1. gate-run's own
+# reason says which happened; the stub's launches file does not, since a
+# launch forked at the deadline can be stopped before the stub records it.
+reason="$(lens_section a "$g/round-1-verdicts.md" | sed -n 's/^- reason: //p')"
+case "$reason" in
+  "status --json unavailable before launch"|"budget spent before launch")
+    expect_rc "$r" 1 "12: nothing launched within the budget, exit 1" ;;
+  *) expect_rc "$r" 0 "12: the round ran, exit 0" ;;
+esac
+if [ -s "$s/pid-a" ]; then
+  dead a && pass "12: the hung launch was stopped" || fail "12: the hung launch was stopped"
+fi
+[ $(( $(date +%s) - start )) -lt 30 ] && pass "12: the budget bounded the round" || fail "12: the budget bounded the round"
+
+# A two-second budget can end before the job id is read; four seconds leaves
+# room to bind the job, so the cancel of a job still running is observable.
+newcase
+r="$(FAKE_REGISTER_MS=0 run_gr "a=hang" --gate task --round 1 --base "$BASE" --budget 4 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "12b: a bound job still running at the budget is incomplete"
+expect_rc "$r" 0 "12b: exit 0"
+expect "$(cat "$s/cancels" 2>/dev/null)" "review-1" "12b: the still-running job was cancelled"
+expect "$(cat "$g/round-1-verdicts.md")" "job: review-1" "12b: the verdicts file keeps the job id for recovery"
+dead a && pass "12b: the launch was stopped" || fail "12b: the launch was stopped"
+
+newcase
+r="$(run_gr "a=lost" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "13: a result the job store lost is incomplete"
+expect_rc "$r" 0 "13: exit 0"
+
+# The code gate's other failure paths each leave the lens incomplete. A round
+# that launched publishes its verdicts and exits 0; one that launched nothing
+# exits 1.
+inc1="gate-run: round=1 lenses=1 verdict=incomplete blocking=0 file="
+newcase
+r="$(run_gr "a=garbage" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "13d: a garbage result payload is incomplete"
+expect_rc "$r" 0 "13d: the round launched, exit 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "verdict: incomplete" "13d: the lens section says incomplete"
+
+newcase
+r="$(run_gr "a=approve-nocov" --gate final --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "13e: a round-1 code approval without Coverage is incomplete"
+expect_rc "$r" 0 "13e: the round launched, exit 0"
+
+newcase
+r="$(FAKE_JOB_STATUS_FAIL=1 run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "13f: a job gate-wait reports unreadable is incomplete"
+expect_rc "$r" 0 "13f: the round launched, exit 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "reason: job status unreadable" "13f: the reason names the unreadable status"
+
+newcase
+r="$(FAKE_STATUS_FAIL=1 run_gr "a=approve" --gate adhoc --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "13g: status failing before launch is incomplete"
+expect_rc "$r" 1 "13g: nothing launched, exit 1"
+[ ! -e "$s/launches" ] && pass "13g: the stub records no launch" || fail "13g: the stub records no launch (got: $(cat "$s/launches"))"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "reason: status --json unavailable before launch" "13g: the reason names the failed status read"
+
+# A launch that exits by itself is reaped by bash, and its PID can then be
+# handed to an unrelated process. The kill shim plays that process: once the
+# launch is gone, kill -0 on its PID succeeds and any other signal is logged
+# instead of sent. Cleanup must not signal it.
+newcase
+(
+  kill() {
+    local p
+    p="$(cat "$FAKE_STATE/pid-a" 2>/dev/null)"
+    if [ -n "$p" ] && [ "${!#}" = "$p" ] && ! builtin kill -0 "$p" 2>/dev/null; then
+      [ "$1" = "-0" ] || echo "$1 $p" >> "$FAKE_STATE/signals"
+      return 0
+    fi
+    builtin kill "$@"
+  }
+  export -f kill
+  run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md" > "$s/r13b"
+)
+expect "$(cat "$s/r13b")" "verdict=approved" "13b: the round with a self-exiting launch is approved"
+[ ! -e "$s/signals" ] && pass "13b: a launch that exited by itself is never signalled" || fail "13b: a launch that exited by itself is never signalled (got: $(cat "$s/signals"))"
+
+# A TERM while a bounded companion call (status, result, cancel) hangs stops
+# that call too.
+newcase
+(cd "$repo" && FAKE_STATE="$s" FAKE_MODES="a=approve" FAKE_STATUS_HANG=1 exec bash "$GR" --gate task --base "$BASE" --gate-dir "$g" --round 1 --budget 60 --codex-path "$CP" --prompt a="$s/a.md" >/dev/null 2>&1) &
+grpid=$!
+for _ in $(seq 1 100); do [ -s "$s/pid-status" ] && break; sleep 0.1; done
+kill -TERM "$grpid" 2>/dev/null
+wait "$grpid" 2>/dev/null
+if dead status; then
+  pass "13c: a TERM to gate-run stops a hung status call"
+else
+  fail "13c: a TERM to gate-run stops a hung status call"
+  kill -KILL "$(cat "$s/pid-status")" 2>/dev/null
+fi
+
+echo "--- usage"
+newcase
+r="$(run_gr "a=approve" --gate task --round 1 --prompt a="$s/a.md")"
+expect_rc "$r" 2 "14: a code gate without --base exits 2"
+r="$(run_gr "a=approve" --gate review --round 1 --prompt a="$s/a.md")"
+expect_rc "$r" 2 "15: an unknown --gate exits 2"
+r="$(cd "$repo" && FAKE_STATE="$s" env -u CODEX_PATH bash "$GR" --gate spec --gate-dir "$g" --round 1 --prompt a="$s/a.md" 2>&1; echo "rc=$?")"
+expect_rc "$r" 2 "16: no --codex-path and no CODEX_PATH exits 2"
+expect "$r" "CODEX_PATH" "16: the message names CODEX_PATH"
+r="$(cd "$repo" && FAKE_STATE="$s" FAKE_MODES="a=approve" CODEX_PATH="$CP" bash "$GR" --gate spec --gate-dir "$g" --round 1 --prompt a="$s/a.md" 2>&1; echo "rc=$?")"
+expect "$r" "verdict=approved" "16: CODEX_PATH supplies the install when the flag is absent"
+r="$(run_gr "a=approve" --gate spec --round 1 --budget 1501 --prompt a="$s/a.md")"
+expect_rc "$r" 2 "17: a budget over 1500 exits 2"
+r="$(run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md" --prompt a="$s/b.md")"
+expect_rc "$r" 2 "18: a lens named twice exits 2"
+r="$(run_gr "a=approve" --gate spec --round 1 --prompt a="$s/absent.md")"
+expect_rc "$r" 2 "19: a missing prompt file exits 2"
+r="$(run_gr "a=approve" --gate spec --round 0 --prompt a="$s/a.md")"
+expect_rc "$r" 2 "20: round 0 exits 2"
+
+u="$(cat "$work"/st.*/unexpected 2>/dev/null)"
+[ -z "$u" ] && pass "21: the companion saw no unexpected call (no --help)" || fail "21: the companion saw no unexpected call (got: $u)"
+
+echo
+[ "$FAILURES" -eq 0 ] && { echo "ALL PASS"; exit 0; } || { echo "$FAILURES FAILURES"; exit 1; }

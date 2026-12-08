@@ -98,8 +98,8 @@ assert_not_contains "$FIN" "the proposals go in a first call" "proposals are not
 assert_contains "$FIN" "Ask the menu through the selection widget: the menu's first line is the question, and each numbered line is one option, with its wording kept and its number dropped." "the menu becomes widget options"
 assert_contains "$FIN" "in the widget the recommended option comes first, labelled \"(Recommended)\"" "the menu carries a recommendation, first and labelled"
 assert_contains "$FIN" "On a harness without a widget, present the menu exactly as written." "the numbered menu stays the fallback"
-assert_contains "$FIN" "In the widget, that line goes in the question, and the widget offers options 2 and 3 alone." "a withheld merge leaves the widget without option 1"
-assert_contains "$FIN" "merge withheld: plan <ws> is still open on this branch" "the withheld-merge line survives"
+assert_not_contains "$FIN" "the widget offers options 2 and 3 alone" "no withheld merge leaves the widget without option 1"
+assert_not_contains "$FIN" "merge withheld: plan <ws> is still open on this branch" "the withheld-merge line is gone"
 assert_contains "$SETUP" "communication's asking.md (Deciding Together) describes" "SDD setup points at asking.md"
 assert_not_contains "$SETUP" "the brainstorming skill's Deciding Together section" "SDD setup no longer points at brainstorming"
 

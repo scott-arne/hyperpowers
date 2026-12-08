@@ -28,11 +28,11 @@ It writes for an implementer who has zero context for your codebase and, in the 
 
 Every plan starts with a header: a pointer to the spec, the goal, the architecture, the tech stack, a Global Constraints section holding the spec's project-wide requirements with exact values, and a Grounding section. Tasks are sized so that each carries its own test cycle and is worth a fresh reviewer's attention. Steps inside a task are single actions of two to five minutes: write the failing test, run it, write the minimal code, run it again, commit.
 
-Each task also declares a `**Depends on:**` line naming the tasks whose completion lines must exist before it may be claimed, `none` when there are none. The line says nothing about files, and the pre-flight scan checks declared independence against file and interface overlap separately. A plan with no such line on any task is read as serial. The Global Constraints section can name merge-expected files, such as a changelog every task touches, so two tasks that share only those are not counted as a conflict. A task without the line is a placeholder failure in the self-review.
+Each task also declares a `**Depends on:**` line naming the tasks whose completion lines must exist before it may be started, `none` when there are none. The line says nothing about files, and the pre-flight scan checks declared independence against file and interface overlap separately. A plan with no such line on any task is read as serial. The Global Constraints section can name merge-expected files, such as a changelog every task touches, so two tasks that share only those are not counted as a conflict. A task without the line is a placeholder failure in the self-review.
 
 A spec with several parts or subsystems becomes one plan in stages, not one plan per part: a `## Stage N: <name>` heading per part, in build order, with tasks numbered across the whole plan (Stage 2's first task follows Stage 1's last) and `**Depends on:**` lines that may cross stages. Each stage ends with working, testable software and its own verification task, and {doc}`subagent-driven-development` runs the stages start to finish without a stop between them. Separate plans are for when you ask for them or want stages run in parallel sessions.
 
-A stage whose design waits on what an earlier stage teaches can open with a checkpoint task, a brainstorm in the middle of the plan. The agent writes one only where the spec calls for it, or where you ask for one while it writes the plan, never on its own. When the plan is written, the checkpoint is the stage's only task; the checkpoint step at execution adds the stage's other tasks, each depending on it. A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once: each appends to the spec's `## Decisions` list, and when the plan lives in another repository than the code, each commits the spec in the one plan checkout every session shares. The format:
+A stage whose design waits on what an earlier stage teaches can open with a checkpoint task, a brainstorm in the middle of the plan. The agent writes one only where the spec calls for it, or where you ask for one while it writes the plan, never on its own. When the plan is written, the checkpoint is the stage's only task; the checkpoint step at execution adds the stage's other tasks, each depending on it. A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once: each appends to the spec's `## Decisions` list, and when the plan lives in another repository than the code, each commits the spec in the plan's repository. The format:
 
 ````markdown
 ## Stage N: <name>
@@ -55,14 +55,14 @@ A stage whose design waits on what an earlier stage teaches can open with a chec
 Each task also declares a risk tier on the line under its heading:
 
 - **high:** approval-authority code, concurrency or locking, security surfaces, destructive git operations, or durable-record writers.
-- **standard:** the default. Multi-file integration, new scripts, behavior-shaping skill or doc changes.
-- **low:** single-file mechanical transcription where the plan holds the complete content, doc-reference or typo fixes, and test-needle additions. A low tier needs a written rationale.
+- **standard:** the default. Multi-file integration, new scripts, skill text that changes a behavior rule.
+- **low:** documentation, skill prose that changes no behavior rule, test-only changes, and mechanical edits (renames, moves, reference and typo fixes). The plan need not carry the full code. A low tier needs a written rationale.
 
 The tier decides only one thing at execution time: whether the per-task Codex review runs. The Claude task reviewer and the final whole-branch review never tier off.
 
 The skill forbids placeholders: "TBD", "TODO", "add appropriate error handling", "write tests for the above" without test code, "similar to Task N", and citations that do not resolve. The one allowed unknown names how it will be resolved and before which task. After writing, the agent runs a self-review against the spec: coverage, placeholders, type consistency across tasks, and whether the citations are real.
 
-On Claude Code it then runs the Codex plan review before showing you the plan. Codex checks feasibility, task sizing, missing steps, ordering, signature consistency, spec coverage, and each task's declared tier against the rubric. When the plan has material algorithmic or data-structure choices, the first round also assesses them. If Codex is absent or the review is skipped, the plan's low tiers are marked unreviewed and execute as standard.
+On Claude Code it then runs the Codex plan review before showing you the plan. Codex checks feasibility, task sizing, missing steps, ordering, signature consistency, spec coverage, and each task's declared tier against the rubric. When the plan has material algorithmic or data-structure choices, the first round also assesses them. If Codex is absent or the review is skipped, the plan's low tiers still hold at execution. If the review ends its second round with blocking findings still open, the agent lists them and waits for you to say proceed or fix before it hands off.
 
 The skill then hands off without asking you to pick an execution method. The default is {doc}`subagent-driven-development`: "Plan complete and saved to `<path>`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)." If you explicitly asked for inline execution, it uses {doc}`executing-plans` instead.
 
@@ -74,9 +74,9 @@ An implementer who lacks context fills the gaps with guesses. A plan with exact 
 
 - Each task is self-contained, so a fresh subagent can implement it from its own text.
 - A large spec runs as one plan in stages, so the work does not stop between parts, and a checkpoint lets a later stage's design use what the earlier stages built.
-- The dependency lines let several sessions work independent tasks of one plan at the same time.
+- The dependency lines tell {doc}`subagent-driven-development` which tasks are ready to start, and a plan without them runs serially.
 - Citations to real code keep implementers from imitating patterns that are not in the repository.
-- Risk tiers let mechanical tasks skip the per-task Codex review while risky ones keep it.
+- Risk tiers let documentation, test-only and mechanical tasks skip the per-task Codex review while risky ones keep it.
 - The no-placeholder rule and the self-review catch gaps before execution starts, when they are cheapest to fix.
 - The plan names its spec, so the execution skill can treat the spec as the tiebreaker when the plan conflicts with itself.
 

@@ -9,41 +9,11 @@ Let's also brainstorm how it would be possible to swap between parallel developm
 
 Status (2026-12-02): item 2 (separate slices of one plan in parallel sessions) shipped in 6.18.0. Item 1 (parallel tasks under one controller) is deferred until after the audit remediation's Plan C, because Plan B removes the per-task branches and merge-back it would build on; the question relay stays deferred with it.
 
-# 2026-12-01: Using the backlog
-
-Let's make sure that items that are complete are removed from the backlog. It is not meant to be a durable record of all items ever backlogged.
-
-# 2026-12-01: Decisions
-
-I get lots of "Decisions" questions after review stages. I'd like to minimize these if possible:
-
-1. Fix all trivial items immediately. Trivial fixes do not need an additional review round.
-2. Fix all docstring or comments immediately. These are trivial.
-3. If the recommendation is to "fix" then fix it, do not ask me whether we should fix/defer/dismiss.
-4. If a critical bug is found that is related to the current work, then fix it.
-5. If a critical bug is found that is not related to the current work, ask and make a recommendation.
-6. If a decision is resolved in a future part of a plan, then dismiss it. It is part of the plan.
-7. If a review catches cruft that isn't used, then remove it. Avoid bloat.
-8. If it is already resolved, then dismiss it.
-9. If it is cosmetic, correct, and impacts the user, then fix it. Otherwise dismiss it.
-10. If it is hardening of a check, catching an error, handling malformed input, or general good coding practice, fix it if you agree with the finding. Otherwise ask.
-
-Do we still have a process of carrying forward minors and then fixing those and doing a single review sweep? Can we add
-rules for cases where these would automatically go into the minors bucket?
-
-Always provide recommendations when presenting decisions. Always provide a brief description of the impact of the
-decision and the cost of not fixing it.
-
 # 2026-12-02: Fixture post check identifies the commit by subject only
 
 The post check of `evals/scenarios/communication-gives-runnable-instructions/checks.sh` confirms that tracked files under `todo`, `tests` and `README.md` match HEAD and that HEAD carries the fixture commit's subject. An agent that amends a change under the same subject, or adds an untracked file under `todo/`, still passes. Closing it means comparing HEAD with the fixture commit's id (recorded by `setup.sh`) and refusing untracked files. Raised as a medium by the final Codex gate of the round two evals plan.
 
 Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md), docs/hyperpowers/plans/2026-12-02-backlog-round-two-evals.md (final Codex gate)
-
-# 2026-12-03: Backlog
-
-If BACKLOG.md does not exist, just create it. Do not ask. If you have completed all backlog items
-and BACKLOG.md is empty, then delete it. Do not ask.
 
 # 2026-12-03: Communication list rule beside the numbered-steps rule
 
@@ -69,3 +39,21 @@ Do not give the human vague instructions. For example "Still waiting for you to 
 if it is part of the plan and let the human approve the commands if necessary. Otherwise ask if you should do it.
 
 For testing or other actions that require a human, provide explicit, clear, instructions that are easy to follow.
+
+# 2026-12-08: Three test suites assume macOS
+
+`tests/hooks/test-broker-janitor.sh` ("healthy broker untouched"), `tests/codex-review-gate/test-broker-health.sh` ("live socket + live pid -> healthy", "socket file present but no listener") and `tests/codex-review-gate/test-codex-preflight.sh` ("the no-timeout PATH still finds a timeout binary") fail on Linux and pass on macOS. They fail the same way at v6.22.0 on a Linux host, so they predate Plan B: the fixtures stand a regular file in for a listening socket and expect a timeout binary on a macOS path. Make the fixtures portable (a real listening socket; a timeout lookup that does not assume the macOS path) if Linux becomes a supported host.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-12-03-audit-plan-b.md (Task 12 timing runs on a Linux host)
+
+# 2026-12-08: sdd-dir guard against a 6.22.0-layout ledger
+
+A plan started under 6.22.0 keeps its ledger under the old `state/<key>/plans/<ws>/` (or plain `sdd/<key>/`) layout. Under 6.23.0, `sdd-dir` does not look there, so resuming such a plan starts a fresh workspace and dispatches completed tasks again; a claimed task's branch work is left behind. A guard would have `sdd-dir` refuse, naming the old ledger, when one exists for the same plan. The 6.23.0 release step lists every open old-layout plan on the host instead.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-12-03-audit-plan-b.md (final review)
+
+# 2026-12-08: What the quick check runs when it falls back
+
+When `bash tests/run-quick.sh --list` falls back to the full offline set (a changed path no rule covers, a malformed map, a named suite that is missing, a range git cannot resolve), the per-task text has the implementer run the map's suites for the changed files and say the check fell back. The path that caused the fallback can stay untested until Final Review's full suite, and a malformed or stale map is not trustworthy. Decide what a per-task check runs in each case (for example an executable partial selection with the always-run set, and repair or escalation for a broken map).
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-12-03-audit-plan-b.md (Task 11 review and Codex gate)

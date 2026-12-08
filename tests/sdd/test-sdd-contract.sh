@@ -59,15 +59,15 @@ assert_not_contains() {
   fi
 }
 
-# A negative guard on SDD text must cover SKILL.md and every step file: the
-# forbidden text can live in any of them, so a SKILL.md-only check passes
-# vacuously once text moves out.
-assert_not_contains_sdd() {
+# A negative guard over a list of files: assert_not_contains_files NEEDLE
+# DESCRIPTION FILE... passes only when no file holds the needle.
+assert_not_contains_files() {
   local needle="$1"
   local description="$2"
+  shift 2
   local f haystack hit=0
 
-  for f in "$SDD" "$SDD_SETUP" "$SDD_TASK_LOOP" "$SDD_REVIEW" "$SDD_FIX_LOOP" "$SDD_FINAL"; do
+  for f in "$@"; do
     haystack="$(tr '\n\t' '  ' <"$f" | sed 's/  */ /g')"
     if grep -Fq -- "$needle" < <(printf '%s\n' "$haystack"); then
       hit=1
@@ -76,6 +76,33 @@ assert_not_contains_sdd() {
     fi
   done
   if [ "$hit" -eq 0 ]; then pass "$description"; else fail "$description"; fi
+}
+
+# A negative guard on SDD text must cover SKILL.md and every step file: the
+# forbidden text can live in any of them, so a SKILL.md-only check passes
+# vacuously once text moves out.
+assert_not_contains_sdd() {
+  assert_not_contains_files "$1" "$2" "$SDD" "$SDD_SETUP" "$SDD_TASK_LOOP" \
+    "$SDD_REVIEW" "$SDD_FIX_LOOP" "$SDD_FINAL"
+}
+
+# The same guard over every Markdown file in the SDD directory, for text that
+# must not survive anywhere in the skill (the example and the checkpoint
+# step included).
+assert_not_contains_sdd_dir() {
+  assert_not_contains_files "$1" "$2" \
+    "$REPO_ROOT"/skills/subagent-driven-development/*.md
+}
+
+# The same guard over every Markdown file under skills/, for a rule that must
+# not survive in any skill.
+assert_not_contains_skills() {
+  local files=()
+  local f
+  while IFS= read -r f; do
+    files+=("$f")
+  done < <(find "$REPO_ROOT/skills" -name '*.md' -type f)
+  assert_not_contains_files "$1" "$2" "${files[@]}"
 }
 
 # Positions are compared in the same whitespace-normalized text the other
@@ -143,24 +170,31 @@ assert_contains "$REREVW" "You Do Not Dispatch Subagents" "re-review no-dispatch
 # tier system (6.6.0)
 assert_contains "$WPLANS" '**Risk tier:** low|standard|high — <one-line rationale>' "plans declare a tier per task"
 assert_contains "$WPLANS" "approval-authority code" "rubric names the high surface"
+assert_contains "$WPLANS" "**low** — documentation; skill prose that changes no behaviour rule; test-only changes; mechanical edits (renames, moves, reference and typo fixes). The plan need not carry the full code." \
+  "rubric's low tier covers docs, rule-neutral prose, tests and mechanical edits"
+assert_contains "$WPLANS" "**standard** — multi-file integration, new scripts, skill text that changes a behaviour rule, anything not clearly low or high. The default." \
+  "rubric's standard tier takes skill text that changes a behaviour rule"
 assert_contains "$WPLANS" "declared risk tier against the rubric" "plan gate reviews tiers"
 assert_contains "$WPLANS" "the reviewer is stateless and cannot load this skill" \
   "rubric is delivered to the plan gate"
-assert_contains "$SDD_RISK_TIERS" "may raise a tier" "escalation is expressible"
+assert_contains "$SDD_RISK_TIERS" "Exactly two things raise a tier: a reviewer finding of Important or higher raises the task to standard, and work that touches a surface on the high rubric raises it to high." \
+  "exactly two triggers raise a tier"
+assert_contains "$SDD_RISK_TIERS" "Nothing else does: a Minor-only fix, a file outside the plan's list and a plan amendment leave the tier alone, and a low tier is honoured when the plan's Codex review did not run." \
+  "nothing else raises a tier, an unrun plan review included"
+assert_contains "$SDD_RISK_TIERS" "(important finding)" "the Important-finding trigger has its ledger phrase"
+assert_contains "$SDD_RISK_TIERS" "(high-rubric surface)" "the high-rubric trigger has its ledger phrase"
 assert_contains "$SDD_RISK_TIERS" "never lower a declared tier" "lowering is not expressible"
 assert_contains "$SDD_RISK_TIERS" "tier declared" "escalation record line format"
 assert_contains "$SDD_RISK_TIERS" "--class tier-skip" "skip appends the durable record"
 assert_contains "$SDD" "tier-skips.md" "final review receives the skip list"
-assert_contains "$SDD" "no escalation trigger fired" "skip precondition is explicit"
+assert_contains "$SDD" "neither trigger fired" "skip precondition is explicit"
 assert_contains "$SDD" "unless the task's effective tier is low, run the per-task Codex gate" "the process outline skips the task gate only at an effective-low tier"
 assert_contains "$SDD_RISK_TIERS" "missing tier line" "fail-closed default is pinned"
 assert_contains "$SDD_REVIEW" "gate dir:" "GATE_DIR is persisted in ledger"
-assert_contains "$WPLANS" "unreviewed low tiers execute as standard" \
-  "plan-gate skip demotes low tiers (authoring side)"
-assert_contains "$SDD_RISK_TIERS" "unreviewed low tiers execute as standard" \
-  "plan-gate skip demotes low tiers (dispatch side)"
-assert_contains "$SDD_RISK_TIERS" "a demoted task runs the full train and records NO tier-skip event" \
-  "demote path never writes a skip record"
+assert_not_contains_skills "unreviewed low tier" \
+  "an unrun plan review no longer demotes a low tier anywhere in skills/"
+assert_not_contains_skills "any fix cycle" \
+  "a fix cycle no longer raises a tier anywhere in skills/"
 assert_contains "$SDD_REVIEW" "recording the tier-skip event instead" \
   "the task gate's skip path records the tier-skip"
 assert_contains "$WPLANS" "no escalation trigger fired at any point during execution" \
@@ -174,12 +208,10 @@ assert_contains "$SDD_FINAL" 'test ! -d' "real deletion assertion not vacuous ls
 assert_contains "$SDD_RATIONALIZATIONS" "stale-forensics trap" "rationalization names forensics trap"
 # Stubs left behind by the 6.x reference-file extraction must keep the
 # operative rules on the main path, not only behind the link.
-assert_contains "$SDD" "A task skips the per-task Codex gate only when all three hold: declared low, the plan's own Codex gate actually reviewed the plan, and no escalation trigger fired at any point during execution." \
-  "risk-tier stub pins all three skip preconditions, including plan-gate-reviewed"
+assert_contains "$SDD" "A task skips the per-task Codex gate only when it is declared low and neither trigger fired at any point during execution: a reviewer finding of Important or higher raises the task to standard, and work that touches a surface on the high rubric raises it to high." \
+  "risk-tier stub pins the skip precondition and both triggers"
 assert_contains "$SDD" "That skip is recorded durably." \
   "risk-tier stub keeps the durable-record requirement"
-assert_contains "$SDD" "An unreviewed low tier — plan gate skipped, degraded, or outcome unknown — executes as standard, and a task demoted that way runs the full train and records NO tier-skip event." \
-  "risk-tier stub pins the demotion rule and that a demoted task records no tier-skip event"
 assert_contains "$SDD" 'write `tier-skips.md` in this plan' \
   "risk-tier stub names the tier-skips.md producer that Final Review consumes"
 assert_contains "$SDD" "The Claude task reviewer and the final whole-branch train never tier off." \
@@ -210,21 +242,17 @@ fi
 assert_contains "$SDD_EXAMPLE_WORKFLOW" "## Example Workflow" "example workflow carries its section header"
 assert_contains "$SDD_EXAMPLE_WORKFLOW" "Using hyperpowers:finishing-a-development-branch" \
   "example workflow runs through to the finishing handoff"
-assert_contains "$SDD_EXAMPLE_WORKFLOW" "implementer subagent-01f3 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan.1a2b3c4d.task-1) — recorded for fix rounds" \
+assert_contains "$SDD_EXAMPLE_WORKFLOW" "implementer subagent-01f3 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan) — recorded for fix rounds" \
   "example workflow records the implementer identity in the ledger"
-assert_before "$SDD_EXAMPLE_WORKFLOW" "[Resolve workspace: scripts/sdd-state sync" "[Setup: branch question answered: worktree]" "the example workflow resolves the workspace before the branch question"
-assert_contains "$SDD_EXAMPLE_WORKFLOW" "Task 2: implementer subagent-7c42 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan.1a2b3c4d.task-2) — recorded for fix rounds" \
+assert_before "$SDD_EXAMPLE_WORKFLOW" "[Resolve workspace: scripts/sdd-dir" "[Setup: branch question answered: worktree" "the example workflow resolves the workspace before the branch question"
+assert_contains "$SDD_EXAMPLE_WORKFLOW" "Task 2: implementer subagent-7c42 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan) — recorded for fix rounds" \
   "example workflow records the identity on the task that enters the fix loop"
 assert_contains "$SDD_EXAMPLE_WORKFLOW" "Re-run the covering command myself: 8/8 — matches the report" \
   "example fix-loop task re-runs the covering command before review"
 assert_contains "$SDD_EXAMPLE_WORKFLOW" "Re-run the fix's covering command myself: 10/10 — matches the fix report" \
   "example fix report is re-run before the scoped re-review"
-assert_contains "$SDD_SETUP" "is a dispatch in flight: do not re-dispatch" \
-  "resume rules consume the implementer-identity ledger state"
-assert_contains "$SDD_SETUP" "resume it by the recorded id on a harness without \`run_in_background\` (Claude Code's fork mode among them)" \
-  "setup.md resumes an in-flight dispatch by id only where the harness has no run_in_background"
-assert_contains "$SDD_TASK_LOOP" "is a dispatch in flight: do not re-dispatch — reconcile that agent first (list your live children, chase its report); on a harness without \`run_in_background\` (Claude Code's fork mode among them) resume it by the recorded id; only if it cannot be recovered dispatch a takeover, recording the takeover's identity beside the original." \
-  "task-loop reconciles an in-flight dispatch after a compaction"
+assert_contains "$SDD_TASK_LOOP" "is a dispatch in flight: do not re-dispatch — reconcile that agent first (list your live children, chase its report); on a harness without \`run_in_background\` (Claude Code's fork mode among them) resume it by the recorded id; only if it cannot be recovered restart the task from the beginning: dispatch a new implementer from the same BASE and append its implementer line beside the first." \
+  "task-loop reconciles an in-flight dispatch after a compaction or a restart"
 assert_contains "$SDD_TASK_LOOP" "A newest \`report\` line means the implementer has finished: dispatch nothing, and resume at \"2. Handle the report\" from the report file and the recorded \`report\` line, with BASE as step 1 sets it." \
   "task-loop resumes a recorded report at Handle the report, not a new dispatch"
 assert_contains "$SDD_EXAMPLE_WORKFLOW" "Write tier-skips.md in this plan's workspace" \
@@ -446,155 +474,125 @@ assert_contains "$REREVW" "a declined finding is confirmed from its file:line ev
 assert_contains "$SDD_FIX_LOOP" "That precondition covers the findings the round fixed; a round that declines every finding is defined below." \
   "the covering-tests precondition is scoped where it first appears"
 
-# SKILL.md — the state branch (portable dossiers, 2026-10-20)
-assert_contains "$SDD_SETUP" "run \`scripts/sdd-state sync PLAN_FILE\`" "setup syncs the state branch first"
-assert_contains "$SDD_SETUP" "hyperpowers/state/<key>/plans/<plan-slug>-<hash8>/" "workspace path names the state checkout"
-assert_not_contains_sdd "hyperpowers/sdd/<per-repo-key>/plans/<plan-slug>-<hash8>/" "the plain-cache workspace path is gone"
+# SDD state for one host and one controller (audit plan B, 2026-12-03): plain
+# files under the cache, tasks started and completed with sdd-state, every
+# task committed on the feature branch.
+assert_contains "$SDD" "Supported setup: one host, one controller session per plan, and the human partner's own repositories." "SKILL.md states the supported setup"
+assert_contains "$SDD" "A later session on the same host takes a plan up after the earlier one has ended, by running \`scripts/sdd-state status PLAN_FILE\`" "a later session resumes through status"
+assert_contains "$SDD" "a session on another host, or a second session while the first is live, is unsupported" "another host or a second live session is unsupported"
+assert_contains "$SDD" "\`scripts/sdd-state next PLAN_FILE\` names the task; \`scripts/sdd-state start PLAN_FILE N\` records its base" "the process outline starts a task through the helper"
+assert_contains "$SDD" "run \`scripts/sdd-state done PLAN_FILE N --commits <base7>..<head7>\`; any status but \`done\` stops" "the process outline completes the task through the helper"
+assert_contains "$SDD" "Print \`scripts/sdd-state status PLAN_FILE\` and the ledger lines of your task and your Setup" "the step table starts from status"
+assert_contains "$SDD_SETUP" "scripts/sdd-dir PLAN_FILE" "setup finds the workspace with sdd-dir"
+assert_contains "$SDD_SETUP" "hyperpowers/sdd/<key>/plans/<plan-slug>-<hash8>/" "workspace path names the one cache root"
 assert_contains "$SDD_SETUP" "# SDD ledger — plan: <repo-relative plan path>" "identity line is repo-relative"
 assert_contains "$SDD_SETUP" "Compare repo-relative paths" "resume compares repo-relative paths"
-assert_contains "$SDD_SETUP" "session <sid>: mode <current-branch|new-branch|worktree> on <task branch or detached> integrating <integration branch> at <toplevel> started <UTC time>" "session line shape"
+assert_contains "$SDD_SETUP" "session <sid>: mode <current-branch|new-branch|worktree> on <branch> at <toplevel> started <UTC>" "session line shape"
 assert_contains "$SDD_SETUP" "\$(date -u +%s)-\$RANDOM\$RANDOM" "session id fallback needs only bash"
-assert_contains "$SDD_SETUP" "Then, once registered (the next bullet), run \`scripts/sdd-state verify PLAN_FILE\`" "verify runs after registering"
-assert_contains "$SDD_TASK_LOOP" "scripts/sdd-state claim PLAN_FILE N --session <sid>" "claim before dispatch"
-assert_contains "$SDD_TASK_LOOP" "Take a held task over only on your human partner's explicit yes to a question that names the holder and the time since (\`--takeover\`)" "takeover needs an explicit yes"
+assert_contains "$SDD_SETUP" "run \`scripts/sdd-state status PLAN_FILE\` and continue that plan: this is a resume, never a takeover" "a found ledger is resumed through status, never taken over"
+assert_contains "$SDD_SETUP" "commit the plan on the feature branch before the first \`start\`" "the plan is committed before the first start"
+assert_contains "$SDD_SETUP" "\`status=plan-not-committed\`" "setup names start's refusal of an uncommitted plan"
+assert_contains "$SDD_SETUP" "pass \`--code-repo <code toplevel>\` to every \`sdd-state\` call" "a split layout passes --code-repo"
+assert_contains "$SDD_SETUP" "scripts/sdd-state deps --check PLAN_FILE --ledger" "the scan runs the overlap check"
+assert_contains "$SDD_SETUP" "scan: accepted-overlap tasks=A,B path=<p>" "an accepted overlap is a ledger line"
+assert_contains "$SDD_SETUP" "re-resolve PLAN_FILE to the plan's path inside the checkout where the work happens: the same repo-relative path under that checkout's toplevel" "setup binds the plan path to the working checkout"
+assert_contains "$SDD_SETUP" "Every later command uses that path." "every later command uses the re-resolved plan path"
+assert_contains "$SDD_SETUP" "because \`sdd-dir\` keys it by repository and relative path" "the re-resolved path keeps the workspace"
+assert_contains "$SDD_SETUP" "compare the plan file you were handed with the copy at that path in the working checkout (\`cmp <handed path> <working path>\`)" "setup compares the handed plan with the working checkout's copy"
+assert_contains "$SDD_SETUP" "copy the handed file over it, tell your human partner the plan had changes that were not on the working branch, and commit it on the feature branch before the first \`start\`" "a missing or different working copy is replaced and committed before the first start"
+assert_contains "$SDD_SETUP" "At first setup (no ledger, or no session line for this plan yet), before you rebind, compare" "the handed-plan copy applies only at first setup"
+assert_contains "$SDD_SETUP" "the recorded working checkout and its branch are authoritative: rebind PLAN_FILE to the plan in that checkout and never overwrite it from the handed path" "a resume never overwrites the working plan from the handed path"
+assert_before "$SDD_SETUP" "Then settle where the work happens" "re-resolve PLAN_FILE" "the plan path is re-resolved after the worktree is settled"
+assert_before "$SDD_SETUP" "re-resolve PLAN_FILE" "commit the plan on the feature branch before the first \`start\`" "the plan path is re-resolved before the plan is committed"
+assert_contains "$SDD_TASK_LOOP" "Run \`start\` for every task in the batch before dispatch" "a batch starts every task before dispatch"
+assert_contains "$SDD_TASK_LOOP" "every task records the same base" "a batch shares one base"
+assert_contains "$SDD_TASK_LOOP" "Write each task's brief with \`task-brief\` and hand the implementer all of them" "a batch hands the implementer every brief"
+assert_contains "$SDD_TASK_LOOP" "Review the combined diff once" "a batch is reviewed once"
+assert_contains "$SDD_TASK_LOOP" "Run \`done\` for each batched task with the shared commit range" "a batch completes every task"
+assert_contains "$SDD_TASK_LOOP" "scripts/sdd-state next PLAN_FILE" "next before every dispatch"
+assert_contains "$SDD_TASK_LOOP" "scripts/sdd-state start PLAN_FILE N" "start before every dispatch"
+assert_contains "$SDD_TASK_LOOP" "Tasks commit on the feature branch in this session's worktree; there is no task branch." "tasks commit on the feature branch"
+assert_contains "$SDD_TASK_LOOP" "Record BASE from \`start\`: the \`base=\` commit it prints" "the task BASE is the base start records"
+assert_contains "$SDD_TASK_LOOP" "\`resumed=1\` means the task was started already" "a started task is resumed, not restarted"
+assert_contains "$SDD_TASK_LOOP" "read its completion line, mark the task done, and never dispatch" "an already-done task is skipped"
+assert_contains "$SDD_TASK_LOOP" "When \`task-brief\` exits 4, a code fence in the task never closes and hides where the task ends: fix the fence in the plan file, commit the plan on the branch, and run \`task-brief\` again." "an unclosed fence is fixed in the committed plan"
 assert_contains "$SDD_TASK_LOOP" "(model <model>, session <sid>, worktree <path>, branch <name>)" "implementer identity carries model, session, worktree, branch"
-assert_contains "$SDD_TASK_LOOP" "never with the Edit tool" "append discipline when another session may be live"
-assert_contains "$SDD_SETUP" "scripts/sdd-state snapshot PLAN_FILE" "snapshot cadence named"
-assert_contains "$SDD_SETUP" "\`remote-finished plans=<ws,...>\` (exit 3)" "the remote-finished outcome stops and asks"
-assert_contains "$SDD_SETUP" "\`detached-head\`" "a detached checkout is handled at hand-off"
-assert_contains "$SDD_SETUP" "scripts/sdd-state handoff PLAN_FILE --push" "hand-off command named"
-assert_contains "$SDD_SETUP" "never on your own initiative" "the push is on request only"
+assert_contains "$SDD_TASK_LOOP" "never with the Edit tool" "append discipline while a helper may write"
+assert_contains "$SDD_REVIEW" "scripts/sdd-state done PLAN_FILE N --commits <base7>..<head7>" "completion goes through sdd-state done"
+assert_contains "$SDD_REVIEW" "repeat it until it prints \`status=done\`" "done is repeated until it succeeds"
+assert_contains "$SDD_REVIEW" "\`busy\` (exit 3) is retried" "done's busy lock is retried"
+assert_not_contains_sdd "Task <N>: approved" "no approved line remains"
+assert_contains "$SDD_FINAL" "runs on the feature branch in this session's worktree, with no claim and no lease" "the final review runs on the feature branch"
 assert_contains "$SDD_FINAL" "scripts/sdd-state finish PLAN_FILE" "finish uses the helper"
-assert_contains "$SDD_FINAL" "git -C <checkout> push <remote> <branch>" "the push command is spelled out"
+assert_contains "$SDD_FINAL" "\`open-tasks tasks=<list>\` (exit 6)" "finish refuses open tasks"
+assert_contains "$SDD_FINAL" "\`live-jobs\` (exit 13)" "finish refuses live jobs"
+assert_contains "$SDD_FINAL" "\`status=finished backend=plain receipt=<path>\`" "finish prints the receipt"
+assert_contains "$SDD_FINAL" "any status other than \`finished\` stops Finish until the command succeeds" "finish has a catch-all"
+assert_not_contains "$SDD_FINAL" "push=" "finish names no push"
+assert_not_contains "$SDD_FINAL" "last=" "finish names no state-branch commit"
 assert_not_contains_sdd "with \`rm -rf <workspace>\`" "finish no longer rm -rfs the workspace by hand"
 assert_not_contains_sdd "The 14-day reclaim in \`scripts/sdd-dir\`" "no automatic reclaim is promised"
-assert_contains "$SDD_TASK_LOOP" "\`assigned-complete\` is reported and the session hands back" "completion barrier"
-
-assert_contains "$SDD_SETUP" "anything else stops Setup until \`verify\` passes again" "every verify outcome but ok stops setup"
-assert_contains "$SDD_FINAL" "\`busy\` (exit 3) when another session is writing the workspace" "finish busy is handled"
-assert_contains "$SDD_SETUP" "git -C <that repository> switch -c <name>" "hand-off remediation targets the named repository"
-assert_contains "$SDD_SETUP" "none of them is a hand-off, so report nothing as ready to pull" "failed hand-offs stop"
-assert_contains "$SDD_SETUP" "A workspace in the list that is not this plan's belongs to another plan" "remote-finished routes by the workspace list"
-assert_contains "$SDD_TASK_LOOP" "read its completion line, mark the task done, and never dispatch" "claim done skips the task"
-assert_contains "$SDD_SETUP" "The scan only reads" "the ledger scan acts only after verify"
-assert_contains "$SDD" "run \`scripts/sdd-state complete\`; any status but \`complete\` stops" "the process outline completes the task through the helper"
-
-assert_contains "$SDD_SETUP" "set -o noclobber" "ledger creation is exclusive"
-assert_contains "$SDD_SETUP" "both stop until the snapshot succeeds" "a failed snapshot stops the loop"
-
-# status=error has a home in every bullet that enumerates outcomes (final review, I4)
-assert_contains "$SDD_SETUP" "Any other status, \`status=error\` (exit 2) among them, stops the run until \`sync\` succeeds" "sync has a catch-all for error"
-assert_contains "$SDD_TASK_LOOP" "\`error\` (exit 2, the same exit as \`no-workspace\` and a different problem)" "claim separates error from no-workspace"
-assert_contains "$SDD_TASK_LOOP" "Any other status stops the dispatch until \`claim\` succeeds" "claim has a catch-all"
-assert_contains "$SDD_FINAL" "any status other than \`finished\` stops Finish until the command succeeds" "finish has a catch-all"
-assert_contains "$SDD_SETUP" "\`snapshot ... push=none\` (exit 0) is no hand-off either" "a hand-off with no remote is not reported as one"
-
-# SKILL.md — sessions on a dependency graph (parallel development, 2026-10-27)
-assert_contains "$SDD_SETUP" "scripts/sdd-state register PLAN_FILE --session <sid> --integration <branch>" "Setup registers the plan"
-assert_contains "$SDD_SETUP" "runs \`git switch --detach <branch>\` before \`register\`, whatever mode using-git-worktrees reported" "a later session detaches before register"
-assert_contains "$SDD_SETUP" "scripts/sdd-state deps --check PLAN_FILE --ledger" "the scan runs the overlap check"
-assert_contains "$SDD_SETUP" "never the checked-out plan file itself, which \`amend\` refuses" "an amendment's edited copy lies outside the checkout's plan path"
-assert_contains "$SDD_TASK_LOOP" "scripts/sdd-state next PLAN_FILE --session <sid>" "next before every dispatch"
-assert_contains "$SDD_TASK_LOOP" "A task held by another session is ordinary while next offers another" "a held task is ordinary with a frontier"
-assert_contains "$SDD_TASK_LOOP" "\`held\` with your own session id (\`own=1\`, a resume after compaction) prints the same two fields" "the session's own claim resumes rather than reading as a lost race"
-assert_contains "$SDD_TASK_LOOP" "the claim may already have been published; only your own retry of the same claim (which then answers \`held own=1\`) or a takeover clears it" "a claim's error may leave the claim published, cleared by the owner's retry or a takeover"
-assert_not_contains_sdd "so the task is not claimed" "no line says a claim's error leaves the task unclaimed"
-assert_contains "$SDD_REVIEW" "Task <N>: approved <full id>" "the approved line carries the full commit id"
-assert_contains "$SDD_REVIEW" "written with \`git rev-parse <head>\`" "the approved id is written with git rev-parse"
-assert_contains "$SDD_REVIEW" "merge-back compares the whole id, so a shortened id reads as no approval" "a shortened approval id reads as no approval"
-assert_not_contains_sdd "cut -c1-7" "no seven-character approval instruction remains"
-assert_not_contains_sdd "Task <N>: approved <sha7>" "no seven-character approval line remains"
-assert_contains "$SDD_EXAMPLE_WORKFLOW" "[Ledger: Task 1: approved d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3]" "the example workflow's approval line carries a full id"
-assert_contains "$SDD_REVIEW" "scripts/sdd-state merge-back PLAN_FILE N --session <sid> --commit <sha>" "merge-back after the gate"
-assert_contains "$SDD_REVIEW" "git switch --detach <merged head>" "the controller detaches at the merged head"
-assert_contains "$SDD" "scripts/sdd-state wait PLAN_FILE --session <sid> --kind" "the waiting board rule"
-assert_contains "$SDD_FINAL" "scripts/sdd-state claim PLAN_FILE final --session <sid>" "the final train is claimed"
-assert_contains "$SDD_FINAL" "\`held\` with your own session id (\`own=1\`, a resume after compaction) means this session already holds the train: continue as its holder" "the final holder's own claim resumes the train"
-assert_before "$SDD_FINAL" "The final train is claimed." "whole-branch review gets a package too" "the final train is claimed before the final review is packaged"
-assert_contains "$SDD_TASK_LOOP" "Record BASE right after \`git switch <branch>\` and before dispatching, as the task branch's fork point from the integration branch: \`git merge-base HEAD refs/heads/<integration branch>\`" "the task BASE is the task branch's fork point from the integration branch, named by its full ref"
-assert_contains "$SDD_TASK_LOOP" "once the conflict route has merged the integration branch into the task branch, the integration head merged in" "after the conflict route the task BASE is the integration head merged in"
-assert_not_contains_sdd "\`git merge-base HEAD <integration branch>\`" "no BASE command names the integration branch by its short name"
-assert_not_contains_sdd "held means post, print the board, hand back" "no graph edge names the old final-claim node"
-assert_contains "$SDD_FINAL" "scripts/sdd-state finish PLAN_FILE --session <sid>" "finish takes the session"
-assert_not_contains_sdd "\`scripts/sdd-state finish PLAN_FILE\`" "no finish call omits the session"
 assert_not_contains_sdd "Never dispatch multiple implementation subagents in parallel (conflicts)." "the old parallel sentence is replaced"
-# Final review wave of parallel development: register's detached outcome, the occupied worktree, a merged task's retry, merge-back's not-holder.
-assert_contains "$SDD_SETUP" "\`detached-head\` (exit 11) means a first registration found the repository the line names on a detached HEAD" "register names the detached-head outcome"
-assert_contains "$SDD_SETUP" "create it in place with \`git -C <the repository the line names> switch -c <name>\`, and register again" "a detached first registration creates the branch in place and registers again"
-assert_contains "$SDD_SETUP" "Any other status stops Setup until \`register\` succeeds; show its stderr line." "register has a catch-all"
-assert_contains "$SDD_SETUP" "Before that detach, and before any claim, a later session compares \`git rev-parse --show-toplevel\` with the \`at <toplevel>\` of every other session's newest session line" "a later session checks whose worktree it is in before detaching"
-assert_contains "$SDD_SETUP" "do not detach, switch or claim there. Leave it, create your own worktree with a name that carries your session id" "a later session inside another session's worktree leaves it for one of its own"
-assert_contains "$SDD_TASK_LOOP" "\`held\` with \`own=1\` and \`merged=1\` means the task is already merged and its branch deleted: check nothing out and resume it at its completion line" "the owner's retry of a merged task resumes at the completion line"
-assert_contains "$SDD_REVIEW" "\`not-holder owner=<sid>\` (exit 4) means the claim is no longer yours" "merge-back's not-holder is a lost claim"
-assert_contains "$SDD_REVIEW" "stop and hand back with the line; never repair the ledger or take the claim back" "a not-holder merge-back hands back"
-assert_not_contains_sdd "\`not-approved\`, \`not-holder\`, \`blocked\`: your bookkeeping is behind" "not-holder is no bookkeeping repair"
-# The final gate's first round: a takeover of a merged task, and merge-back's blocked apart from not-approved.
-assert_contains "$SDD_TASK_LOOP" "\`claimed\` with \`takeover=1\` and \`merged=1\` means the same after a takeover: the task is already merged, so check nothing out, dispatch nothing, and resume it at its completion line" "a takeover of a merged task resumes at the completion line"
-assert_contains "$SDD_REVIEW" "\`not-approved approved=<sha7|none>\` means your bookkeeping is behind" "not-approved is bookkeeping"
-assert_contains "$SDD_REVIEW" "so append the \`approved\` line for the head the reviewers saw (or pass that head) and retry" "not-approved is repaired by the approved line for the reviewed head"
-assert_contains "$SDD_REVIEW" "\`blocked waiting=<list>\` (exit 7) means an amendment put a prerequisite under your claim after you took it, and merge-back enforces the edge" "merge-back's blocked is an amended edge, not bookkeeping"
-assert_contains "$SDD_REVIEW" "never write a completion line for a task this session did not complete. Run \`next\` and take what it offers" "a blocked merge-back writes no completion line and runs next"
-assert_not_contains_sdd "\`not-approved\`, \`blocked\`: your bookkeeping is behind" "blocked is no bookkeeping repair"
-# The final gate's second round: the post-merge cleanup never force-deletes a task branch.
-assert_contains "$SDD_REVIEW" "\`git switch --detach <merged head>\` then \`git branch -d <task branch>\`" "the post-merge cleanup deletes the task branch with -d"
-assert_contains "$SDD_REVIEW" "If \`-d\` refuses, the branch holds commits that were never approved or merged: keep it, do not force the delete, and hand back to your human partner with git's output." "a refused -d keeps the branch and hands back"
-assert_not_contains_sdd "git branch -D <task branch>" "the post-merge cleanup never force-deletes the task branch"
+for needle in "merge-back" "sdd-state claim" "sdd-state lease" "sdd-state board" "sdd-state sync" "waiting board" \
+  "sdd-state wait" "sdd-state snapshot" "sdd-state handoff" "sdd-state register" "sdd-state verify" \
+  "sdd-state complete" "sdd-state amend" "hyperpowers/state" "--takeover" "one controller per task branch"; do
+  assert_not_contains_sdd_dir "$needle" "no SDD file names the removed $needle"
+done
 
 # finishing-a-development-branch — the session mode (portable dossiers, 2026-10-20)
 assert_contains "$FIN" "A passed \`new-branch\` or \`worktree\` changes nothing here" "new-branch and worktree keep the environment rows"
 assert_contains "$FIN" "Skip this step when mode \`current-branch\` was passed and \`\$CURRENT_BRANCH\` is \`\$DEFAULT_BRANCH\`" "only the default-branch case skips the base step"
 assert_contains "$FIN" "ask your human partner which is the default before choosing a row" "a main-and-master tie asks"
 assert_contains "$FIN" "git push <remote> <branch>:<branch>" "the push names one remote and one refspec"
-# finishing-a-development-branch — plans that share a spec (parallel development, 2026-10-27)
-assert_contains "$FIN" "merge withheld: plan <ws> is still open on this branch" "finishing withholds the merge while a sibling plan is open"
-assert_contains "$FIN" "The withheld-merge line replaces option 1 only in a menu that offers a merge" "the withheld-merge line replaces option 1 only where a merge is offered"
-assert_contains "$FIN" "The two-option menus (mode \`current-branch\` on the default branch, and a detached HEAD) have no merge option and are shown unchanged" "the two-option menus show unchanged while a sibling plan is open"
-assert_not_contains "$FIN" "withheld: present the three-option menu" "no line presents the three-option menu for every mode"
-assert_contains "$FIN" "sdd-state lease <plan> --closing --session <sid>" "finishing marks the branch closing before the merge"
-assert_contains "$FIN" "sdd-state lease <plan> --release --session <sid>" "finishing releases the lease last"
-assert_contains "$FIN" "PLAN_REPO=\$(git -C \"\$dir\" worktree list --porcelain | sed -n '1s/^worktree //p')" "finishing records the plan repository's main checkout before the plan is removed"
-assert_contains "$FIN" 'PLAN_REL=$(git -C "$dir" rev-parse --show-prefix)$rest' "finishing records the plan's repository-relative path before the plan is removed"
-assert_contains "$FIN" '`<plan>` in the lease commands below is `"$PLAN_REPO/$PLAN_REL"`' "finishing names the lease's plan path once beside the capture"
-assert_contains "$FIN" 'board --repo "$PLAN_REPO"' "finishing reads the board from the plan repository"
-assert_contains "$FIN" "any other status, \`status=no-lease\` among them, stops Option 1 before the merge" "a closing that answers no-lease stops Option 1"
-assert_contains "$FIN" "Under SDD, a failed merge or failing tests leave the lease marked closing (\`closing=1\`)" "Option 1 names the lease state its failure paths leave"
+# finishing-a-development-branch — one host, one controller (audit Plan B):
+# no board, lease, closing mark or sibling-plan check survives.
+for needle in "Plans that share the integration branch" "merge withheld" "board --repo" "--closing" \
+  "--release" "branch-closing" "sibling-open" "no-lease" "closing=1" "PLAN_REPO" "PLAN_REL" \
+  "integration branch" "sdd-state" "Under SDD the discard takes Option 1's check"; do
+  assert_not_contains "$FIN" "$needle" "finishing names no removed $needle"
+done
+assert_contains "$FIN" "5. **If tests pass** and the branch has a plan, remove the plan: when the plan file is still in the tree" "finishing removes the plan with no lease bookkeeping first"
+assert_contains "$FIN" "Once the merged result is green: clean up the worktree (Step 6), then delete the branch." "Option 1 cleans up and deletes the branch with no lease release"
+assert_contains "$FIN" "clean up a worktree (Step 6); then, in this order" "the discard cleans up and force-deletes with no lease release"
+# git refuses to delete a branch checked out in any worktree, so Option 1 and
+# the discard detach a worktree Step 6 leaves in place before deleting; a
+# pushed or kept branch stays checked out where your human partner works.
+DETACH='git -C "$WORKTREE_PATH" switch --detach'
+fin_scratch="$(mktemp -d)"
+awk '/^### Option 1:/{f=1;next} /^### Option 2:/{f=0} f' "$FIN" > "$fin_scratch/opt1"
+awk '/^### Option 2:/{f=1;next} /^### If your human partner asks to discard/{f=0} f' "$FIN" > "$fin_scratch/opt23"
+awk '/^### If your human partner asks to discard/{f=1} /^## Step 6:/{f=0} f' "$FIN" > "$fin_scratch/discard-all"
+awk '/^Wait for that exact confirmation\./{f=1} /^## Step 6:/{f=0} f' "$FIN" > "$fin_scratch/discard"
+FIN_OPT1="$fin_scratch/opt1"
+FIN_OPT23="$fin_scratch/opt23"
+FIN_DISCARD="$fin_scratch/discard"
+FIN_DISCARD_ALL="$fin_scratch/discard-all"
+assert_contains "$FIN_OPT1" "git refuses to delete a branch checked out in any worktree" "Option 1 gives the detach's reason"
+assert_contains "$FIN_OPT1" "$DETACH" "Option 1 detaches the worktree before deleting the branch"
+assert_contains "$FIN_DISCARD" "$DETACH" "the discard detaches the worktree before force-deleting"
+assert_contains "$FIN_DISCARD" 'git -C "$WORKTREE_PATH" switch --detach <base-branch>' "the discard detaches at the base branch, off the discarded commit"
+assert_contains "$FIN_DISCARD_ALL" "refuse: never detach or delete the default branch" "the discard refuses on the default branch"
+assert_not_contains "$FIN_OPT23" "switch --detach" "Options 2 and 3 leave the worktree's branch checked out"
+rm -rf "$fin_scratch"
 assert_contains "$FIN" "If your human partner decides against the merge instead, put the base branch back first, from the main checkout." "Option 1's cancel route puts the base branch back first"
 assert_not_contains "$FIN" "decides against the merge instead, release the lease" "Option 1's cancel route does not release the lease alone"
-# The final gate's third round: a cancelled merge restores the base before the lease reopens the branch.
+# The final gate's third round: a cancelled merge restores the base first.
 assert_contains "$FIN" "git pull git rev-parse HEAD # the base tip before the merge; on the first run, keep the sha it prints git merge <feature-branch>" "Option 1 records the base tip between the pull and the merge, from the first run"
 assert_contains "$FIN" "A merge stopped on conflicts is still in progress: run \`git merge --abort\`." "the cancel route aborts an in-progress merge"
 assert_contains "$FIN" "ask your human partner \"Reset <base-branch> to <sha>, its tip before the merge?" "the cancel route asks before resetting, naming the recorded sha"
 assert_contains "$FIN" "Run \`git reset --hard <sha>\` only on their explicit yes; without one, leave the base as it is and report" "the cancel route resets a completed merge only on an explicit yes"
-assert_before "$FIN" "run \`git merge --abort\`" "Only then, under SDD, release the lease with the release line this option ends with" "the cancel route aborts the merge before it releases the lease"
 # The follow-on review of that round: a retry keeps the first run's sha, and the cancel route works on the base branch, not whatever HEAD is.
 assert_contains "$FIN" "Once the cause is fixed, run the block above again, but keep the sha its first run printed: after a completed merge, a rerun prints the merged tip." "a retry keeps the base tip its first run printed"
 assert_contains "$FIN" "Below, \`<sha>\` is the one the block's first run printed." "the cancel route restores the first run's sha"
 assert_not_contains "$FIN" "(\`<sha>\` is the one the block printed)" "the cancel route's sha is not whichever run printed last"
 assert_contains "$FIN" "If \`git branch --show-current\` does not print \`<base-branch>\`, run \`git switch <base-branch>\`; if that fails, stop and report." "the cancel route gets onto the base branch first, or stops"
 assert_contains "$FIN" "Next, if \`git rev-parse refs/heads/<base-branch>\` does not print \`<sha>\`, ask your human partner" "the cancel route asks to reset whenever the base is not at the first run's sha"
-assert_contains "$FIN" "Then confirm the checkout is settled (\`git branch --show-current\` prints \`<base-branch>\`, \`git rev-parse refs/heads/<base-branch>\` prints \`<sha>\`, and \`git status\` shows no merge in progress and a clean tree)" "the cancel route verifies the base branch itself before the release"
+assert_contains "$FIN" "Then confirm the checkout is settled (\`git branch --show-current\` prints \`<base-branch>\`, \`git rev-parse refs/heads/<base-branch>\` prints \`<sha>\`, and \`git status\` shows no merge in progress and a clean tree)" "the cancel route verifies the base branch itself"
 assert_not_contains "$FIN" "git rev-parse <base-branch>" "the cancel route never compares the bare base name, which a same-named tag would shadow"
 assert_not_contains "$FIN" "\`git rev-parse HEAD\` prints the recorded sha" "the settled check does not read HEAD"
 assert_before "$FIN" "If \`git branch --show-current\` does not print \`<base-branch>\`" "run \`git merge --abort\`" "the cancel route checks the base branch before it aborts a merge"
 assert_before "$FIN" "If \`git branch --show-current\` does not print \`<base-branch>\`" "git reset --hard" "the cancel route checks the base branch before it resets"
-assert_before "$FIN" "Run \`git reset --hard <sha>\` only on their explicit yes" "Only then, under SDD, release the lease with the release line this option ends with" "the cancel route restores the base before it releases the lease"
-assert_before "$FIN" "Then confirm the checkout is settled" "Only then, under SDD, release the lease with the release line this option ends with" "the cancel route verifies the checkout before it releases the lease"
-assert_contains "$FIN" "Under SDD the discard takes Option 1's check before anything is deleted." "the discard checks the branch's other plans"
-assert_contains "$FIN" "any other status, \`status=sibling-open\` and \`status=no-lease\` among them, stops the discard before anything is deleted" "a discard whose closing is refused deletes nothing"
-assert_before "$FIN" "Under SDD the discard takes Option 1's check before anything is deleted." "git branch -D <feature-branch>" "the discard's check comes before the force-delete"
-# The finishing skill runs from the repository root, so a path to another
-# skill's script is spelled from this skill's directory, as its own are.
-assert_contains "$FIN" "bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state board --repo \"\$PLAN_REPO\"" "finishing spells the board's script path from its own directory"
-assert_contains "$FIN" "bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state lease <plan> --closing --session <sid>" "finishing spells the lease's script path from its own directory"
-assert_not_contains "$FIN" "bash ../subagent-driven-development/scripts/sdd-state" "finishing has no sdd-state call relative to the working directory"
-if [ -x "$REPO_ROOT/skills/finishing-a-development-branch/../subagent-driven-development/scripts/sdd-state" ]; then pass "the sdd-state path the finishing skill names exists and is executable"; else fail "the sdd-state path the finishing skill names exists and is executable"; fi
-# The default-branch push of mode current-branch bypasses the standard
-# options, so its section carries their detach and release itself.
-fin_scratch="$(mktemp -d)"
-sed -n '/^### Mode current-branch on the default branch$/,/^### Option 1: Merge Locally$/p' "$FIN" > "$fin_scratch/default-branch-mode.md"
-assert_contains "$fin_scratch/default-branch-mode.md" "sdd-state lease <plan> --release --session <sid>" "the default-branch push releases the lease"
-assert_contains "$fin_scratch/default-branch-mode.md" "switch --detach" "the default-branch push detaches the integration branch"
-rm -rf "$fin_scratch"
+assert_before "$FIN" "Then confirm the checkout is settled" "Once the merged result is green" "the cancel route is settled before the green-merge cleanup"
 # Turn liveness (spec 2026-10-19): a status message never ends a turn mid-plan,
 # long work is tracked, and Claude Code waits in the foreground.
 assert_contains "$SDD" "While the plan has tasks left, a turn ends in exactly three cases" \
@@ -635,8 +633,10 @@ for template in "$IMPL" "$REVW" "$REREVW" "$FIXP"; do
   template_name="$(basename "$template")"
   assert_contains "$template" 'Print no separator lines such as `echo ====`: zsh expands a word that starts with `=` and aborts the command.' \
     "$template_name forbids echo separator lines"
-  assert_contains "$template" 'block on `wait-exit <file> --max-ms <N>`, or on `tracked-job wait <jobdir> --max-ms <N>` for a tracked job' \
-    "$template_name waits with wait-exit or tracked-job wait"
+  assert_contains "$template" 'block on one `wait-exit <file> --max-ms 540000` call, or `tracked-job wait <jobdir> --max-ms 540000` for a tracked job' \
+    "$template_name waits with one blocking wait-exit or tracked-job wait call"
+  assert_contains "$template" 'repeated only on `running`, with a 600000 ms tool timeout, not the 120000 ms default.' \
+    "$template_name gives the wait a 600000 ms tool timeout"
   assert_contains "$template" 'Never `sleep N; cat`.' \
     "$template_name forbids sleep-then-cat polling"
   assert_contains "$template" 'Scratch files go in the plan workspace, the directory that holds [REPORT_FILE], never in the repository.' \
@@ -662,9 +662,6 @@ assert_contains "$SDD_RATIONALIZATIONS" 'A trailing `&` keeps it out of my way' 
   "rationalization row for the detached launch"
 # Stop guard (spec 2026-10-23): helpers write the ledger's machine lines, the
 # guard's refusal is quoted, long commands go through tracked-job.
-assert_contains "$SDD_REVIEW" 'scripts/sdd-state complete PLAN_FILE N --commits <base7>..<head7>' "completion goes through sdd-state complete"
-assert_contains "$SDD_REVIEW" 'repeat it until it prints `status=complete`' "complete is repeated until it succeeds"
-assert_contains "$SDD_REVIEW" '`busy` and `error` are retried' "complete's retryable statuses are named"
 assert_contains "$SDD" 'scripts/sdd-state handback PLAN_FILE --reason "<why>"' "a hand-back is written with sdd-state handback"
 assert_contains "$SDD" 'SDD stop guard: plan' "the refusal message is quoted"
 assert_contains "$SDD" 'two consecutive attempts per plan, the count resetting after any allow' "the cap is stated as consecutive attempts per plan"
@@ -672,7 +669,7 @@ assert_contains "$SDD" 'writing a question you do not need answered to get past 
 assert_contains "$SDD_TASK_LOOP" 'scripts/tracked-job new PLAN_FILE <name> --budget-ms <budget>' "long commands are allocated with tracked-job new"
 assert_contains "$SDD_TASK_LOOP" 'the helper writes the `jobdir=` line in the ledger itself' "the allocation line is the helper's, not the controller's"
 assert_contains "$SDD_TASK_LOOP" 'scripts/tracked-job run <jobdir> -- <command>' "long commands are launched with tracked-job run"
-assert_contains "$SDD_TASK_LOOP" 'scripts/tracked-job wait <jobdir> --max-ms 600000' "long commands are watched with tracked-job wait"
+assert_contains "$SDD_TASK_LOOP" 'one blocking `scripts/tracked-job wait <jobdir> --max-ms 540000` call whose own tool timeout is 600000 ms (the default Bash timeout of 120000 ms cuts the wait short), repeated only while it prints `running`' "long commands are watched with one blocking tracked-job wait call under a 600000 ms tool timeout"
 assert_contains "$SDD_TASK_LOOP" '`exited code=0` is success; any other `exited` code is a failed command' "only code 0 is success"
 assert_contains "$SDD_TASK_LOOP" 'on `lost`, run `tracked-job stop <jobdir>` first' "a lost job is swept before it is handled as failed"
 assert_contains "$SDD_TASK_LOOP" '`lost-unswept pgid=<n>`' "the unswept outcome is reported to the human partner"
@@ -688,7 +685,7 @@ assert_contains "$SDD_TASK_LOOP" 'report a nonzero `survivors` or `skipped`, or 
 assert_contains "$SDD_TASK_LOOP" '`status=error` means the job directory could not be read, so escalate it the same way, naming the jobdir' "an errored stop on the budget path escalates too"
 assert_contains "$SDD" 'Completing the last task does not end the plan: it opens the final whole-branch review, and the plan ends only after Finish' "the last task opens the final review instead of ending the plan"
 assert_contains "$SDD" 'finishing the tasks is never a reason for it' "a hand-back is not written for finishing the tasks"
-assert_before "$SDD_REVIEW" "scripts/sdd-state complete PLAN_FILE N" "Mark the todo complete" "the task is completed before its todo is marked"
+assert_before "$SDD_REVIEW" "scripts/sdd-state done PLAN_FILE N" "Mark the todo complete" "the task is completed before its todo is marked"
 assert_contains "$SDD_REVIEW" "Mark the todo complete (where you keep todos), and run \`next\`." "the todo step leads back to the loop"
 assert_not_contains_sdd "Append completion to ledger" "the hand-written completion node is gone"
 assert_contains "$SDD_FIX_LOOP" 'a fix round on Claude Code dispatches a fresh foreground implementer; a SendMessage resume is for harnesses without the option' "fix rounds dispatch a fresh foreground implementer on Claude Code"
@@ -701,38 +698,38 @@ assert_not_contains_sdd '<out>.exit' "the hand-written exit-file protocol is gon
 assert_contains "$SDD_RATIONALIZATIONS" 'The hook blocked me, so I'"'"'ll ask a question to get out' "rationalization row for gaming the guard"
 
 assert_contains "$WPLANS" "**Depends on:** none" "writing-plans template carries the Depends on line"
-assert_contains "$WPLANS" "names the tasks whose completion lines must exist before this task may be claimed" "writing-plans defines the Depends on line"
+assert_contains "$WPLANS" "names the tasks whose completion lines must exist before this task may be started" "writing-plans defines the Depends on line"
+assert_not_contains "$WPLANS" "may be claimed" "writing-plans names no claim"
+assert_not_contains "$WPLANS" "merge-back" "writing-plans names no merge-back"
+assert_not_contains "$WPLANS" "plan checkout every session shares" "writing-plans names no shared plan checkout"
+assert_contains "$WPLANS" "commits the spec in the plan's repository" "a checkpoint commits the spec in the plan's repository"
+assert_contains "$WPLANS" "two independent tasks that share only those files are not a conflict, because every task commits on the one feature branch, each after the one before." "writing-plans says why merge-expected files are no conflict"
 assert_contains "$WPLANS" "**Merge-expected files:**" "writing-plans names merge-expected files in Global Constraints"
 assert_contains "$WPLANS" "a task without a Depends on line" "writing-plans placeholder scan covers the Depends on line"
-WT="$REPO_ROOT/skills/using-git-worktrees/SKILL.md"
-assert_contains "$WT" "git worktree add --detach" "using-git-worktrees starts a later SDD session's worktree detached"
-assert_contains "$WT" "the claim creates the task branch and the controller checks it out" "using-git-worktrees defers the task branch to the claim"
-
-assert_contains "$WT" 'git switch --detach "<integration branch>"' "using-git-worktrees detaches an existing, native or in-place session at the integration head"
-assert_contains "$WT" "a later session of a running SDD plan then detaches it; see Detaching a later session (every path)" "using-git-worktrees points Step 0 and Step 1a at the detach paragraph"
-assert_contains "$WT" "Skip to Step 2 (Project Setup), after the detach in Detaching a later session (every path)" "using-git-worktrees Step 0 skip keeps the detach"
-assert_contains "$WT" "use it and skip to Step 2, after the detach in Detaching a later session (every path)" "using-git-worktrees Step 1a skip keeps the detach"
 assert_contains "$WPLANS" '- **Merge-expected files:** `CHANGELOG.md`, `docs/testing.md`' "writing-plans gives the one-line Merge-expected form the parser reads"
-assert_contains "$WT" 'path="$LOCATION/<integration branch>-<session id>"' "using-git-worktrees gives a later session a worktree path of its own"
-assert_contains "$WT" "the later session compares \`git rev-parse --show-toplevel\` with the \`at <toplevel>\` of every other session's newest session line in the plan's ledger" "using-git-worktrees checks whose worktree a later session is in"
-assert_contains "$WT" "it must not detach, switch or claim there. It leaves that worktree" "using-git-worktrees keeps a later session out of another session's worktree"
-assert_contains "$WT" "creates its own, with a name that carries its session id" "using-git-worktrees names the later session's own worktree after its session id"
-assert_contains "$SDD_SETUP" "Read before you settle: run the \`sync\` and \`sdd-dir\` steps below and read the ledger's plan line" "Setup reads the ledger's plan line before it settles the worktree"
-assert_contains "$SDD_SETUP" "When the plan line names an integration branch, this is a later session of a running plan: hand using-git-worktrees that branch and your session id" "a later session hands using-git-worktrees the integration branch and its session id"
+WT="$REPO_ROOT/skills/using-git-worktrees/SKILL.md"
+# One host, one controller (audit Plan B): no later-session worktree, detach or claim survives.
+for needle in "Detaching a later session" "later session" "git worktree add --detach" "integration branch" \
+  "the claim creates the task branch" "merge-back" "<session id>"; do
+  assert_not_contains "$WT" "$needle" "using-git-worktrees names no removed $needle"
+done
+assert_contains "$WT" "You are already in a linked worktree. Skip to Step 2 (Project Setup). Do NOT create another worktree." "using-git-worktrees Step 0 skips straight to Step 2"
+assert_contains "$WT" "If you do, use it and skip to Step 2. If the tool is denied or fails" "using-git-worktrees Step 1a skips straight to Step 2"
+assert_contains "$SDD_SETUP" "Read before you settle: run \`scripts/sdd-dir PLAN_FILE\` and read the ledger it opens" "Setup reads the ledger before it settles the worktree"
+assert_contains "$SDD_SETUP" "work where the earlier session worked: the newest session line's \`on <branch> at <toplevel>\` names the feature branch and its checkout" "a resumed plan continues in the earlier session's checkout"
 assert_not_contains_sdd "Settle where the work happens first" "Setup no longer settles the worktree before it reads the plan line"
 assert_before "$SDD_SETUP" "Read before you settle" "Then settle where the work happens" "the read comes before the worktree is settled"
-assert_contains "$SDD" "sync the state branch and find the plan's workspace, settle where the work happens" "the process outline syncs before it settles where the work happens"
+assert_contains "$SDD" "find the plan's workspace with \`scripts/sdd-dir\`, settle where the work happens" "the process outline finds the workspace before it settles where the work happens"
 assert_not_contains_sdd "Setup: branch question, sync and workspace" "no process-graph label settles the branch before sync"
 
 # Settlement (spec 2026-11-19-usability-asking-showing-finishing, decisions 7 and 8).
 assert_contains "$SETTLE" "the branch-action menu is not shown until each has one" "settlement blocks the menu until every item is answered"
 assert_contains "$SETTLE" "A BLOCKED task is not an open item" "a BLOCKED task is not settled"
 assert_contains "$SETTLE" "open item: <n> <fix-now|after|defer|dismiss>: <the item in one line>" "the ledger line form"
-assert_contains "$SETTLE" "Late items are offered without fix now" "late items have no fix-now option"
+assert_not_contains "$SETTLE" "Late items are offered without fix now" "late items are no longer refused fix now"
 assert_contains "$SETTLE" "a widget question whose text says what the item is, where it came from and what fixing it now would touch" "each item's context goes in its widget question"
 assert_not_contains "$SETTLE" "a context paragraph that says what the item is" "settlement asks no context paragraph before the widget"
 assert_contains "$SETTLE" "Source: [<spec path>](<spec path>)" "a deferred entry links its spec"
-assert_contains "$SETTLE" "if your human partner declines, ask the item again without defer" "a declined BACKLOG.md re-asks without defer"
 assert_contains "$SETTLE" "git add -- BACKLOG.md && git commit -m \"docs: defer open items to BACKLOG.md\" -- BACKLOG.md" "backlog entries commit alone"
 assert_contains "$SETTLE" "If the merge stops on conflicts or the option fails, the item is not run" "after-the-branch-action items wait for success"
 assert_contains "$SDD_FINAL" "[settle-open-items.md](../finishing-a-development-branch/settle-open-items.md)" "Final Review links settlement"
@@ -764,6 +761,155 @@ assert_contains "$SDD_FINAL" "a finding the re-review left open goes on as a lat
 assert_contains "$SETTLE" "Offered only for an item that changes no code on the branch" "after the branch action is for items that change no code"
 assert_contains "$SETTLE" "which never changes code on the branch" "an after item changes no code"
 assert_contains "$SETTLE" "If they say no, leave \`BACKLOG.md\` as it is and ask each deferred item again without defer." "a declined dirty BACKLOG.md re-asks without defer"
+# Default settlement rules (audit Part 5, decision 11; round-two Half B).
+assert_contains "$SETTLE" "## Deciding by the Default Rules" "settlement has a default-rules section"
+assert_contains "$SETTLE" "decide each by these rules, unless your human partner's instructions say otherwise. The first rule that matches an item decides it:" "the rules apply by default and the first match decides"
+assert_contains "$SETTLE" "1. A critical finding unrelated to the current work is asked, with a recommendation." "rule 1: an unrelated critical is asked"
+assert_contains "$SETTLE" "2. An item a later task of the running plan resolves is dismissed, naming that task." "rule 2: a later task's item is dismissed"
+assert_contains "$SETTLE" "3. A critical finding related to the current work is fixed." "rule 3: a related critical is fixed"
+assert_contains "$SETTLE" "4. A trivial fix (a change that alters no behaviour: a typo, a name, a comment, a docstring, a log message) is made at once and gets no extra review round." "rule 4: a trivial fix is made at once"
+assert_contains "$SETTLE" "5. An item whose recommendation is \"fix\" is fixed; your human partner is not asked to choose fix, defer or dismiss." "rule 5: a recommended fix is fixed"
+assert_contains "$SETTLE" "6. An item that matches the Minor rules goes to the Minors bucket without being asked." "rule 6: a Minor goes to the bucket"
+assert_contains "$SETTLE" "7. Unused code or text a review catches is removed." "rule 7: unused code is removed"
+assert_contains "$SETTLE" "8. An item already resolved is dismissed." "rule 8: a resolved item is dismissed"
+assert_contains "$SETTLE" "9. A cosmetic item that is correct and affects the user is fixed; any other cosmetic item is dismissed." "rule 9: cosmetic items"
+assert_contains "$SETTLE" "10. A finding about hardening a check, catching an error, handling malformed input or general good practice is fixed when you agree with it, and asked otherwise." "rule 10: hardening and good practice"
+assert_before "$SETTLE" "1. A critical finding unrelated" "10. A finding about hardening" "the rules are in precedence order"
+assert_contains "$SETTLE" "An unrelated critical that a later task resolves is asked (rule 1 comes first); a trivial item that a later task resolves is dismissed (rule 2 comes first)." "the precedence examples"
+assert_contains "$SETTLE" "The Minor rules: speculative hardening with no failure reachable in the supported setup; a test gap for a path the plan did not name as a deliverable; in round two or later of a code review, a new finding in a mechanism an earlier round already fixed, unless it is reachable in the supported setup." "the Minor rules"
+assert_contains "$SETTLE" "open item: <n> <fix-now|after|defer|dismiss> (rule <k>): <the item in one line>" "a decided item records its rule"
+assert_contains "$SETTLE" "Ask only the items no rule decides" "only undecided items are asked"
+assert_contains "$SETTLE" "Every question carries your recommendation, the impact of the choice and the cost of not fixing." "each question carries recommendation, impact and cost"
+assert_not_contains "$SETTLE" "A late item that a rule would fix is asked instead, without fix now." "a late item a rule would fix is no longer asked instead"
+assert_before "$SETTLE" "## Deciding by the Default Rules" "## Asking" "the rules come before asking"
+assert_before "$SETTLE" "## Asking" "## Minors" "asking comes before Minors"
+assert_before "$SETTLE" "## Minors" "## Defer" "Minors come before defer"
+assert_before "$SETTLE" "## Defer" "## Completed Entries" "defer comes before completed entries"
+assert_before "$SETTLE" "## Completed Entries" "## After the Branch Action" "completed entries come before after the branch action"
+assert_before "$SETTLE" "## After the Branch Action" "## Discard" "after the branch action comes before discard"
+# Minors settle together.
+assert_contains "$SETTLE" "The Minors bucket (rule 6) is settled together at this step, with one question for all of them: fix them now, or record them in \`BACKLOG.md\`." "Minors are settled with one question"
+assert_contains "$SETTLE" "A standing instruction from your human partner that answers it" "a standing instruction answers the Minors question"
+assert_contains "$SETTLE" "Fixed Minors are one commit per subsystem, reviewed by the task reviewer only" "fixed Minors are one commit per subsystem"
+assert_contains "$SETTLE" "A follow-up plan for Minors is not offered." "no follow-up plan for Minors"
+# Settlement paths.
+assert_contains "$SETTLE" "When \`BACKLOG.md\` does not exist, create it without asking." "BACKLOG.md is created without asking"
+assert_not_contains "$SETTLE" "ask before creating it" "settlement no longer asks before creating BACKLOG.md"
+assert_not_contains "$SETTLE" "which are never changed" "existing entries are no longer frozen"
+assert_contains "$SETTLE" "On a branch with no spec, \`Source:\` is the plan path; with no plan either, it is \`branch <name> at <head sha7>\`." "Source forms without a spec or a plan"
+assert_contains "$SETTLE" "Finishing removes each \`BACKLOG.md\` entry the branch's work completed" "completed entries are removed"
+assert_contains "$SETTLE" "When the last entry goes, the file is deleted in that commit, without asking." "the last entry's removal deletes the file"
+assert_contains "$SETTLE" "git add -- BACKLOG.md && git commit -m \"docs: remove completed entries from BACKLOG.md\" -- BACKLOG.md" "completed entries are removed in a commit of their own"
+assert_contains "$SETTLE" "An item that fails, under any branch action, is appended to the base checkout's \`BACKLOG.md\` as an entry saying it is still owed, uncommitted, and the hand-back lists it." "a failed after item is still owed in the base checkout"
+assert_contains "$SETTLE" "An entry with the same heading already there is not appended twice, and an uncommitted change already in that file is left as it is" "the base checkout's BACKLOG.md is appended once and left as it is"
+assert_contains "$SETTLE" "Never commit in the base checkout." "the base checkout gets no commit"
+assert_contains "$SETTLE" "the deferred entries the branch committed to \`BACKLOG.md\` are appended to the base checkout's \`BACKLOG.md\`, uncommitted, and the hand-back names them" "a discard carries the deferred entries to the base checkout"
+assert_contains "$SETTLE" "git diff \"\$(git merge-base <base-branch> <feature-branch>)\" <feature-branch> -- BACKLOG.md" "the discarded entries are read with an inline merge base"
+assert_not_contains "$SETTLE" "\"\$MERGE_BASE\"" "the discard does not rely on a variable from an earlier shell call"
+assert_contains "$SETTLE" "In a normal repository (\`GIT_DIR == GIT_COMMON\`) the main checkout has the feature branch checked out" "the discard names the normal-repository case"
+assert_before "$SETTLE" "1. Read the entries first" "switch it to the base branch with \`git switch <base-branch>\` before appending" "the discard reads the entries before switching"
+assert_before "$SETTLE" "switch it to the base branch with \`git switch <base-branch>\` before appending" "3. Append the entries to the main checkout's \`BACKLOG.md\`" "the discard switches before appending"
+assert_before "$SETTLE" "3. Append the entries to the main checkout's \`BACKLOG.md\`" "4. Then force-delete the branch." "the discard appends before the branch is deleted"
+assert_contains "$SETTLE" "Supported setup: one host, one controller session per plan, and the human partner's own repositories." "settlement states the supported setup verbatim"
+assert_not_contains "$SETTLE" "one host, one controller, and" "the paraphrased supported setup is gone"
+assert_contains "$SETTLE" "within its bounds, committed before the fix wave and left out of it (a trivial fix beyond those bounds joins the fix wave)" "settlement's rule 4 keeps the de-minimis bounds"
+assert_contains "$FIN" "settle each late item" "Step 4 settles late items by the rules"
+# Late items follow the rules, one bounded fix before the menu (Task 10, Codex gate round 1).
+assert_contains "$SETTLE" "## Late Items" "settlement has a late-items section"
+assert_before "$SETTLE" "## Minors" "## Late Items" "late items come after the Minors"
+assert_before "$SETTLE" "## Late Items" "## Recording the Answers" "late items come before recording the answers"
+assert_contains "$SETTLE" "Late items are decided by the first matching rule, like every other item" "late items are decided by the first matching rule"
+assert_contains "$SETTLE" "all of them in one fix, reviewed by the late-fix review below." "late fix-now items get one fix and the late-fix review"
+# A late fix is reviewed without the SDD workspace (Task 10, Codex gate round 2).
+assert_not_contains "$SETTLE" "one fix, reviewed by the task reviewer only" "the late fix no longer names the task reviewer"
+assert_contains "$SETTLE" "Late fixed Minors are reviewed by the late-fix review in Late Items instead." "late fixed Minors get the late-fix review"
+assert_contains "$SETTLE" "The late-fix review needs no SDD workspace" "the late-fix review needs no workspace"
+assert_contains "$SETTLE" "dispatch one fresh reviewer subagent filled from \`requesting-code-review/code-reviewer.md\`" "the late-fix review fills the code-reviewer template"
+assert_contains "$SETTLE" "the requirements are the late items the fix addresses (the hand-off's \`late item:\` lines, or the item text outside SDD)" "the late-fix review's requirements are the late items"
+assert_contains "$SETTLE" "the change is the late fix's own diff, from that recorded head to HEAD" "the late-fix review covers the late fix's own diff"
+assert_contains "$SETTLE" "The suite runs again after any late fix, a rule-4 fix included, and a failing suite stops as in Step 1" "the suite reruns after any late fix and a red suite stops"
+assert_contains "$SETTLE" "is not fixed again here but listed for your human partner in the menu question" "what the one fix leaves open goes to the menu question"
+assert_contains "$SETTLE" "Late Minors join the Minors question (fix them now in that one fix, or record them in \`BACKLOG.md\`) unless a standing instruction answers it." "late Minors join the Minors question"
+assert_not_contains "$SETTLE" "Late Minors get no question" "late Minors are no longer deferred unasked"
+assert_not_contains "$SETTLE" "a fix at that point would bypass the final review, so the step cannot loop" "the old late-item bound is gone"
+assert_contains "$FIN" "per settle-open-items.md (\"Late Items\")" "Step 4 points at the late-items section"
+assert_not_contains "$FIN" "per settle-open-items.md, without fix now" "Step 4 no longer refuses late items fix now"
+assert_contains "$SDD_FINAL" "which finishing settles at Step 4 by the rules, with one bounded fix" "re-review leftovers are settled by the rules at Step 4"
+assert_not_contains "$SDD_FINAL" "which finishing asks at Step 4 without fix now" "re-review leftovers are no longer refused fix now"
+assert_contains "$SDD_FINAL" "\`Final: trivial fix <one line>; commit <a7>\`" "a whole-branch rule-4 fix has its own ledger line"
+assert_contains "$SDD_FINAL" "its fix report goes in the final-review findings file" "a whole-branch rule-4 fix reports in the final-review findings file"
+assert_contains "$FIN" "A failed item is still owed in the base checkout's \`BACKLOG.md\`, uncommitted." "Step 5 records a failed after item"
+assert_contains "$FIN" "Read the branch's deferred \`BACKLOG.md\` entries first" "the discard reads the deferred entries first"
+assert_contains "$FIN" "(settle-open-items.md, \"Discard\")" "the discard points at settlement's discard path"
+assert_not_contains "$FIN" "First copy the branch's deferred" "the discard no longer appends before switching"
+assert_before "$FIN" "Read the branch's deferred \`BACKLOG.md\` entries first" "git switch <base-branch> # normal repo" "the discard reads before switching"
+assert_before "$FIN" "git switch <base-branch> # normal repo" "# now append the entries to BACKLOG.md here, uncommitted" "a normal repo switches before appending"
+assert_before "$FIN" "git -C \"\$WORKTREE_PATH\" switch --detach <base-branch> # a linked worktree Step 6 kept" "# now append the entries to BACKLOG.md here, uncommitted" "a kept worktree is detached before appending"
+assert_before "$FIN" "# now append the entries to BACKLOG.md here, uncommitted" "git branch -D <feature-branch>" "the entries are carried before the branch is deleted"
+# The fix loop applies the same rules.
+assert_contains "$SDD_FIX_LOOP" "decided by the ten default rules in [settle-open-items.md](../finishing-a-development-branch/settle-open-items.md)" "the fix loop applies the default rules"
+assert_contains "$SDD_FIX_LOOP" "Rule 1 (an unrelated critical): ask your human partner, with a recommendation, the impact of the choice and the cost of not fixing." "fix loop rule 1 asks"
+assert_contains "$SDD_FIX_LOOP" "Rule 2 (a later task resolves it): dismiss it with a ledger line naming the task," "fix loop rule 2 dismisses naming the task"
+assert_contains "$SDD_FIX_LOOP" "\`Task <N>: dismissed (rule 2): <one-liner> — Task <M> resolves it\`" "fix loop rule 2 ledger line"
+assert_contains "$SDD_FIX_LOOP" "Rule 4 (a trivial fix): the controller makes it as the de-minimis fix below, within its bounds, with no extra review round." "fix loop rule 4 is the de-minimis fix"
+assert_contains "$SDD_FIX_LOOP" "within the same bounds: fully specified by the finding, at most 3 lines in one file, no new logic. What rule 4 drops is only the extra review round" "rule 4 keeps the de-minimis bounds"
+assert_contains "$SDD_FIX_LOOP" "Each rule-4 finding is its own reach, so several separate ones may each be applied" "the two-strike rule is relaxed for rule-4 findings only"
+assert_contains "$SDD_FIX_LOOP" "A trivial finding beyond those bounds enters the loop as a fix only if it would enter the loop anyway (spec ❌, a Critical or Important finding, a ⚠️ gap you confirmed, a blocking Codex finding)" "a blocking trivial finding beyond the bounds enters the loop"
+# Task 15 fix round 1: a Minor, an approving review's note or an
+# out-of-scope observation beyond rule 4's bounds is deferred, never a round.
+assert_contains "$SDD_FIX_LOOP" "a reviewer-labelled Minor, a note of an approving review or gate, or an out-of-scope observation beyond those bounds joins the Minors bucket instead (\`Task <N>: minor (deferred): <one-liner>\`), so it never opens or extends a fix round" "a Minor beyond rule 4's bounds joins the Minors bucket"
+assert_contains "$SDD_FIX_LOOP" "revert it, and route the finding as one beyond the bounds" "a failed rule-4 fix routes as one beyond the bounds"
+assert_not_contains "$SDD_FIX_LOOP" "A trivial finding beyond those bounds enters the loop as a fix." "an over-bounds Minor no longer enters the loop unqualified"
+assert_not_contains "$SDD_FIX_LOOP" "and the finding enters the loop as a fix)" "a failed rule-4 fix of a Minor no longer enters the loop"
+assert_contains "$SDD_FIX_LOOP" "apart from one rule 1 or 2 decides (asked or dismissed as above). It opens no fix round." "an approving review opens no fix round"
+assert_contains "$SDD_FIX_LOOP" "The one exception is a note rule 3 decides, one you judge a related critical: it enters the loop as a fix, as the routing above sends it." "an approving review's related-critical note enters the loop"
+assert_not_contains "$SDD_FIX_LOOP" "neither the 3-line limit nor the rule against reaching for it twice applies" "rule 4 no longer lifts the bounds"
+assert_contains "$SDD_RATIONALIZATIONS" "a rule-4 trivial fix inside the same bounds" "the rationalization row bounds rule 4"
+assert_contains "$SDD_FIX_LOOP" "it spends no fix round and gets no scoped re-review" "a trivial fix takes no round and no re-review"
+assert_contains "$SDD_FIX_LOOP" "\`Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7>\`" "the trivial fix ledger line"
+assert_contains "$SDD_FIX_LOOP" "Rule 6 (the Minor rules, the round-two rule among them): record it as \`Task <N>: minor (deferred): <one-liner>\`" "fix loop rule 6 defers"
+# Task 15: rules 1 to 4 reach reviewer-labelled Minors and an approving
+# review's notes; the Minors they leave join the bucket, so rule 5 never
+# pulls a Minor into the loop.
+assert_contains "$SDD_FIX_LOOP" "Before it starts, the default rules below decide every finding of a task review, scoped re-review or per-task Codex gate, reviewer-labelled Minors and an approving review's notes included, the first matching rule deciding" "the rules decide every finding, Minors and approving notes included"
+assert_contains "$SDD_FIX_LOOP" "Rules 1 to 4 apply to every finding:" "rules 1 to 4 apply to every finding"
+assert_contains "$SDD_FIX_LOOP" "Rule 3 (a related critical): the finding enters the loop as a fix." "fix loop rule 3 fixes"
+assert_contains "$SDD_FIX_LOOP" "A finding a reviewer labels Minor (a Codex medium or low note among them) that rules 1 to 4 do not decide joins the Minors bucket (rule 6): record it in the progress ledger as you go (\`Task <N>: minor (deferred): <one-liner>\`)" "a Minor rules 1 to 4 leave joins the bucket as a deferred minor"
+assert_contains "$SDD_FIX_LOOP" "so rule 5 never pulls a Minor into the loop" "rule 5 never pulls a Minor into the loop"
+assert_contains "$SDD_FIX_LOOP" "Every other finding continues down the rules from rule 5, in rule order:" "the other findings continue from rule 5 in rule order"
+assert_contains "$SDD_FIX_LOOP" "An approving review or gate stays approving: a rule-4 fix of one of its notes is made and committed before the next step, and before you append that review's \`approved\` line or that gate round's \`approved\` line, so the approved head, and the completion range \`done\` records from it, include the fix; its other notes are deferred Minors" "an approving review stays approving; its rule-4 notes are fixed before the approved line"
+assert_before "$SDD_FIX_LOOP" "Rule 4 (a trivial fix):" "that rules 1 to 4 do not decide joins the Minors bucket" "rule 4 is applied before a Minor joins the bucket"
+assert_before "$SDD_FIX_LOOP" "that rules 1 to 4 do not decide joins the Minors bucket" "Rule 6 (the Minor rules" "the Minor bucket rule comes before the rule-5 route"
+assert_not_contains "$SDD_FIX_LOOP" "keep their route" "reviewer Minors no longer bypass the rules"
+assert_not_contains "$SDD_FIX_LOOP" "The default rules below decide those findings, the ones that would enter the loop" "the rules no longer decide only the findings that would enter the loop"
+assert_not_contains "$SDD_FIX_LOOP" "Minor findings never enter the loop." "the old never-enter sentence is gone"
+assert_not_contains "$SDD_FIX_LOOP" "Every other finding that would enter the loop" "the rules no longer skip Minors"
+assert_contains "$SDD_FIX_LOOP" "Out-of-scope observations are decided as reviewer-labelled Minors are" "re-review out-of-scope observations meet rules 1 to 4"
+assert_contains "$SDD" "rules 1 to 4 reach every finding, a reviewer-labelled Minor and an approving review's notes included" "SKILL.md: rules 1 to 4 reach Minors"
+assert_contains "$SDD" "a Minor they leave is a deferred minor, never a fix round, so an approving review stays approving" "SKILL.md: other Minors are deferred; approving stays approving"
+# Task 15 fix round 2: the governing line names the one exception.
+assert_contains "$SDD" "so an approving review stays approving, unless rule 3 sends a note into the loop as a related critical." "SKILL.md: an approving review's related-critical note enters the loop"
+assert_contains "$SDD_FIX_LOOP" "Rule 5's recommendation is yours, not the reviewer's \"how to fix\"." "rule 5's recommendation is the controller's"
+assert_not_contains "$SDD_FIX_LOOP" "Minor ones and an approving review's included" "the rules do not pull Minors into the loop"
+# Task 15 fix round 2: the generic path lists the rules in rule order, so
+# the first matching rule decides (a recommended fix is not deferred by rule 6).
+assert_contains "$SDD_FIX_LOOP" "Rule 5 (a fix you recommend): the finding enters the loop as a fix." "fix loop rule 5 fixes"
+assert_contains "$SDD_FIX_LOOP" "Rule 7 (unused code or text): the finding enters the loop as a fix." "fix loop rule 7 fixes"
+assert_contains "$SDD_FIX_LOOP" "Rule 8 (already resolved): dismiss it," "fix loop rule 8 dismisses"
+assert_contains "$SDD_FIX_LOOP" "Rule 9 (cosmetic): a fix when it affects the user; otherwise dismiss it, as for rule 8." "fix loop rule 9 fixes or dismisses"
+assert_contains "$SDD_FIX_LOOP" "Rule 10 (good practice): a fix when you agree; otherwise ask, as for rule 1. A finding no rule decides is asked too." "fix loop rule 10 fixes or asks"
+assert_before "$SDD_FIX_LOOP" "Rule 5 (a fix you recommend):" "Rule 6 (the Minor rules" "the generic path meets rule 5 before rule 6"
+assert_before "$SDD_FIX_LOOP" "Rule 6 (the Minor rules" "Rule 7 (unused code or text):" "the generic path meets rule 6 before rule 7"
+assert_before "$SDD_FIX_LOOP" "Rule 7 (unused code or text):" "Rule 8 (already resolved):" "the generic path meets rule 7 before rule 8"
+assert_before "$SDD_FIX_LOOP" "Rule 8 (already resolved):" "Rule 9 (cosmetic):" "the generic path meets rule 8 before rule 9"
+assert_before "$SDD_FIX_LOOP" "Rule 9 (cosmetic):" "Rule 10 (good practice):" "the generic path meets rule 9 before rule 10"
+assert_not_contains "$SDD_FIX_LOOP" "Rules 5, 7, 9 (user-facing) and 10 (agreed)" "the out-of-order fixing bullet is gone"
+assert_not_contains "$SDD_FIX_LOOP" "Rules 8 and 9 (not user-facing)" "the out-of-order dismissing bullet is gone"
+assert_contains "$SDD_FINAL" "its default rules decide each item, the Minors are settled together with one question, and only what no rule decides is asked" "Final Review settles by the default rules"
+assert_contains "$SDD_FINAL" "Fixed Minors ride the fix wave as one commit per subsystem" "fixed Minors ride the fix wave per subsystem"
+assert_contains "$SDD_FINAL" "a rule-4 trivial fix within the de-minimis bounds is the controller's de-minimis fix" "Final Review's trivial fixes are the controller's"
+assert_contains "$SDD_FINAL" "one beyond them joins the wave" "a trivial fix beyond the bounds joins the fix wave"
+assert_contains "$FIXP" "fixed Minors: one commit per subsystem" "the fix wave commits fixed Minors per subsystem"
 # Stages and checkpoints (decisions 9 and 10).
 assert_contains "$BRAIN" "The parts stay in one spec, one section each, and become the stages of one plan that runs start to finish." "brainstorming keeps a large design in one spec"
 assert_not_contains "$BRAIN" "Each sub-project gets its own spec → plan → implementation cycle." "brainstorming no longer splits into separate cycles"
@@ -779,24 +925,29 @@ assert_contains "$WPLANS" "Task <the previous checkpoint, when the plan has one>
 assert_contains "$SDD_CHECKPOINT" "There is no implementer and no task reviewer: your human partner approves the design in step 3." "a checkpoint has no implementer"
 assert_contains "$SDD_CHECKPOINT" "scripts/sdd-state handback PLAN_FILE --reason \"checkpoint Task <N>: <the question>\"" "a text question at a checkpoint is a recorded hand-back"
 assert_contains "$SDD_CHECKPOINT" "Task <N>: checkpoint approved: <your human partner's words, one line>" "the approval is a ledger line"
-assert_contains "$SDD_CHECKPOINT" "git -C <plan repo> show <blob> > <workspace>/amend-checkpoint-<N>.md" "the copy is taken from the blob amend checks against, in the plan repository"
-assert_contains "$SDD_CHECKPOINT" "Task <N>: checkpoint amend base <blob>" "the copy's base is ledgered before the copy is edited"
-assert_contains "$SDD_CHECKPOINT" "--base <blob>" "amend's base is the copied blob"
-assert_not_contains "$SDD_CHECKPOINT" "--base \"\$(git rev-parse" "the base is not read at publish time"
-assert_contains "$SDD_CHECKPOINT" "\`status=stale\` means another session amended the plan after your copy" "a stale base takes a fresh copy"
-assert_contains "$SDD_CHECKPOINT" "publish that copy with that base, never with a newly read one" "a compaction mid-step 5 keeps the copy's base"
+assert_contains "$SDD_CHECKPOINT" "**Start** the task with \`scripts/sdd-state start PLAN_FILE N\`" "a checkpoint is started like any task"
+assert_contains "$SDD_CHECKPOINT" "git -C <plan repo> commit -m \"plan: checkpoint Task <N> adds Tasks <first>-<last>\" -- <plan path>" "the new tasks are committed in the plan file on the branch"
+assert_contains "$SDD_CHECKPOINT" "\`deps\` and \`next\` read the committed plan" "the committed plan is what the helpers read"
+assert_contains "$SDD_CHECKPOINT" "scripts/sdd-state done PLAN_FILE N" "a checkpoint completes through done"
+assert_not_contains "$SDD_CHECKPOINT" "amend" "a checkpoint names no amendment"
 # Split layout and the append-only ledger (Task 13, Codex gate round 1).
 assert_contains "$SDD_CHECKPOINT" "\`<plan repo>\` is the repository that holds the plan file" "a checkpoint names the plan repository"
 assert_contains "$SDD_CHECKPOINT" "pass \`--code-repo <code toplevel>\` to every \`sdd-state\` call" "a split-layout checkpoint passes --code-repo"
 assert_contains "$SDD_CHECKPOINT" "git -C <plan repo> commit -m \"docs: checkpoint Task <N> design for <stage name>\" -- <spec path>" "the spec is committed in the plan repository"
 assert_contains "$SDD_CHECKPOINT" "in the split layout it lands on the plan ref in \`<plan repo>\`" "a split-layout spec commit lands on the plan ref"
-assert_contains "$SDD_CHECKPOINT" "merge-back reports \`already=1\`, and the completion range is \`<BASE7>..<BASE7>\`" "a commitless code task branch completes"
+assert_contains "$SDD_CHECKPOINT" "the code repository has no commit of its own, so the completion range is \`<BASE7>..<BASE7>\`" "a commitless code task completes"
 assert_contains "$SDD_CHECKPOINT" "Checkpoints run one at a time:" "checkpoint.md says why checkpoints are ordered"
 assert_contains "$SDD_CHECKPOINT" "so each question says what was learned" "a checkpoint question carries what was learned"
 assert_not_contains "$SDD_CHECKPOINT" "so the context paragraph says what was learned" "a checkpoint asks no context paragraph before the widget"
-assert_contains "$SDD_CHECKPOINT" "Run \`next\` and claim the first in the same turn" "the plan continues without another prompt"
+assert_contains "$SDD_CHECKPOINT" "Run \`next\` and start the first in the same turn" "the plan continues without another prompt"
 assert_before "$SDD_CHECKPOINT" "Add the stage's tasks" "Complete the task" "the tasks are added before completion releases them"
-assert_contains "$SDD" "| this session holds a task whose board \`held\` line ends \`kind=checkpoint\`; this row wins over the task rows below | [checkpoint.md](checkpoint.md) |" "the step table sends a held checkpoint to checkpoint.md"
+assert_contains "$SDD" "| \`status\` lists a started task headed \`### Task N: Checkpoint:\` in the plan; this row wins over the task rows below | [checkpoint.md](checkpoint.md) |" "the step table sends a started checkpoint to checkpoint.md"
+assert_contains "$SDD" '| no ledger in the workspace, or no `setup complete` line of this session in it | [setup.md](setup.md) |' "the step table sends a missing ledger or setup line to setup.md"
+assert_contains "$SDD" '| `status` lists no started task, and a task is not done (`next=` names it) | [task-loop.md](task-loop.md) |' "the step table sends no started task to task-loop.md"
+assert_contains "$SDD" "| the started task's newest line is its \`start\` or \`report\` line (\`newest=start\` or \`newest=report\`) | [task-loop.md](task-loop.md) |" "the step table sends newest=start or newest=report to task-loop.md"
+assert_contains "$SDD" '| its newest line is a `review` or Codex gate line approving it | [review-and-complete.md](review-and-complete.md) |' "the step table sends an approving review or gate line to review-and-complete.md"
+assert_contains "$SDD" '| its newest line is a `fix round` line, or a `review` or Codex gate line with blocking findings | [fix-loop.md](fix-loop.md) |' "the step table sends a fix round or blocking line to fix-loop.md"
+assert_contains "$SDD" '| every task is done (`final=ready`) | [final-and-finish.md](final-and-finish.md) |' "the step table sends final=ready to final-and-finish.md"
 assert_contains "$SDD_TASK_LOOP" "**A checkpoint task is not dispatched.**" "the task loop does not dispatch a checkpoint"
 assert_contains "$EXECP" "**Checkpoint tasks.**" "executing-plans runs checkpoints inline"
 assert_contains "$EXECP" "Write the stage's tasks into the plan file itself" "inline runs edit the plan in place"
@@ -849,10 +1000,74 @@ assert_contains "$REVW" "When the project names no quick check, the per-task che
 assert_contains "$SDD_TASK_LOOP" "The per-task check is the project's quick check, not its full suite." "the task loop separates the per-task check from the full suite"
 assert_contains "$SDD_FINAL" "**Run the full suite once, here.**" "the full suite runs once, in Final Review"
 assert_contains "$SDD_FINAL" "\`scripts/tracked-job new PLAN_FILE full-suite --budget-ms <budget>\`" "the full suite is launched through tracked-job"
-assert_contains "$SDD_FINAL" "append \`Full suite: green at <HEAD sha>\` to the ledger and copy that line into the hand-off message" "a green suite is recorded and handed off"
+assert_contains "$SDD_FINAL" "append \`Full suite: green at <sha>\` to the ledger, \`<sha>\` being the full 40-character \`git rev-parse HEAD\`, and copy that line into the hand-off message" "a green suite is recorded and handed off"
 assert_before "$SDD_FINAL" "**Run the full suite once, here.**" "## Finish" "the suite runs before Finish removes the workspace"
 assert_contains "$FIN" "unless SDD already ran it (the last paragraph of this item):" "finishing points at the SDD hand-off before running the suite"
 assert_contains "$FIN" "Invoked from SDD with a hand-off line \`Full suite: green at <sha>\` whose \`<sha>\` is the current \`HEAD\`" "finishing does not run the suite twice"
+
+# Waits, the quick-check fallback and the final suite run (audit Part 5).
+SITE_INTERNALS="$REPO_ROOT/docs/site/advanced/sdd-internals.md"
+SITE_SDD="$REPO_ROOT/docs/site/skills/subagent-driven-development.md"
+assert_contains "$SDD_TASK_LOOP" "is the MAX of the batched tasks' effective tiers" "a batch takes the MAX of its tasks' effective tiers"
+assert_not_contains "$SDD_TASK_LOOP" "declared tiers" "a batch's tier no longer ignores the tier triggers"
+assert_contains "$SDD_RATIONALIZATIONS" "A batch's tier is the MAX of its members' effective tiers." "the rationalization table batches by effective tiers"
+assert_not_contains "$SDD_RATIONALIZATIONS" "declared tiers" "the rationalization table no longer batches by declared tiers"
+assert_contains "$SDD_TASK_LOOP" "A task whose \`start\` answers \`blocked\` depends on another task and leaves the batch." "a blocked start leaves the batch"
+assert_contains "$SDD_TASK_LOOP" "A project that names no quick check runs its own test command per task instead. Either way the full suite runs once" "the task loop covers a project with no quick check"
+assert_contains "$SDD_TASK_LOOP" "the implementer runs the suites the quick map names for its changed files instead" "a fallen-back quick check runs the mapped suites"
+assert_not_contains "$SDD_TASK_LOOP" "run that set as a tracked job before the review" "the controller no longer runs the full set per task"
+assert_contains "$SDD_FINAL" 'A resumed Final Review first looks in the ledger for `Full suite: green at <sha>` with `<sha>` equal to `git rev-parse HEAD`, and runs no suite when it finds one.' "a resumed Final Review does not rerun a green suite"
+assert_contains "$SDD_FINAL" "needing an unsandboxed shell" "the final suite names suites that need an unsandboxed shell"
+assert_contains "$SDD_FINAL" "is rerun unsandboxed before its failure counts" "a sandbox-sensitive failure is rerun unsandboxed first"
+assert_contains "$SDD_FINAL" 'one blocking `scripts/tracked-job wait <jobdir> --max-ms 540000` call in the foreground, with the tool call'"'"'s own timeout at 600000 ms (the default Bash timeout of 120000 ms cuts the wait short), repeated only while it prints `running`' "the final suite is watched with one blocking call under a 600000 ms tool timeout"
+assert_contains "$SDD_FINAL" "the project's own test command when it names none), and the full suite runs here, once." "the final suite covers a project with no quick check"
+assert_not_contains "$SDD_FINAL" "this is the suite's one run" "the final suite no longer assumes a quick check"
+assert_contains "$FIN" 'Then block on one `bash <this skill'"'"'s directory>/scripts/wait-exit <dir>/suite.exit --max-ms 540000` call with a 600000 ms tool timeout, repeated only while it prints `running`' "finishing waits with one blocking call"
+assert_contains "$IMPL" 'run the suites the quick map (`tests/quick-map.tsv`) names for your changed files instead, and say in your report that the quick check fell back' "the implementer runs the mapped suites when the quick check falls back"
+assert_not_contains "$IMPL" "name that line in your report and run your covering command instead" "the implementer no longer stops at the covering command"
+assert_contains "$REVW" 'A report that says the quick check fell back to `tests/run-offline.sh` and shows the suites the quick map names for the changed files is complete too.' "the task reviewer accepts a fallen-back quick check"
+assert_contains "$SITE_INTERNALS" '`Final: ruling: <behavior> — stands: <reason>` or `— finding: <severity>`' "the internals page shows the ruling line as written"
+assert_not_contains "$SITE_INTERNALS" "<entry> -> <ruling>" "the internals page drops the old ruling form"
+assert_not_contains "$SITE_INTERNALS" "Before that, the controller" "the internals Finish section has no dangling opener"
+assert_contains "$SITE_INTERNALS" '`tracked-job wait <jobdir> --max-ms 540000`' "the internals page names the 540000 ms wait bound"
+assert_contains "$SITE_SDD" "Once it returns, the controller rules on each line" "the SDD page rules after the reviewer returns"
+assert_not_contains "$SITE_SDD" "and not the full suite" "the SDD page drops the no-quick-check slip"
+# Task 15: the site pages say rules 1 to 4 reach reviewer-labelled Minors.
+assert_contains "$SITE_SDD" "Rules 1 to 4 reach every finding, a reviewer-labelled Minor and an approving review's notes included" "the SDD page: rules 1 to 4 reach Minors"
+assert_not_contains "$SITE_SDD" "Minor findings are written to the ledger as deferred and never enter the loop" "the SDD page drops the Minors-bypass sentence"
+assert_contains "$SITE_INTERNALS" "A finding the reviewer labels Minor, or a Codex medium or low note, meets rules 1 to 4 too" "the internals page: rules 1 to 4 reach Minors"
+assert_not_contains "$SITE_INTERNALS" "and a finding matching the Minor rules never enter the loop" "the internals page drops the Minors-bypass sentence"
+assert_contains "$SITE_INTERNALS" "and one beyond them enters the loop only if it is a blocking finding" "the internals page: only a blocking trivial finding beyond the bounds enters the loop"
+assert_contains "$SITE_INTERNALS" "one beyond the bounds, and one those rules leave, never reaches rule 5" "the internals page: a Minor beyond the bounds is deferred"
+# Task 15 fix round 2: the pages restating SKILL.md's line name the rule-3
+# exception, and the SDD page lists the generic path in rule order.
+assert_contains "$SITE_SDD" "and an approving review stays approving unless rule 3 sends a note into the loop as a related critical." "the SDD page: the rule-3 exception"
+assert_contains "$SITE_INTERNALS" "which stays approving unless rule 3 sends a note into the loop as a related critical;" "the internals page: the rule-3 exception"
+assert_contains "$SITE_SDD" "For the other findings, a fix the controller recommends enters the loop, a finding matching the Minor rules joins the deferred Minors, an item already resolved is dismissed" "the SDD page: the generic path in rule order"
+SITE_GATES="$REPO_ROOT/docs/site/advanced/codex-gates.md"
+SITE_RCR="$REPO_ROOT/docs/site/skills/requesting-code-review.md"
+assert_contains "$SITE_GATES" "under SDD the default rules still decide each one, so a trivial one is fixed at once outside the loop" "the gates page: SDD's rule 4 reaches Codex Minors"
+assert_contains "$SITE_RCR" "under SDD the default rules still decide each one, so a trivial one is fixed at once outside the loop" "the requesting-code-review page: SDD's rule 4 reaches Codex Minors"
+
+# The one-host cut removed these commands and concepts; no site page may still
+# describe them.
+site_pages=()
+while IFS= read -r f; do
+  site_pages+=("$f")
+done < <(find "$REPO_ROOT/docs/site" -name '*.md' -type f)
+for needle in 'merge-back' 'sdd-state claim' 'sdd-state lease' 'sdd-state board' 'sdd-state sync' 'waiting board'; do
+  assert_not_contains_files "$needle" "no site page names $needle" "${site_pages[@]}"
+done
+
+# Final review fix wave: settlement, checkpoint and the late-fix review.
+assert_contains "$SETTLE" "The one exception is Late Items' bound: what the one late fix leaves open, and any new finding its review raises, is listed undecided in the menu question" "the menu rule names the late-fix exception"
+assert_contains "$SETTLE" "Record the head before the late fix in your next message to your human partner, or in the hand-back" "the late fix's base head has a named place"
+assert_contains "$SETTLE" "\`[DESCRIPTION]\` is a one-line summary of the late fix" "the late-fix review maps the description placeholder"
+assert_contains "$SETTLE" "Outside SDD their reviewer is the one Late Items names" "fixed Minors outside SDD have a named reviewer"
+assert_contains "$SETTLE" "so run \`git status --porcelain\` there first; when it prints anything, show it to your human partner and ask whether to go on" "a discard shows uncommitted changes before the switch"
+assert_before "$SETTLE" "git status --porcelain\` there first" "switch it to the base branch with \`git switch <base-branch>\` before appending" "the discard checks the working tree before switching"
+assert_contains "$SDD_CHECKPOINT" "\`status=conflicts\` is followed by one \`conflict tasks=A,B\` line per pair of tasks" "checkpoint names status=conflicts"
+assert_contains "$SDD_CHECKPOINT" "\`status=invalid\` means the committed plan's task graph does not parse" "checkpoint gives status=invalid its own remedy"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

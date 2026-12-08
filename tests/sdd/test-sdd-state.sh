@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Runs the SDD state-branch suites (tests/sdd/state/test-*.sh) in parallel.
+# Runs the SDD state suites (tests/sdd/state/test-*.sh) in parallel.
 # Each suite builds its fixtures under its own temporary root and cache, so
 # they share no file, lock or port; their cost is git process starts, so the
 # default job count is the CPU count. Prints each suite's log in file-name
 # order, one result line per suite, then the overall STATUS.
 #
 # Usage: bash tests/sdd/test-sdd-state.sh [suite ...]
-#   A suite is named without its test- prefix and .sh: sync, final.
+#   A suite is named without its test- prefix and .sh: next, deps.
 #   HYPERPOWERS_STATE_JOBS=<n> runs n suites at once.
 set -u
 SUITE_DIR="$(cd "$(dirname "$0")" && pwd)/state"

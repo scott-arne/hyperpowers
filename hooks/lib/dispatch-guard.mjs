@@ -44,9 +44,9 @@ export function screen(input) {
   return { done: false, sessionId, tool, toolInput };
 }
 
-// Step 4's read: the plan path from the ledger header. The session's line is
-// checked again because sdd-state can replace the ledger between discovery
-// and this read.
+// Step 4's read: the plan path from the ledger header. This is a second read
+// of the file discovery chose, so the session's line is checked again rather
+// than carried over from the first.
 export function planOf(ledgerPath, sessionId) {
   let records;
   try { records = ledgerRecords(readFileSync(ledgerPath, 'utf8')); } catch (err) { return { error: `ledger unreadable: ${err?.code || 'error'}` }; }

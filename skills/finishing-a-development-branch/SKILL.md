@@ -19,9 +19,8 @@ Every open item gets a decision before the branch action: follow
 [settle-open-items.md](settle-open-items.md).
 
 When this skill was not invoked from SDD, find the plan and the spec first
-(Step 1, item 1), so the owed work they name is among the items. Then settle.
-Fix-now items are fixed in this session before Step 1 runs the suite, and
-deferred entries are committed.
+(Step 1, item 1), so the owed work they name is among the items. Then settle:
+fix-now items are fixed before Step 1.
 
 Invoked from SDD, settlement already ran in Final Review. Carry the hand-off
 message's `open item:` lines into your hand-back, and its `late item:` lines
@@ -79,13 +78,12 @@ alone.
      background option (`run_in_background` on Claude Code, with a timeout
      above its expected runtime), never with a trailing `&` or `nohup`, as
      `<suite> > <dir>/suite.log 2>&1; echo $? > <dir>/suite.exit`. `<dir>`
-     is the scratch directory from item 2. Then wait in the foreground with
-     repeated
+     is the scratch directory from item 2. Then block on one
      `bash <this skill's directory>/scripts/wait-exit <dir>/suite.exit --max-ms 540000`
-     calls, each with a 600000 ms tool timeout: `running` means call it
-     again; `exited code=0` is a green suite; any other code is a failing
-     suite, read from `<dir>/suite.log`. A launch whose timeout passes with
-     no exit file is a failing suite too.
+     call with a 600000 ms tool timeout, repeated only while it prints
+     `running`, never a sleep or short poll; `exited code=0` is a green
+     suite; any other code is a failing suite, read from `<dir>/suite.log`.
+     A launch whose timeout passes with no exit file is a failing suite too.
 
    Ending the turn while the suite runs leaves an editor such as Zed
    showing the session idle, and there the result goes unreported until
@@ -105,27 +103,10 @@ alone.
    [Show failures]
    ```
 
-5. **If tests pass** and the branch has a plan, remove the plan. When the
-   hand-off names a dossier (SDD), first record where the board and the
-   lease find the plan, because the removal deletes the plan file and can
-   empty its directory, and Step 6 can remove this worktree. `PLAN_REPO` is
-   the main checkout of the plan's repository: it survives Step 6, and it is
-   the plan repository even when the code lives in another one. `PLAN_REL`
-   is the plan's path inside that repository. Both are asked from the plan's
-   nearest existing directory, so a finish restarted after the plan's
-   removal records the same values. `<plan>` in the lease commands below is
-   `"$PLAN_REPO/$PLAN_REL"`.
-
-   ```bash
-   dir=$(dirname <plan>); rest=$(basename <plan>)
-   while [ ! -d "$dir" ]; do rest="$(basename "$dir")/$rest"; dir=$(dirname "$dir"); done
-   PLAN_REPO=$(git -C "$dir" worktree list --porcelain | sed -n '1s/^worktree //p')
-   PLAN_REL=$(git -C "$dir" rev-parse --show-prefix)$rest
-   ```
-
-   Then, when the plan file is still in the tree (a finish restarted after
-   its removal commit finds it gone and skips this), remove it and commit
-   the removal alone, in the repository that holds it:
+5. **If tests pass** and the branch has a plan, remove the plan: when the
+   plan file is still in the tree (a finish restarted after its removal
+   commit finds it gone and skips this), remove it and commit the removal
+   alone, in the repository that holds it:
 
    ```bash
    top=$(git -C "$(dirname <plan>)" rev-parse --show-toplevel)
@@ -183,8 +164,6 @@ if [ -z "$DEFAULT_BRANCH" ]; then
   else DEFAULT_BRANCH=${CONFIGURED:-master}
   fi
 fi
-# An empty DEFAULT_BRANCH here means both branches exist and the config
-# names neither: ask before choosing a row.
 ```
 
 This determines which menu to show and how cleanup works:
@@ -213,29 +192,14 @@ Confirm before merging: merging into the wrong base is expensive to undo.
 
 ## Step 4: Present Options
 
-**Late items first.** Before the message that presents the options, ask each
+**Late items first.** Before the message that presents the options, settle each
 late item (the hand-off's `late item:` lines, and any open item that appeared
-since settlement) per settle-open-items.md, without fix now, and commit any
-deferred entries. The menu is not shown until each has an answer.
+since settlement) per settle-open-items.md ("Late Items"), and commit any
+deferred entries. The menu is not shown until each is decided.
 
 **When Step 1 removed the plan,** the options question says so in one
 sentence: the plan's path, the commit that removed it, and that git history
 keeps it.
-
-**Plans that share the integration branch.** When the hand-off names a
-dossier (SDD), run `bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state board --repo "$PLAN_REPO"`:
-`PLAN_REPO` is the main checkout of the plan file's repository, recorded in
-Step 1 before the plan's removal, where the dossier lives, which is not the code
-repository when the plan lives elsewhere. When it lists
-another open plan whose `integration=` is this branch, the merge option is
-withheld. The withheld-merge line replaces option 1 only in a menu that
-offers a merge: present the three-option menu with option 1 replaced by the
-line `1. (merge withheld: plan <ws> is still open on this branch)` and
-accept only options 2 and 3. In the widget, that line goes in the question,
-and the widget offers options 2 and 3 alone. The two-option menus (mode
-`current-branch` on the default branch, and a detached HEAD) have no merge
-option and are shown unchanged. In every menu, say which plan is open, and a pull request's
-description states that another plan is still open on the branch.
 
 **Normal repo and named-branch worktree — present exactly these 3 options:**
 
@@ -289,6 +253,7 @@ discard the work" below).
 Once the chosen option completes, run the after-the-branch-action items
 (settle-open-items.md, "After the Branch Action"); an option that fails or
 stops on conflicts runs none of them, and the hand-back lists them as owed.
+A failed item is still owed in the base checkout's `BACKLOG.md`, uncommitted.
 
 ### Mode current-branch on the default branch
 
@@ -302,30 +267,12 @@ Keep As-Is" below, whose report names no worktree in this mode. Options 1
 and 2 of the standard menu do not apply, and Step 6 does not run: nothing
 was created.
 
-After option 1's push and its report, in this order (option 2's tail is the
-one in Option 3):
-
-```bash
-git -C "$WORKTREE_PATH" switch --detach                                                                                 # SDD only, when the integration branch is checked out there
-bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state lease <plan> --release --session <sid>   # SDD only, the last action; status=no-lease is fine
-```
-
 ### Option 1: Merge Locally
-
-Under SDD the block below first marks the branch closing, under the locks,
-and its answer decides whether the merge runs: `status=closing` goes on;
-`status=sibling-open` means a sibling plan opened since the board was
-printed, so show the menu again without the merge option; any other status,
-`status=no-lease` among them, stops Option 1 before the merge: report it to
-your human partner with its line (a merge without the lease is their call).
 
 ```bash
 # Get main repo root for CWD safety
 MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
 cd "$MAIN_ROOT"
-
-# SDD only: <plan> is "$PLAN_REPO/$PLAN_REL" (Step 1), in every lease command.
-bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state lease <plan> --closing --session <sid>
 
 # Merge first — verify success before removing anything
 git checkout <base-branch>
@@ -339,13 +286,9 @@ git merge <feature-branch>
 
 If tests fail on the merged result: stop, leave the worktree and branch in
 place, and investigate — nothing has been pushed, so the merge is local
-and recoverable.
-
-Under SDD, a failed merge or failing tests leave the lease marked closing
-(`closing=1`): until it is released, register and task claims on this
-branch answer `branch-closing`, so say so when you report the failure. Once
-the cause is fixed, run the block above again, but keep the sha its first
-run printed: after a completed merge, a rerun prints the merged tip.
+and recoverable. Once the cause is fixed, run the block above again, but
+keep the sha its first run printed: after a completed merge, a rerun prints
+the merged tip.
 
 If your human partner decides against the merge instead, put the base
 branch back first, from the main checkout. Below, `<sha>` is the one the
@@ -356,30 +299,20 @@ report. A merge stopped on conflicts is still in progress: run
 not print `<sha>`, ask your human partner "Reset <base-branch> to <sha>, its tip
 before the merge? This discards the merge and any uncommitted changes in
 the main checkout." Run `git reset --hard <sha>` only on their explicit
-yes; without one, leave the base as it is and report (under SDD the lease
-stays closing). Then confirm the checkout is settled
-(`git branch --show-current` prints `<base-branch>`,
+yes; without one, leave the base as it is and report. Then confirm the
+checkout is settled (`git branch --show-current` prints `<base-branch>`,
 `git rev-parse refs/heads/<base-branch>` prints `<sha>`, and `git status`
 shows no merge in progress and a clean tree); if it is not, stop and
-report. Only
-then, under SDD, release the lease with the release line this option ends
-with (`sdd-state lease <plan> --release --session <sid>`), which reopens
-the branch.
+report.
 
-Once the merged result is green: detach the session's worktree (git
-refuses to delete a branch that is checked out in any worktree, and Step 6
-leaves a host-owned worktree in place):
+Once the merged result is green: clean up the worktree (Step 6), then
+delete the branch. When Step 6 leaves the worktree in place and it still
+has the feature branch checked out, detach it first, because git refuses
+to delete a branch checked out in any worktree:
 
 ```bash
-git -C "$WORKTREE_PATH" switch --detach   # SDD only, when that worktree still exists and has the integration branch checked out
-```
-
-Then clean up the worktree (Step 6), then delete the branch and, as the
-last action, release the lease:
-
-```bash
+git -C "$WORKTREE_PATH" switch --detach   # only when that worktree remains
 git branch -d <feature-branch>
-bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state lease <plan> --release --session <sid>   # SDD only, the last action; status=no-lease is fine
 ```
 
 ### Option 2: Push and Create PR
@@ -397,28 +330,16 @@ present, and report the URL to your human partner.
 
 Keep the worktree — your human partner iterates on PR feedback there.
 
-Then, in this order:
-
-```bash
-git -C "$WORKTREE_PATH" switch --detach                                                                                 # SDD only, when the integration branch is checked out there
-bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state lease <plan> --release --session <sid>   # SDD only, the last action; status=no-lease is fine
-```
-
 ### Option 3: Keep As-Is
 
 Report: "Keeping branch <name>. Worktree preserved at <path>."
 
-Then, in this order:
-
-```bash
-git -C "$WORKTREE_PATH" switch --detach                                                                                 # SDD only, when the integration branch is checked out there
-bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state lease <plan> --release --session <sid>   # SDD only, the last action; status=no-lease is fine
-```
-
 ### If your human partner asks to discard the work
 
-This path exists only as a response to an explicit request to throw the
-work away. Confirm first:
+This path exists only as a response to an explicit request to discard. If the branch to discard is the default
+branch (mode `current-branch` on `$DEFAULT_BRANCH`), refuse: never detach or
+delete the default branch. Tell your human partner and hand back. Otherwise
+confirm first:
 
 ```
 This will permanently delete:
@@ -436,37 +357,17 @@ MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-tople
 cd "$MAIN_ROOT"
 ```
 
-Under SDD the discard takes Option 1's check before anything is deleted.
-When the board (Plans that share the integration branch, above) lists
-another open plan whose `integration=` is this branch, delete nothing: the
-branch carries that plan's work too, so tell your human partner which plan
-is open and stop. Otherwise mark the branch closing; `status=closing` goes
-on, and any other status, `status=sibling-open` and `status=no-lease` among
-them, stops the discard before anything is deleted: report its line to your
-human partner.
+Read the branch's deferred `BACKLOG.md` entries first and clean up a
+worktree (Step 6); then, in this order (settle-open-items.md, "Discard"):
 
 ```bash
-bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state lease <plan> --closing --session <sid>   # SDD only
-```
-
-Then detach the session's worktree, as in Option 1:
-
-```bash
-git -C "$WORKTREE_PATH" switch --detach   # SDD only, when that worktree still exists and has the integration branch checked out
-```
-
-Then clean up the worktree (Step 6), force-delete the branch and, as the
-last action, release the lease:
-
-```bash
+git switch <base-branch>   # normal repo: this checkout has the branch
+git -C "$WORKTREE_PATH" switch --detach <base-branch>   # a linked worktree Step 6 kept
+# now append the entries to BACKLOG.md here, uncommitted
 git branch -D <feature-branch>
-bash <this skill's directory>/../subagent-driven-development/scripts/sdd-state lease <plan> --release --session <sid>   # SDD only, the last action; status=no-lease is fine
 ```
 
 ## Step 6: Cleanup Workspace
-
-SDD only: the integration branch is checked out nowhere while sessions
-work; detach before the lease is released, never after.
 
 **Runs for the standard menu's Option 1 and confirmed discards; never after the push-or-keep menu of mode `current-branch` on the default branch.** Options 2 and 3 always
 preserve the worktree. Both callers have already changed directory to the

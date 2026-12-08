@@ -180,10 +180,21 @@ select_suites() {
 # Checked before the selection is acted on, so a bad value never lets the
 # full offline set start either. --list runs nothing and ignores it. A value
 # with a leading zero (0, 00, 05) is refused: only [1-9][0-9]* is a job count.
+# A value longer than 9 digits is refused too: past bash's integer range it
+# would wrap in an arithmetic comparison.
 jobs=${RUN_QUICK_JOBS:-4}
 if [ "$list" -eq 0 ]; then
   case "$jobs" in
-    '' | *[!0-9]* | 0*) echo "run-quick: RUN_QUICK_JOBS must be a positive integer" >&2; exit 2 ;;
+    '' | *[!0-9]* | 0* | ??????????*) echo "run-quick: RUN_QUICK_JOBS must be a positive integer" >&2; exit 2 ;;
+  esac
+fi
+
+# Suites that run longer than this many seconds are named on stderr, so a
+# suite that has grown slow shows up before it makes the check unusable.
+slow_secs=${RUN_QUICK_SLOW_SECS-300}
+if [ "$list" -eq 0 ]; then
+  case "$slow_secs" in
+    '' | *[!0-9]* | 0* | ??????????*) echo "run-quick: RUN_QUICK_SLOW_SECS must be a positive integer" >&2; exit 2 ;;
   esac
 fi
 
@@ -250,6 +261,10 @@ while IFS= read -r suite; do
   rc=missing
   secs='?'
   [ -f "$OUT/$name.rc" ] && read -r rc secs < "$OUT/$name.rc"
+  case "$secs" in
+    '' | *[!0-9]*) ;;
+    *) [ "$secs" -le "$slow_secs" ] || echo "run-quick: slow suite $suite (${secs}s)" >&2 ;;
+  esac
   if [ "$rc" = 0 ]; then
     echo "PASS $suite (${secs}s)"
   else

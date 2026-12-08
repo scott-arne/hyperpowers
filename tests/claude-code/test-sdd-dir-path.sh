@@ -26,7 +26,6 @@ export XDG_CACHE_HOME="$TEST_ROOT/cache"
 cleanup() { rm -rf "$TEST_ROOT"; }
 trap cleanup EXIT
 
-STATE_ROOT="$XDG_CACHE_HOME/hyperpowers/state"
 LIB="$REPO_ROOT/skills/subagent-driven-development/scripts/sdd-common.sh"
 # shellcheck source=/dev/null
 state_key() { ( . "$LIB"; hp_key "$1" ); }
@@ -256,24 +255,21 @@ if [ -L "$pointer_b" ] && [ "$(cd "$pointer_b" 2>/dev/null && pwd -P)" = "$(cd "
 else
     fail "sdd-dir leaves a pointer to a cross-repository plan's workspace under the cwd key (expected symlink $pointer_b -> $from_a)"
 fi
-if [ -d "$from_a" ] && [ ! -L "$from_a" ] && [ ! -e "$bare_a/plans/$(basename "$from_a")" ]; then
-    pass "the plan repository's workspace is a real directory in its state checkout, with no copy under its plain root"
+if [ -d "$from_a" ] && [ ! -L "$from_a" ] && [ "$from_a" = "$bare_a/plans/$(basename "$from_a")" ]; then
+    pass "the plan repository's workspace is a real directory under its own root"
 else
-    fail "the plan repository's workspace is a real directory in its state checkout, with no copy under its plain root ($from_a)"
+    fail "the plan repository's workspace is a real directory under its own root ($from_a)"
 fi
 
-# 10h. A cwd key that holds only pointers is refreshed on every cross-
-# repository invocation, so the repo-level reclaim (14 idle days, which
-# excludes only the plan repository's key) does not take the pointer with it.
+# 10h. A second cross-repository plan leaves a pointer of its own beside the
+# first.
 : > "$repo_a/plan2.md"
 second_b=$(cd "$repo_b" && bash "$SDD_DIR_SCRIPT" "$repo_a/plan2.md")
 pointer_b2="$bare_b/plans/$(basename "$second_b")+$(state_key "$repo_a" | cut -c1-8)"
-touch -t 202601010000 "$bare_b"
-from_b_again=$(cd "$repo_b" && bash "$SDD_DIR_SCRIPT" "$repo_a/plan.md")
-if [ "$from_b_again" = "$from_a" ] && [ -L "$pointer_b" ] && [ "$(find "$bare_b" -maxdepth 0 -mtime +14 | wc -l | tr -d ' ')" -eq 0 ] && [ -L "$pointer_b2" ]; then
-    pass "a cross-repository invocation refreshes the cwd key so its pointers survive the reclaim"
+if [ -L "$pointer_b" ] && [ -L "$pointer_b2" ] && [ "$(cd "$pointer_b2" 2>/dev/null && pwd -P)" = "$(cd "$second_b" && pwd -P)" ]; then
+    pass "a second cross-repository plan leaves its own pointer beside the first"
 else
-    fail "a cross-repository invocation refreshes the cwd key so its pointers survive the reclaim (dir present: $([ -d "$bare_b" ] && echo yes || echo no), pointer present: $([ -L "$pointer_b" ] && echo yes || echo no))"
+    fail "a second cross-repository plan leaves its own pointer beside the first"
 fi
 
 # 10i. The cwd repository's own plan at the same repo-relative path keeps its
@@ -287,36 +283,22 @@ else
     fail "a same-named plan in the cwd repository gets its own workspace beside the pointer (own: $own_b, link: $([ -L "$own_b" ] && echo yes || echo no), pointer kept: $([ -L "$pointer_b" ] && echo yes || echo no))"
 fi
 
-# 11. Stale sibling scratch dirs (idle past the 14-day threshold) are
-# reclaimed on invocation; fresh siblings survive.
+# 11. Nothing is reclaimed: an idle sibling root and the current repo's root
+# both survive an invocation.
 sdd_base="$XDG_CACHE_HOME/hyperpowers/sdd"
 stale_dir="$sdd_base/stale-run"
-fresh_dir="$sdd_base/fresh-run"
-mkdir -p "$stale_dir" "$fresh_dir"
-touch "$stale_dir/task-1-brief.md"
-# Backdate after populating: adding the file bumps the dir mtime, and a root
-# is idle only when nothing under it is newer than the threshold either.
-touch -t 202601010000 "$stale_dir/task-1-brief.md" "$stale_dir"
-run_sdd_dir "$repo_a" >/dev/null
-if [ ! -d "$stale_dir" ] && ls -d "$stale_dir".reclaiming-* >/dev/null 2>&1; then
-    pass "stale sibling scratch dir is claimed for reclaim"
-else
-    fail "stale sibling scratch dir is claimed for reclaim (still present: $stale_dir)"
-fi
-if [ -d "$fresh_dir" ]; then
-    pass "fresh sibling scratch dir survives pruning"
-else
-    fail "fresh sibling scratch dir survives pruning (missing: $fresh_dir)"
-fi
-
-# 12. The current repo's dir is never pruned, even when idle past the
-# threshold — a resumed session must find its ledger.
-touch -t 202601010000 "$dir_a"
+mkdir -p "$stale_dir"; touch "$stale_dir/task-1-brief.md"
+touch -t 202601010000 "$stale_dir/task-1-brief.md" "$stale_dir" "$dir_a"
 dir_a3="$(run_sdd_dir "$repo_a")"
-if [ -d "$dir_a" ] && [ "$dir_a3" = "$dir_a" ]; then
-    pass "current repo's dir survives pruning when idle"
+if [ -d "$stale_dir" ] && [ -f "$stale_dir/task-1-brief.md" ] && ! ls -d "$sdd_base"/*.reclaiming-* >/dev/null 2>&1; then
+    pass "an idle sibling root is not reclaimed"
 else
-    fail "current repo's dir survives pruning when idle (missing or moved: $dir_a)"
+    fail "an idle sibling root is not reclaimed"
+fi
+if [ -d "$dir_a" ] && [ "$dir_a3" = "$dir_a" ]; then
+    pass "the current repo's root survives when idle"
+else
+    fail "the current repo's root survives when idle (missing or moved: $dir_a)"
 fi
 
 echo "Test: plan-scoped workspaces are distinct for same-basename plans"
@@ -330,223 +312,39 @@ da=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
 db=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/b/plan.md)
 plan_key=$(state_key "$TEST_ROOT/repo-plan")
 if [ "$da" != "$db" ]; then pass "same basename, different dirs -> distinct workspaces"; else fail "collision: $da == $db"; fi
-case "$da" in "$STATE_ROOT/$plan_key"/plans/plan-*) pass "plan dir nests under the state checkout's plans/ with the slug prefix";; *) fail "unexpected plan dir shape: $da";; esac
+case "$da" in "$XDG_CACHE_HOME/hyperpowers/sdd/$plan_key"/plans/plan-*) pass "plan dir nests under sdd/<key>/plans/ with the slug prefix";; *) fail "unexpected plan dir shape: $da";; esac
 case "$noarg" in "$XDG_CACHE_HOME/hyperpowers/sdd/$plan_key") pass "the no-argument root stays in the plain cache under the common-directory key";; *) fail "no-argument root shape: $noarg";; esac
-if [ -f "$STATE_ROOT/$plan_key/.git" ] && [ "$(git -C "$STATE_ROOT/$plan_key" branch --show-current)" = "hyperpowers/state" ]; then pass "the checkout is a worktree on hyperpowers/state"; else fail "the checkout is a worktree on hyperpowers/state"; fi
+wt_cache=$(git -C "$TEST_ROOT/repo-plan" worktree list --porcelain | grep -c "^worktree $XDG_CACHE_HOME" || true)
+if [ ! -e "$XDG_CACHE_HOME/hyperpowers/state" ] && ! git -C "$TEST_ROOT/repo-plan" rev-parse -q --verify refs/heads/hyperpowers/state >/dev/null && [ "$wt_cache" = 0 ]; then pass "no state checkout, state branch or cache worktree is created"; else fail "no state checkout, state branch or cache worktree is created"; fi
 dabs=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" "$TEST_ROOT/repo-plan/docs/a/plan.md")
 if [ "$da" = "$dabs" ]; then pass "relative and absolute plan paths agree"; else fail "path-form sensitivity: $da vs $dabs"; fi
 git -C "$TEST_ROOT/repo-plan" worktree add -q "$TEST_ROOT/repo-plan-wt" -b wt >/dev/null 2>&1
 dwt=$(cd "$TEST_ROOT/repo-plan-wt" && "$SDD_DIR_SCRIPT" "$TEST_ROOT/repo-plan/docs/a/plan.md")
 if [ "$dwt" = "$da" ]; then pass "a linked worktree of the clone resolves to the same workspace"; else fail "a linked worktree of the clone resolves to the same workspace ($dwt vs $da)"; fi
-: > "$da/task-1-brief.md"; : > "$da/review-1111111..2222222.diff"; : > "$da/progress.md"
-if git -C "$STATE_ROOT/$plan_key" check-ignore -q "$da/task-1-brief.md" && git -C "$STATE_ROOT/$plan_key" check-ignore -q "$da/review-1111111..2222222.diff" && ! git -C "$STATE_ROOT/$plan_key" check-ignore -q "$da/progress.md"; then pass "briefs and packages are ignored in the checkout, the ledger is not"; else fail "briefs and packages are ignored in the checkout, the ledger is not"; fi
 
-echo "Test: nothing inside plans/ is reclaimed automatically"
-stale="$STATE_ROOT/$plan_key/plans/old-plan-deadbeef"
+echo "Test: nothing is reclaimed automatically"
+stale="$XDG_CACHE_HOME/hyperpowers/sdd/$plan_key/plans/old-plan-deadbeef"
 nonplan="$noarg/perf-cache-notaplan"
 mkdir -p "$stale" "$nonplan"
 OLDSTAMP="$(date -v-20d +%Y%m%d%H%M 2>/dev/null || date -d '20 days ago' +%Y%m%d%H%M)"
 touch -mt "$OLDSTAMP" "$stale" "$nonplan"
 _=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ -d "$stale" ]; then pass "an idle sibling plan dir in the checkout is kept (prune is explicit)"; else fail "an idle sibling plan dir in the checkout was removed"; fi
+if [ -d "$stale" ]; then pass "an idle sibling plan dir is kept (only finish removes a workspace)"; else fail "an idle sibling plan dir was removed"; fi
 if [ -d "$nonplan" ]; then pass "stale NON-plan content under the plain root preserved"; else fail "reclaim deleted non-plan cache content"; fi
-idle_backup="$XDG_CACHE_HOME/hyperpowers/sdd/idlebackup0000000001"
-idle_plain="$XDG_CACHE_HOME/hyperpowers/sdd/idleplain00000000002"
-mkdir -p "$idle_backup/plans/some-plan-deadbeef.importing-4242" "$idle_plain/plans/some-plan-deadbeef"
-: > "$idle_backup/plans/some-plan-deadbeef.importing-4242/progress.md"
-find "$idle_backup" "$idle_plain" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ -d "$idle_backup" ] && [ ! -d "$idle_plain" ] && ls -d "$idle_plain".reclaiming-* >/dev/null 2>&1; then pass "an idle root holding an import backup survives the reclaim; an idle root without one is claimed"; else fail "an idle root holding an import backup survives the reclaim; an idle root without one is claimed (backup root: $([ -d "$idle_backup" ] && echo kept || echo gone), plain root: $([ -d "$idle_plain" ] && echo kept || echo gone))"; fi
-idle_kept="$XDG_CACHE_HOME/hyperpowers/sdd/idlekept0000000000005"
-mkdir -p "$idle_kept/plans/some-plan-deadbeef.imported-20240101T000000Z-1"
-: > "$idle_kept/plans/some-plan-deadbeef.imported-20240101T000000Z-1/progress.md"
-find "$idle_kept" -depth -exec touch -mt "$OLDSTAMP" {} +
-# A slower session on the previous plugin still appends to the kept copy.
-touch "$idle_kept/plans/some-plan-deadbeef.imported-20240101T000000Z-1/progress.md"
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ -f "$idle_kept/plans/some-plan-deadbeef.imported-20240101T000000Z-1/progress.md" ]; then pass "an idle root whose kept import copy was written to recently survives"; else fail "an idle root whose kept import copy was written to recently survives (root: $([ -d "$idle_kept" ] && echo kept || echo gone))"; fi
-idle_kept_old="$XDG_CACHE_HOME/hyperpowers/sdd/idlekeptold00000000006"
-mkdir -p "$idle_kept_old/plans/some-plan-deadbeef.imported-20240101T000000Z-1"
-: > "$idle_kept_old/plans/some-plan-deadbeef.imported-20240101T000000Z-1/progress.md"
-find "$idle_kept_old" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ ! -d "$idle_kept_old" ] && ls -d "$idle_kept_old".reclaiming-* >/dev/null 2>&1; then pass "an idle root whose kept import copy is old is reclaimed"; else fail "an idle root whose kept import copy is old is reclaimed (root: $([ -d "$idle_kept_old" ] && echo kept || echo gone))"; fi
-# Nothing is deleted on the pass that finds a root idle: it is claimed under
-# a .reclaiming-<pid> name, and a later call takes it once it has been quiet
-# for another 14 days.
-idle_two="$XDG_CACHE_HOME/hyperpowers/sdd/idletwophase000000007"
-mkdir -p "$idle_two/plans/some-plan-deadbeef"; : > "$idle_two/plans/some-plan-deadbeef/progress.md"
-find "$idle_two" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-claimed_two=$(ls -d "$idle_two".reclaiming-* 2>/dev/null | head -n 1) || claimed_two=""
-if [ ! -d "$idle_two" ] && [ -n "$claimed_two" ] && [ -f "$claimed_two/plans/some-plan-deadbeef/progress.md" ]; then pass "an idle root is claimed under a .reclaiming-<pid> name and nothing is deleted on that pass"; else fail "an idle root is claimed under a .reclaiming-<pid> name and nothing is deleted on that pass (claimed: '$claimed_two')"; fi
-# The claim stamps the tree before the rename, so no call that sees the
-# claimed name can read the tree as idle and take it.
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ -n "$claimed_two" ] && [ -d "$claimed_two" ] && [ -f "$claimed_two/plans/some-plan-deadbeef/progress.md" ]; then pass "a root claimed by one invocation is not taken by the next"; else fail "a root claimed by one invocation is not taken by the next (claimed: '$claimed_two')"; fi
-# A writer on the previous plugin appends to the claimed copy before the
-# second phase could take it.
-if [ -n "$claimed_two" ]; then
-    find "$claimed_two" -depth -exec touch -mt "$OLDSTAMP" {} +
-    touch "$claimed_two/plans/some-plan-deadbeef/progress.md"
-fi
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ -n "$claimed_two" ] && [ -f "$claimed_two/plans/some-plan-deadbeef/progress.md" ]; then pass "a claimed root written to since the claim survives the next invocation"; else fail "a claimed root written to since the claim survives the next invocation (claimed: $([ -n "$claimed_two" ] && [ -d "$claimed_two" ] && echo kept || echo gone))"; fi
-[ -z "$claimed_two" ] || find "$claimed_two" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ -n "$claimed_two" ] && [ ! -d "$claimed_two" ] && ! ls -d "$claimed_two".gone-* >/dev/null 2>&1; then pass "a claimed root quiet for another 14 days is deleted, leaving no .gone-* copy"; else fail "a claimed root quiet for another 14 days is deleted, leaving no .gone-* copy (claimed: $([ -n "$claimed_two" ] && [ -d "$claimed_two" ] && echo kept || echo gone))"; fi
-idle_raced="$XDG_CACHE_HOME/hyperpowers/sdd/idleraced000000000003"
-mkdir -p "$idle_raced/plans/some-plan-deadbeef"; : > "$idle_raced/plans/some-plan-deadbeef/progress.md"
-find "$idle_raced" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && HYPERPOWERS_TEST_RECLAIM_RACE="$idle_raced" "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ -d "$idle_raced" ] && [ -f "$idle_raced/plans/some-plan-deadbeef/progress.md" ] && [ -d "$idle_raced/plans/x.importing-1" ] && ! ls -d "$idle_raced.reclaiming-"* >/dev/null 2>&1; then pass "an import that wins the race by an instant gets its root back, backup and all"; else fail "an import that wins the race by an instant gets its root back, backup and all (root: $([ -d "$idle_raced" ] && echo kept || echo gone))"; fi
-# An importer between its two steps: it has touched the root and has not yet
-# renamed its source aside, so the only signal is the root's own mtime.
-idle_touched="$XDG_CACHE_HOME/hyperpowers/sdd/idletouched000000008"
-mkdir -p "$idle_touched/plans/some-plan-deadbeef"; : > "$idle_touched/plans/some-plan-deadbeef/progress.md"
-find "$idle_touched" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && HYPERPOWERS_TEST_RECLAIM_RACE="touch:$idle_touched" "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ -d "$idle_touched" ] && [ -f "$idle_touched/plans/some-plan-deadbeef/progress.md" ] && ! ls -d "$idle_touched".claiming-* >/dev/null 2>&1 && ! ls -d "$idle_touched".reclaiming-* >/dev/null 2>&1; then pass "an importer that has only touched the root keeps it under its own name"; else fail "an importer that has only touched the root keeps it under its own name (root: $([ -d "$idle_touched" ] && echo kept || echo gone))"; fi
-# The same importer, with a session in the other repository recreating the
-# live root while this pass walked the staged tree: BSD mv would nest the
-# staged root inside the new one, where no lookup finds it again.
-idle_occupied="$XDG_CACHE_HOME/hyperpowers/sdd/idleoccupied00000009"
-mkdir -p "$idle_occupied/plans/some-plan-deadbeef"; : > "$idle_occupied/plans/some-plan-deadbeef/progress.md"
-find "$idle_occupied" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && HYPERPOWERS_TEST_RECLAIM_RACE="occupy:$idle_occupied" "$SDD_DIR_SCRIPT" docs/a/plan.md 2>"$TEST_ROOT/occupy.err")
-staged_oc=$(ls -d "$idle_occupied".claiming-* 2>/dev/null | head -n 1) || staged_oc=""
-if [ -n "$staged_oc" ] && [ -f "$staged_oc/plans/some-plan-deadbeef/progress.md" ] && [ "$(ls -A "$idle_occupied" | tr '\n' ' ')" = "writer " ] && [ ! -e "$idle_occupied/$(basename "$staged_oc")" ] && grep -q 'occupied again' "$TEST_ROOT/occupy.err"; then pass "a put-back whose root is occupied again leaves the staged copy named, not nested"; else fail "a put-back whose root is occupied again leaves the staged copy named, not nested (staged: '$staged_oc', root: $(ls -A "$idle_occupied" | tr '\n' ' '), err: $(tr '\n' '|' < "$TEST_ROOT/occupy.err"))"; fi
-rm -rf "$staged_oc" "$idle_occupied"
-# The same put-back one phase later: a quarantine quiet for its second 14
-# days is staged under .gone-<pid> before it is deleted, and in that window
-# a writer touches the staged tree while a session in the other repository
-# recreates the live root.
-idle_gone="$XDG_CACHE_HOME/hyperpowers/sdd/idlegone00000000000b.reclaiming-424242"
-mkdir -p "$idle_gone/plans/some-plan-deadbeef"; : > "$idle_gone/plans/some-plan-deadbeef/progress.md"
-find "$idle_gone" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && HYPERPOWERS_TEST_RECLAIM_RACE="gone:$idle_gone" "$SDD_DIR_SCRIPT" docs/a/plan.md 2>"$TEST_ROOT/gone.err")
-staged_gn=$(ls -d "$idle_gone".gone-* 2>/dev/null | head -n 1) || staged_gn=""
-if [ -n "$staged_gn" ] && [ -f "$staged_gn/plans/some-plan-deadbeef/progress.md" ] && [ "$(ls -A "$idle_gone" | tr '\n' ' ')" = "writer " ] && [ ! -e "$idle_gone/$(basename "$staged_gn")" ] && grep -q 'occupied again' "$TEST_ROOT/gone.err"; then pass "a second-phase put-back whose quarantine is occupied again leaves the staged copy named, not nested"; else fail "a second-phase put-back whose quarantine is occupied again leaves the staged copy named, not nested (staged: '$staged_gn', quarantine: $(ls -A "$idle_gone" | tr '\n' ' '), err: $(tr '\n' '|' < "$TEST_ROOT/gone.err"))"; fi
-rm -rf "$staged_gn" "$idle_gone"
-# node is on the creation path (hp_materialize_plain publishes through it,
-# hp_stamp_ok fingerprints the remote URL with it), so its absence is a
-# preflight refusal, not a failure partway through.
-nonode="$TEST_ROOT/nonode"; mkdir -p "$nonode"
-for c in bash git dirname basename mkdir touch find ls rm cat sed date head tr wc; do ln -sf "$(command -v "$c")" "$nonode/$c"; done
-rc=0
-err=$(cd "$TEST_ROOT/repo-plan" && PATH="$nonode" bash "$SDD_DIR_SCRIPT" docs/a/plan.md 2>&1 >/dev/null) || rc=$?
-if [ "$rc" -eq 2 ] && [ "$err" = "sdd-dir: node not found" ]; then pass "sdd-dir refuses with exit 2 when node is not on PATH"; else fail "sdd-dir refuses with exit 2 when node is not on PATH (rc=$rc: $err)"; fi
-# The no-argument form reaches none of that: it derives and touches the
-# plain root and runs the reclaim, whose only node use reads a missing node
-# as a live process, so it adopts no crashed claim and keeps working.
-rc=0
-out=$(cd "$TEST_ROOT/repo-plan" && PATH="$nonode" bash "$SDD_DIR_SCRIPT" 2>"$TEST_ROOT/nonode-root.err") || rc=$?
-if [ "$rc" -eq 0 ] && [ -d "$out" ] && [ "$out" = "$XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$TEST_ROOT/repo-plan")" ]; then pass "the no-argument form prints the plain root and exits 0 without node"; else fail "the no-argument form prints the plain root and exits 0 without node (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/nonode-root.err"))"; fi
-# A claim whose owner is still running is that call's to finish or put back.
-idle_live="$XDG_CACHE_HOME/hyperpowers/sdd/idlelive00000000000a"
-mkdir -p "$idle_live.claiming-$$/plans/some-plan-deadbeef"; : > "$idle_live.claiming-$$/plans/some-plan-deadbeef/progress.md"
-find "$idle_live.claiming-$$" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ -d "$idle_live.claiming-$$" ] && ! ls -d "$idle_live".reclaiming-* >/dev/null 2>&1; then pass "a .claiming-* whose owner is alive is left to its owner"; else fail "a .claiming-* whose owner is alive is left to its owner (staged: $([ -d "$idle_live.claiming-$$" ] && echo kept || echo gone))"; fi
-# A claim that crashed between its staging rename and its final one.
-sleep 0.01 & crashed_pid=$!; wait "$crashed_pid" 2>/dev/null
-idle_crashed="$XDG_CACHE_HOME/hyperpowers/sdd/idlecrashed000000009"
-mkdir -p "$idle_crashed.claiming-$crashed_pid/plans/some-plan-deadbeef"; : > "$idle_crashed.claiming-$crashed_pid/plans/some-plan-deadbeef/progress.md"
-find "$idle_crashed.claiming-$crashed_pid" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-adopted=$(ls -d "$idle_crashed".reclaiming-* 2>/dev/null | head -n 1) || adopted=""
-if [ ! -d "$idle_crashed.claiming-$crashed_pid" ] && [ -n "$adopted" ] && [ -f "$adopted/plans/some-plan-deadbeef/progress.md" ] && [ -z "$(find "$adopted" -maxdepth 0 -mtime +14 2>/dev/null)" ]; then pass "a .claiming-* leftover is adopted as a quarantine with a fresh stamp"; else fail "a .claiming-* leftover is adopted as a quarantine with a fresh stamp (adopted: '$adopted')"; fi
-# The touch that stamps a staged tree is what starts its second 14 days.
-# A quarantine published without it carries its old timestamps and the next
-# call takes it at once, so the name must not be published unless the stamp
-# landed. A touch can fail while a rename in the same parent succeeds: the
-# timestamp needs ownership or write permission on the tree itself, the
-# rename only on the directory above it.
-# Only touch is shimmed, and only for a staged name: the directory goes in
-# front of the real PATH so everything else resolves as it always does.
-faketouch="$TEST_ROOT/faketouch"; mkdir -p "$faketouch"
-printf '#!/bin/sh\nfor a in "$@"; do case "$a" in *.claiming-*) exit 1 ;; esac; done\nexec %s "$@"\n' "$(command -v touch)" > "$faketouch/touch"
-chmod 755 "$faketouch/touch"
-idle_stamp="$XDG_CACHE_HOME/hyperpowers/sdd/idlestamp00000000000c"
-mkdir -p "$idle_stamp/plans/some-plan-deadbeef"; : > "$idle_stamp/plans/some-plan-deadbeef/progress.md"
-find "$idle_stamp" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && PATH="$faketouch:$PATH" bash "$SDD_DIR_SCRIPT" docs/a/plan.md 2>"$TEST_ROOT/stamp.err")
-if ! ls -d "$idle_stamp".reclaiming-* >/dev/null 2>&1 && [ -f "$idle_stamp/plans/some-plan-deadbeef/progress.md" ] && ! ls -d "$idle_stamp".claiming-* >/dev/null 2>&1 && grep -q 'grace' "$TEST_ROOT/stamp.err"; then pass "a staged tree whose grace stamp cannot be written goes back under its own name, unpublished and named on stderr"; else fail "a staged tree whose grace stamp cannot be written goes back under its own name (staged: $(ls -d "$idle_stamp".claiming-* "$idle_stamp".reclaiming-* 2>/dev/null | tr '\n' ' '), err: $(tr '\n' '|' < "$TEST_ROOT/stamp.err"))"; fi
-# With touch working again the root is claimed as usual, and nothing the
-# failed pass left behind was deleted on the way.
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-claimed_st=$(ls -d "$idle_stamp".reclaiming-* 2>/dev/null | head -n 1) || claimed_st=""
-if [ -n "$claimed_st" ] && [ -f "$claimed_st/plans/some-plan-deadbeef/progress.md" ] && ! ls -d "$idle_stamp".gone-* >/dev/null 2>&1; then pass "the next call with a working touch claims the same root, deleting nothing"; else fail "the next call with a working touch claims the same root, deleting nothing (claimed: '$claimed_st')"; fi
-rm -rf "$claimed_st"
-# The adoption arm is the same rule: a crashed claim whose stamp cannot be
-# written stays a claim rather than becoming a quarantine with old times.
-sleep 0.01 & stamp_pid=$!; wait "$stamp_pid" 2>/dev/null
-idle_adopt="$XDG_CACHE_HOME/hyperpowers/sdd/idleadopt00000000000d"
-mkdir -p "$idle_adopt.claiming-$stamp_pid/plans/some-plan-deadbeef"; : > "$idle_adopt.claiming-$stamp_pid/plans/some-plan-deadbeef/progress.md"
-find "$idle_adopt.claiming-$stamp_pid" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && PATH="$faketouch:$PATH" bash "$SDD_DIR_SCRIPT" docs/a/plan.md 2>"$TEST_ROOT/adopt.err")
-if [ -d "$idle_adopt.claiming-$stamp_pid" ] && [ -f "$idle_adopt.claiming-$stamp_pid/plans/some-plan-deadbeef/progress.md" ] && ! ls -d "$idle_adopt".reclaiming-* >/dev/null 2>&1 && grep -q 'grace' "$TEST_ROOT/adopt.err"; then pass "a crashed claim whose grace stamp cannot be written stays a claim, and is named on stderr"; else fail "a crashed claim whose grace stamp cannot be written stays a claim (err: $(tr '\n' '|' < "$TEST_ROOT/adopt.err"))"; fi
-rm -rf "$idle_adopt.claiming-$stamp_pid"
-# A freshness check reads find's exit status, not just its output. A
-# traversal that fails prints nothing and exits non-zero (a permission
-# error on one subdirectory, a transient I/O error), and reading that as
-# silence would delete a tree that may hold recent writes.
+# A workspace whose link scan cannot be read is refused: a traversal that
+# fails is not an absence of links.
 fakefind="$TEST_ROOT/fakefind"; mkdir -p "$fakefind"
-# FINDFAIL names the tree the shim fails for, and only for a traversal
-# that descends: a permission error on one subdirectory leaves the stat of
-# the root itself (-maxdepth 0) working, which is the shape these checks
-# have to survive.
-# FINDFAIL holds space-separated patterns, each matched on its own: a
-# case pattern built from one variable holding a|b is one literal pattern,
-# not an alternation.
-printf '#!/bin/sh\nfor a in "$@"; do [ "$a" = -maxdepth ] && exec %s "$@"; done\nfor p in $FINDFAIL; do case "$1" in $p) exit 1 ;; esac; done\nexec %s "$@"\n' "$(command -v find)" "$(command -v find)" > "$fakefind/find"
+printf '#!/bin/sh\ncase "$1" in "$FINDFAIL") exit 1 ;; esac\nexec %s "$@"\n' "$(command -v find)" > "$fakefind/find"
 chmod 755 "$fakefind/find"
-idle_qr="$XDG_CACHE_HOME/hyperpowers/sdd/idlefind00000000000e.reclaiming-424242"
-mkdir -p "$idle_qr/plans/some-plan-deadbeef"; : > "$idle_qr/plans/some-plan-deadbeef/progress.md"
-find "$idle_qr" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && FINDFAIL='*.reclaiming-* *.gone-*' PATH="$fakefind:$PATH" bash "$SDD_DIR_SCRIPT" docs/a/plan.md 2>"$TEST_ROOT/find1.err")
-if [ -f "$idle_qr/plans/some-plan-deadbeef/progress.md" ] && ! ls -d "$idle_qr".gone-* >/dev/null 2>&1 && grep -q 'could not be read' "$TEST_ROOT/find1.err"; then pass "a quarantine whose freshness cannot be read is left alone, not deleted"; else fail "a quarantine whose freshness cannot be read is left alone (left: $(ls -d "$idle_qr"* 2>/dev/null | tr '\n' ' '), err: $(tr '\n' '|' < "$TEST_ROOT/find1.err"))"; fi
-# The same failure only after the rename-aside: the copy comes back under
-# its quarantine name instead of being deleted on an unread tree.
-_=$(cd "$TEST_ROOT/repo-plan" && FINDFAIL='*.gone-*' PATH="$fakefind:$PATH" bash "$SDD_DIR_SCRIPT" docs/a/plan.md 2>"$TEST_ROOT/find2.err")
-if [ -f "$idle_qr/plans/some-plan-deadbeef/progress.md" ] && ! ls -d "$idle_qr".gone-* >/dev/null 2>&1 && grep -q 'could not be read' "$TEST_ROOT/find2.err"; then pass "a staged copy whose freshness cannot be read after the rename is put back under its quarantine name"; else fail "a staged copy whose freshness cannot be read after the rename is put back (left: $(ls -d "$idle_qr"* 2>/dev/null | tr '\n' ' '), err: $(tr '\n' '|' < "$TEST_ROOT/find2.err"))"; fi
-rm -rf "$idle_qr"
-# Phase one asks the same question of a live root, and claims nothing when
-# it cannot be answered.
-idle_p1="$XDG_CACHE_HOME/hyperpowers/sdd/idlefindone0000000f"
-mkdir -p "$idle_p1/plans/some-plan-deadbeef"; : > "$idle_p1/plans/some-plan-deadbeef/progress.md"
-find "$idle_p1" -depth -exec touch -mt "$OLDSTAMP" {} +
-_=$(cd "$TEST_ROOT/repo-plan" && FINDFAIL="$idle_p1" PATH="$fakefind:$PATH" bash "$SDD_DIR_SCRIPT" docs/a/plan.md 2>"$TEST_ROOT/find3.err")
-if [ -f "$idle_p1/plans/some-plan-deadbeef/progress.md" ] && ! ls -d "$idle_p1".claiming-* >/dev/null 2>&1 && ! ls -d "$idle_p1".reclaiming-* >/dev/null 2>&1 && grep -q 'could not be read' "$TEST_ROOT/find3.err"; then pass "a live root whose age or freshness cannot be read is not claimed"; else fail "a live root whose age or freshness cannot be read is not claimed (left: $(ls -d "$idle_p1"* 2>/dev/null | tr '\n' ' '), err: $(tr '\n' '|' < "$TEST_ROOT/find3.err"))"; fi
-rm -rf "$idle_p1"
-# The workspace's own link scan follows the same rule: a traversal that
-# fails is not an absence of links, and resolving a workspace nobody could
-# scan would let one inside it take the ledger's writes out of the cache.
 rc=0
 err=$(cd "$TEST_ROOT/repo-plan" && FINDFAIL="$da" PATH="$fakefind:$PATH" bash "$SDD_DIR_SCRIPT" docs/a/plan.md 2>&1 >/dev/null) || rc=$?
 if [ "$rc" -eq 2 ] && printf '%s\n' "$err" | grep -q 'could not be scanned for symbolic links'; then pass "a workspace whose link scan cannot be read is refused, not resolved"; else fail "a workspace whose link scan cannot be read is refused, not resolved (rc=$rc: $err)"; fi
-ln -s "$TEST_ROOT/repo-plan" "$XDG_CACHE_HOME/hyperpowers/sdd/linkedroot0000000004"
-touch -h -t 202601010000 "$XDG_CACHE_HOME/hyperpowers/sdd/linkedroot0000000004" 2>/dev/null || true
-_=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ -L "$XDG_CACHE_HOME/hyperpowers/sdd/linkedroot0000000004" ] && [ -d "$TEST_ROOT/repo-plan/.git" ]; then pass "a symlinked cache root is left alone by the reclaim"; else fail "a symlinked cache root is left alone by the reclaim"; fi
-rm -f "$XDG_CACHE_HOME/hyperpowers/sdd/linkedroot0000000004"
 
 echo "Test: a plan's workspace survives another plan's invocation"
 planA_dir=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
 touch -mt "$OLDSTAMP" "$planA_dir"
 _=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/b/plan.md)
 if [ -d "$planA_dir" ]; then pass "plan A survives plan B's invocation"; else fail "plan A wrongly removed by plan B"; fi
-
-echo "Test: plan mode refreshes parent repo cache dir to survive cross-repo GC"
-planA_dir=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-repo_plan_cache="$noarg"
-mkdir -p "$planA_dir"
-touch -mt "$OLDSTAMP" "$planA_dir" "$repo_plan_cache"
-_resume=$(cd "$TEST_ROOT/repo-plan" && "$SDD_DIR_SCRIPT" docs/a/plan.md)
-if [ "$(find "$repo_plan_cache" -maxdepth 0 -mtime +14 | wc -l)" -eq 0 ]; then pass "resume refreshes parent repo cache dir mtime"; else fail "parent repo cache dir still stale after plan resume"; fi
-make_repo "$TEST_ROOT/repo-gc-other"
-_other=$(cd "$TEST_ROOT/repo-gc-other" && "$SDD_DIR_SCRIPT")
-if [ -d "$repo_plan_cache" ]; then pass "active plan's parent repo cache dir survives cross-repo GC"; else fail "parent repo cache dir wrongly pruned by another repo's GC"; fi
 
 echo "Test: symlinked cwd yields the same workspace as the physical path"
 make_repo "$TEST_ROOT/repo-symlink"
@@ -661,135 +459,53 @@ case "$rp_out" in
 esac
 
 echo ""
-echo "Test: branch availability decides the backend"
-make_repo "$TEST_ROOT/repo-remote"
-git -C "$TEST_ROOT/repo-remote" commit -q --allow-empty -m "initial"
-git -C "$TEST_ROOT/repo-remote" remote add origin "$TEST_ROOT/nowhere.git"
-: > "$TEST_ROOT/repo-remote/plan.md"
+echo "Test: refused plan files"
+make_repo "$TEST_ROOT/repo-refuse"
+git -C "$TEST_ROOT/repo-refuse" commit -q --allow-empty -m "initial"
+: > "$TEST_ROOT/repo-refuse/plan.md"
+if ( cd "$TEST_ROOT/repo-refuse" && bash "$SDD_DIR_SCRIPT" missing.md ) >/dev/null 2>&1; then fail "a plan file that does not exist is refused"; else pass "a plan file that does not exist is refused"; fi
+ln -s plan.md "$TEST_ROOT/repo-refuse/link-plan.md"
 rc=0
-err=$(cd "$TEST_ROOT/repo-remote" && bash "$SDD_DIR_SCRIPT" plan.md 2>&1 >/dev/null) || rc=$?
-if [ "$rc" -eq 2 ] && grep -q 'needs-sync' < <(printf '%s\n' "$err"); then pass "a clone with a remote and no fetch stamp gets needs-sync"; else fail "a clone with a remote and no fetch stamp gets needs-sync (rc=$rc: $err)"; fi
-if ( cd "$TEST_ROOT/repo-remote" && bash "$SDD_DIR_SCRIPT" missing.md ) >/dev/null 2>&1; then fail "a plan file that does not exist is refused"; else pass "a plan file that does not exist is refused"; fi
-ln -s plan.md "$TEST_ROOT/repo-remote/link-plan.md"
+out=$(cd "$TEST_ROOT/repo-refuse" && bash "$SDD_DIR_SCRIPT" link-plan.md 2>"$TEST_ROOT/link-plan.err") || rc=$?
+if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'symlink' < <(cat "$TEST_ROOT/link-plan.err"); then pass "a symlinked plan file is refused with exit 2 and a reason"; else fail "a symlinked plan file is refused with exit 2 and a reason (rc=$rc: $out)"; fi
+# A repository with a remote gets the same plain workspace as one without:
+# nothing is fetched, synced or created outside sdd/<key>.
+git -C "$TEST_ROOT/repo-refuse" remote add origin "$TEST_ROOT/nowhere.git"
 rc=0
-out=$(cd "$TEST_ROOT/repo-remote" && bash "$SDD_DIR_SCRIPT" link-plan.md 2>"$TEST_ROOT/link-plan.err") || rc=$?
-if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'symlink' < <(cat "$TEST_ROOT/link-plan.err"); then pass "a symlinked plan file is refused with exit 2 and a reason"; else fail "a symlinked plan file is refused with exit 2 and a reason (rc=$rc, out='$out', err=$(cat "$TEST_ROOT/link-plan.err" 2>/dev/null))"; fi
-make_repo "$TEST_ROOT/repo-plain"
-git -C "$TEST_ROOT/repo-plain" commit -q --allow-empty -m "initial"
-: > "$TEST_ROOT/repo-plain/plan.md"
-plain_key=$(state_key "$TEST_ROOT/repo-plain")
-out=$(cd "$TEST_ROOT/repo-plain" && HYPERPOWERS_TEST_FAIL_WORKTREE_ADD=1 bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null); rc=$?
+out=$(cd "$TEST_ROOT/repo-refuse" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null) || rc=$?
 case "$out" in
-    "$XDG_CACHE_HOME/hyperpowers/sdd/$plain_key/plans/plan-"*) pass "a failed worktree add prints the plain-cache workspace" ;;
-    *) fail "a failed worktree add prints the plain-cache workspace (rc=$rc: $out)" ;;
+    "$XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$TEST_ROOT/repo-refuse")/plans/plan-"*) remote_ok=1 ;;
+    *) remote_ok=0 ;;
 esac
-out2=$(cd "$TEST_ROOT/repo-plain" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null)
-if [ "$out2" = "$out" ] && [ "$(head -n1 "$STATE_ROOT/$plain_key.backend")" = plain ]; then pass "the plain backend persists for later calls"; else fail "the plain backend persists for later calls"; fi
-echo ""
-echo "Test: a quarantined dossier stops the plain backend instead of starting a fresh ledger"
-# On the plain backend sdd-dir recreates the cache root and the empty
-# workspace directory before it calls import, so after another repository's
-# reclaim has taken the root the live candidate is an empty directory, not a
-# missing one; the dossier waits in the quarantine until phase two deletes it.
-make_repo "$TEST_ROOT/repo-quar"
-git -C "$TEST_ROOT/repo-quar" commit -q --allow-empty -m "initial"
-mkdir -p "$TEST_ROOT/repo-quar/docs/a"; echo plan > "$TEST_ROOT/repo-quar/docs/a/plan.md"
-quar_root="$XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$TEST_ROOT/repo-quar")"
-qws=$(cd "$TEST_ROOT/repo-quar" && HYPERPOWERS_TEST_FAIL_WORKTREE_ADD=1 bash "$SDD_DIR_SCRIPT" docs/a/plan.md 2>/dev/null)
-qname=$(basename "$qws")
-printf '# SDD ledger — plan: docs/a/plan.md\nTask 1: complete (commits 1111111..2222222, review clean)\n' > "$qws/progress.md"
-mv "$quar_root" "$quar_root.reclaiming-424242"
-qrepair="rmdir $quar_root/plans/$qname && mv $quar_root.reclaiming-424242/plans/$qname $quar_root/plans/$qname"
-rc=0
-out=$(cd "$TEST_ROOT/repo-quar" && bash "$SDD_DIR_SCRIPT" docs/a/plan.md 2>"$TEST_ROOT/quar.err") || rc=$?
-if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -qF "set aside at $quar_root.reclaiming-424242" "$TEST_ROOT/quar.err" && grep -qF "$qrepair" "$TEST_ROOT/quar.err" && grep -q '^sdd-dir: importing a legacy workspace failed' "$TEST_ROOT/quar.err" && [ -f "$quar_root.reclaiming-424242/plans/$qname/progress.md" ]; then pass "a quarantined dossier stops sdd-dir on the plain backend, naming the quarantine and the repair"; else fail "a quarantined dossier stops sdd-dir on the plain backend (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/quar.err"))"; fi
-# The repair exactly as the message gives it: the root is there again, so
-# only the workspace moves (a whole-root mv would nest it inside).
-rmdir "$quar_root/plans/$qname" && mv "$quar_root.reclaiming-424242/plans/$qname" "$quar_root/plans/$qname"
-rc=0
-out=$(cd "$TEST_ROOT/repo-quar" && bash "$SDD_DIR_SCRIPT" docs/a/plan.md 2>"$TEST_ROOT/quar2.err") || rc=$?
-if [ "$rc" -eq 0 ] && [ -n "$out" ] && [ "$(sed -n 2p "$out/progress.md")" = "Task 1: complete (commits 1111111..2222222, review clean)" ]; then pass "after the repair the same call prints the workspace with its ledger"; else fail "after the repair the same call prints the workspace with its ledger (rc=$rc: $out: $(tr '\n' '|' < "$TEST_ROOT/quar2.err"))"; fi
-
-echo ""
-echo "Test: a legacy workspace is imported on the first call"
-make_repo "$TEST_ROOT/repo-legacy"
-git -C "$TEST_ROOT/repo-legacy" commit -q --allow-empty -m "initial"
-: > "$TEST_ROOT/repo-legacy/plan.md"
-legacy_key=$(state_key "$TEST_ROOT/repo-legacy")
-legacy_hash8=$(printf '%s' "plan.md" | git hash-object --stdin | cut -c1-8)
-legacy_ws="$XDG_CACHE_HOME/hyperpowers/sdd/$legacy_key/plans/plan-$legacy_hash8"
-mkdir -p "$legacy_ws"; printf '# SDD ledger — plan: plan.md\n' > "$legacy_ws/progress.md"
-out=$(cd "$TEST_ROOT/repo-legacy" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null)
-if [ "$out" = "$STATE_ROOT/$legacy_key/plans/plan-$legacy_hash8" ] && [ -f "$out/progress.md" ] && [ -L "$legacy_ws" ]; then pass "the legacy workspace moved into the checkout and left a symlink"; else fail "the legacy workspace moved into the checkout and left a symlink ($out)"; fi
-
-echo ""
-echo "Test: an import that leaves a legacy workspace in place is reported on stderr"
-make_repo "$TEST_ROOT/repo-skip"
-git -C "$TEST_ROOT/repo-skip" commit -q --allow-empty -m "initial"
-: > "$TEST_ROOT/repo-skip/plan.md"
-skip_key=$(state_key "$TEST_ROOT/repo-skip")
-skip_hash8=$(printf '%s' "plan.md" | git hash-object --stdin | cut -c1-8)
-dest_skip=$(cd "$TEST_ROOT/repo-skip" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null)
-printf '# SDD ledger — plan: plan.md\nTask 1: complete (commits 1111111..2222222, review clean)\n' > "$dest_skip/progress.md"
-legacy_skip="$XDG_CACHE_HOME/hyperpowers/sdd/$skip_key/plans/plan-$skip_hash8"
-mkdir -p "$legacy_skip"
-printf '# SDD ledger — plan: plan.md\nTask 7: complete (commits 5555555..6666666, review clean)\n' > "$legacy_skip/progress.md"
-err=$(cd "$TEST_ROOT/repo-skip" && bash "$SDD_DIR_SCRIPT" plan.md 2>&1 >/dev/null)
-if grep -q 'ledger-exists' < <(printf '%s\n' "$err") && [ -d "$legacy_skip" ]; then pass "sdd-dir reports an import that left a legacy workspace behind"; else fail "sdd-dir reports an import that left a legacy workspace behind (stderr: $err)"; fi
-
+if [ "$rc" -eq 0 ] && [ "$remote_ok" = 1 ] && [ ! -e "$XDG_CACHE_HOME/hyperpowers/state" ] && ! git -C "$TEST_ROOT/repo-refuse" rev-parse -q --verify refs/heads/hyperpowers/state >/dev/null; then pass "a repository with a remote gets the plain workspace, and no state checkout or branch"; else fail "a repository with a remote gets the plain workspace (rc=$rc: $out)"; fi
 
 echo ""
 echo "Test: a workspace path that is a symbolic link is refused"
 # plans/<ws>, or plans itself, can be a symbolic link on disk, and
-# everything below (the -d fast path, the tomb restore, mkdir -p) follows
-# links, so the workspace would resolve, and Setup would write, outside the
-# cache.
-SDD_STATE_SCRIPT="$(dirname "$SDD_DIR_SCRIPT")/sdd-state"
-link_origin="$TEST_ROOT/link-origin.git"
-git init -q --bare -b main "$link_origin"
-link_a="$TEST_ROOT/link-hostA"
-git clone -q "$link_origin" "$link_a" 2>/dev/null
-git -C "$link_a" config user.name "Host A"
-git -C "$link_a" config user.email "a@example.com"
-mkdir -p "$link_a/docs"; : > "$link_a/docs/plan.md"
-git -C "$link_a" add docs; git -C "$link_a" commit -qm plan
-git -C "$link_a" push -q origin main 2>/dev/null
-( cd "$link_a" && bash "$SDD_STATE_SCRIPT" sync docs/plan.md ) >/dev/null 2>&1
-ws_link=$(cd "$link_a" && bash "$SDD_DIR_SCRIPT" docs/plan.md 2>/dev/null)
-printf '# SDD ledger — plan: docs/plan.md\n' > "$ws_link/progress.md"
-( cd "$link_a" && bash "$SDD_STATE_SCRIPT" snapshot docs/plan.md ) >/dev/null
-git -C "$link_a" push -q origin hyperpowers/state 2>/dev/null
-ws_name=$(basename "$ws_link")
+# everything below (the -d test, mkdir -p, the ledger writes) follows links,
+# so the workspace would resolve, and Setup would write, outside the cache.
+make_repo "$TEST_ROOT/repo-link"
+git -C "$TEST_ROOT/repo-link" commit -q --allow-empty -m "initial"
+: > "$TEST_ROOT/repo-link/plan.md"
+ws_link=$(cd "$TEST_ROOT/repo-link" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null)
+ws_name=$(basename "$ws_link"); plans_link=$(dirname "$ws_link")
 outside_link="$TEST_ROOT/link-outside"; mkdir -p "$outside_link"; printf 'untouched\n' > "$outside_link/sentinel"
-link_b="$TEST_ROOT/link-hostB"
-git clone -q "$link_origin" "$link_b" 2>/dev/null
-git -C "$link_b" config user.name "Host B"; git -C "$link_b" config user.email "b@example.com"
-( cd "$link_b" && bash "$SDD_STATE_SCRIPT" sync docs/plan.md ) >/dev/null 2>&1
-co_b_link="$STATE_ROOT/$(state_key "$link_b")"
-# A link where the workspace should be. A commit carrying one is refused
-# before the checkout is created (the state suite covers that); this is the
-# same shape once it is on disk, whatever put it there.
-rm -rf "$co_b_link/plans/$ws_name"
-ln -s "$outside_link" "$co_b_link/plans/$ws_name"
+rm -rf "$ws_link"; ln -s "$outside_link" "$ws_link"
 rc=0
-out=$(cd "$link_b" && bash "$SDD_DIR_SCRIPT" docs/plan.md 2>"$TEST_ROOT/link-ws.err") || rc=$?
-if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q "plans/$ws_name" "$TEST_ROOT/link-ws.err"; then pass "a workspace that is a symbolic link is refused, naming the link"; else fail "a workspace that is a symbolic link is refused, naming the link (rc=$rc, out='$out', err=$(cat "$TEST_ROOT/link-ws.err"))"; fi
-if grep -q '^sdd-dir: .* is a symbolic link' "$TEST_ROOT/link-ws.err"; then pass "the containment refusal under sdd-dir is prefixed sdd-dir"; else fail "the containment refusal under sdd-dir is prefixed sdd-dir ($(head -n 2 "$TEST_ROOT/link-ws.err" | tr '\n' '|'))"; fi
-if [ -L "$co_b_link/plans/$ws_name" ] && [ "$(ls -A "$outside_link" | tr '\n' ' ')" = "sentinel " ]; then pass "nothing is created through the link: its target still holds only the sentinel"; else fail "nothing is created through the link ($(ls -A "$outside_link" | tr '\n' ' '))"; fi
-# The human removes the link: the workspace resolves again.
-rm -f "$co_b_link/plans/$ws_name"
+out=$(cd "$TEST_ROOT/repo-link" && bash "$SDD_DIR_SCRIPT" plan.md 2>"$TEST_ROOT/link-ws.err") || rc=$?
+if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q "plans/$ws_name" "$TEST_ROOT/link-ws.err"; then pass "a workspace that is a symbolic link is refused, naming the link"; else fail "a workspace that is a symbolic link is refused, naming the link (rc=$rc: $out)"; fi
+if grep -q '^sdd-dir: .* is a symbolic link' "$TEST_ROOT/link-ws.err"; then pass "the containment refusal under sdd-dir is prefixed sdd-dir"; else fail "the containment refusal under sdd-dir is prefixed sdd-dir ($(cat "$TEST_ROOT/link-ws.err"))"; fi
+if [ -L "$ws_link" ] && [ "$(ls -A "$outside_link" | tr '\n' ' ')" = "sentinel " ]; then pass "nothing is created through the link: its target still holds only the sentinel"; else fail "nothing is created through the link"; fi
+rm -f "$ws_link"
 rc=0
-out=$(cd "$link_b" && bash "$SDD_DIR_SCRIPT" docs/plan.md 2>/dev/null) || rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "$co_b_link/plans/$ws_name" ] && [ -d "$out" ] && [ ! -L "$out" ]; then pass "with the link removed the workspace resolves normally"; else fail "with the link removed the workspace resolves normally (rc=$rc: $out)"; fi
-# The same for plans/ itself, where the fast path would mkdir the workspace
-# inside the link's target.
-mv "$co_b_link/plans" "$co_b_link/plans.real"
-ln -s "$outside_link" "$co_b_link/plans"
+out=$(cd "$TEST_ROOT/repo-link" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null) || rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "$ws_link" ] && [ -d "$out" ] && [ ! -L "$out" ]; then pass "with the link removed the workspace resolves normally"; else fail "with the link removed the workspace resolves normally (rc=$rc: $out)"; fi
+mv "$plans_link" "$plans_link.real"; ln -s "$outside_link" "$plans_link"
 rc=0
-out=$(cd "$link_b" && bash "$SDD_DIR_SCRIPT" docs/plan.md 2>"$TEST_ROOT/link-plans.err") || rc=$?
-if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q "$co_b_link/plans" "$TEST_ROOT/link-plans.err"; then pass "plans/ itself as a symbolic link is refused, naming the link"; else fail "plans/ itself as a symbolic link is refused, naming the link (rc=$rc, out='$out', err=$(cat "$TEST_ROOT/link-plans.err"))"; fi
-if [ -L "$co_b_link/plans" ] && [ "$(ls -A "$outside_link" | tr '\n' ' ')" = "sentinel " ]; then pass "no workspace is created inside the link's target"; else fail "no workspace is created inside the link's target ($(ls -A "$outside_link" | tr '\n' ' '))"; fi
-rm -f "$co_b_link/plans"; mv "$co_b_link/plans.real" "$co_b_link/plans"
+out=$(cd "$TEST_ROOT/repo-link" && bash "$SDD_DIR_SCRIPT" plan.md 2>"$TEST_ROOT/link-plans.err") || rc=$?
+if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q "$plans_link" "$TEST_ROOT/link-plans.err"; then pass "plans/ itself as a symbolic link is refused, naming the link"; else fail "plans/ itself as a symbolic link is refused (rc=$rc: $out)"; fi
+if [ -L "$plans_link" ] && [ "$(ls -A "$outside_link" | tr '\n' ' ')" = "sentinel " ]; then pass "no workspace is created inside the link's target"; else fail "no workspace is created inside the link's target"; fi
+rm -f "$plans_link"; mv "$plans_link.real" "$plans_link"
 
 echo ""
 echo "Test: a workspace that holds a symbolic link is refused"

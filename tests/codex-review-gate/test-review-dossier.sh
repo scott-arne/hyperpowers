@@ -31,12 +31,24 @@ echo "review-dossier:"
 # spec gate: documents + adjudications expected; test evidence NOT APPLICABLE
 out="$(bash "$RD" --gate spec --out "$gd" --spec "$specdoc" --adjudications "$adj" "$repo")"
 grep -Fq '"ok":true' < <(printf '%s\n' "$out") && pass "spec dossier ok" || fail "spec dossier ok (got $out)"
-grep -Fq '"sections":5' < <(printf '%s\n' "$out") && pass "always five sections" || fail "always five sections"
+grep -Fq '"sections":6' < <(printf '%s\n' "$out") && pass "always six sections" || fail "always six sections (got $out)"
 grep -Fq '"missing":0' < <(printf '%s\n' "$out") && pass "no missing when expected supplied" || fail "no missing (got $out)"
 d="$gd/dossier.md"
-for hdr in '## Documents under review' '## Adjudicated decisions' '## Test evidence' '## Changed surfaces' '## Review package'; do
+for hdr in '## Supported setup' '## Documents under review' '## Adjudicated decisions' '## Test evidence' '## Changed surfaces' '## Review package'; do
   dossier_has "$d" "$hdr" "section present: $hdr"
 done
+# The supported setup bounds which late findings stay blocking, so every
+# dossier carries it verbatim, ahead of the documents.
+setup_line='Supported setup: one host, one controller session per plan, and the human partner'"'"'s own repositories.'
+setup_ok() {
+  awk -v want="$setup_line" '
+    $0 == "## Supported setup" { hdr = NR; next }
+    hdr && !body && $0 != "" { body = ($0 == want) ? NR : -1 }
+    $0 == "## Documents under review" { docs = NR }
+    END { exit !(hdr && body > hdr && docs > body) }' "$1"
+}
+setup_ok "$d" && pass "supported setup stated verbatim before the documents" \
+  || fail "supported setup stated verbatim before the documents"
 grep -Fq "$(printf '\t2\treq one')" "$d" && pass "documents are line-numbered (tab-N-tab format)" || fail "documents are line-numbered"
 dossier_has "$d" 'req one' "spec content inlined"
 dossier_has "$d" 'Declined: X because Y' "adjudications inlined"
@@ -52,6 +64,8 @@ d2="$gd2/dossier.md"
 dossier_has "$d2" 'NOT PROVIDED' "expected-but-absent renders NOT PROVIDED"
 dossier_has "$d2" 'NOT APPLICABLE' "unexpected input renders NOT APPLICABLE"
 dossier_has "$d2" 'a.txt' "changed surfaces lists the file"
+setup_ok "$d2" && pass "code-gate dossier states the supported setup too" \
+  || fail "code-gate dossier states the supported setup too"
 
 # unreadable expected input -> NOT PROVIDED with reason
 gd3="$work/gate3"; mkdir -p "$gd3"

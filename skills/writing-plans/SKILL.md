@@ -27,7 +27,7 @@ If the spec covers several parts or subsystems, write one plan in stages: a `## 
 
 ### Checkpoint Tasks
 
-A checkpoint is a brainstorm in the middle of a plan, for a stage whose design waits on what an earlier stage teaches. Write one only where the spec calls for one, or where your human partner asks for one while you write the plan; never add one on your own. The checkpoint is the stage's only task when you write the plan: SDD's checkpoint step adds the stage's other tasks, each depending on it. A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once: each appends to the spec's `## Decisions` list, and when the plan lives in another repository than the code, each commits the spec in the one plan checkout every session shares.
+A checkpoint is a brainstorm in the middle of a plan, for a stage whose design waits on what an earlier stage teaches. Write one only where the spec calls for one, or where your human partner asks for one while you write the plan; never add one on your own. The checkpoint is the stage's only task when you write the plan: SDD's checkpoint step adds the stage's other tasks, each depending on it. A checkpoint after the plan's first one also depends on the checkpoint before it, so no two run at once: each appends to the spec's `## Decisions` list, and when the plan lives in another repository than the code, each commits the spec in the plan's repository.
 
 ````markdown
 ## Stage N: <name>
@@ -108,9 +108,9 @@ include this section.]
 
 Name here, under **Merge-expected files:**, the files every task touches by
 nature (a changelog, a test index), each in backticks: two independent tasks
-that share only those files are not a conflict, and their merge-back
-conflicts are resolved by hand like any other. Put the paths on the label's
-own line, as ``- **Merge-expected files:** `CHANGELOG.md`, `docs/testing.md` ``;
+that share only those files are not a conflict, because every task commits
+on the one feature branch, each after the one before. Put the paths on the
+label's own line, as ``- **Merge-expected files:** `CHANGELOG.md`, `docs/testing.md` ``;
 the dependency check reads the backticked paths on that line only.
 
 ## Grounding
@@ -132,11 +132,11 @@ mandatory for `low`):
   gate-round, ungated-ledger, or any script whose output other machinery
   trusts), concurrency/locking, security surfaces, destructive git
   operations, or durable-record writers.
-- **standard** — multi-file integration, new scripts, behavior-shaping
-  skill/doc surgery, anything not clearly low or high. The default.
-- **low** — single-file mechanical transcription where the plan contains
-  the complete content to write; doc-reference or typo fixes; test-needle
-  additions whose strings appear verbatim in the plan.
+- **standard** — multi-file integration, new scripts, skill text that
+  changes a behaviour rule, anything not clearly low or high. The default.
+- **low** — documentation; skill prose that changes no behaviour rule;
+  test-only changes; mechanical edits (renames, moves, reference and typo
+  fixes). The plan need not carry the full code.
 
 The tier dials ONLY the per-task Codex gate at execution time (an
 EFFECTIVE-low task — declared low, no escalation trigger fired at any point during execution
@@ -200,7 +200,7 @@ git commit -m "feat: add specific feature"
 ````
 
 The `**Depends on:**` line names the tasks whose completion lines must exist
-before this task may be claimed: `none`, or `Task 1, Task 3`. It says
+before this task may be started: `none`, or `Task 1, Task 3`. It says
 nothing about files; the pre-flight scan checks declared independence
 against file and interface overlap separately. Every task carries the line;
 a plan with no such line on any task is read as serial, each task after
@@ -262,16 +262,16 @@ recipe. Follow
 probe availability; if Codex is present, provide the source spec path and the plan
 path, have it review the plan (feasibility, task sizing, missing steps, ordering,
 type/signature consistency, and spec coverage), and resolve blocking findings in
-the convergence fix loop (document-gate backstop of 4 rounds) before the execution
+the convergence fix loop (document-gate backstop of 2 rounds) before the execution
 handoff; if Codex is absent, emit the no-Codex notice and proceed. The plan review also checks each task's declared risk tier against the rubric above — a mis-tiered task is a blocking-eligible finding. Deliver the rubric with the review: include the Risk Tier Rubric's three tier definitions verbatim in the review context (the dossier's adjudications input, or the prompt itself) — the reviewer is stateless and cannot load this skill, so a tier check without the rubric in-context is vacuous. On round 1 the
 gate also runs the Round-1 Algorithm Assessment when the plan has material
 algorithmic or data-structure choices (advisory; adjudicated before the loop's
-exit rule and locked in the round ledger — see the gate doc's §3 and §5). This gate never blocks the
-handoff — at worst it is skipped. When this gate is skipped or degraded (Codex absent, preflight failure), or its outcome is unknown, the plan's low tiers are UNREVIEWED — note that in the handoff; unreviewed low tiers execute as standard.
+exit rule and locked in the round ledger — see the gate doc's §3 and §5). A skipped or degraded gate never blocks the
+handoff. A backstop exit with blocking findings still open does: list those findings for your human partner and wait for them to say proceed or fix before the execution handoff. When this gate is skipped or degraded (Codex absent, preflight failure), or its outcome is unknown, the plan's low tiers are still honoured at execution.
 
 ## Execution Handoff
 
-After saving the plan, hand off to execution. **Subagent-Driven Development is the default** — do not ask your human partner to pick an execution method. Announce the handoff and proceed:
+After saving the plan, hand off to execution. If the plan gate ended in a backstop exit with blocking findings still open, hand off only after your human partner has seen them and said to proceed or the fixes they asked for are made. **Subagent-Driven Development is the default** — do not ask your human partner to pick an execution method. Announce the handoff and proceed:
 
 **"Plan complete and saved to `docs/hyperpowers/plans/<filename>.md`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)."**
 

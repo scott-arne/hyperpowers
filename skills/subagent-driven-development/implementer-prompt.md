@@ -55,8 +55,9 @@ Subagent (general-purpose):
     committing. Run
     `bash tests/run-quick.sh --list` first: when it prints the single line
     `tests/run-offline.sh`, your change selects the full suite, so do not
-    start it; name that line in your report and run your covering command
-    instead. When the project names a quick check, the full suite is not
+    start it; run the suites the quick map (`tests/quick-map.tsv`) names for
+    your changed files instead, and say in your report that the quick check
+    fell back. When the project names a quick check, the full suite is not
     yours to run: the controller runs it once, at finish.
 
     ## Tests
@@ -70,14 +71,15 @@ Subagent (general-purpose):
 
     - Print no separator lines such as `echo ====`: zsh expands a word that
       starts with `=` and aborts the command. Use `echo "--- <label>"`.
-    - To wait on a long command, have it write its exit status to a file and
-      block on `wait-exit <file> --max-ms <N>`, or on
-      `tracked-job wait <jobdir> --max-ms <N>` for a tracked job (both under
-      this plugin's `skills/*/scripts/`). Never `sleep N; cat`.
+    - Write a long command's exit status to a file and block on one
+      `wait-exit <file> --max-ms 540000` call, or
+      `tracked-job wait <jobdir> --max-ms 540000` for a tracked job (both
+      under this plugin's `skills/*/scripts/`), repeated only on `running`,
+      with a 600000 ms tool timeout, not the 120000 ms default.
+      Never `sleep N; cat`.
     - Scratch files go in the plan workspace, the directory that holds
       [REPORT_FILE], never in the repository.
-    - `rm` on a path built from a variable uses `"${VAR:?}"`, so an empty
-      variable stops the command.
+    - `rm` on a path built from a variable uses `"${VAR:?}"`.
     - Load a deferred tool's schema before you call it.
 
     ## You Do Not Dispatch Subagents

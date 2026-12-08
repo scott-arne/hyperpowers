@@ -42,7 +42,7 @@ assert_in gate-setup.md 'scripts/review-dossier' 'dossier assembly lives in gate
 assert_in gate-lenses.md 'Round 1 is a lens fan-out' 'lens fan-out lives in gate-lenses.md'
 assert_in gate-lenses.md 'Lens charters:' 'lens charter table lives in gate-lenses.md'
 assert_in recipe-document.md 'Round-1 Algorithm Assessment (plan gate only)' 'algorithm assessment lives in recipe-document.md'
-assert_in recipe-code.md 'launch detached, watch in the foreground' 'detached-launch discipline lives in recipe-code.md'
+assert_in recipe-code.md 'one `gate-run` call per round, waited on in the foreground' 'code-gate round discipline lives in recipe-code.md'
 assert_in gate-output-schema.md '### Required document-review output' 'output schema lives in gate-output-schema.md'
 assert_in gate-findings.md '## 4. Interpret — severity mapping' 'severity ladder lives in gate-findings.md'
 assert_in gate-findings.md '## 4b. Completion check' 'completion check lives in gate-findings.md'

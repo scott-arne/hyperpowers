@@ -1,6 +1,6 @@
 # Settle Open Items
 
-Part of hyperpowers:finishing-a-development-branch. Development is not done while an item is still open: every open item gets a decision before the branch action, by the default rules below or from your human partner, and the branch-action menu is not shown until each has one.
+Part of hyperpowers:finishing-a-development-branch. Development is not done while an item is still open: every open item gets a decision before the branch action, by the default rules below or from your human partner, and the branch-action menu is not shown until each has one. The one exception is Late Items' bound: what the one late fix leaves open, and any new finding its review raises, is listed undecided in the menu question, and your human partner's answer to that question is its decision.
 
 ## Where It Runs
 
@@ -51,13 +51,13 @@ Up to four items fit one widget call.
 
 ## Minors
 
-The Minors bucket (rule 6) is settled together at this step, with one question for all of them: fix them now, or record them in `BACKLOG.md`. A standing instruction from your human partner that answers it (always fix Minors before finish, say) settles the bucket without the question. Fixed Minors are one commit per subsystem, reviewed by the task reviewer only: in an SDD run they ride the fix wave, and its scoped re-review is their review. Late fixed Minors are reviewed by the late-fix review in Late Items instead. A follow-up plan for Minors is not offered. Late Minors get the same question at Step 4, under the bound in Late Items.
+The Minors bucket (rule 6) is settled together at this step, with one question for all of them: fix them now, or record them in `BACKLOG.md`. A standing instruction from your human partner that answers it (always fix Minors before finish, say) settles the bucket without the question. Fixed Minors are one commit per subsystem, reviewed by the task reviewer only: in an SDD run they ride the fix wave, and its scoped re-review is their review. Outside SDD their reviewer is the one Late Items names, a fresh subagent filled from `requesting-code-review/code-reviewer.md`, over the Minors fix's own diff, from the head before it to HEAD. Late fixed Minors are reviewed by the late-fix review in Late Items instead. A follow-up plan for Minors is not offered. Late Minors get the same question at Step 4, under the bound in Late Items.
 
 ## Late Items
 
 Late items are decided by the first matching rule, like every other item, and the rest are asked as above. A late item a rule fixes (rules 3, 5 and 7, rule 9 when it affects the user, rule 10 when you agree), one your human partner answers fix now, and each late Minor when the Minors question is answered fix are fixed before the menu: all of them in one fix, reviewed by the late-fix review below. A late rule-4 fix within the de-minimis bounds (fully specified by the item, at most 3 lines in one file, no new logic) is made at once, with no review, before that fix; one beyond them joins it. The suite runs again after any late fix, a rule-4 fix included, and a failing suite stops as in Step 1: the failures are reported and the menu waits. Late Minors join the Minors question (fix them now in that one fix, or record them in `BACKLOG.md`) unless a standing instruction answers it.
 
-The late-fix review needs no SDD workspace: SDD's Finish has already deleted it (the task briefs, reports and ledger), and a late item may belong to no task. Record the head before the late fix, then dispatch one fresh reviewer subagent filled from `requesting-code-review/code-reviewer.md`, the template hyperpowers:requesting-code-review dispatches: the requirements are the late items the fix addresses (the hand-off's `late item:` lines, or the item text outside SDD), and the change is the late fix's own diff, from that recorded head to HEAD.
+The late-fix review needs no SDD workspace: SDD's Finish has already deleted it (the task briefs, reports and ledger), and a late item may belong to no task. Record the head before the late fix in your next message to your human partner, or in the hand-back, so it outlives a compaction, then dispatch one fresh reviewer subagent filled from `requesting-code-review/code-reviewer.md`, the template hyperpowers:requesting-code-review dispatches: `[DESCRIPTION]` is a one-line summary of the late fix, the requirements are the late items the fix addresses (the hand-off's `late item:` lines, or the item text outside SDD), and the change is the late fix's own diff, from that recorded head to HEAD (`[BASE_SHA]` and `[HEAD_SHA]`).
 
 That one fix is what bounds the step: whatever it leaves open, and any new finding its review raises, is not fixed again here but listed for your human partner in the menu question, and the menu waits on their answer. Deferred late items are committed per Defer before the menu.
 
@@ -134,7 +134,7 @@ When your human partner discards the branch, the deferred entries the branch com
    git diff "$(git merge-base <base-branch> <feature-branch>)" <feature-branch> -- BACKLOG.md
    ```
 
-2. Move every checkout off the branch, which deleting it requires anyway. In a normal repository (`GIT_DIR == GIT_COMMON`) the main checkout has the feature branch checked out, and its `BACKLOG.md` is the branch's: switch it to the base branch with `git switch <base-branch>` before appending, or the switch would drop the entries. If the switch is refused, stop and show your human partner the refusal. With a worktree, clean it up (Step 6), and detach a worktree Step 6 leaves in place at the base branch.
+2. Move every checkout off the branch, which deleting it requires anyway. In a normal repository (`GIT_DIR == GIT_COMMON`) the main checkout has the feature branch checked out, and its `BACKLOG.md` is the branch's. The switch carries uncommitted and untracked changes onto the base branch, so run `git status --porcelain` there first; when it prints anything, show it to your human partner and ask whether to go on, and if they say no, stop with the branch in place. Then switch it to the base branch with `git switch <base-branch>` before appending, or the switch would drop the entries. If the switch is refused, stop and show your human partner the refusal. With a worktree, clean it up (Step 6), and detach a worktree Step 6 leaves in place at the base branch.
 3. Append the entries to the main checkout's `BACKLOG.md` as After the Branch Action appends an entry: no heading twice, an uncommitted change left as it is, and no commit.
 4. Then force-delete the branch.
 

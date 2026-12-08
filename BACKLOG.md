@@ -26,3 +26,21 @@ Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyp
 The plans' commit check `git diff --cached | grep -n '\$[0-9]'` is never silent on an evals evidence commit: archived git hook `.sample` files carry shell parameters such as `$1` (580 matches in the A4 commit, 2058 in the A5/A6 commit), so a real dollar figure would hide among them. Five quorum logs did carry real `est cost` figures, caught by reading. Either `archive-runs.sh` drops `git-dir/hooks/*.sample`, or the check uses a monetary pattern.
 
 Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md), docs/hyperpowers/plans/2026-12-02-backlog-round-two.md (Tasks 4 and 5)
+
+# 2026-12-08: Three test suites assume macOS
+
+`tests/hooks/test-broker-janitor.sh` ("healthy broker untouched"), `tests/codex-review-gate/test-broker-health.sh` ("live socket + live pid -> healthy", "socket file present but no listener") and `tests/codex-review-gate/test-codex-preflight.sh` ("the no-timeout PATH still finds a timeout binary") fail on Linux and pass on macOS. They fail the same way at v6.22.0 on a Linux host, so they predate Plan B: the fixtures stand a regular file in for a listening socket and expect a timeout binary on a macOS path. Make the fixtures portable (a real listening socket; a timeout lookup that does not assume the macOS path) if Linux becomes a supported host.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-12-03-audit-plan-b.md (Task 12 timing runs on a Linux host)
+
+# 2026-12-08: sdd-dir guard against a 6.22.0-layout ledger
+
+A plan started under 6.22.0 keeps its ledger under the old `state/<key>/plans/<ws>/` (or plain `sdd/<key>/`) layout. Under 6.23.0, `sdd-dir` does not look there, so resuming such a plan starts a fresh workspace and dispatches completed tasks again; a claimed task's branch work is left behind. A guard would have `sdd-dir` refuse, naming the old ledger, when one exists for the same plan. The 6.23.0 release step lists every open old-layout plan on the host instead.
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-12-03-audit-plan-b.md (final review)
+
+# 2026-12-08: What the quick check runs when it falls back
+
+When `bash tests/run-quick.sh --list` falls back to the full offline set (a changed path no rule covers, a malformed map, a named suite that is missing, a range git cannot resolve), the per-task text has the implementer run the map's suites for the changed files and say the check fell back. The path that caused the fallback can stay untested until Final Review's full suite, and a malformed or stale map is not trustworthy. Decide what a per-task check runs in each case (for example an executable partial selection with the always-run set, and repair or escalation for a broken map).
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-12-03-audit-plan-b.md (Task 11 review and Codex gate)

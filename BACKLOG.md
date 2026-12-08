@@ -26,6 +26,7 @@ I get lots of "Decisions" questions after review stages. I'd like to minimize th
 7. If a review catches cruft that isn't used, then remove it. Avoid bloat.
 8. If it is already resolved, then dismiss it.
 9. If it is cosmetic, correct, and impacts the user, then fix it. Otherwise dismiss it.
+10. If it is hardening of a check, catching an error, handling malformed input, or general good coding practice, fix it if you agree with the finding. Otherwise ask.
 
 Do we still have a process of carrying forward minors and then fixing those and doing a single review sweep? Can we add
 rules for cases where these would automatically go into the minors bucket?
@@ -55,3 +56,16 @@ Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyp
 The plans' commit check `git diff --cached | grep -n '\$[0-9]'` is never silent on an evals evidence commit: archived git hook `.sample` files carry shell parameters such as `$1` (580 matches in the A4 commit, 2058 in the A5/A6 commit), so a real dollar figure would hide among them. Five quorum logs did carry real `est cost` figures, caught by reading. Either `archive-runs.sh` drops `git-dir/hooks/*.sample`, or the check uses a monetary pattern.
 
 Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md), docs/hyperpowers/plans/2026-12-02-backlog-round-two.md (Tasks 4 and 5)
+
+# 2026-12-04: Evals Codex-secret cleanup follow-ups
+
+Three small items left by the audit Plan B evals plan, all in hyperpowers-evals. A TOML datetime in the operator's copied `[model_providers.<name>]` table is seeded as an empty table instead of refusing (`src/setup-helpers/codex-live-seed.ts`, `tomlValue`). No SIGINT test covers a symlinked `home/.codex` whose unlink fails. After an agent swaps `home/` itself for a symlink, the cleanup's rename-back could place the secret-free residue under the link target as `.codex` (nothing is deleted).
+
+Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-12-03-audit-plan-b-evals.md (final review late items)
+
+# 2026-12-05: Vague instructions
+
+Do not give the human vague instructions. For example "Still waiting for you to push and release this version." Do it
+if it is part of the plan and let the human approve the commands if necessary. Otherwise ask if you should do it.
+
+For testing or other actions that require a human, provide explicit, clear, instructions that are easy to follow.

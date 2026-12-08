@@ -227,14 +227,9 @@ hp_plan_rel() {
 }
 # <plan-file> -> <slug>-<hash8>, the workspace name, identical on every host.
 hp_plan_ws_name() {
-  local d
+  local d rel slug hash8
   d=$(hp_plan_dir "$1") || return 1
-  hp_ws_name_of_rel "$d" "$(hp_plan_rel "$1")"
-}
-# <directory in the plan's repository> <repo-relative plan path> -> the
-# workspace name.
-hp_ws_name_of_rel() {
-  local d=$1 rel=$2 slug hash8
+  rel=$(hp_plan_rel "$1")
   slug=$(basename "$rel"); slug=${slug%.*}
   # A workspace name never starts with a dot: a dotted entry under plans/
   # is a removal's tomb (.removing-<ws>-<pid>), and a plan file named like
@@ -471,13 +466,9 @@ hp_lock_claim() { # <lock-dir> <generation>
 }
 # <repo-dir>: take the repository lock, $XDG_CACHE_HOME/hyperpowers/sdd/<key>.lock.
 hp_lock() { # <repo-dir>
-  local lock
+  local lock guard waited=0 owner
   lock=$(hp_plain_root "$1") || return 2
-  hp_lock_at "$lock.lock"
-}
-# <lock-dir>: take a lock by its path.
-hp_lock_at() { # <lock-dir>
-  local lock=$1 guard waited=0 owner
+  lock="$lock.lock"
   guard="$lock.takeover"
   mkdir -p "$(dirname "$lock")"
   while ! mkdir "$lock" 2>/dev/null; do

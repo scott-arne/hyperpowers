@@ -221,6 +221,9 @@ RUN_QUICK_JOBS=00 run_quick "$d"
 check "RUN_QUICK_JOBS=00 is a usage error" [ "$status" -eq 2 ]
 RUN_QUICK_JOBS=05 run_quick "$d"
 check "a RUN_QUICK_JOBS with a leading zero is a usage error" [ "$status" -eq 2 ]
+RUN_QUICK_JOBS=9223372036854775808 run_quick "$d"
+check "a RUN_QUICK_JOBS past the integer range is a usage error" [ "$status" -eq 2 ]
+check "the over-long job count gets the usage message" has_line "$out" "run-quick: RUN_QUICK_JOBS must be a positive integer"
 
 d="$(make_fixture bad-jobs-doubt)"
 printf 'changed\n' >> "$d/src/none.txt"
@@ -237,6 +240,15 @@ check "an empty RUN_QUICK_SLOW_SECS is a usage error" [ "$status" -eq 2 ]
 check "the slow-threshold usage message is printed" has_line "$out" "run-quick: RUN_QUICK_SLOW_SECS must be a positive integer"
 RUN_QUICK_SLOW_SECS=soon run_quick "$d"
 check "a RUN_QUICK_SLOW_SECS that is not a number is a usage error" [ "$status" -eq 2 ]
+# A value past bash's integer range would wrap in the comparison and read
+# every suite as slow, so anything longer than 9 digits is refused.
+RUN_QUICK_SLOW_SECS=9223372036854775808 run_quick "$d"
+check "a RUN_QUICK_SLOW_SECS past the integer range is a usage error" [ "$status" -eq 2 ]
+check "the over-long slow threshold gets the usage message" has_line "$out" "run-quick: RUN_QUICK_SLOW_SECS must be a positive integer"
+RUN_QUICK_SLOW_SECS=1234567890 run_quick "$d"
+check "a 10-digit RUN_QUICK_SLOW_SECS is a usage error" [ "$status" -eq 2 ]
+RUN_QUICK_SLOW_SECS=999999999 run_quick "$d"
+check "a 9-digit RUN_QUICK_SLOW_SECS is accepted" [ "$status" -eq 0 ]
 
 d="$(make_fixture bad-slow-secs-doubt)"
 printf 'changed\n' >> "$d/src/none.txt"

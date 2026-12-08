@@ -8,7 +8,8 @@
 # process id in pid-<lens>, and any other call (--help included) in unexpected.
 # FAKE_LOCK_DIR=DIR makes a task call leave DIR read-only once it has printed;
 # FAKE_STATUS_HANG=1 makes every `status --json` call hang, its process id in
-# pid-status.
+# pid-status; FAKE_STATUS_FAIL=1 makes every `status --json` call exit 1, and
+# FAKE_JOB_STATUS_FAIL=1 every `status <id>` call (gate-wait's read).
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -76,11 +77,13 @@ printf '%s\n' \
   '  out({ id, status: j.status });' \
   '} else if (cmd === "status" && args[1] === "--json") {' \
   '  if (process.env.FAKE_STATUS_HANG) { fs.writeFileSync(`${S}/pid-status`, String(process.pid)); sleep(120000); }' \
+  '  if (process.env.FAKE_STATUS_FAIL) { process.stderr.write("status failed\n"); process.exit(1); }' \
   '  const jobs = allJobs();' \
   '  const fin = jobs.filter(j => j.status !== "running" && j.status !== "queued");' \
   '  out({ running: jobs.filter(j => j.status === "running" || j.status === "queued"), latestFinished: fin[0] || null, recent: fin.slice(1) });' \
   '} else if (cmd === "status") {' \
   '  const id = args[1];' \
+  '  if (process.env.FAKE_JOB_STATUS_FAIL) { process.stderr.write("status failed\n"); process.exit(1); }' \
   '  let j = readJob(id);' \
   '  if (!j) { process.stderr.write(`No job found for ${id}\n`); process.exit(1); }' \
   '  if (args.includes("--wait")) {' \
@@ -277,6 +280,34 @@ dead a && pass "12b: the launch was stopped" || fail "12b: the launch was stoppe
 newcase
 r="$(run_gr "a=lost" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
 expect "$r" "verdict=incomplete" "13: a result the job store lost is incomplete"
+
+# The code gate's other failure paths each leave the lens incomplete. A round
+# that launched publishes its verdicts and exits 0; one that launched nothing
+# exits 1.
+inc1="gate-run: round=1 lenses=1 verdict=incomplete blocking=0 file="
+newcase
+r="$(run_gr "a=garbage" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "13d: a garbage result payload is incomplete"
+expect_rc "$r" 0 "13d: the round launched, exit 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "verdict: incomplete" "13d: the lens section says incomplete"
+
+newcase
+r="$(run_gr "a=approve-nocov" --gate final --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "13e: a round-1 code approval without Coverage is incomplete"
+expect_rc "$r" 0 "13e: the round launched, exit 0"
+
+newcase
+r="$(FAKE_JOB_STATUS_FAIL=1 run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "13f: a job gate-wait reports unreadable is incomplete"
+expect_rc "$r" 0 "13f: the round launched, exit 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "reason: job status unreadable" "13f: the reason names the unreadable status"
+
+newcase
+r="$(FAKE_STATUS_FAIL=1 run_gr "a=approve" --gate adhoc --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "13g: status failing before launch is incomplete"
+expect_rc "$r" 1 "13g: nothing launched, exit 1"
+[ ! -e "$s/launches" ] && pass "13g: the stub records no launch" || fail "13g: the stub records no launch (got: $(cat "$s/launches"))"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "reason: status --json unavailable before launch" "13g: the reason names the failed status read"
 
 # A launch that exits by itself is reaped by bash, and its PID can then be
 # handed to an unrelated process. The kill shim plays that process: once the

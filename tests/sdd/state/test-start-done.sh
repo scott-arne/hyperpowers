@@ -59,4 +59,12 @@ if [ "$rc" -eq 0 ] && [ "$out" = "status=already-done task=1" ] && [ "$(lines "$
 cp "$L" "$TEST_ROOT/sd-before"
 err=$(run_state "$r" start docs/plan.md 1 --session 'a b' 2>&1 >/dev/null); rc=$?
 if [ "$rc" -eq 2 ] && [ "${err#*--session must be a single token}" != "$err" ] && cmp -s "$L" "$TEST_ROOT/sd-before"; then pass "start refuses a session id with a space"; else fail "session id (rc=$rc: $err)"; fi
+
+# 14. Each subcommand the one-host cut removed answers the usage text, exits 2
+# and appends nothing.
+for sub in claim lease board sync merge-back; do
+  cp "$L" "$TEST_ROOT/rm-before"
+  err=$(run_state "$r" "$sub" docs/plan.md 1 2>&1 >/dev/null); rc=$?
+  if [ "$rc" -eq 2 ] && [ "${err#usage: sdd-state <subcommand>}" != "$err" ] && cmp -s "$L" "$TEST_ROOT/rm-before"; then pass "the removed subcommand $sub is a usage error"; else fail "removed $sub (rc=$rc: $err)"; fi
+done
 state_suite_status

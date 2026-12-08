@@ -279,6 +279,14 @@ test('discover: a removal tomb and the files set aside beside it are not candida
   const d = guard.discover({ sessionId: SID, cwd: e.repo, cacheRoot: e.cache });
   assert.equal(d.kind, 'ledger'); assert.equal(d.workspace, ws);
 });
+test('discover: only a <ws>-<hash8>.reappeared-<pid> name is a set-aside copy', () => {
+  const e = env();
+  ledger(workspaceFor(e, 'plan-abcdef12.reappeared-4321'), e);
+  assert.equal(guard.discover({ sessionId: SID, cwd: e.repo, cacheRoot: e.cache }).kind, 'none');
+  const ws = workspaceFor(e, 'plan.reappeared-4321'); ledger(ws, e);
+  const d = guard.discover({ sessionId: SID, cwd: e.repo, cacheRoot: e.cache });
+  assert.equal(d.kind, 'ledger'); assert.equal(d.workspace, ws);
+});
 test('discover: a ledger left under the retired state root is not discovered', () => {
   const e = env(); ledger(workspaceFor(e, 'plan-abcdef12', 'state'), e);
   for (const cwd of [e.repo, tmpdir()]) assert.deepEqual(guard.discover({ sessionId: SID, cwd, cacheRoot: e.cache }), { kind: 'none' });

@@ -77,8 +77,10 @@ export function ledgerRecords(text) {
 // what recreated the workspace during its removal, set aside before the tomb
 // is put back. The spec's candidates are the `plans/*/progress.md` glob, which
 // a dot cannot start; the set-aside name is excluded by name, because a ledger
-// in it would read as a second plan and make every Stop ambiguous.
-const LIFECYCLE_COPY = /\.reappeared-[0-9]+$/;
+// in it would read as a second plan and make every Stop ambiguous. A
+// workspace name always ends in -<hash8>, so the set-aside name is matched
+// with it, and a name without one is never taken for a copy.
+const LIFECYCLE_COPY = /-[0-9a-f]{8}\.reappeared-[0-9]+$/;
 // Absent or uncertain, never "no": a path the hook is not allowed to look at
 // is recorded rather than dropped, because the plan it hides may be this
 // session's. Only ENOENT and ENOTDIR are absence: ENOTDIR means a component of

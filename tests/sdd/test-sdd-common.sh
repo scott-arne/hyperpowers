@@ -106,7 +106,7 @@ lock_dir="$XDG_CACHE_HOME/hyperpowers/sdd/$(hp_key "$lock_repo").lock"
 # The holder releases only once the caller has taken a wait step, so the
 # caller blocks however the two are scheduled; the holder writes the release
 # marker before it unlocks, so the caller finds it only if it took the lock
-# after the release. HYPERPOWERS_TEST_LOCK_WAITED is hp_lock_at's test seam:
+# after the release. HYPERPOWERS_TEST_LOCK_WAITED is hp_lock's test seam:
 # each wait step touches the file. The holder's own bound only ends a run in
 # which the caller never waits, and that run fails.
 rm -f "$TEST_ROOT/lock.waited"

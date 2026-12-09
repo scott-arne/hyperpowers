@@ -541,6 +541,8 @@ git commit -m "docs: Plan C changelog and backlog"
 
 - [ ] **Step 1: Remove the campaign arms** on bergen (`git -C <arm> status --short` prints nothing for each, then `git -C ~/.cache/hyperpowers/audit-eval/arms/.repo worktree remove <arm>` for `treatment`, `control-p6`, `control-p7`). The `refs/campaign/audit-plan-c/*` refs stay in this repository.
 
+  Correction (2026-12-08), from the evals plan's Task 4: that task lowered bergen's Codex `model_reasoning_effort` from `xhigh` to `medium` for the campaigns and kept the original as `~/.codex/config_azure.toml.bak-20261208`. After the arms are removed, restore it on bergen (`cp ~/.codex/config_azure.toml.bak-20261208 ~/.codex/config_azure.toml`, then read back the `model_reasoning_effort` key alone, which prints `xhigh`) and add a dated line saying so to `/Users/johnss51/.cache/hyperpowers/bergen-setup/SETUP.md`.
+
 - [ ] **Step 2: Starting state.** `git branch --show-current` prints `main`; `vrzn get` prints 6.23.0 everywhere; `git status --porcelain -- CHANGELOG.md package.json .claude-plugin .codex-plugin .cursor-plugin .kimi-plugin docs/site` prints nothing, because Step 6 stages those paths whole. An uncommitted change there stops the release: show it to the human partner and ask whether to commit it first or leave the release for later. Uncommitted lines elsewhere (in `BACKLOG.md`, say) stay as they are.
 
 - [ ] **Step 3: Bump.** `vrzn bump minor -y`; `vrzn get` prints 6.24.0.

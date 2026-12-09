@@ -17,6 +17,7 @@ FIXP="$REPO_ROOT/skills/subagent-driven-development/fix-subagent-prompt.md"
 REREVW="$REPO_ROOT/skills/subagent-driven-development/re-review-prompt.md"
 WPLANS="$REPO_ROOT/skills/writing-plans/SKILL.md"
 FIN="$REPO_ROOT/skills/finishing-a-development-branch/SKILL.md"
+FIN_EXEC="$REPO_ROOT/skills/finishing-a-development-branch/execute-choice.md"
 BRAIN="$REPO_ROOT/skills/brainstorming/SKILL.md"
 BRAIN_AFTER="$REPO_ROOT/skills/brainstorming/after-the-design.md"
 SDD_CHECKPOINT="$REPO_ROOT/skills/subagent-driven-development/checkpoint.md"
@@ -550,26 +551,27 @@ done
 assert_contains "$FIN" "A passed \`new-branch\` or \`worktree\` changes nothing here" "new-branch and worktree keep the environment rows"
 assert_contains "$FIN" "Skip this step when mode \`current-branch\` was passed and \`\$CURRENT_BRANCH\` is \`\$DEFAULT_BRANCH\`" "only the default-branch case skips the base step"
 assert_contains "$FIN" "ask your human partner which is the default before choosing a row" "a main-and-master tie asks"
-assert_contains "$FIN" "git push <remote> <branch>:<branch>" "the push names one remote and one refspec"
+assert_contains "$FIN_EXEC" "git push <remote> <branch>:<branch>" "the push names one remote and one refspec"
 # finishing-a-development-branch — one host, one controller (audit Plan B):
 # no board, lease, closing mark or sibling-plan check survives.
 for needle in "Plans that share the integration branch" "merge withheld" "board --repo" "--closing" \
   "--release" "branch-closing" "sibling-open" "no-lease" "closing=1" "PLAN_REPO" "PLAN_REL" \
   "integration branch" "sdd-state" "Under SDD the discard takes Option 1's check"; do
   assert_not_contains "$FIN" "$needle" "finishing names no removed $needle"
+  assert_not_contains "$FIN_EXEC" "$needle" "execute-choice.md names no removed $needle"
 done
 assert_contains "$FIN" "5. **If tests pass** and the branch has a plan, remove the plan: when the plan file is still in the tree" "finishing removes the plan with no lease bookkeeping first"
-assert_contains "$FIN" "Once the merged result is green: clean up the worktree (Step 6), then delete the branch." "Option 1 cleans up and deletes the branch with no lease release"
-assert_contains "$FIN" "clean up a worktree (Step 6); then, in this order" "the discard cleans up and force-deletes with no lease release"
+assert_contains "$FIN_EXEC" "Once the merged result is green: clean up the worktree (Step 6), then delete the branch." "Option 1 cleans up and deletes the branch with no lease release"
+assert_contains "$FIN_EXEC" "clean up a worktree (Step 6); then, in this order" "the discard cleans up and force-deletes with no lease release"
 # git refuses to delete a branch checked out in any worktree, so Option 1 and
 # the discard detach a worktree Step 6 leaves in place before deleting; a
 # pushed or kept branch stays checked out where your human partner works.
 DETACH='git -C "$WORKTREE_PATH" switch --detach'
 fin_scratch="$(mktemp -d)"
-awk '/^### Option 1:/{f=1;next} /^### Option 2:/{f=0} f' "$FIN" > "$fin_scratch/opt1"
-awk '/^### Option 2:/{f=1;next} /^### If your human partner asks to discard/{f=0} f' "$FIN" > "$fin_scratch/opt23"
-awk '/^### If your human partner asks to discard/{f=1} /^## Step 6:/{f=0} f' "$FIN" > "$fin_scratch/discard-all"
-awk '/^Wait for that exact confirmation\./{f=1} /^## Step 6:/{f=0} f' "$FIN" > "$fin_scratch/discard"
+awk '/^### Option 1:/{f=1;next} /^### Option 2:/{f=0} f' "$FIN_EXEC" > "$fin_scratch/opt1"
+awk '/^### Option 2:/{f=1;next} /^### If your human partner asks to discard/{f=0} f' "$FIN_EXEC" > "$fin_scratch/opt23"
+awk '/^### If your human partner asks to discard/{f=1} /^## Step 6:/{f=0} f' "$FIN_EXEC" > "$fin_scratch/discard-all"
+awk '/^Wait for that exact confirmation\./{f=1} /^## Step 6:/{f=0} f' "$FIN_EXEC" > "$fin_scratch/discard"
 FIN_OPT1="$fin_scratch/opt1"
 FIN_OPT23="$fin_scratch/opt23"
 FIN_DISCARD="$fin_scratch/discard"
@@ -581,25 +583,25 @@ assert_contains "$FIN_DISCARD" 'git -C "$WORKTREE_PATH" switch --detach <base-br
 assert_contains "$FIN_DISCARD_ALL" "refuse: never detach or delete the default branch" "the discard refuses on the default branch"
 assert_not_contains "$FIN_OPT23" "switch --detach" "Options 2 and 3 leave the worktree's branch checked out"
 rm -rf "$fin_scratch"
-assert_contains "$FIN" "If your human partner decides against the merge instead, put the base branch back first, from the main checkout." "Option 1's cancel route puts the base branch back first"
-assert_not_contains "$FIN" "decides against the merge instead, release the lease" "Option 1's cancel route does not release the lease alone"
+assert_contains "$FIN_EXEC" "If your human partner decides against the merge instead, put the base branch back first, from the main checkout." "Option 1's cancel route puts the base branch back first"
+assert_not_contains "$FIN_EXEC" "decides against the merge instead, release the lease" "Option 1's cancel route does not release the lease alone"
 # The final gate's third round: a cancelled merge restores the base first.
-assert_contains "$FIN" "git pull git rev-parse HEAD # the base tip before the merge; on the first run, keep the sha it prints git merge <feature-branch>" "Option 1 records the base tip between the pull and the merge, from the first run"
-assert_contains "$FIN" "A merge stopped on conflicts is still in progress: run \`git merge --abort\`." "the cancel route aborts an in-progress merge"
-assert_contains "$FIN" "ask your human partner \"Reset <base-branch> to <sha>, its tip before the merge?" "the cancel route asks before resetting, naming the recorded sha"
-assert_contains "$FIN" "Run \`git reset --hard <sha>\` only on their explicit yes; without one, leave the base as it is and report" "the cancel route resets a completed merge only on an explicit yes"
+assert_contains "$FIN_EXEC" "git pull git rev-parse HEAD # the base tip before the merge; on the first run, keep the sha it prints git merge <feature-branch>" "Option 1 records the base tip between the pull and the merge, from the first run"
+assert_contains "$FIN_EXEC" "A merge stopped on conflicts is still in progress: run \`git merge --abort\`." "the cancel route aborts an in-progress merge"
+assert_contains "$FIN_EXEC" "ask your human partner \"Reset <base-branch> to <sha>, its tip before the merge?" "the cancel route asks before resetting, naming the recorded sha"
+assert_contains "$FIN_EXEC" "Run \`git reset --hard <sha>\` only on their explicit yes; without one, leave the base as it is and report" "the cancel route resets a completed merge only on an explicit yes"
 # The follow-on review of that round: a retry keeps the first run's sha, and the cancel route works on the base branch, not whatever HEAD is.
-assert_contains "$FIN" "Once the cause is fixed, run the block above again, but keep the sha its first run printed: after a completed merge, a rerun prints the merged tip." "a retry keeps the base tip its first run printed"
-assert_contains "$FIN" "Below, \`<sha>\` is the one the block's first run printed." "the cancel route restores the first run's sha"
-assert_not_contains "$FIN" "(\`<sha>\` is the one the block printed)" "the cancel route's sha is not whichever run printed last"
-assert_contains "$FIN" "If \`git branch --show-current\` does not print \`<base-branch>\`, run \`git switch <base-branch>\`; if that fails, stop and report." "the cancel route gets onto the base branch first, or stops"
-assert_contains "$FIN" "Next, if \`git rev-parse refs/heads/<base-branch>\` does not print \`<sha>\`, ask your human partner" "the cancel route asks to reset whenever the base is not at the first run's sha"
-assert_contains "$FIN" "Then confirm the checkout is settled (\`git branch --show-current\` prints \`<base-branch>\`, \`git rev-parse refs/heads/<base-branch>\` prints \`<sha>\`, and \`git status\` shows no merge in progress and a clean tree)" "the cancel route verifies the base branch itself"
-assert_not_contains "$FIN" "git rev-parse <base-branch>" "the cancel route never compares the bare base name, which a same-named tag would shadow"
-assert_not_contains "$FIN" "\`git rev-parse HEAD\` prints the recorded sha" "the settled check does not read HEAD"
-assert_before "$FIN" "If \`git branch --show-current\` does not print \`<base-branch>\`" "run \`git merge --abort\`" "the cancel route checks the base branch before it aborts a merge"
-assert_before "$FIN" "If \`git branch --show-current\` does not print \`<base-branch>\`" "git reset --hard" "the cancel route checks the base branch before it resets"
-assert_before "$FIN" "Then confirm the checkout is settled" "Once the merged result is green" "the cancel route is settled before the green-merge cleanup"
+assert_contains "$FIN_EXEC" "Once the cause is fixed, run the block above again, but keep the sha its first run printed: after a completed merge, a rerun prints the merged tip." "a retry keeps the base tip its first run printed"
+assert_contains "$FIN_EXEC" "Below, \`<sha>\` is the one the block's first run printed." "the cancel route restores the first run's sha"
+assert_not_contains "$FIN_EXEC" "(\`<sha>\` is the one the block printed)" "the cancel route's sha is not whichever run printed last"
+assert_contains "$FIN_EXEC" "If \`git branch --show-current\` does not print \`<base-branch>\`, run \`git switch <base-branch>\`; if that fails, stop and report." "the cancel route gets onto the base branch first, or stops"
+assert_contains "$FIN_EXEC" "Next, if \`git rev-parse refs/heads/<base-branch>\` does not print \`<sha>\`, ask your human partner" "the cancel route asks to reset whenever the base is not at the first run's sha"
+assert_contains "$FIN_EXEC" "Then confirm the checkout is settled (\`git branch --show-current\` prints \`<base-branch>\`, \`git rev-parse refs/heads/<base-branch>\` prints \`<sha>\`, and \`git status\` shows no merge in progress and a clean tree)" "the cancel route verifies the base branch itself"
+assert_not_contains "$FIN_EXEC" "git rev-parse <base-branch>" "the cancel route never compares the bare base name, which a same-named tag would shadow"
+assert_not_contains "$FIN_EXEC" "\`git rev-parse HEAD\` prints the recorded sha" "the settled check does not read HEAD"
+assert_before "$FIN_EXEC" "If \`git branch --show-current\` does not print \`<base-branch>\`" "run \`git merge --abort\`" "the cancel route checks the base branch before it aborts a merge"
+assert_before "$FIN_EXEC" "If \`git branch --show-current\` does not print \`<base-branch>\`" "git reset --hard" "the cancel route checks the base branch before it resets"
+assert_before "$FIN_EXEC" "Then confirm the checkout is settled" "Once the merged result is green" "the cancel route is settled before the green-merge cleanup"
 # Turn liveness (spec 2026-10-19): a status message never ends a turn mid-plan,
 # long work is tracked, and Claude Code waits in the foreground.
 assert_contains "$SDD" "While the plan has tasks left, a turn ends in exactly three cases" \
@@ -846,13 +848,13 @@ assert_not_contains "$SDD_FINAL" "which finishing asks at Step 4 without fix now
 assert_contains "$SDD_FINAL" "\`Final: trivial fix <one line>; commit <a7>\`" "a whole-branch rule-4 fix has its own ledger line"
 assert_contains "$SDD_FINAL" "its fix report goes in the final-review findings file" "a whole-branch rule-4 fix reports in the final-review findings file"
 assert_contains "$FIN" "A failed item is still owed in the base checkout's \`BACKLOG.md\`, uncommitted." "Step 5 records a failed after item"
-assert_contains "$FIN" "Read the branch's deferred \`BACKLOG.md\` entries first" "the discard reads the deferred entries first"
-assert_contains "$FIN" "(settle-open-items.md, \"Discard\")" "the discard points at settlement's discard path"
-assert_not_contains "$FIN" "First copy the branch's deferred" "the discard no longer appends before switching"
-assert_before "$FIN" "Read the branch's deferred \`BACKLOG.md\` entries first" "git switch <base-branch> # normal repo" "the discard reads before switching"
-assert_before "$FIN" "git switch <base-branch> # normal repo" "# now append the entries to BACKLOG.md here, uncommitted" "a normal repo switches before appending"
-assert_before "$FIN" "git -C \"\$WORKTREE_PATH\" switch --detach <base-branch> # a linked worktree Step 6 kept" "# now append the entries to BACKLOG.md here, uncommitted" "a kept worktree is detached before appending"
-assert_before "$FIN" "# now append the entries to BACKLOG.md here, uncommitted" "git branch -D <feature-branch>" "the entries are carried before the branch is deleted"
+assert_contains "$FIN_EXEC" "Read the branch's deferred \`BACKLOG.md\` entries first" "the discard reads the deferred entries first"
+assert_contains "$FIN_EXEC" "(settle-open-items.md, \"Discard\")" "the discard points at settlement's discard path"
+assert_not_contains "$FIN_EXEC" "First copy the branch's deferred" "the discard no longer appends before switching"
+assert_before "$FIN_EXEC" "Read the branch's deferred \`BACKLOG.md\` entries first" "git switch <base-branch> # normal repo" "the discard reads before switching"
+assert_before "$FIN_EXEC" "git switch <base-branch> # normal repo" "# now append the entries to BACKLOG.md here, uncommitted" "a normal repo switches before appending"
+assert_before "$FIN_EXEC" "git -C \"\$WORKTREE_PATH\" switch --detach <base-branch> # a linked worktree Step 6 kept" "# now append the entries to BACKLOG.md here, uncommitted" "a kept worktree is detached before appending"
+assert_before "$FIN_EXEC" "# now append the entries to BACKLOG.md here, uncommitted" "git branch -D <feature-branch>" "the entries are carried before the branch is deleted"
 # The fix loop applies the same rules.
 assert_contains "$SDD_FIX_LOOP" "decided by the ten default rules in [settle-open-items.md](../finishing-a-development-branch/settle-open-items.md)" "the fix loop applies the default rules"
 assert_contains "$SDD_FIX_LOOP" "Rule 1 (an unrelated critical): ask your human partner, with a recommendation, the impact of the choice and the cost of not fixing." "fix loop rule 1 asks"
@@ -1119,6 +1121,13 @@ assert_contains "$WPLANS" "Commit the plan before the handoff. A standing instru
 assert_not_contains "$WPLANS" "Write minimal implementation" "the template carries no implementation body"
 assert_not_contains "$WPLANS" "code blocks required for code steps" "No Placeholders no longer demands code"
 assert_not_contains "$WPLANS" "The plan need not carry the full code." "the low tier drops the full-code clause"
+
+# Plan C: finishing standing choice and split (workflow audit remediation, Part 8, decision 9).
+assert_contains "$FIN" "When your human partner's instructions name how to integrate a finished branch (merge locally, say), carry out that option without the menu and say in one sentence which instruction chose it." "finishing follows a standing integration choice"
+assert_contains "$FIN" "A standing choice never discards work, and one the current menu does not offer falls back to the menu." "standing choice limits"
+assert_contains "$FIN" "[execute-choice.md](execute-choice.md)" "finishing links the execution steps"
+assert_contains "$FIN_EXEC" "### Option 1: Merge Locally" "execute-choice.md holds the options"
+assert_contains "$FIN" "Otherwise the integration decision stays theirs: wait for their answer." "the menu waits only without a standing choice"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

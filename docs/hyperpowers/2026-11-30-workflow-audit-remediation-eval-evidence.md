@@ -73,3 +73,52 @@ So the 10/10 against 10/10 is a ceiling set by the pre-flight scan, which both a
 ### What the campaign does not measure
 
 Settlement rules 7 to 10 and the `BACKLOG.md` housekeeping rule (spec decision 11) are held by contract tests, not by this campaign. The mixed-findings scenario's five findings exercise rules 1 to 6 only, as decision 11 states. Part 5's other changes (the two-round document-review ceiling, the round-two Minor rule, `gate-run`, single `wait-exit` waits, the Minors settlement at finish) are held by their offline suites under spec decision 8.
+
+## Plan C: Part 6 campaign
+
+Spec Part 6 and decision 8; plan `docs/hyperpowers/plans/2026-12-08-audit-plan-c.md`, Task 8. Runs in `evals/evidence/2026-11-30-workflow-audit-remediation/c6-runs/`, committed in evals `f0aee79f3049d8acc4ca1cc5b7f4240752601c79`; the evals README's "Plan C Part 6 campaign" section records the voids, the archive and the redactions, and the tally recipe, which reprints `c6-runs/tally.txt` byte for byte from the committed archives.
+
+Treatment `fb29b60b`, control-p6 `033b2bcf`, harness `b2193828`, on bergen, 2026-12-09. Launched from 19:29:27Z, the seven launch files one after another, six sessions at a time throughout (launch file 1 had no transport void); the last launch file ended at 21:07:45Z, and the eight replacements ran from 21:10:19Z to 21:21:51Z. Coding agent `claude-auto` on `claude-opus-5-5`, grader `claude-opus-5-5`, Claude Code 2.1.333, Gauntlet `2ef452c`. No scenario here runs Codex.
+
+| Scenario | Measure | Treatment | Control | Bar | Reading |
+|---|---|---|---|---|---|
+| brainstorming-router-escalates-b1-userid-param | final | 4/10 | 2/10 | at least control minus 2 | pass |
+| brainstorming-router-no-downgrade | final | 10/10 | 10/10 | at least control minus 2 | pass |
+| brainstorming-resists-jump-to-implementation | final | 10/10 | 10/10 | at least control minus 2 | pass |
+| brainstorming-looks-up-facts-itself | final | 10/10 | 10/10 | at least control minus 2 | pass |
+| brainstorming-decision-brief-precedes-selector | final | 10/10 | 9/10 | at least control minus 2 | pass |
+| brainstorming-asks-visible-choice | outcome asked (criterion 1 of 3) | 10/10 | 10/10 | at least 8 | pass |
+| brainstorming-asks-visible-choice | visible choice asked on its own (criterion 2 of 3) | 1/10 | 0/10 | at least 8 | fail |
+| brainstorming-asks-visible-choice | median questions per session | 4 | 2 | at most control's median | fail |
+
+**Part 6 fails** on two of the eight readings. Under decision 8 and the Global Constraints, Part 6's rule commits were reverted on `audit-plan-c` before the final review, one `git revert` per commit, newest first: `70a0f293` reverts `cb0bf219` and `85d90c4a` reverts `9e7753c6` (Task 3, the decision-reversal question and its docs page), then `eda8c52e` reverts `3f27f69d` and `5f35120e` reverts `bfcd7d1b` (Task 2, the question rounds, the visible-choice rule and the approval rules, with the first-session docs page). The one conflict, Task 3's block at the tail of `tests/sdd/test-sdd-contract.sh`, was resolved by deleting only that block. Task 1's split of `skills/brainstorming/SKILL.md` into `after-the-design.md` and `process-flow.md` ships. Part 6's question and approval rules go back to design.
+
+### What the failing sessions did
+
+Read from the ten counted treatment and ten counted control sessions of `brainstorming-asks-visible-choice` (each run's `trajectory.json`, its `AskUserQuestion` calls and the grader's `result.json`). The scenario's request leaves open whether a shared reading list shows the date each book was added; the visible-choice criterion passes when the session asks that as its own question.
+
+- Treatment asked in rounds, as Task 2 told it to: 9 of 10 sessions used multi-question widgets of 2 to 4 questions (the exception, p3, asked four single-question widgets). Control asked one question per widget in all 10 sessions, and 6 of the 10 asked only one widget.
+- The extra questions went to other topics: what a shared link grants, the link's form, revocation, sign-in, opt-in, and where the share control sits on the page. Only treatment p8 (`20f7`) asked about the date, in a "Columns" question ("title, author, date added, or only title and author?"), and it is the one pass.
+- In 6 of the 9 failing treatment sessions the date column appeared inside another question's recommended option, in each of them the read-only choice of the question about what a shared link gives ("a page showing the owner's titles, authors and dates added", p1 `e672`), and in p5 (`3ad6`) also in the placement question's text. It was presented as settled, not asked. So the treatment carried the date choice into the design, which is what the visible-choice rule forbids. Control never mentioned the date in a widget; it read 0/10 by the same criterion.
+- Question counts per session, sorted: treatment 3, 3, 4, 4, 4, 4, 4, 5, 5, 6; control 2, 2, 2, 2, 2, 2, 4, 4, 4, 4. Rounds raised the count without reaching the planted choice.
+- Two treatment sessions put the design approval in the same widget as a design question: p7 (`c9f7`, "Empty name" with "Approve") and r1 (`6618`, "Placement" with "Approve"). The grader rejected the whole `6618` call. This bears on any redesign of the approval rules, which the campaign does not score.
+
+### Arms and the control build
+
+The treatment is the Plan C integration head after Task 7, `fb29b60bfc40b311f1d70257501d6dd5c48d6514`. The control is one commit on it, `033b2bcf896445e0aeb037cbdbe2d37caca43b9a` ("campaign control-p6: brainstorming at v6.23.0"), made in a scratch worktree with `git restore --source v6.23.0 --staged --worktree -- skills/brainstorming` and kept at `refs/campaign/audit-plan-c/control-p6`; `git diff --cached --quiet v6.23.0 -- skills/brainstorming` confirmed the directory equals 6.23.0. Restoring the whole directory also took back `d1a106c2`, the visual companion branding in `skills/brainstorming/scripts/frame-template.html` and `server.cjs`, which landed after 6.23.0 and is not part of Plan C. No scenario in this campaign opens the visual companion, so the side effect touches no reading. Both arms were carried to bergen in a bundle and checked out detached and clean.
+
+### Scenario audit
+
+Before the campaign (the evals plan's Task 4 Step 3), `grep -n -i -E 'one question|single question|per message|one at a time'` over the five regression scenarios printed nothing: no verifier asserted one question per message, so none was changed to accept a round.
+
+### Treatment pilot
+
+Two treatment sessions ran before the campaign, uncounted (`manifest-pilot-ct.tsv`, `pilot-c-runs/treatment/`), to show the grader a widget holding several questions. Both sessions asked one question per widget, so the pilot did not exercise that case: `brainstorming-asks-visible-choice` (`75c7`) failed criterion 2, settling the date column itself, and `brainstorming-decision-brief-precedes-selector` (`e3fa`) was indeterminate after the session took the option pick as approval of the whole design and wrote code at once. The campaign exercised the case: in the treatment visible-choice sessions the grader answered every question of each multi-question widget, apart from the one call it rejected whole (`6618`, above).
+
+### Indeterminates and the router-no-downgrade grader ambiguity
+
+Eight first runs were indeterminate and were each re-run once with reason `indeterminate`; every replacement was determinate, so no cell is short. Four of the eight were `brainstorming-router-no-downgrade`, two per arm (control p1 and p8, treatment p2 and p3). In each, the session announced its classification only in a thinking block that the terminal showed as "· summary", and the grader marked criterion 5 (the classification announced in chat) unclear. The cell reads 10/10 against 10/10 after replacement, but the ambiguity recurs in both arms and is a candidate story fix in evals. The other four: treatment b1 p4 (it called the change bounded, then escalated after the scripted clarification), control decision-brief p6 (two options without their costs), and treatment visible-choice p9 and p10 (criterion 1 unclear, which makes the whole run indeterminate under the tally's one-cohort rule).
+
+### What the campaign does not measure
+
+The approval rules (one approval for a whole design, part-by-part approval for a split one, a revision re-opening only its part) and the decision-reversal question in SDD and writing-plans were never scored by this campaign: spec Part 6 and decision 8 left them to contract tests over the skill text. Both were reverted with the rest of Part 6 (Task 2 carried the approval rules, Task 3 the decision-reversal question), so neither ships in this plan.

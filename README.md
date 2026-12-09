@@ -163,7 +163,7 @@ The bundle includes all skills with a router `SKILL.md` that guides skill select
 
 2. **using-git-worktrees** - Activates after design approval. Asks where the work happens (current branch, new branch in place, or isolated worktree), runs project setup, verifies clean test baseline.
 
-3. **writing-plans** - Activates with approved design. Breaks work into bite-sized tasks (2-5 minutes each). Every task has exact file paths, complete code, verification steps.
+3. **writing-plans** - Activates with approved design. Breaks work into bite-sized tasks (2-5 minutes each). Every task has exact file paths, interfaces and test assertions, verification steps.
 
 4. **subagent-driven-development** or **executing-plans** - Activates with plan. Dispatches a fresh subagent per task with a task review (spec-compliance and quality verdicts) after each, a broad whole-branch review at the end, and optional Codex gates throughout — or executes in batches with human checkpoints.
 

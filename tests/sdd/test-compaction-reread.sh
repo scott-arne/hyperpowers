@@ -31,7 +31,7 @@ check() {
 }
 
 check "$SDD" "**After every context compaction:** this file fits within the 20,000 characters Claude Code re-attaches, so the copy you hold is whole. A step file you read before the compaction does not survive it. Before your next action, print \`scripts/sdd-state status PLAN_FILE\` and the ledger lines the step table names (your task's and your Setup's, never the whole ledger), find your step in the table, and Read that step file in full, along with any other skill you are following whose re-attached copy is cut short." "## When to Use" "SDD re-read paragraph present, early, before When to Use"
-check "$BRAIN" "**After every context compaction:** Claude Code re-attaches this skill whole, but not the files it links, and a Read of \`after-the-design.md\` you made before the compaction does not survive it. Read \`after-the-design.md\` again before writing the spec, along with any other skill you are following whose re-attached copy is cut short." "## Three Paths" "brainstorming re-read paragraph present, early, before Three Paths"
+check "$BRAIN" "**After every context compaction:** Claude Code re-attaches this skill whole, but not the files it links, and a Read of \`after-the-design.md\` you made before the compaction does not survive it. Read \`after-the-design.md\` again before your next after-design step (writing or revising the spec, its reviews, or the hand-off to writing-plans), along with any other skill you are following whose re-attached copy is cut short." "## Three Paths" "brainstorming re-read paragraph present, early, before Three Paths"
 
 # contains FILE NEEDLE LABEL: fixed-string needle present (whitespace-folded).
 contains() {

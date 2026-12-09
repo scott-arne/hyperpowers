@@ -21,7 +21,7 @@ the approval gate never does.
 
 **REQUIRED SUB-SKILL:** Use hyperpowers:communication for everything your human partner reads on every path: the questions, the approach comparison, the design presentation, and the spec.
 
-**After every context compaction:** Claude Code re-attaches this skill whole, but not the files it links, and a Read of `after-the-design.md` you made before the compaction does not survive it. Read `after-the-design.md` again before writing the spec, along with any other skill you are following whose re-attached copy is cut short.
+**After every context compaction:** Claude Code re-attaches this skill whole, but not the files it links, and a Read of `after-the-design.md` you made before the compaction does not survive it. Read `after-the-design.md` again before your next after-design step (writing or revising the spec, its reviews, or the hand-off to writing-plans), along with any other skill you are following whose re-attached copy is cut short.
 
 ## Three Paths
 

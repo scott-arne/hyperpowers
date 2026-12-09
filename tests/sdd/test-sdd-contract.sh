@@ -974,6 +974,7 @@ assert_contains "$BRAIN_AFTER" "## After the Design (architectural path)" "after
 assert_contains "$BRAIN_AFTER" 'a `# <title>` line, a blank line, then one paragraph giving the context, the choice and the reason' "the record form gives its layout"
 assert_contains "$BRAIN" 'read every file in the directory except `README.md`, and skip a record whose status line says it was superseded' "old-form directories are read file by file"
 assert_not_contains "$BRAIN" "read the index and the current records for the area in hand" "old-form directories no longer depend on the index"
+assert_not_contains "$BRAIN" "again before writing the spec, along with" "the compaction re-read is not limited to before the spec"
 # The decision compiler is removed (workflow audit remediation, Part 3).
 for gone in skills/finishing-a-development-branch/scripts/decisions-compile skills/finishing-a-development-branch/decision-notes-prompt.md tests/claude-code/test-decisions-compile.sh; do
   if [ ! -e "$REPO_ROOT/$gone" ]; then pass "$gone is removed"; else fail "$gone is removed"; fi

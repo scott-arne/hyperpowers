@@ -1097,5 +1097,10 @@ assert_before "$SETTLE" "git status --porcelain\` there first" "switch it to the
 assert_contains "$SDD_CHECKPOINT" "\`status=conflicts\` is followed by one \`conflict tasks=A,B\` line per pair of tasks" "checkpoint names status=conflicts"
 assert_contains "$SDD_CHECKPOINT" "\`status=invalid\` means the committed plan's task graph does not parse" "checkpoint gives status=invalid its own remedy"
 
+# Plan C: reversing a recorded decision
+assert_contains "$SDD" "When a task, a fix or a plan correction would reverse a decision in the spec's \`## Decisions\` list, stop and ask your human partner at that point: name the decision by number and title, what would reverse it, and your recommendation." "SDD asks before reversing a spec decision"
+assert_contains "$SDD_TASK_LOOP" "a fix to the plan that would reverse a decision the spec records is asked first" "task-loop's plan fix defers to the rule"
+assert_contains "$WPLANS" "Before writing a correction that alters one of the spec's decisions, ask your human partner; write it only after they agree." "writing-plans asks before a decision-altering correction"
+
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

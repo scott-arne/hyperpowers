@@ -99,7 +99,8 @@ Take the task first, then record BASE:
   make a subagent read the whole plan file. When `task-brief` exits 4, a
   code fence in the task never closes and hides where the task ends: fix
   the fence in the plan file, commit the plan on the branch, and run
-  `task-brief` again.
+  `task-brief` again. A fix to the plan that would reverse a decision the
+  spec records is asked first (see "Rules for every step" in SKILL.md).
 - **Report file:** name the implementer's report file after the brief
   (brief `…/task-N-brief.md` → report `…/task-N-report.md`) and put it in
   the dispatch prompt. The implementer writes the full report there and
@@ -183,7 +184,7 @@ Implementer subagents report one of four statuses. Handle each appropriately:
 1. If it's a context problem, provide more context and re-dispatch with the same model
 2. If the task requires more reasoning, re-dispatch with a more capable model
 3. If the task is too large, break it into smaller pieces
-4. If the plan itself is wrong, stop and escalate to your human partner — the plan text, what it breaks, and the correction you would make
+4. If the plan itself is wrong, stop and escalate to your human partner — the plan text, what it breaks, and the correction you would make; a fix to the plan that would reverse a decision the spec records is asked first
 
 **Never** ignore an escalation or force the same model to retry without changes. If the implementer said it's stuck, something needs to change.
 

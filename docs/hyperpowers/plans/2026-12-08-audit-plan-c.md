@@ -61,6 +61,8 @@
 
 The compaction paragraph is rewritten because `SKILL.md` now comes back whole and its siblings do not. Its exact text, still before `## Three Paths`: "**After every context compaction:** Claude Code re-attaches this skill whole, but not the files it links, and a Read of `after-the-design.md` you made before the compaction does not survive it. Read `after-the-design.md` again before writing the spec, along with any other skill you are following whose re-attached copy is cut short."
 
+Correction (2026-12-08), from Task 1's Codex gate, approved by the human partner: the compaction paragraph's second sentence reads "Read `after-the-design.md` again before your next after-design step (writing or revising the spec, its reviews, or the hand-off to writing-plans), along with any other skill you are following whose re-attached copy is cut short.", because a compaction after the spec is written must also send the agent back to the file. The extra bytes raise this task's bound on `SKILL.md` to under 18,300; Task 2's bound of under 20,000 is unchanged.
+
 BACKLOG inputs (spec Part 6): the record instruction gives the layout records follow, and old-form directories stop depending on an index nothing regenerates.
 
 - [ ] **Step 1: Write the failing needles**

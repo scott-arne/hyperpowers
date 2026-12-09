@@ -43,7 +43,7 @@ Two optional steps can fire on any path:
 
 On the architectural path the agent then proposes two or three approaches with a recommendation, presents the design in sections and asks after each, and writes a spec to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md`. The spec has a `## Decisions` section with one list item per decision. The agent commits the spec, checks it for placeholders, contradictions, scope, and ambiguity (a large design is split into parts of this spec, one plan stage each, not into separate specs), runs the Codex spec review on Claude Code, and then asks you to review the written spec, listing any blocking findings the review left open after its second round. After you approve, it invokes {doc}`writing-plans`. That is the only skill it invokes next.
 
-The skill's `SKILL.md` is under the 20,000 characters Claude Code re-attaches after a context compaction, so it comes back whole. The spec-writing steps are in `after-the-design.md`, which the agent reads once you approve the design. A compaction drops that read, so the skill tells the agent to read the file again before writing the spec.
+The skill's `SKILL.md` is under the 20,000 characters Claude Code re-attaches after a context compaction, so it comes back whole. The spec-writing steps are in `after-the-design.md`, which the agent reads once you approve the design. A compaction drops that read, so the skill tells the agent to read the file again before its next after-design step: writing or revising the spec, its reviews, or the hand-off to writing-plans.
 
 ## Why it exists
 

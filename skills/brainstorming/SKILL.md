@@ -98,21 +98,21 @@ your path and complete them in order.
 5. **Report findings** — a recommendation; label anything built as throwaway
 
 **Bounded:**
-1. **Explore project context** — check files, docs, recent commits
+1. **Explore project context** — check files, docs, recent commits, in-flight work
 2. **Visual companion (conditional)** — if a question here would genuinely be clearer shown than described (a layout, a diagram, side-by-side options), open it just-in-time. Ceremony does not escalate: the design still lands in chat. See the Visual Companion section below.
-3. **Ask clarifying questions** — one at a time, the ones that matter
+3. **Ask clarifying questions** — in rounds, only what changes what gets built
 4. **Codex approach gate (conditional)** — if the design space has real architectural, algorithmic, or data-model alternatives, or your human partner asks for Codex input, run [codex-approach-gate.md](codex-approach-gate.md) and fold its approaches into the short in-chat design with provenance tags. Ceremony does not escalate. Trivial/mechanical bounded tasks skip this silently.
-5. **Present short design in chat** — approach, files touched, testing
+5. **Present short design in chat** — approach, files touched, test seams, the calls you made
 6. **Get approval** — STOP and wait for an explicit yes; presenting the design and starting in the same breath is skipping the gate
 7. **Implement** — proceed with the normal development workflow (TDD applies); no plan document
 
 **Architectural:**
-1. **Explore project context** — check files, docs, recent commits
+1. **Explore project context** — check files, docs, recent commits, in-flight work
 2. **Use the visual companion just-in-time** — NOT upfront. The first time a question would genuinely be clearer shown than described, open it then and tell the user what you're doing — no separate approval gate. If no visual question ever arises, never open it. See the Visual Companion section below.
-3. **Ask clarifying questions** — one at a time, understand purpose/constraints/success criteria
+3. **Ask clarifying questions** — in rounds, only what changes what gets built: purpose, constraints, success criteria
 4. **Propose 2-3 approaches** — with trade-offs and your recommendation. Before finalizing them, run [codex-approach-gate.md](codex-approach-gate.md) if the approach gate fires (rule below) and fold its approaches into this step with provenance tags.
-5. **Present design** — in sections scaled to their complexity, get user approval after each section
-6. **Write design doc** — save to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md` and commit (the first spec in a repository also gets the planning-directory allowlist; see Documentation in [after-the-design.md](after-the-design.md))
+5. **Present design** — in sections scaled to their complexity, with its test seams and the calls you made; one approval for the whole design, or one per part if you split it (see Presenting the design)
+6. **Write design doc** — first Read [after-the-design.md](after-the-design.md) in full; save to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md` and commit (the first spec in a repository also gets the planning-directory allowlist; see its Documentation)
 7. **Spec self-review** — quick inline check for placeholders, contradictions, ambiguity, scope (see [after-the-design.md](after-the-design.md))
 8. **Codex spec review gate** (Claude Code only) — run the Codex review gate over the spec before involving the user (see [after-the-design.md](after-the-design.md))
 9. **User reviews written spec** — ask user to review the spec file before proceeding
@@ -156,13 +156,13 @@ is the whole process.
 
 **Understanding the idea:**
 
-- Check out the current project state first (files, docs, recent commits)
+- Before your first question, read the project and check for in-flight work on the same subject: unmerged branches, worktrees, open plans and specs. What the repository or the logs can answer, look up instead of asking.
 - Read the decision records when the directory exists: every file in `decisions/` beside the specs directory this session writes to (`docs/hyperpowers/decisions/` by default). Each is a constraint on the design; a generated `README.md` index is not a record, and a record whose status line says it was superseded is history, so in a directory still in that older form, read every file in the directory except `README.md`, and skip a record whose status line says it was superseded. A design that reverses one is architectural work and gets a spec, never the bounded path, and deletes that record in the commit that carries the spec.
 - Before asking detailed questions, assess scope: if the request describes multiple independent subsystems (e.g., "build a platform with chat, file storage, billing, and analytics"), flag this immediately. Don't spend questions refining details of a project that needs to be decomposed first.
 - If the project is too large to design in one pass, help the user decompose it into parts: what are the independent pieces, how do they relate, what order should they be built? The parts stay in one spec, one section each, and become the stages of one plan that runs start to finish. Design the parts in build order through the normal design flow. Where a later part cannot be designed until an earlier one is built, say so in its section: the plan gets a brainstorm checkpoint there. Separate specs and plans are for when your human partner asks for them or wants parts run in parallel sessions.
-- For appropriately-scoped projects, ask questions one at a time to refine the idea
+- Ask a question only when the answer would change what gets built and neither the request nor the project answers it; otherwise state your call and its reason. Ask in rounds: the questions you can ask now go in one selection-widget call, each with a recommended answer, up to the number the widget holds (four in Claude Code); the rest, and any question that depends on an open one, wait for the next round.
+- When the request does not say what your human partner will see or get when the work is done, the first round asks it. A choice you would otherwise make yourself that changes what appears on your human partner's screen, or what is committed publicly or sent outside, is asked as its own question, never carried as a call inside a design section.
 - Prefer multiple choice questions when possible, but open-ended is fine too. When the options differ in what happens afterward, the comparison has to reach them before they answer — see Deciding Together below
-- Only one question per message - if a topic needs more exploration, break it into multiple questions
 - Focus on understanding: purpose, constraints, success criteria
 
 **Exploring approaches:**
@@ -177,8 +177,8 @@ is the whole process.
 
 - Once you believe you understand what you're building, present the design
 - Scale each section to its complexity: a few sentences if straightforward, up to 200-300 words if nuanced
-- Ask after each section whether it looks right so far
-- Cover: architecture, components, data flow, error handling, testing
+- Cover: architecture, components, data flow, error handling, testing. The design names its test seams, and the approval covers them.
+- A design is approved once, as a whole, with a list of the calls you made. A design you split into parts is approved one part at a time, with no further whole-design approval. A revision after approval re-opens only the part it changes. Parts are the pieces of a decomposed project (above); the sections of one design are not parts.
 - For a new project (or one with no configured tooling), the design presentation includes a short tooling question alongside the architecture: which of these to set up from the start — cheapest before any code exists: aggressive linting + auto-formatting (the stack's standard, e.g. ruff+format / eslint+prettier / clippy+rustfmt); unit-test infrastructure (runner, layout, a first passing fixture); end-to-end test infrastructure; fuzz or mutation testing where the stack supports it. The user's selections land in the spec's Global Constraints so every later plan and task inherits them.
 - Be ready to go back and clarify if something doesn't make sense
 

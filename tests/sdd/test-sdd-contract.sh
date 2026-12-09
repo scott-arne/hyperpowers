@@ -975,6 +975,22 @@ assert_contains "$BRAIN_AFTER" 'a `# <title>` line, a blank line, then one parag
 assert_contains "$BRAIN" 'read every file in the directory except `README.md`, and skip a record whose status line says it was superseded' "old-form directories are read file by file"
 assert_not_contains "$BRAIN" "read the index and the current records for the area in hand" "old-form directories no longer depend on the index"
 assert_not_contains "$BRAIN" "again before writing the spec, along with" "the compaction re-read is not limited to before the spec"
+# Plan C: brainstorming questions and approval (workflow audit remediation, Part 6, decision 6).
+assert_contains "$BRAIN" "Before your first question, read the project and check for in-flight work on the same subject: unmerged branches, worktrees, open plans and specs." "brainstorming checks for in-flight work first"
+assert_contains "$BRAIN" "What the repository or the logs can answer, look up instead of asking." "brainstorming looks facts up"
+assert_contains "$BRAIN" "Ask a question only when the answer would change what gets built and neither the request nor the project answers it; otherwise state your call and its reason." "brainstorming's question rule (upstream v7.0.2)"
+assert_contains "$BRAIN" "Ask in rounds: the questions you can ask now go in one selection-widget call, each with a recommended answer, up to the number the widget holds (four in Claude Code); the rest, and any question that depends on an open one, wait for the next round." "brainstorming asks in rounds"
+assert_contains "$BRAIN" "When the request does not say what your human partner will see or get when the work is done, the first round asks it." "brainstorming asks the outcome first"
+assert_contains "$BRAIN" "A choice you would otherwise make yourself that changes what appears on your human partner's screen, or what is committed publicly or sent outside, is asked as its own question, never carried as a call inside a design section." "visible choices are their own questions"
+assert_contains "$BRAIN" "A design is approved once, as a whole, with a list of the calls you made." "one approval for a whole design"
+assert_contains "$BRAIN" "A design you split into parts is approved one part at a time, with no further whole-design approval." "part-by-part approval for a split design"
+assert_contains "$BRAIN" "A revision after approval re-opens only the part it changes." "a revision re-opens only its part"
+assert_contains "$BRAIN" "The design names its test seams, and the approval covers them." "the design names its test seams"
+assert_not_contains "$BRAIN" "Only one question per message" "the one-question rule is gone"
+assert_not_contains "$BRAIN" "ask questions one at a time" "no one-at-a-time instruction"
+assert_not_contains "$BRAIN" "one at a time, the ones that matter" "bounded checklist asks in rounds"
+assert_not_contains "$BRAIN" "get user approval after each section" "no per-section approval of a whole design"
+assert_not_contains "$BRAIN" "Ask after each section whether it looks right so far" "no per-section approval question"
 # The decision compiler is removed (workflow audit remediation, Part 3).
 for gone in skills/finishing-a-development-branch/scripts/decisions-compile skills/finishing-a-development-branch/decision-notes-prompt.md tests/claude-code/test-decisions-compile.sh; do
   if [ ! -e "$REPO_ROOT/$gone" ]; then pass "$gone is removed"; else fail "$gone is removed"; fi

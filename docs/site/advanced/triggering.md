@@ -1,5 +1,5 @@
 ---
-sources: skills/using-hyperpowers hooks .opencode/plugins .pi/extensions .kimi-plugin/plugin.json skills/writing-skills/SKILL.md .cursor-plugin/plugin.json .codex-plugin/plugin.json scripts/claude-skill-root.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md README.md tests/antigravity/test-antigravity-tools.sh RELEASE-NOTES.md docs/porting-to-a-new-harness.md docs/README.kimi.md
+sources: skills/using-hyperpowers hooks .opencode/plugins .pi/extensions .kimi-plugin/plugin.json skills/writing-skills/SKILL.md skills/writing-skills/skill-discovery.md .cursor-plugin/plugin.json .codex-plugin/plugin.json scripts/claude-skill-root.md skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md README.md tests/antigravity/test-antigravity-tools.sh RELEASE-NOTES.md docs/porting-to-a-new-harness.md docs/README.kimi.md
 source-digest: c93642978985
 ---
 # How skills trigger
@@ -46,7 +46,7 @@ A comment in the script states a ceiling of 1200 characters of injected context 
 
 The bootstrap states the rule: if there is even a 1% chance a skill applies, the agent invokes it before any response or action, including clarifying questions. If the skill then turns out wrong for the situation, the agent does not have to use it. It also says to invoke the brainstorming skill before entering plan mode when the agent has not brainstormed yet.
 
-Each skill also has a `description` in its front matter. {source}`skills/writing-skills/SKILL.md` says the agent reads the descriptions to decide which skills to load, and sets the rule for writing one: the description states only the triggering conditions ("Use when ...") and never summarizes the skill's workflow. Its stated reason is a test in which a description that summarized the workflow led an agent to follow the summary and skip the skill's body. This is why the descriptions on the skill pages read as conditions, such as "Use when executing implementation plans with independent tasks in the current session".
+Each skill also has a `description` in its front matter. {source}`skills/writing-skills/skill-discovery.md` says the agent reads the descriptions to decide which skills to load, and sets the rule for writing one: the description states only the triggering conditions ("Use when ...") and never summarizes the skill's workflow. Its stated reason is a test in which a description that summarized the workflow led an agent to follow the summary and skip the skill's body. This is why the descriptions on the skill pages read as conditions, such as "Use when executing implementation plans with independent tasks in the current session".
 
 ## Priority
 

@@ -36,6 +36,7 @@ The skill also sets out:
 - **The description states triggering conditions only.** It starts with "Use when", is written in the third person, and never summarizes the skill's process. The skill gives its reason: when a description summarizes the workflow, an agent may follow the description and skip the skill body.
 - **Match the form to the failure.** A rule skipped under pressure gets a prohibition with a rationalization table and red flags. Output with the wrong shape gets a positive recipe. An omitted element gets a required slot in the template. A conditional behavior gets a condition on something observable. The skill says prohibitions can backfire on shaping problems, and tells the agent to micro-test its own case.
 - **Micro-tests before full scenarios.** For behavior-shaping guidance, the agent verifies the wording first with one fresh sample per call, a control with no guidance, five or more repetitions per variant, every flagged match read by hand, and variance treated as a signal. The checklist marks this step not applicable to pure reference skills. Micro-tests verify wording and do not replace pressure scenarios for discipline skills.
+- **Measure before a hook; checks and reviewer standards over skill text.** Before a hook or guard is written, the agent measures the behavior it targets with a transcript audit or a five-session text-only trial. A mechanical mistake becomes a deterministic check and a judgment rule goes to the reviewer's standards; by default neither goes into skill text that is always loaded.
 - **Testing by skill type.** Discipline, technique, pattern, and reference skills each have their own kind of test and success criterion.
 - **Other guidance.** Keep frequently loaded skills short, cross-reference other skills by name with `REQUIRED SUB-SKILL` or `REQUIRED BACKGROUND` markers, use flowcharts only for non-obvious decisions, and give one good example and not several mediocre ones.
 
@@ -72,7 +73,13 @@ The skill gives no way to skip the test-first rule. Its rationalizations table s
 
 ## Under the hood
 
-{source}`skills/writing-skills/SKILL.md` holds the method, the iron law, the form table, and the checklist. The main supporting files:
+{source}`skills/writing-skills/SKILL.md` holds the method, the iron law, the form table, and the checklist, and stays under the 20,000 characters Claude Code re-attaches after a compaction. Three sections sit in files beside it, and `SKILL.md` says when to read each:
+
+- {source}`skills/writing-skills/skill-discovery.md` covers descriptions, keywords, naming, token efficiency, and cross-references, read before writing a skill's description.
+- {source}`skills/writing-skills/bulletproofing.md` holds the loophole, rationalization-table, and red-flags techniques for discipline skills.
+- {source}`skills/writing-skills/red-green-refactor.md` walks through the cycle and the wording micro-tests.
+
+The other supporting files:
 
 - {source}`skills/writing-skills/testing-skills-with-subagents.md` is the full testing guide: how to write pressure scenarios, the pressure types, and how to plug holes.
 - {source}`skills/writing-skills/anthropic-best-practices.md` is the official skill authoring guidance the skill points to.

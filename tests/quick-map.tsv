@@ -35,7 +35,7 @@ skills/systematic-debugging/*	tests/systematic-debugging/test-find-polluter.sh
 skills/using-git-worktrees/*	tests/sdd/test-sdd-contract.sh tests/claude-code/test-worktree-path-policy.sh
 skills/using-hyperpowers/*	tests/hooks/test-session-start.sh tests/communication/test-communication-contract.sh tests/opencode/test-bootstrap-caching.sh tests/opencode/test-plugin-loading.sh tests/kimi/test-plugin-manifest.sh tests/antigravity/test-antigravity-tools.sh tests/pi/test-pi-extension.mjs
 skills/writing-plans/*	tests/codex-review-gate/test-gate-contract.sh tests/sdd/test-sdd-contract.sh tests/claude-code/test-docs-allowlist.sh tests/hooks/test-sdd-stop-guard.sh
-skills/writing-skills/*	tests/writing-skills/test-render-graphs.sh
+skills/writing-skills/*	tests/writing-skills/test-render-graphs.sh tests/writing-skills/test-writing-skills-contract.sh
 
 # Hooks. They are sources of docs/site pages too.
 hooks/*	tests/hooks/test-broker-janitor.sh tests/hooks/test-no-heredocs-in-hooks.sh tests/hooks/test-sdd-dispatch-guard.sh tests/hooks/test-sdd-stop-guard.sh tests/hooks/test-session-start.sh tests/hooks/test-ungated-notice.sh tests/docs/test-docs-skills.sh
@@ -85,7 +85,7 @@ tests/sdd/tracked-job/*	tests/sdd/test-tracked-job.sh tests/sdd/test-tracked-job
 tests/shell-lint/*	tests/shell-lint/test-lint-shell.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/skill-size/*	tests/shell-lint/test-lint-shell.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/systematic-debugging/*	tests/systematic-debugging/test-find-polluter.sh tests/hooks/test-no-heredocs-in-hooks.sh
-tests/writing-skills/*	tests/writing-skills/test-render-graphs.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/writing-skills/*	tests/writing-skills/test-render-graphs.sh tests/writing-skills/test-writing-skills-contract.sh tests/hooks/test-no-heredocs-in-hooks.sh
 
 # Documentation.
 docs/*	tests/docs/test-docs-skills.sh

@@ -24,9 +24,9 @@ Example requests:
 
 The agent announces that it is using the skill and saves the plan to `docs/hyperpowers/plans/YYYY-MM-DD-<feature-name>.md`. The first time a plan or spec lands in a repository, it runs `scripts/docs-allowlist`, which writes `docs/hyperpowers/.gitignore` so that only `specs/`, `plans/`, and `decisions/` are ever committed from that directory.
 
-It writes for an implementer who has zero context for your codebase and, in the skill's words, questionable taste. Before defining tasks it maps which files will be created or modified and what each is responsible for. It also grounds the plan: for each convention the work touches, it finds one real example in the codebase and records its path and line range, or states that no similar code exists. An invented citation counts as a plan failure.
+It writes for an implementer who has not seen your codebase or the spec but writes idiomatic code once they know the exact interface and the exact test. The plan records what that implementer cannot decide alone: files, interfaces, invariants, test names with their assertions, and values from the spec. It carries no code bodies. Before defining tasks it maps which files will be created or modified and what each is responsible for. It also grounds the plan: for each convention the work touches, it finds one real example in the codebase and records its path and line range, or states that no similar code exists. An invented citation counts as a plan failure.
 
-Every plan starts with a header: a pointer to the spec, the goal, the architecture, the tech stack, a Global Constraints section holding the spec's project-wide requirements with exact values, and a Grounding section. Tasks are sized so that each carries its own test cycle and is worth a fresh reviewer's attention. Steps inside a task are single actions of two to five minutes: write the failing test, run it, write the minimal code, run it again, commit.
+Every plan starts with a header: a pointer to the spec, the goal, the architecture, the tech stack, a Global Constraints section holding the spec's project-wide requirements with exact values, a Review Focus section, and a Grounding section. Review Focus lists the five inputs or failure modes the spec implies but no task's tests exercise that are most likely to bite a person using the software, and each line gets its test added to the task that owns the code. Tasks are sized so that each carries its own test cycle and is worth a fresh reviewer's attention. Steps inside a task are single actions of two to five minutes: write the failing test, run it, write the minimal code, run it again, commit. A step is done when the implementer can write exactly one reasonable thing from it: a test step gives the test's name and its assertions, as code, with the spec's values; a code step gives the exact signature and file, the invariants it keeps and the values the spec pins, and the implementer writes the body. A body appears only for an algorithm the signature and tests do not determine, or for exact copy the spec fixes.
 
 Each task also declares a `**Depends on:**` line naming the tasks whose completion lines must exist before it may be started, `none` when there are none. The line says nothing about files, and the pre-flight scan checks declared independence against file and interface overlap separately. A plan with no such line on any task is read as serial. The Global Constraints section can name merge-expected files, such as a changelog every task touches, so two tasks that share only those are not counted as a conflict. A task without the line is a placeholder failure in the self-review.
 
@@ -56,19 +56,19 @@ Each task also declares a risk tier on the line under its heading:
 
 - **high:** approval-authority code, concurrency or locking, security surfaces, destructive git operations, or durable-record writers.
 - **standard:** the default. Multi-file integration, new scripts, skill text that changes a behavior rule.
-- **low:** documentation, skill prose that changes no behavior rule, test-only changes, and mechanical edits (renames, moves, reference and typo fixes). The plan need not carry the full code. A low tier needs a written rationale.
+- **low:** documentation, skill prose that changes no behavior rule, test-only changes, and mechanical edits (renames, moves, reference and typo fixes). A low tier needs a written rationale.
 
 The tier decides only one thing at execution time: whether the per-task Codex review runs. The Claude task reviewer and the final whole-branch review never tier off.
 
-The skill forbids placeholders: "TBD", "TODO", "add appropriate error handling", "write tests for the above" without test code, "similar to Task N", and citations that do not resolve. The one allowed unknown names how it will be resolved and before which task. After writing, the agent runs a self-review against the spec: coverage, placeholders, type consistency across tasks, and whether the citations are real.
+The skill forbids placeholders in everything a plan carries, so a signature, an assertion or a value is exact: "TBD", "TODO", "add appropriate error handling", "write tests for the above" without the test names and assertions, "similar to Task N", and citations that do not resolve. The one allowed unknown names how it will be resolved and before which task. After writing, the agent runs a self-review against the spec: coverage, a scan of every step for lines that decide nothing and for bodies the signature and tests already determine, type consistency across tasks, whether the citations are real, whether the Review Focus inputs have tests, and the plan's length against the spec's, since a plan several times longer than its spec is a transcript of the program.
 
 On Claude Code it then runs the Codex plan review before showing you the plan. Codex checks feasibility, task sizing, missing steps, ordering, signature consistency, spec coverage, and each task's declared tier against the rubric. When the plan has material algorithmic or data-structure choices, the first round also assesses them. If Codex is absent or the review is skipped, the plan's low tiers still hold at execution. If the review ends its second round with blocking findings still open, the agent lists them and waits for you to say proceed or fix before it hands off.
 
-The skill then hands off without asking you to pick an execution method. The default is {doc}`subagent-driven-development`: "Plan complete and saved to `<path>`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)." If you explicitly asked for inline execution, it uses {doc}`executing-plans` instead.
+The agent commits the plan before the handoff; a standing instruction from you about that step (commit the plan and start, say) is followed without asking. The skill then hands off without asking you to pick an execution method. The default is {doc}`subagent-driven-development`: "Plan complete and saved to `<path>`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)." If you explicitly asked for inline execution, it uses {doc}`executing-plans` instead.
 
 ## Why it exists
 
-An implementer who lacks context fills the gaps with guesses. A plan with exact file paths, complete code, and verification commands removes those gaps, and the grounding requirement stops the plan from inventing conventions the codebase does not have. Risk tiers exist to scale per-task review cost to per-task risk without weakening the final gates; the design is in {source}`docs/hyperpowers/specs/2026-08-09-risk-tiering-prompt-hygiene-design.md`, and the decision records are kept in `docs/hyperpowers/decisions/` and described in {doc}`../advanced/decision-records`.
+An implementer who lacks context fills the gaps with guesses. A plan with exact file paths, signatures, test assertions, values from the spec and verification commands removes those gaps without writing the code for the implementer, and the grounding requirement stops the plan from inventing conventions the codebase does not have. Risk tiers exist to scale per-task review cost to per-task risk without weakening the final gates; the design is in {source}`docs/hyperpowers/specs/2026-08-09-risk-tiering-prompt-hygiene-design.md`, and the decision records are kept in `docs/hyperpowers/decisions/` and described in {doc}`../advanced/decision-records`.
 
 ## Pros
 
@@ -82,7 +82,7 @@ An implementer who lacks context fills the gaps with guesses. A plan with exact 
 
 ## Cons and costs
 
-- Plans are long. A plan with complete code and exact commands for every step takes real time and tokens to write and to read.
+- Writing a plan takes real time and tokens, even without code bodies: every signature, assertion and command has to be exact.
 - Writing the plan is itself a stage before any code runs, and the Codex plan review adds rounds on Claude Code.
 - A stage behind a checkpoint has no tasks until the checkpoint runs, so its size and cost are unknown when the plan is reviewed.
 - A plan written in detail can go stale if the codebase moves before execution, and its citations then point at old line ranges.
@@ -103,5 +103,5 @@ Tell the agent where to save the plan if you do not want the default `docs/hyper
 
 ## Under the hood
 
-- {source}`skills/writing-plans/SKILL.md` holds the plan header, the stages and the checkpoint task format, the risk tier rubric, the task structure, the no-placeholder rules, and the handoff.
+- {source}`skills/writing-plans/SKILL.md` holds the plan header, the stages and the checkpoint task format, the risk tier rubric, the task structure, what a step contains, the no-placeholder rules, the self-review, and the handoff.
 - {source}`skills/writing-plans/scripts/docs-allowlist` writes the allowlist `.gitignore` for the planning directory and leaves an existing one alone.

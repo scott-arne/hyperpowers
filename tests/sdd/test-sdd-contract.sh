@@ -171,7 +171,7 @@ assert_contains "$REREVW" "You Do Not Dispatch Subagents" "re-review no-dispatch
 # tier system (6.6.0)
 assert_contains "$WPLANS" '**Risk tier:** low|standard|high — <one-line rationale>' "plans declare a tier per task"
 assert_contains "$WPLANS" "approval-authority code" "rubric names the high surface"
-assert_contains "$WPLANS" "**low** — documentation; skill prose that changes no behaviour rule; test-only changes; mechanical edits (renames, moves, reference and typo fixes). The plan need not carry the full code." \
+assert_contains "$WPLANS" "**low** — documentation; skill prose that changes no behaviour rule; test-only changes; mechanical edits (renames, moves, reference and typo fixes)." \
   "rubric's low tier covers docs, rule-neutral prose, tests and mechanical edits"
 assert_contains "$WPLANS" "**standard** — multi-file integration, new scripts, skill text that changes a behaviour rule, anything not clearly low or high. The default." \
   "rubric's standard tier takes skill text that changes a behaviour rule"
@@ -1101,6 +1101,18 @@ assert_contains "$SDD_CHECKPOINT" "\`status=invalid\` means the committed plan's
 assert_contains "$SDD" "When a task, a fix or a plan correction would reverse a decision in the spec's \`## Decisions\` list, stop and ask your human partner at that point: name the decision by number and title, what would reverse it, and your recommendation." "SDD asks before reversing a spec decision"
 assert_contains "$SDD_TASK_LOOP" "a fix to the plan that would reverse a decision the spec records is asked first" "task-loop's plan fix defers to the rule"
 assert_contains "$WPLANS" "Before writing a correction that alters one of the spec's decisions, ask your human partner; write it only after they agree." "writing-plans asks before a decision-altering correction"
+
+# Plan C: plans without code bodies (workflow audit remediation, Part 7, decisions 7 and 9).
+assert_contains "$WPLANS" "A plan records what the implementer cannot decide alone: files, interfaces, invariants, test names with their assertions, and values from the spec. It carries no code bodies." "decision 7 in writing-plans"
+assert_contains "$WPLANS" "## What a Step Contains" "writing-plans defines step content"
+assert_contains "$WPLANS" "A body appears only for an algorithm the signature and tests do not determine, or for exact copy the spec fixes." "the one exception for a body"
+assert_contains "$WPLANS" "## Review Focus" "the header template has Review Focus"
+assert_contains "$WPLANS" "**Proportion:** Compare the plan's length to the spec's." "self-review has the proportion check"
+assert_contains "$WPLANS" "No Placeholders holds for everything a plan carries: a signature, an assertion or a value is exact." "No Placeholders stays for what a plan carries"
+assert_contains "$WPLANS" "Commit the plan before the handoff. A standing instruction from your human partner about this step (commit the plan and start, say) is followed without asking." "decision 9 in writing-plans"
+assert_not_contains "$WPLANS" "Write minimal implementation" "the template carries no implementation body"
+assert_not_contains "$WPLANS" "code blocks required for code steps" "No Placeholders no longer demands code"
+assert_not_contains "$WPLANS" "The plan need not carry the full code." "the low tier drops the full-code clause"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

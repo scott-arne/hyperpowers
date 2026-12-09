@@ -7,7 +7,7 @@ description: Use when you have a spec or requirements for a multi-step task, bef
 
 ## Overview
 
-Write comprehensive implementation plans assuming the engineer has zero context for our codebase and questionable taste. Document everything they need to know: which files to touch for each task, code, testing, docs they might need to check, how to test it. Give them the whole plan as bite-sized tasks. DRY. YAGNI. TDD. Frequent commits.
+Write implementation plans for an engineer who has not seen this codebase or this spec. Assume they write idiomatic code in the project's language once they know the exact interface and the exact test, and that they will make a reasonable choice wherever the plan leaves one open. What they cannot know is what you decided. A plan records what the implementer cannot decide alone: files, interfaces, invariants, test names with their assertions, and values from the spec. It carries no code bodies. Give them the whole plan as bite-sized tasks. DRY. YAGNI. TDD. Frequent commits.
 
 Assume they are a skilled developer, but know almost nothing about our toolset or problem domain. Assume they don't know good test design very well.
 
@@ -113,6 +113,18 @@ on the one feature branch, each after the one before. Put the paths on the
 label's own line, as ``- **Merge-expected files:** `CHANGELOG.md`, `docs/testing.md` ``;
 the dependency check reads the backticked paths on that line only.
 
+## Review Focus
+
+[The five input classes or failure modes the spec implies but no task's
+tests exercise that are most likely to bite a person using this software
+— one line each, naming the input or condition and the behavior a
+reasonable person would expect, most likely first. The spec says what the
+software must do, not everything it will meet, and its silence on an input
+is not permission for that input to break the program. Write the list
+here, once, with the spec in front of you. Then, for each line, add the
+test that pins it to the task that owns the code, in that task's own step
+style.]
+
 ## Grounding
 
 [One line per convention the work touches, at minimum naming, error
@@ -136,7 +148,7 @@ mandatory for `low`):
   changes a behaviour rule, anything not clearly low or high. The default.
 - **low** — documentation; skill prose that changes no behaviour rule;
   test-only changes; mechanical edits (renames, moves, reference and typo
-  fixes). The plan need not carry the full code.
+  fixes).
 
 The tier dials ONLY the per-task Codex gate at execution time (an
 EFFECTIVE-low task — declared low, no escalation trigger fired at any point during execution
@@ -179,12 +191,10 @@ def test_specific_behavior():
 Run: `pytest tests/path/test.py::test_name -v`
 Expected: FAIL with "function not defined"
 
-- [ ] **Step 3: Write minimal implementation**
+- [ ] **Step 3: Implement `function(input: InputType) -> ResultType` in `exact/path/to/file.py`**
 
-```python
-def function(input):
-    return expected
-```
+One line on the approach when the signature and the test leave a choice
+(which library call, which data structure).
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -216,14 +226,36 @@ A correction paragraph added to a plan during execution that alters one of
 the spec's decisions names it by number and bold title, `Correction (<date>), decision <N> (<title>):`; a
 later reader of the spec finds the change by that name. Before writing a correction that alters one of the spec's decisions, ask your human partner; write it only after they agree. Numbers hold because the list is append-only once execution starts (a checkpoint appends its decisions after the last item, never inserts one).
 
+## What a Step Contains
+
+A step is done when the implementer can write exactly one reasonable thing
+from it. That is the whole requirement: unambiguous, not complete. Each kind
+of step carries what makes it unambiguous and nothing more:
+
+- **A test step:** the test's name and its assertions, as code, with the
+  spec's exact values in them.
+- **A code step:** the exact signature (name, parameters, return type), the
+  file it lives in, the invariants it keeps, and the specific values the
+  spec pins. The implementer writes the body. A body appears only for an
+  algorithm the signature and tests do not determine, or for exact copy the
+  spec fixes.
+- **A verification step:** the command to run and the output that means it
+  passed.
+- **A reference to another task:** that task's Interfaces block says what
+  to use; the plan does not repeat that task's code.
+
+A plan longer than the code it describes has written the code instead.
+Lines that decide nothing are the opposite failure: No Placeholders lists
+them, and the self-review catches both.
+
 ## No Placeholders
 
-Every step must contain the actual content an engineer needs. These are **plan failures** — never write them:
+No Placeholders holds for everything a plan carries: a signature, an assertion or a value is exact. A body the signature and tests determine is left out by design; it is not a placeholder. These are **plan failures** — never write them:
 - "TBD", "TODO", "implement later", "fill in details"
 - "Add appropriate error handling" / "add validation" / "handle edge cases"
-- "Write tests for the above" (without actual test code)
-- "Similar to Task N" (repeat the code — the engineer may be reading tasks out of order)
-- Steps that describe what to do without showing how (code blocks required for code steps)
+- "Write tests for the above" (without the test names and their assertions)
+- "Similar to Task N" (the implementer sees only their own task: name what this task uses from Task N's Interfaces block, and write this task's own tests and signatures)
+- A step that leaves a decision open: a code step without its exact signature and file, a test step without its assertions and the spec's values
 - References to types, functions, or methods not defined in any task
 - A Grounding or Mirror citation that does not resolve to real code
 - A task with no `**Depends on:**` line (write `none` when there is none)
@@ -245,11 +277,15 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 
 **1. Spec coverage:** Skim each section/requirement in the spec. Can you point to a task that implements it? List any gaps.
 
-**2. Placeholder scan:** Search your plan for red flags — any of the patterns from the "No Placeholders" section above, and a task without a Depends on line (a plan written under the dependency design carries one on every task). Fix them.
+**2. Step scan:** Every step must let the implementer write exactly one reasonable thing, and no step may carry more than that: a line that decides nothing is a gap, a function body the signature and tests already determine is a transcript. Search for the patterns from the "No Placeholders" section above, and for a task without a Depends on line (a plan written under the dependency design carries one on every task). Fix them.
 
 **3. Type consistency:** Do the types, method signatures, and property names you used in later tasks match what you defined in earlier tasks? A function called `clearLayers()` in Task 3 but `clearFullLayers()` in Task 7 is a bug.
 
 **4. Grounding is real:** every Grounding and Mirror citation resolves, and every convention the tasks touch has an entry or an explicit `none`.
+
+**5.** **Review Focus:** For each input class or failure mode the spec implies, is there a task whose tests exercise it? The five uncovered ones most likely to bite a person go in the Review Focus section, and each line there gets its test added to the owning task. An empty section means you checked and found none, not that you skipped the check.
+
+**6.** **Proportion:** Compare the plan's length to the spec's. A plan several times longer than the spec it implements is a transcript of the program, not a plan. If code blocks are most of the document, replace bodies with signatures, test names and assertions, and check that each step is still unambiguous.
 
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 
@@ -271,7 +307,7 @@ handoff. A backstop exit with blocking findings still open does: list those find
 
 ## Execution Handoff
 
-After saving the plan, hand off to execution. If the plan gate ended in a backstop exit with blocking findings still open, hand off only after your human partner has seen them and said to proceed or the fixes they asked for are made. **Subagent-Driven Development is the default** — do not ask your human partner to pick an execution method. Announce the handoff and proceed:
+After saving the plan, hand off to execution. Commit the plan before the handoff. A standing instruction from your human partner about this step (commit the plan and start, say) is followed without asking. If the plan gate ended in a backstop exit with blocking findings still open, hand off only after your human partner has seen them and said to proceed or the fixes they asked for are made. **Subagent-Driven Development is the default** — do not ask your human partner to pick an execution method. Announce the handoff and proceed:
 
 **"Plan complete and saved to `docs/hyperpowers/plans/<filename>.md`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)."**
 

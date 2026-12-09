@@ -70,7 +70,7 @@ The controller names a model on every dispatch, because an omitted model inherit
 
 | Role | Model |
 |---|---|
-| Implementer with the complete code in the task text, and single-file mechanical fixes | Cheapest tier |
+| Single-file mechanical change whose task names its exact files, interfaces and test assertions, and single-file mechanical fixes | Cheapest tier |
 | Implementer working from prose, and reviewers | Mid-tier model as the floor, scaled to the diff's size, complexity, and risk |
 | Multi-file integration and judgment | Standard model |
 | Architecture and design tasks, and the final whole-branch review | Most capable available model |

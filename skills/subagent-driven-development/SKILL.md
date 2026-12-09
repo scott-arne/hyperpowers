@@ -106,9 +106,8 @@ defaults you will get wrong by omission, so they stay here: **always specify
 the model explicitly when dispatching a subagent** — an omitted model inherits
 your session's, usually the most capable and most expensive — and **a mid-tier
 model is the floor for reviewers and for implementers working from prose
-descriptions**, whatever the schedule pressure. The cheapest tier is for
-transcription, where the task's own text carries the complete code to write,
-and for single-file mechanical fixes. The per-role guidance, the complexity
+descriptions**, whatever the schedule pressure. The cheapest tier is for a
+single-file mechanical change whose task names its exact files, interfaces and test assertions; a task's risk tier does not choose its model. The per-role guidance, the complexity
 signals, and the fix-loop escalation rule are in
 [model-selection.md](model-selection.md).
 

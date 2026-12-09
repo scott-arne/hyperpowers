@@ -10,7 +10,7 @@ This page covers which design decisions get a record, what a record looks like, 
 
 Every architectural design ends in a spec, and the brainstorming skill requires the spec to carry a `## Decisions` section. The section holds one top-level list item per decision. Each item opens with a bold title and states what was chosen, what was rejected, and why. That list is the spec's own, and nothing compiles it or copies it.
 
-The list is append-only once a plan is running. A checkpoint task in a staged plan appends the decisions its stage's design made after the last item. A plan paragraph that changes one of the spec's decisions during execution names it as `Correction (<date>), decision <N> (<title>):`, so a later reader of the spec can find the change.
+The list is append-only once a plan is running. A checkpoint task in a staged plan appends the decisions its stage's design made after the last item. A plan paragraph that changes one of the spec's decisions during execution names it as `Correction (<date>), decision <N> (<title>):`, so a later reader of the spec can find the change. The agent writes such a paragraph only after asking you and getting your agreement.
 
 ## Which decisions get a record
 

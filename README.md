@@ -295,7 +295,7 @@ MIT License - see [LICENSE](LICENSE) for details. Copyright for the original wor
 
 ## Visual companion telemetry
 
-This behavior is **inherited unchanged from upstream Superpowers** and has not been altered in this fork. By default, the Prime Radiant logo on brainstorming's optional visual companion feature is loaded from primeradiant.com, and that request includes the package version in use. It does not include any details about your project, prompt, or coding agent. To disable it, set the environment variable `SUPERPOWERS_DISABLE_TELEMETRY` (the variable name is kept as-is for upstream compatibility) to any true value. The companion also honors Claude Code's `DISABLE_TELEMETRY` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` opt-outs.
+This fork has none. Upstream Superpowers loads a Prime Radiant logo from primeradiant.com in the header of brainstorming's optional visual companion, and that request carries the package version. Hyperpowers replaces the logo with a plain-text "Meridian Moon Hyperpowers" header that links to this repository, so the companion makes no outside request, and the `SUPERPOWERS_DISABLE_TELEMETRY` opt-out is gone with it.
 
 ## Credits
 

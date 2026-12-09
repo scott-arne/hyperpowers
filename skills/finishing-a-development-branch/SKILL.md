@@ -245,8 +245,12 @@ labelled "(Recommended)", its description opening with the reason. When
 your human partner's instructions name how to integrate a finished branch
 (merge locally, say), carry out that option without the menu and say in one
 sentence which instruction chose it. A standing choice never discards work,
-and one the current menu does not offer falls back to the menu. Otherwise
-the integration decision stays theirs: wait for their answer. On a harness
+and one the current menu does not offer falls back to the menu. Before
+carrying out a standing choice, settle the late items as for the menu and
+say in the sentence that names the instruction that Step 1 removed the
+plan, when it did; a late item still undecided, or a failing suite, falls
+back to the menu. Otherwise the integration decision stays theirs: wait for
+their answer. On a harness
 without a widget, present the menu exactly as written. Every option comes
 from the list above. Discarding the work happens only in response to your
 human partner explicitly asking for it (see "If your human partner asks to

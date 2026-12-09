@@ -10,7 +10,7 @@ The request:
 
 {doc}`skills/brainstorming` loads first and the agent says its classification aloud. A new project has no existing flow to change, so the skill's rule classifies it as architectural, even though a todo list sounds small. You can override the classification.
 
-The agent explores the project context, then asks clarifying questions in rounds, up to four at a time in one selection widget, each with a recommended answer, and only those whose answer changes what gets built. If a question is easier to answer when shown, such as where the list and the input go on the page, the agent starts the visual companion and tells you in the same message. On Claude Code, when the design space has real alternatives, the agent can also ask Codex for approaches. It then proposes two or three approaches with a recommendation.
+The agent explores the project context, then asks clarifying questions in rounds (on Claude Code, up to four at a time in one selection widget), each with a recommended answer, and only those whose answer changes what gets built. If a question is easier to answer when shown, such as where the list and the input go on the page, the agent starts the visual companion and tells you in the same message. On Claude Code, when the design space has real alternatives, the agent can also ask Codex for approaches. It then proposes two or three approaches with a recommendation.
 
 ## 2. You approve a design
 

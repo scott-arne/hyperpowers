@@ -1128,7 +1128,8 @@ assert_contains "$FIN" "A standing choice never discards work, and one the curre
 assert_contains "$FIN" "[execute-choice.md](execute-choice.md)" "finishing links the execution steps"
 assert_contains "$FIN_EXEC" "### Option 1: Merge Locally" "execute-choice.md holds the options"
 assert_contains "$FIN" "Otherwise the integration decision stays theirs: wait for their answer." "the menu waits only without a standing choice"
-assert_contains "$FIN" "Before carrying out a standing choice, settle the late items as for the menu and say in the sentence that names the instruction that Step 1 removed the plan, when it did; a late item still undecided, or a failing suite, falls back to the menu." "standing choice settles late items and reports the plan removal first"
+assert_contains "$FIN" "Before carrying out a standing choice, settle the late items as for the menu and say in the sentence that names the instruction that Step 1 removed the plan, when it did; a late item still undecided falls back to the menu, and a failing suite stops as it does before the menu." "standing choice settles late items and reports the plan removal first"
+assert_not_contains "$FIN" "or a failing suite, falls back to the menu" "a failing suite never falls back to the menu"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

@@ -248,8 +248,8 @@ sentence which instruction chose it. A standing choice never discards work,
 and one the current menu does not offer falls back to the menu. Before
 carrying out a standing choice, settle the late items as for the menu and
 say in the sentence that names the instruction that Step 1 removed the
-plan, when it did; a late item still undecided, or a failing suite, falls
-back to the menu. Otherwise the integration decision stays theirs: wait for
+plan, when it did; a late item still undecided falls back to the menu, and
+a failing suite stops as it does before the menu. Otherwise the integration decision stays theirs: wait for
 their answer. On a harness
 without a widget, present the menu exactly as written. Every option comes
 from the list above. Discarding the work happens only in response to your

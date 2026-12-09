@@ -43,7 +43,7 @@ Two optional steps can fire on any path:
 
 On the architectural path the agent then proposes two or three approaches with a recommendation, presents the design in sections and asks after each, and writes a spec to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md`. The spec has a `## Decisions` section with one list item per decision. The agent commits the spec, checks it for placeholders, contradictions, scope, and ambiguity (a large design is split into parts of this spec, one plan stage each, not into separate specs), runs the Codex spec review on Claude Code, and then asks you to review the written spec, listing any blocking findings the review left open after its second round. After you approve, it invokes {doc}`writing-plans`. That is the only skill it invokes next.
 
-After a context compaction, Claude Code re-attaches the skill cut to its first 20,000 characters, which ends before the spec-writing steps. The skill tells the agent to re-read its full text after every compaction before its next action.
+The skill's `SKILL.md` is under the 20,000 characters Claude Code re-attaches after a context compaction, so it comes back whole. The spec-writing steps are in `after-the-design.md`, which the agent reads once you approve the design. A compaction drops that read, so the skill tells the agent to read the file again before writing the spec.
 
 ## Why it exists
 
@@ -78,7 +78,9 @@ Tell the agent the path you want: "treat this as a spike", "skip the spec, a sho
 
 ## Under the hood
 
-- {source}`skills/brainstorming/SKILL.md` holds the three paths, the checklists, and the spec steps.
+- {source}`skills/brainstorming/SKILL.md` holds the three paths and the checklists.
+- {source}`skills/brainstorming/after-the-design.md` holds the architectural path's steps after you approve the design: the spec and any decision record, the self-review, the Codex spec review, your review of the spec, and the hand-off to writing-plans.
+- {source}`skills/brainstorming/process-flow.md` draws the three paths as one graph.
 - {source}`skills/brainstorming/codex-approach-gate.md` defines the one-shot Codex consultation: when it fires, the blind handoff, and how approaches are merged.
 - {source}`skills/brainstorming/visual-companion.md` is the guide the agent reads before opening the companion.
 - {source}`skills/brainstorming/scripts/start-server.sh` and {source}`skills/brainstorming/scripts/stop-server.sh` start and stop the companion's local server; `server.cjs`, `helper.js`, and `frame-template.html` in the same directory serve the pages. `start-server.sh` takes `--detached-only` (refuse to start where detached processes are reaped) and `--no-owner-watch` (only the idle timeout stops the server), which communication's `show` uses. `server.cjs` serves `/files/` responses under a `sandbox` Content-Security-Policy, so a file opened in its own tab runs no script on the companion's origin, and it falls back to reading the screen directory on a timer when `fs.watch` fails, as it does in Claude Code's Bash sandbox on macOS.

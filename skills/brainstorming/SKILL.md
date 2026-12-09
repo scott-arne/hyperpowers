@@ -21,7 +21,7 @@ the approval gate never does.
 
 **REQUIRED SUB-SKILL:** Use hyperpowers:communication for everything your human partner reads on every path: the questions, the approach comparison, the design presentation, and the spec.
 
-**After every context compaction:** Claude Code re-attaches this skill cut to its first 20,000 characters, which ends before the spec-writing steps, and a full Read you made before the compaction does not survive it. After each compaction, the first and every later one, Read this file in full before your next action (a question to your human partner, a visual-companion step, or writing the spec), along with any other skill you are following whose re-attached copy is cut short.
+**After every context compaction:** Claude Code re-attaches this skill whole, but not the files it links, and a Read of `after-the-design.md` you made before the compaction does not survive it. Read `after-the-design.md` again before writing the spec, along with any other skill you are following whose re-attached copy is cut short.
 
 ## Three Paths
 
@@ -112,9 +112,9 @@ your path and complete them in order.
 3. **Ask clarifying questions** — one at a time, understand purpose/constraints/success criteria
 4. **Propose 2-3 approaches** — with trade-offs and your recommendation. Before finalizing them, run [codex-approach-gate.md](codex-approach-gate.md) if the approach gate fires (rule below) and fold its approaches into this step with provenance tags.
 5. **Present design** — in sections scaled to their complexity, get user approval after each section
-6. **Write design doc** — save to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md` and commit (the first spec in a repository also gets the planning-directory allowlist; see Documentation below)
-7. **Spec self-review** — quick inline check for placeholders, contradictions, ambiguity, scope (see below)
-8. **Codex spec review gate** (Claude Code only) — run the Codex review gate over the spec before involving the user (see below)
+6. **Write design doc** — save to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md` and commit (the first spec in a repository also gets the planning-directory allowlist; see Documentation in [after-the-design.md](after-the-design.md))
+7. **Spec self-review** — quick inline check for placeholders, contradictions, ambiguity, scope (see [after-the-design.md](after-the-design.md))
+8. **Codex spec review gate** (Claude Code only) — run the Codex review gate over the spec before involving the user (see [after-the-design.md](after-the-design.md))
 9. **User reviews written spec** — ask user to review the spec file before proceeding
 10. **Transition to implementation** — invoke writing-plans skill to create implementation plan
 
@@ -137,61 +137,7 @@ short in-chat design, and a spike that sketches one screen is still a spike.
 What fires it is the question being visual, not the path being heavy. If no
 visual question ever arises, never open it.
 
-## Process Flow
-
-```dot
-digraph brainstorming {
-    "Classify: spike / bounded / architectural" [shape=diamond];
-    "Present question + probe (2-3 sentences)" [shape=box];
-    "Ask clarifying questions (bounded)" [shape=box];
-    "Real architecture/algorithm/data-model choices\nor partner requests Codex? (bounded)" [shape=diamond];
-    "Codex approach gate (one-shot); fold into\nshort design (no escalation)" [shape=box];
-    "Present short design in chat" [shape=box];
-    "Human approves?" [shape=diamond];
-    "Investigate; report recommendation" [shape=doublecircle];
-    "Implement via normal workflow (no plan doc)" [shape=doublecircle];
-    "Explore project context" [shape=box];
-    "Ask clarifying questions" [shape=box];
-    "Real architecture/algorithm/data-model choices\nor partner requests Codex?" [shape=diamond];
-    "Codex approach gate (one-shot)\n(Claude Code; degrade if absent)" [shape=box];
-    "Propose 2-3 approaches" [shape=box];
-    "Present design sections" [shape=box];
-    "User approves design?" [shape=diamond];
-    "Write design doc" [shape=box];
-    "Spec self-review\n(fix inline)" [shape=box];
-    "Codex spec gate\n(Claude Code; degrade if absent)" [shape=box];
-    "User reviews spec?" [shape=diamond];
-    "Invoke writing-plans skill" [shape=doublecircle];
-    "Hidden complexity? Upgrade path" [shape=box];
-
-    "Classify: spike / bounded / architectural" -> "Present question + probe (2-3 sentences)" [label="spike"];
-    "Classify: spike / bounded / architectural" -> "Ask clarifying questions (bounded)" [label="bounded"];
-    "Classify: spike / bounded / architectural" -> "Explore project context" [label="architectural"];
-    "Present question + probe (2-3 sentences)" -> "Human approves?";
-    "Ask clarifying questions (bounded)" -> "Real architecture/algorithm/data-model choices\nor partner requests Codex? (bounded)";
-    "Real architecture/algorithm/data-model choices\nor partner requests Codex? (bounded)" -> "Codex approach gate (one-shot); fold into\nshort design (no escalation)" [label="yes"];
-    "Real architecture/algorithm/data-model choices\nor partner requests Codex? (bounded)" -> "Present short design in chat" [label="no - trivial"];
-    "Codex approach gate (one-shot); fold into\nshort design (no escalation)" -> "Present short design in chat";
-    "Present short design in chat" -> "Human approves?";
-    "Human approves?" -> "Investigate; report recommendation" [label="spike: yes"];
-    "Human approves?" -> "Implement via normal workflow (no plan doc)" [label="bounded: yes"];
-    "Hidden complexity? Upgrade path" -> "Classify: spike / bounded / architectural";
-    "Explore project context" -> "Ask clarifying questions";
-    "Ask clarifying questions" -> "Real architecture/algorithm/data-model choices\nor partner requests Codex?";
-    "Real architecture/algorithm/data-model choices\nor partner requests Codex?" -> "Codex approach gate (one-shot)\n(Claude Code; degrade if absent)" [label="yes"];
-    "Real architecture/algorithm/data-model choices\nor partner requests Codex?" -> "Propose 2-3 approaches" [label="no - trivial"];
-    "Codex approach gate (one-shot)\n(Claude Code; degrade if absent)" -> "Propose 2-3 approaches";
-    "Propose 2-3 approaches" -> "Present design sections";
-    "Present design sections" -> "User approves design?";
-    "User approves design?" -> "Present design sections" [label="no, revise"];
-    "User approves design?" -> "Write design doc" [label="yes"];
-    "Write design doc" -> "Spec self-review\n(fix inline)";
-    "Spec self-review\n(fix inline)" -> "Codex spec gate\n(Claude Code; degrade if absent)";
-    "Codex spec gate\n(Claude Code; degrade if absent)" -> "User reviews spec?";
-    "User reviews spec?" -> "Write design doc" [label="changes requested"];
-    "User reviews spec?" -> "Invoke writing-plans skill" [label="approved"];
-}
-```
+**Process flow:** the graph of all three paths, from classification to each terminal state, is in [process-flow.md](process-flow.md); read it when you need to check which step comes next.
 
 **Terminal states are path-bound.** Architectural: the ONLY skill you
 invoke after brainstorming is writing-plans — never frontend-design,
@@ -211,7 +157,7 @@ is the whole process.
 **Understanding the idea:**
 
 - Check out the current project state first (files, docs, recent commits)
-- Read the decision records when the directory exists: every file in `decisions/` beside the specs directory this session writes to (`docs/hyperpowers/decisions/` by default). Each is a constraint on the design; a generated `README.md` index is not a record, and a record whose status line says it was superseded is history, so in a directory still in that older form, read the index and the current records for the area in hand. A design that reverses one is architectural work and gets a spec, never the bounded path, and deletes that record in the commit that carries the spec.
+- Read the decision records when the directory exists: every file in `decisions/` beside the specs directory this session writes to (`docs/hyperpowers/decisions/` by default). Each is a constraint on the design; a generated `README.md` index is not a record, and a record whose status line says it was superseded is history, so in a directory still in that older form, read every file in the directory except `README.md`, and skip a record whose status line says it was superseded. A design that reverses one is architectural work and gets a spec, never the bounded path, and deletes that record in the commit that carries the spec.
 - Before asking detailed questions, assess scope: if the request describes multiple independent subsystems (e.g., "build a platform with chat, file storage, billing, and analytics"), flag this immediately. Don't spend questions refining details of a project that needs to be decomposed first.
 - If the project is too large to design in one pass, help the user decompose it into parts: what are the independent pieces, how do they relate, what order should they be built? The parts stay in one spec, one section each, and become the stages of one plan that runs start to finish. Design the parts in build order through the normal design flow. Where a later part cannot be designed until an earlier one is built, say so in its section: the plan gets a brainstorm checkpoint there. Separate specs and plans are for when your human partner asks for them or wants parts run in parallel sessions.
 - For appropriately-scoped projects, ask questions one at a time to refine the idea
@@ -271,52 +217,4 @@ A question about a UI topic is not automatically a visual question. "What does p
 Before opening the companion for the first time, read the detailed guide:
 `skills/brainstorming/visual-companion.md`
 
-## After the Design (architectural path)
-
-**Documentation:**
-
-- Write the validated design (spec) to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md`
-  - (User preferences for spec location override this default)
-- The spec carries a `## Decisions` section, required: one top-level list item per decision, each opening with a bold title and stating what was chosen, what was rejected and why. It is the spec's own list; nothing compiles it.
-- Write a decision record only for a decision that is hard to reverse, surprising without context, and the result of a real trade-off: all three. The record is `docs/hyperpowers/decisions/YYYY-MM-DD-<slug>.md` (`decisions/` beside the specs directory), a title and one paragraph giving the context, the choice and the reason, committed with the spec. If the name is taken, the slug gains a distinguishing word; a committed record is never renamed. Reversing a decision deletes its record in the same commit.
-- The first time a spec or plan lands in a repository, run `scripts/docs-allowlist` from the writing-plans skill's directory (`../writing-plans/` relative to this one). It writes `docs/hyperpowers/.gitignore` so that only `specs/`, `plans/` and `decisions/` are ever committed from that directory, and leaves an existing file alone. Commit it with the spec. If it prints `ignored-by`, the repository's own ignore rule excludes the whole directory: tell your human partner and ask whether to remove that rule before committing.
-- Use elements-of-style:writing-clearly-and-concisely skill if available
-- Commit the design document to git
-- Where the design rests on something nobody confirmed, write it as
-  `Assumption: <what>, validate via <method>` rather than as a fact; the
-  plan will attach the deadline. The placeholder scan accepts that form
-  and flags bare TBD or TODO.
-
-**Spec Self-Review:**
-After writing the spec document, look at it with fresh eyes:
-
-1. **Placeholder scan:** Any "TBD", "TODO", incomplete sections, or vague requirements? Fix them.
-2. **Internal consistency:** Do any sections contradict each other? Does the architecture match the feature descriptions?
-3. **Scope check:** Is this focused enough for a single implementation plan? A large design is split into parts of this spec, one plan stage each, not into separate specs, unless your human partner asked for separate plans.
-4. **Ambiguity check:** Could any requirement be interpreted two different ways? If so, pick one and make it explicit.
-
-Fix any issues inline. No need to re-review — just fix and move on.
-
-**Codex Spec Review Gate (Claude Code only):**
-After the spec self-review passes and before involving the user, run the Codex
-review gate over the spec file as a **document** review using the spec recipe.
-Follow
-[../requesting-code-review/codex-review-gate.md](../requesting-code-review/codex-review-gate.md):
-probe availability, and if Codex is present, provide the spec path plus any
-available approved-design context, have it review the spec, and resolve blocking
-findings in the convergence fix loop (document-gate backstop of 2 rounds) before
-the user review; if Codex is absent, emit the no-Codex notice and proceed. This
-gate never blocks the user review — at worst it is skipped. After a backstop exit
-with blocking findings still open, list those findings when you ask for the user review.
-
-**User Review Gate:**
-After the spec review loop passes, ask the user to review the written spec before proceeding:
-
-> "Spec written and committed to `<path>`. Please review it and let me know if you want to make any changes before we start writing out the implementation plan."
-
-Wait for the user's response. If they request changes, make them and re-run the spec review loop. Only proceed once the user approves.
-
-**Implementation:**
-
-- Invoke the writing-plans skill to create a detailed implementation plan
-- Do NOT invoke any other skill. writing-plans is the next step.
+**After the design (architectural path):** once your human partner approves the design, Read [after-the-design.md](after-the-design.md) in full before writing the spec. It holds the documentation, spec self-review, Codex spec review gate, user review gate and implementation steps.

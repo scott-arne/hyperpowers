@@ -9,6 +9,7 @@ BLOCKS="$(mktemp -d)"
 trap 'rm -f "$GATE"; rm -rf "$BLOCKS"' EXIT
 bash "$SCRIPT_DIR/assemble-gate.sh" "$REPO_ROOT" "$GATE" || exit 1
 BRAINSTORMING="$REPO_ROOT/skills/brainstorming/SKILL.md"
+BRAINSTORMING_AFTER="$REPO_ROOT/skills/brainstorming/after-the-design.md"
 WRITING_PLANS="$REPO_ROOT/skills/writing-plans/SKILL.md"
 SDD="$REPO_ROOT/skills/subagent-driven-development/SKILL.md"
 SDD_SETUP="$REPO_ROOT/skills/subagent-driven-development/setup.md"
@@ -202,7 +203,7 @@ assert_contains "$GATE" "CODEX_VERSION" \
 assert_contains "$GATE" "codex-plugin-cc **1.0.5–1.0.6**" \
   "§4b field paths are pinned to a verified companion version"
 
-assert_contains "$BRAINSTORMING" "using the spec recipe" \
+assert_contains "$BRAINSTORMING_AFTER" "using the spec recipe" \
   "brainstorming points at the spec-specific recipe"
 assert_contains "$WRITING_PLANS" "using the plan recipe" \
   "writing-plans points at the plan-specific recipe"
@@ -256,7 +257,7 @@ assert_contains "$SDD_RATIONALIZATIONS" "Treat an unfinished or \"still verifyin
   "SDD common-rationalizations echo the incomplete-is-not-approval rule"
 
 # --- Task 5: caller skills reference the new contract ---
-assert_contains "$BRAINSTORMING" "document-gate backstop of 2 rounds" \
+assert_contains "$BRAINSTORMING_AFTER" "document-gate backstop of 2 rounds" \
   "brainstorming names the document-gate backstop"
 assert_contains "$WRITING_PLANS" "document-gate backstop of 2 rounds" \
   "writing-plans names the document-gate backstop"
@@ -289,7 +290,7 @@ assert_not_contains "$WRITING_PLANS" "This gate never blocks the handoff" \
   "writing-plans no longer says the plan gate never blocks the handoff"
 assert_contains "$WRITING_PLANS" "If the plan gate ended in a backstop exit with blocking findings still open, hand off only after your human partner has seen them and said to proceed or the fixes they asked for are made." \
   "the execution handoff waits on open backstop findings"
-assert_contains "$BRAINSTORMING" "After a backstop exit with blocking findings still open, list those findings when you ask for the user review." \
+assert_contains "$BRAINSTORMING_AFTER" "After a backstop exit with blocking findings still open, list those findings when you ask for the user review." \
   "brainstorming lists open backstop findings in the user review request"
 round_two="In round two or later of a code review, a new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup."
 supported_setup="Supported setup: one host, one controller session per plan, and the human partner's own repositories."
@@ -648,11 +649,11 @@ assert_contains "$WRITING_PLANS" "The task that performs the validation is named
   "the plan names the task that validates the unknown"
 
 # --- A6 brainstorming assumptions ----------------------------------------
-assert_contains "$BRAINSTORMING" 'Where the design rests on something nobody confirmed, write it as `Assumption: <what>, validate via <method>` rather than as a fact' \
+assert_contains "$BRAINSTORMING_AFTER" 'Where the design rests on something nobody confirmed, write it as `Assumption: <what>, validate via <method>` rather than as a fact' \
   "an unconfirmed premise is written as an Assumption"
-assert_contains "$BRAINSTORMING" "the plan will attach the deadline" \
+assert_contains "$BRAINSTORMING_AFTER" "the plan will attach the deadline" \
   "the plan supplies the assumption's deadline"
-assert_contains "$BRAINSTORMING" "The placeholder scan accepts that form and flags bare TBD or TODO." \
+assert_contains "$BRAINSTORMING_AFTER" "The placeholder scan accepts that form and flags bare TBD or TODO." \
   "the placeholder scan accepts the sanctioned form"
 
 # --- one blocking wait per round (audit Part 5) ---------------------------

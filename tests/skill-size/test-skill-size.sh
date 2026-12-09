@@ -18,7 +18,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 LIMIT=20000
-EXCEPTIONS="writing-skills brainstorming"
+EXCEPTIONS="writing-skills"
 
 FAILURES=0
 pass() { echo "  [PASS] ${1}"; }

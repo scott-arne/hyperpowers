@@ -1,5 +1,5 @@
 ---
-sources: skills/brainstorming/SKILL.md skills/finishing-a-development-branch skills/writing-plans/SKILL.md skills/subagent-driven-development/checkpoint.md docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md
+sources: skills/brainstorming/SKILL.md skills/brainstorming/after-the-design.md skills/finishing-a-development-branch skills/writing-plans/SKILL.md skills/subagent-driven-development/checkpoint.md docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md
 source-digest: 63cc651a1b7b
 ---
 # How decision records are made
@@ -26,7 +26,7 @@ A decision that is easy to reverse needs no record, because it can simply be rev
 
 A record is one file in the `decisions/` directory beside the specs directory, which is `docs/hyperpowers/decisions/` by default. Its name is the date and a slug of the title, `YYYY-MM-DD-<slug>.md`. If the name is taken, the slug gains a distinguishing word. A record is never renamed after it is committed.
 
-The file holds a title and one paragraph that gives the context, the choice, and the reason:
+The file holds a `# <title>` line, a blank line, and one paragraph that gives the context, the choice, and the reason:
 
 ```text
 # The stop guard fails open with bounded refusals
@@ -40,7 +40,7 @@ The brainstorming session writes the record when the decision is made and commit
 
 ## How records are read
 
-Before it designs anything, brainstorming reads every file in the decisions directory when the directory exists. Each record is a constraint on the new design. There is no index file and no status field: the directory listing is the index, and every record in it is current. A repository still in the older compiled form has a generated `README.md` index and records with a `- Status: superseded by ...` line: the index is not a record, a superseded record is history, and brainstorming reads the index and the current records for the area in hand.
+Before it designs anything, brainstorming reads every file in the decisions directory when the directory exists. Each record is a constraint on the new design. There is no index file and no status field: the directory listing is the index, and every record in it is current. A repository still in the older compiled form has a generated `README.md` index and records with a `- Status: superseded by ...` line: the index is not a record, a superseded record is history, and brainstorming reads every file in the directory except `README.md` and skips a record whose status line says it was superseded.
 
 ## Reversing a decision
 

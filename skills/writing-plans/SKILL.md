@@ -224,7 +224,7 @@ names rather than imitating whatever now sits at those lines.
 
 A correction paragraph added to a plan during execution that alters one of
 the spec's decisions names it by number and bold title, `Correction (<date>), decision <N> (<title>):`; a
-later reader of the spec finds the change by that name. Before writing a correction that alters one of the spec's decisions, ask your human partner; write it only after they agree. Numbers hold because the list is append-only once execution starts (a checkpoint appends its decisions after the last item, never inserts one).
+later reader of the spec finds the change by that name. Numbers hold because the list is append-only once execution starts (a checkpoint appends its decisions after the last item, never inserts one).
 
 ## What a Step Contains
 

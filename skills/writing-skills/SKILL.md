@@ -84,6 +84,7 @@ skills/
 **Separate files for:**
 1. **Heavy reference** (100+ lines) - API docs, comprehensive syntax
 2. **Reusable tools** - Scripts, utilities, templates
+3. **Overflow sections** - a section a SKILL.md near the 20,000-character re-attach limit cannot hold, moved verbatim to a file beside it, with a pointer in SKILL.md that says when to read it. Where the moved section carries steps the agent must follow, SKILL.md also tells the agent to read that file again after every context compaction.
 
 **Keep inline:**
 - Principles and concepts
@@ -402,7 +403,7 @@ Deploying untested skills = deploying untested code. It's a violation of quality
 - [ ] Quick reference table
 - [ ] Common mistakes section
 - [ ] No narrative storytelling
-- [ ] Supporting files only for tools or heavy reference
+- [ ] Supporting files only for tools, heavy reference, or a section SKILL.md cannot hold under the re-attach limit
 
 **Deployment:**
 - [ ] Commit skill to git and push to your fork (if configured)

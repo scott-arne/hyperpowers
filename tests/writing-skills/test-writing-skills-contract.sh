@@ -71,6 +71,8 @@ assert_contains "$WS" "Before a hook or guard is written, measure the behaviour 
   "a hook or guard waits for a transcript audit or a five-session text-only trial"
 assert_contains "$WS" "A mechanical mistake becomes a deterministic check, and a judgement rule goes to the reviewer's standards; neither goes into always-loaded skill text by default." \
   "mechanical mistakes become checks and judgement rules go to the reviewer's standards"
+assert_contains "$WS" "a section a SKILL.md near the 20,000-character re-attach limit cannot hold, moved verbatim to a file beside it, with a pointer in SKILL.md that says when to read it" \
+  "a section a SKILL.md near the re-attach limit cannot hold is a reason to split"
 
 echo "=== writing-skills: the split ==="
 # sibling file|its section heading

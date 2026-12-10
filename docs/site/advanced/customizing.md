@@ -8,7 +8,7 @@ This page covers changing or adding a skill when you maintain your own copy of h
 
 ## Where a skill lives
 
-A skill is a directory with a `SKILL.md` that has two required frontmatter fields, `name` and `description`. Supporting files sit beside it when the skill needs heavy reference material or a reusable tool. `writing-skills` says personal skills live in your runtime's skills directory (`~/.claude/skills/` on Claude Code), and it points to a reference file for Codex. Codex and Copilot CLI also recognize `~/.agents/skills/`.
+A skill is a directory with a `SKILL.md` that has two required frontmatter fields, `name` and `description`. Supporting files sit beside it when the skill needs heavy reference material or a reusable tool, or when a section no longer fits under the 20,000 characters Claude Code re-attaches after a compaction. `writing-skills` says personal skills live in your runtime's skills directory (`~/.claude/skills/` on Claude Code), and it points to a reference file for Codex. Codex and Copilot CLI also recognize `~/.agents/skills/`.
 
 ## Changing or adding a skill
 

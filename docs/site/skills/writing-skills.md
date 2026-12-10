@@ -73,7 +73,7 @@ The skill gives no way to skip the test-first rule. Its rationalizations table s
 
 ## Under the hood
 
-{source}`skills/writing-skills/SKILL.md` holds the method, the iron law, the form table, and the checklist, and stays under the 20,000 characters Claude Code re-attaches after a compaction. Three sections sit in files beside it, and `SKILL.md` says when to read each:
+{source}`skills/writing-skills/SKILL.md` holds the method, the iron law, the form table, and the checklist, and stays under the 20,000 characters Claude Code re-attaches after a compaction. Three sections sit in files beside it, and `SKILL.md` says when to read each. A compaction re-attaches `SKILL.md` but not the files it links, so `SKILL.md` also tells the agent to read again the sibling for the step it is in before its next action:
 
 - {source}`skills/writing-skills/skill-discovery.md` covers descriptions, keywords, naming, token efficiency, and cross-references, read before writing a skill's description.
 - {source}`skills/writing-skills/bulletproofing.md` holds the loophole, rationalization-table, and red-flags techniques for discipline skills.

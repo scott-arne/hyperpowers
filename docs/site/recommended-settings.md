@@ -27,7 +27,7 @@ On models with a 1M-token window, Claude Code otherwise compacts only near 968K 
 
 After a compaction, Claude Code re-attaches only the first 20,000 characters of each skill that the session used. {doc}`skills/brainstorming` and {doc}`skills/subagent-driven-development` keep their `SKILL.md` short enough to come back whole. Brainstorming tells the agent to read its spec-writing steps in `after-the-design.md` again before its next after-design step, and subagent-driven development tells it to read again the one step file it is working in. In testing at a forced 100K window, where compactions come far more often than at 400K, agents followed brainstorming's earlier instruction, to re-read its whole text, after 100% of compactions. In the 100,000-token campaign the controller followed 30 of 126 compactions (24%) as the skill specifies, and finished 10 of 10 runs. The campaign did not measure why. `SKILL.md` itself comes back whole. The 400K window itself was not measured. It leaves about 300K of headroom after each compaction.
 
-{doc}`skills/writing-skills` also keeps its `SKILL.md` under 20,000 characters, with three sections in files beside it, and carries no re-read instruction.
+{doc}`skills/writing-skills` also keeps its `SKILL.md` under 20,000 characters, with three sections in files beside it. It tells the agent to read again, before its next action, the sibling for the step it is in (`red-green-refactor.md`, `bulletproofing.md` or `skill-discovery.md`).
 
 Do not go below about 200K. At very small windows a session can compact again right after the re-read and loop.
 

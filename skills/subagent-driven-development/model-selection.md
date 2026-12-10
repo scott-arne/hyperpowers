@@ -2,7 +2,7 @@
 
 Use the least powerful model that can handle each role to conserve cost and increase speed.
 
-**Mechanical implementation tasks** (isolated functions, clear specs, 1-2 files): use a fast, cheap model. Most implementation tasks are mechanical when the plan is well-specified.
+**Mechanical implementation tasks** (isolated functions, clear specs, one file): use a fast, cheap model.
 
 **Integration and judgment tasks** (multi-file coordination, pattern matching, debugging): use a standard model.
 
@@ -32,6 +32,6 @@ exact files, interfaces and test assertions. Single-file mechanical fixes also
 take the cheapest tier.
 
 **Task complexity signals (implementation tasks):**
-- Touches 1-2 files with exact interfaces and test assertions → cheap model
+- Touches one file with exact interfaces and test assertions → cheap model
 - Touches multiple files with integration concerns → standard model
 - Requires design judgment or broad codebase understanding → most capable model

@@ -234,6 +234,7 @@ assert_contains "$SDD_MODEL_SELECTION" "Choose the implementer's model by the ta
   "model-selection unties the cheap tier from low"
 assert_not_contains "$SDD_MODEL_SELECTION" "transcription plus testing" \
   "no transcription tier"
+assert_not_contains "$SDD_MODEL_SELECTION" "1-2 files" "model-selection gives the cheap tier to one file only"
 assert_not_contains "$SDD" "complete code to write" \
   "the stub names no plan code"
 

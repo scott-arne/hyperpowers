@@ -2,6 +2,10 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.24.1 (2026-12-10)
+
+- **The SDD stop guard sees a background agent launched before your last message.** An implementer dispatched in the background keeps running through a human prompt, but the guard read only the current turn, so the stop that ended the new turn saw nothing live and refused it. Three of the twenty `open-tasks` refusals in the field logs were this case. The guard now also reads agent launches and completion notices from before the prompt, within its 16 MB transcript cap, and allows the stop while one has not reported back. Replaying all 45 logged refusals changes exactly those three. An agent that died without a notice counts as live within the cap, so the guard allows the stop, as it does whenever it cannot tell.
+
 ## 6.24.0 (2026-12-10)
 
 The third of three releases under `docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md`: plans without code bodies, standing choices your human partner names once, and every skill under the size limit.

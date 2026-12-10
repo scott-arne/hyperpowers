@@ -1,6 +1,6 @@
 ---
 sources: skills/requesting-code-review skills/subagent-driven-development/SKILL.md skills/subagent-driven-development/setup.md skills/subagent-driven-development/task-loop.md skills/subagent-driven-development/review-and-complete.md skills/subagent-driven-development/fix-loop.md skills/subagent-driven-development/final-and-finish.md skills/brainstorming/SKILL.md skills/brainstorming/after-the-design.md skills/writing-plans/SKILL.md skills/executing-plans/SKILL.md skills/receiving-code-review/SKILL.md skills/optimizing-performance/SKILL.md scripts/claude-skill-root.md
-source-digest: d4bf6ef66195
+source-digest: 99d328f81a53
 ---
 # requesting-code-review
 

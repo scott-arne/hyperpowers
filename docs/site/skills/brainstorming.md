@@ -1,6 +1,6 @@
 ---
 sources: skills/brainstorming skills/communication/asking.md skills/communication/showing.md skills/requesting-code-review/codex-review-gate.md skills/using-hyperpowers/SKILL.md docs/hyperpowers/specs/2026-07-10-codex-design-collaboration-design.md
-source-digest: 81eeba8aafeb
+source-digest: 87a8980eacb4
 ---
 # brainstorming
 

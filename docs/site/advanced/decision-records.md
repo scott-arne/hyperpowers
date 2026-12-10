@@ -40,7 +40,7 @@ The brainstorming session writes the record when the decision is made and commit
 
 ## How records are read
 
-Before it designs anything, brainstorming reads every file in the decisions directory when the directory exists. Each record is a constraint on the new design. There is no index file and no status field: the directory listing is the index, and every record in it is current. A repository still in the older compiled form has a generated `README.md` index and records with a `- Status: superseded by ...` line: the index is not a record, a superseded record is history, and brainstorming reads every file in the directory except `README.md` and skips a record whose status line says it was superseded.
+Before it designs anything, brainstorming reads every file in the decisions directory when the directory exists. Each record is a constraint on the new design. There is no index file and no status field: the directory listing is the index, and every record in it is current. A repository still in the older compiled form has a generated `README.md` index and records with a `- Status: superseded by ...` line: the index is not a record, and brainstorming reads every file in the directory except `README.md` and skips a record whose status line says it was superseded.
 
 ## Reversing a decision
 

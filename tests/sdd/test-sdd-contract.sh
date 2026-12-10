@@ -974,7 +974,7 @@ assert_contains "$BRAIN_AFTER" "hard to reverse, surprising without context, and
 assert_contains "$BRAIN_AFTER" "then one paragraph giving the context, the choice and the reason, committed with the spec" "a record is a title and one paragraph, committed with the spec"
 assert_contains "$BRAIN_AFTER" "the slug gains a distinguishing word; a committed record is never renamed" "a taken name gains a word and a record is never renamed"
 assert_contains "$BRAIN_AFTER" "Reversing a decision deletes its record in the same commit." "a reversal deletes the record"
-assert_contains "$BRAIN" "a generated \`README.md\` index is not a record, and a record whose status line says it was superseded is history" "an older compiled records directory treats its index and superseded records as no current records"
+assert_contains "$BRAIN" "In a directory still in the older compiled form, a generated \`README.md\` index is not a record" "an older compiled records directory treats its index as no record"
 # Plan C: brainstorming split and records (workflow audit remediation, Part 6).
 assert_contains "$BRAIN" "[after-the-design.md](after-the-design.md)" "brainstorming links the after-design steps"
 assert_contains "$BRAIN" "[process-flow.md](process-flow.md)" "brainstorming links the flow graph"
@@ -982,6 +982,8 @@ assert_contains "$BRAIN" "**Terminal states are path-bound.**" "the terminal-sta
 assert_contains "$BRAIN_AFTER" "## After the Design (architectural path)" "after-the-design.md holds the after-design steps"
 assert_contains "$BRAIN_AFTER" 'a `# <title>` line, a blank line, then one paragraph giving the context, the choice and the reason' "the record form gives its layout"
 assert_contains "$BRAIN" 'read every file in the directory except `README.md`, and skip a record whose status line says it was superseded' "old-form directories are read file by file"
+assert_not_contains "$BRAIN" "superseded is history" "the records bullet names a superseded record once"
+assert_contains "$BRAIN" "6. **Read [after-the-design.md](after-the-design.md) in full, then write design doc**" "checklist item 6 opens with the after-design Read"
 assert_not_contains "$BRAIN" "read the index and the current records for the area in hand" "old-form directories no longer depend on the index"
 assert_not_contains "$BRAIN" "again before writing the spec, along with" "the compaction re-read is not limited to before the spec"
 # The decision compiler is removed (workflow audit remediation, Part 3).

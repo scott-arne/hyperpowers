@@ -589,18 +589,34 @@ export function* linesFromEnd(path, capBytes, chunkBytes) {
   } finally { closeSync(fd); }
 }
 
+// Before the turn only agent launches and completions are read, so a line
+// that names neither is not parsed: the scan runs to the cap on every stop.
+function earlierRecord(l) {
+  const agentUse = l.includes('"tool_use"') && [...AGENT_TOOLS, 'SendMessage'].some((n) => l.includes(`"${n}"`));
+  if (!agentUse && !l.includes(LAUNCH_AGENT) && !l.includes(RESUMED[0]) && !l.includes('<tool-use-id>')) return null;
+  let rec; try { rec = JSON.parse(l); } catch { return null; }
+  if (rec === null || typeof rec !== 'object' || Array.isArray(rec) || rec.isSidechain) return null;
+  return rec;
+}
+
 // The current turn, read backwards from the transcript's end to the human
 // prompt that opened it: the prompt's own timestamp, the last assistant text,
 // and the background work launched in the turn that no completion notice has
-// cleared.
+// cleared. Agents are also read from before the prompt, up to the cap: an
+// implementer dispatched in the background keeps running through a human
+// prompt, and a stop in the new turn must not read it as nothing live.
+// Earlier shells are left to jobs/. An agent that died without a notice (a
+// session that exited) stays live within the cap, which allows the stop,
+// the answer the guard gives whenever it cannot tell.
 export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAIL_CHUNK } = {}) {
   const none = { ok: false, tooLong: false, promptTs: null, lastAssistantText: '', liveAgents: [], liveShells: [], detail: 'unreadable' };
   if (!transcriptPath || !existsSync(transcriptPath)) return none;
-  const turnRecs = []; let tooLong = false; let found = false;
+  const turnRecs = []; const earlierRecs = []; let tooLong = false; let found = false;
   try {
     for (const l of linesFromEnd(transcriptPath, capBytes, chunkBytes)) {
-      if (l === null) { tooLong = true; break; }
+      if (l === null) { tooLong = !found; break; }
       if (!l.trim()) continue;
+      if (found) { const rec = earlierRecord(l); if (rec) earlierRecs.push(rec); continue; }
       // A line in the scanned region that is not a record leaves the turn's
       // own boundary in doubt: carrying on would read the previous turn's
       // prompt as this one's and attribute its hand-back line here. Skipping
@@ -612,11 +628,12 @@ export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAI
       if (rec === null || typeof rec !== 'object' || Array.isArray(rec)) return { ...none, detail: 'malformed' };
       if (rec.isSidechain) continue;
       turnRecs.push(rec);
-      if (isHumanPrompt(rec)) { found = true; break; }
+      if (isHumanPrompt(rec)) found = true;
     }
   } catch { return none; }
   if (!found) return { ...none, tooLong, detail: tooLong ? 'cap' : 'no-prompt' };
   turnRecs.reverse(); // chronological, starting at the prompt
+  earlierRecs.reverse();
   // A prompt whose timestamp cannot be parsed is a prompt the hand-back rule
   // cannot be applied to, and an unanswerable hand-back question must not
   // read as "no hand-back": say there was no prompt and let the guard allow.
@@ -624,9 +641,10 @@ export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAI
   if (typeof promptTs !== 'string' || Number.isNaN(Date.parse(promptTs))) return { ...none, detail: 'no-prompt' };
   let lastAssistantText = '';
   const uses = new Map(); const launched = new Map(); const completed = new Set();
-  for (const rec of turnRecs) {
+  const inTurn = new Set(turnRecs);
+  for (const rec of [...earlierRecs, ...turnRecs]) {
     if (rec.type === 'assistant') {
-      const t = textOf(rec); if (t) lastAssistantText = t;
+      const t = inTurn.has(rec) ? textOf(rec) : ''; if (t) lastAssistantText = t;
       for (const b of rec.message?.content || []) if (b.type === 'tool_use') uses.set(b.id, { name: b.name, input: b.input || {} });
       continue;
     }
@@ -636,7 +654,7 @@ export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAI
       if (b.type !== 'tool_result') continue;
       const use = uses.get(b.tool_use_id); if (!use) continue;
       const kind = launchKind(use.name, use.input.run_in_background === true, resultText(b));
-      if (kind) launched.set(b.tool_use_id, kind);
+      if (kind === 'agent' || (kind && inTurn.has(rec))) launched.set(b.tool_use_id, kind);
     }
   }
   const liveAgents = []; const liveShells = [];

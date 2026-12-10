@@ -99,23 +99,8 @@ Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md]
 Do not show the hyperpowers procedure as part of the TODO list. Load the TODO list with the SDD tasks in order that
 they'll be performed with a title for each task.
 
-# SDD Stop Guard Issue
+# 2026-12-10: The stop guard does not count a running Monitor
 
-This was encountered during SDD implementation using plugin 6.23.0. Is there an underlying issue that needs to be addressed?
-Or is this already addressed in 6.24.0?
+The stop guard reads background agents from before the last human prompt since this fix, but a Monitor is not a launch it recognizes in any turn. A Monitor wakes the session when it fires or expires, so a stop while one runs is not a stall. Counting it needs Monitor notices matched by task id (they carry no tool-use id) and its own tests. Neither oeviz block on 2026-12-09 depended on it.
 
-```text
-The Task 13 implementer is still running, and the stop guard can't see it. I'll wait on its progress in the foreground.
-
-⏺ Monitor(Task 13 implementer progress (new commit or report updates))
-Monitor started · task buhi408b3 · timeout 30m
-Allowed by auto mode
-
-The Task 13 implementer is still working, and I'm watching for its commit and report updates so the result is picked up as soon as it lands. Its report will show up as a message in this conversation.
-
-Ran 2 stop hooks
-Stop hook reported a problem
-SDD stop guard: plan docs/hyperpowers/plans/2026-12-02-audit-remediation-a.md is not finished (41 of 53 tasks open; nothing tracked is live). Take the next step now, in this turn. If you are handing back to your human partner (a question only they can answer, a BLOCKED report, or they asked you to stop), run scripts/sdd-state handback PLAN_FILE --session e9de528c-e798-4ed5-a944-80b5e1cf491c --reason "<why>" and end the turn with that message.
-
-The stop guard doesn't count the async implementer or the monitor as live work, so I'll wait in the foreground through a tracked job instead.
-```
+Source: the SDD Stop Guard Issue investigation, 2026-12-10

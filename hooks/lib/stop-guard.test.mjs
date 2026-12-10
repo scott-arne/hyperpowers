@@ -809,11 +809,45 @@ test('a resumed agent is matched by the SendMessage tool-use id, not the agent i
   const recs = [human(0, 'go'), assistant(1, '', [['s1', 'SendMessage', { to: 'a1', message: 'fix' }]]), result(2, 's1', RESUMED), notice(3, 'a1'), assistant(4, 'hm')];
   assert.deepEqual(guard.readTurn(transcript(root, recs)).liveAgents, ['s1']);
 });
-test('launches from an earlier turn are not read as live; sidechain records are skipped', () => {
+// An implementer dispatched in the background, then a human prompt while it
+// runs: the stop that ends the new turn must still see the implementer
+// (oeviz session e9de528c, 2026-12-09). Earlier shells stay with jobs/.
+test('an agent launched in an earlier turn and not yet back is live; an earlier shell is not read; sidechain records are skipped', () => {
   const root = mkdtempSync(join(tmpdir(), 'sg-'));
-  const recs = [human(0, 'go'), assistant(1, '', [['b1', 'Bash', { command: 'x', run_in_background: true }]]), result(2, 'b1', BASH_BG), human(50, 'status?'), { ...assistant(51, 'side', [['b9', 'Bash', { command: 'y', run_in_background: true }]]), isSidechain: true }, assistant(52, 'Still running.')];
+  const recs = [human(0, 'go'),
+    assistant(1, '', [['a1', 'Agent', { prompt: 'x', run_in_background: true }]]), result(2, 'a1', AGENT_LAUNCHED),
+    assistant(3, '', [['b1', 'Bash', { command: 'x', run_in_background: true }]]), result(4, 'b1', BASH_BG),
+    { ...assistant(5, '', [['a9', 'Agent', { prompt: 'z' }]]), isSidechain: true }, { ...result(6, 'a9', AGENT_LAUNCHED), isSidechain: true },
+    assistant(7, 'Task 13 dispatched.'),
+    human(50, 'status?'), { ...assistant(51, 'side', [['b9', 'Bash', { command: 'y', run_in_background: true }]]), isSidechain: true }, assistant(52, 'Still running.')];
   const t = guard.readTurn(transcript(root, recs));
-  assert.equal(t.promptTs, at(50)); assert.deepEqual(t.liveShells, []); assert.equal(t.lastAssistantText, 'Still running.');
+  assert.equal(t.promptTs, at(50)); assert.deepEqual(t.liveAgents, ['a1']); assert.deepEqual(t.liveShells, []); assert.equal(t.lastAssistantText, 'Still running.');
+});
+test('an earlier-turn agent is cleared by its notice before this turn or in it, and an earlier SendMessage resume counts as an agent', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  const launch = [human(0, 'go'), assistant(1, '', [['a1', 'Agent', { prompt: 'x', run_in_background: true }]]), result(2, 'a1', AGENT_LAUNCHED)];
+  assert.deepEqual(guard.readTurn(transcript(root, [...launch, notice(10, 'a1'), human(50, 'next?'), assistant(51, 'Done.')])).liveAgents, []);
+  assert.deepEqual(guard.readTurn(transcript(root, [...launch, human(50, 'next?'), notice(51, 'a1'), assistant(52, 'Done.')])).liveAgents, []);
+  const queued = { type: 'queue-operation', operation: 'enqueue', timestamp: at(51), content: '<task-notification>\n<task-id>x</task-id>\n<tool-use-id>a1</tool-use-id>\n<status>completed</status>\n</task-notification>' };
+  assert.deepEqual(guard.readTurn(transcript(root, [...launch, human(50, 'next?'), queued, assistant(52, 'Done.')])).liveAgents, []);
+  const resumed = [human(0, 'go'), assistant(1, '', [['s1', 'SendMessage', { to: 'a1', message: 'fix' }]]), result(2, 's1', RESUMED), human(50, 'next?'), assistant(51, 'Waiting.')];
+  assert.deepEqual(guard.readTurn(transcript(root, resumed)).liveAgents, ['s1']);
+  const quoted = [human(0, 'go'), assistant(1, '', [['a2', 'Agent', { prompt: 'x' }]]), result(2, 'a2', 'The log said "Async agent launched" in the foreground.'), human(50, 'next?'), assistant(51, 'Done.')];
+  assert.deepEqual(guard.readTurn(transcript(root, quoted)).liveAgents, []);
+});
+test('before the turn, a malformed line is skipped and the cap ends the scan without making the turn too long', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  try {
+    const launch = [JSON.stringify(human(0, 'go')), JSON.stringify(assistant(1, '', [['a1', 'Agent', { prompt: 'x', run_in_background: true }]])), JSON.stringify(result(2, 'a1', AGENT_LAUNCHED))];
+    const tail = [JSON.stringify(human(50, 'next?')), JSON.stringify(assistant(51, 'Working.'))];
+    const cut = guard.readTurn(rawTranscript(root, 'older-cut.jsonl', [...launch, '{"type":"user","timest', ...tail]));
+    assert.equal(cut.ok, true); assert.equal(cut.promptTs, at(50)); assert.deepEqual(cut.liveAgents, ['a1']);
+    const filler = JSON.stringify(assistant(3, 'x'.repeat(1000)));
+    const far = rawTranscript(root, 'older-far.jsonl', [...launch, ...Array(200).fill(filler), ...tail]);
+    const capped = guard.readTurn(far, { capBytes: 64 * 1024 });
+    assert.equal(capped.ok, true); assert.equal(capped.tooLong, false); assert.deepEqual(capped.liveAgents, []);
+    assert.deepEqual(guard.readTurn(far).liveAgents, ['a1']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 test('lines are split on the newline byte, so a multibyte character straddling a chunk boundary decodes whole', () => {
   const root = mkdtempSync(join(tmpdir(), 'sg-'));
@@ -835,9 +869,8 @@ test('the reader stops at the cap and reports tooLong; a small last turn on a hu
     assert.equal(long.ok, false); assert.equal(long.tooLong, true);
     const pShort = transcript(root, [human(0, 'go'), ...many, human(40000, 'continue'), assistant(40001, 'Moving to Task 3.')]);
     // A cap far smaller than the 22 MB file proves the bounded read without a
-    // clock: an ok answer can only mean the prompt was found in the first
-    // chunk, since a reader that went past the last turn would spend the cap
-    // and answer tooLong, as pLong above does.
+    // clock: an ok answer can only mean the prompt was found inside the cap.
+    // The scan for earlier agents that follows stops at the same cap.
     const t = guard.readTurn(pShort, { capBytes: 64 * 1024 });
     assert.equal(t.ok, true); assert.equal(t.promptTs, at(40000));
     const none = guard.readTurn(transcript(root, [assistant(1, 'orphan')]));

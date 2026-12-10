@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# The after-compaction paragraph must exist in SDD and brainstorming and must
-# end well inside the first 20,000 characters, which is what Claude Code keeps
-# when it re-attaches a skill after a compaction. SDD's SKILL.md stays whole
-# after a compaction, so its paragraph sends the session to the one step file
-# its step table names; brainstorming's paragraph still asks for a full Read.
+# The after-compaction paragraph must exist in SDD, brainstorming and
+# finishing and must end well inside the first 20,000 characters, which is
+# what Claude Code keeps when it re-attaches a skill after a compaction. Each
+# SKILL.md comes back whole, but a Read of a linked file does not: SDD's
+# paragraph sends the session to the one step file its step table names,
+# brainstorming's to after-the-design.md before its next after-design step,
+# and finishing's to execute-choice.md before its next Step 5 action.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SDD="$REPO_ROOT/skills/subagent-driven-development/SKILL.md"
 BRAIN="$REPO_ROOT/skills/brainstorming/SKILL.md"
+FIN="$REPO_ROOT/skills/finishing-a-development-branch/SKILL.md"
 
 FAILURES=0
 pass() { echo "  [PASS] $1"; }
@@ -32,6 +35,7 @@ check() {
 
 check "$SDD" "**After every context compaction:** this file fits within the 20,000 characters Claude Code re-attaches, so the copy you hold is whole. A step file you read before the compaction does not survive it. Before your next action, print \`scripts/sdd-state status PLAN_FILE\` and the ledger lines the step table names (your task's and your Setup's, never the whole ledger), find your step in the table, and Read that step file in full, along with any other skill you are following whose re-attached copy is cut short." "## When to Use" "SDD re-read paragraph present, early, before When to Use"
 check "$BRAIN" "**After every context compaction:** Claude Code re-attaches this skill whole, but not the files it links, and a Read of \`after-the-design.md\` you made before the compaction does not survive it. Read \`after-the-design.md\` again before your next after-design step (writing or revising the spec, its reviews, or the hand-off to writing-plans), along with any other skill you are following whose re-attached copy is cut short." "## Three Paths" "brainstorming re-read paragraph present, early, before Three Paths"
+check "$FIN" "**After every context compaction:** Claude Code re-attaches this skill whole, but not the files it links, and a Read of \`execute-choice.md\` you made before the compaction does not survive it. Read \`execute-choice.md\` again before your next Step 5 action, along with any other skill you are following whose re-attached copy is cut short." "## Before Step 1: Settle Open Items" "finishing re-read paragraph present, early, before Before Step 1"
 
 # contains FILE NEEDLE LABEL: fixed-string needle present (whitespace-folded).
 contains() {

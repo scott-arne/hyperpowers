@@ -77,6 +77,6 @@ The plan's removal has no switch: git history keeps the plan, and `git show <rem
 ## Under the hood
 
 - {source}`skills/finishing-a-development-branch/SKILL.md` is the skill.
-- {source}`skills/finishing-a-development-branch/execute-choice.md` holds Step 5's steps for each option: the default-branch push, the local merge with its test run and cancel route, the pull request, keep, and the discard path.
+- {source}`skills/finishing-a-development-branch/execute-choice.md` holds Step 5's steps for each option: the default-branch push, the local merge with its test run and cancel route, the pull request, keep, and the discard path. Claude Code re-attaches `SKILL.md` whole after a context compaction but drops an earlier Read of this file, so the skill tells the agent to read it again before its next Step 5 action.
 - {source}`skills/finishing-a-development-branch/settle-open-items.md` holds the settlement rules: where it runs, what counts as an open item, the ten default rules and the Minor rules, the four options, the Minors question, the ledger lines, deferred and completed `BACKLOG.md` entries, and the after-the-branch-action and discard paths.
 - {source}`skills/requesting-code-review/scripts/codex-review-dir` supplies the per-finish scratch directory that holds the suite's log and exit file.

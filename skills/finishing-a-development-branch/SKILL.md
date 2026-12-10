@@ -13,6 +13,8 @@ description: Use when implementation is complete, all tests pass, and you need t
 
 **REQUIRED SUB-SKILL:** Use hyperpowers:communication for the test-failure report and the PR description. The option menus below are asked through the selection widget, as hyperpowers:communication's asking.md describes, with each option's wording kept.
 
+**After every context compaction:** Claude Code re-attaches this skill whole, but not the files it links, and a Read of `execute-choice.md` you made before the compaction does not survive it. Read `execute-choice.md` again before your next Step 5 action, along with any other skill you are following whose re-attached copy is cut short.
+
 ## Before Step 1: Settle Open Items
 
 Every open item gets a decision before the branch action: follow

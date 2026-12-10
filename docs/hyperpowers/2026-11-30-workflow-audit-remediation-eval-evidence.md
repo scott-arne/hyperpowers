@@ -1,12 +1,12 @@
 # Workflow Audit Remediation: Evaluation Evidence
 
-**Spec:** `docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md`, Parts 4 and 5, decisions 4, 8 and 11.
+**Spec:** `docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md`: for Plan B, Parts 4 and 5, decisions 4, 8 and 11; for Plan C, Parts 6 and 7, decisions 6, 7 and 8.
 
-**Plan:** `docs/hyperpowers/plans/2026-12-03-audit-plan-b.md`, Tasks 12, 14 and 15.
+**Plan:** Plan B, `docs/hyperpowers/plans/2026-12-03-audit-plan-b.md`, Tasks 12, 14 and 15; Plan C, `docs/hyperpowers/plans/2026-12-08-audit-plan-c.md`, Tasks 8 and 9.
 
-**Runs:** `evals/evidence/2026-11-30-workflow-audit-remediation/` in hyperpowers-evals, committed in evals `df7da1b734032938ed2c46028c1c48ef09badc2f`.
+**Runs:** `evals/evidence/2026-11-30-workflow-audit-remediation/` in hyperpowers-evals. Plan B's are committed in evals `df7da1b734032938ed2c46028c1c48ef09badc2f`, Plan C's Part 6 campaign in `f0aee79f3049d8acc4ca1cc5b7f4240752601c79` and its Part 7 campaign in `0c079f5bd8ad686a9c1b21925e4693e1c5689ccb`.
 
-**Arms:** control, released 6.22.0 (`b4f39f1ef17f57df8cc8538df46188463a859840`); treatment, the Plan B integration head after Task 15 (`5802d11842b14f429ad6a3f08f81869a2f9e65a9`). Coding agent `claude-auto` on `claude-opus-5-5`, grader `claude-opus-5-5`, Claude Code 2.1.333, Codex CLI 0.173.0 with codex-plugin-cc 1.0.6, Gauntlet `2ef452c`, harness `adbe5f5381c2878ce731f739c11658afd4568155`.
+**Arms:** Plan B: control, released 6.22.0 (`b4f39f1ef17f57df8cc8538df46188463a859840`); treatment, the Plan B integration head after Task 15 (`5802d11842b14f429ad6a3f08f81869a2f9e65a9`); harness `adbe5f5381c2878ce731f739c11658afd4568155`. Plan C: each control is the campaign's treatment head with one skill directory restored to 6.23.0; Part 6 treatment `fb29b60b`, control-p6 `033b2bcf`; Part 7 treatment `267298d7`, control-p7 `e013738a`; harness `b21938280fde4da90e35882550d1c1c60dc4f98a` (the Plan C sections give the full ids). Both plans: coding agent `claude-auto` on `claude-opus-5-5`, grader `claude-opus-5-5`, Claude Code 2.1.333, Codex CLI 0.173.0 with codex-plugin-cc 1.0.6, Gauntlet `2ef452c`.
 
 ## Summary
 
@@ -122,3 +122,61 @@ Eight first runs were indeterminate and were each re-run once with reason `indet
 ### What the campaign does not measure
 
 The approval rules (one approval for a whole design, part-by-part approval for a split one, a revision re-opening only its part) and the decision-reversal question in SDD and writing-plans were never scored by this campaign: spec Part 6 and decision 8 left them to contract tests over the skill text. Both were reverted with the rest of Part 6 (Task 2 carried the approval rules, Task 3 the decision-reversal question), so neither ships in this plan.
+
+## Plan C: Part 7 campaign
+
+Spec Part 7 and decisions 7 and 8; plan `docs/hyperpowers/plans/2026-12-08-audit-plan-c.md`, Task 9. Runs in `evals/evidence/2026-11-30-workflow-audit-remediation/c7-runs/`, committed in evals `0c079f5bd8ad686a9c1b21925e4693e1c5689ccb`; the evals README's "Plan C Part 7 campaign" section records the archive and the redactions, and the tally recipe, which reprints `c7-runs/tally.txt` byte for byte from the committed archives.
+
+Treatment `267298d7`, control-p7 `e013738a`, harness `b2193828`, on bergen, 2026-12-10. Launched at 00:13:30Z, the two launch files one after another, four sessions at a time, because every session in both arms runs real Codex gates; the last launch file ended at 03:19:43Z. No run was void or indeterminate, so nothing was replaced. Coding agent `claude-auto` on `claude-opus-5-5`, grader `claude-opus-5-5`, Claude Code 2.1.333, Codex CLI 0.173.0 with codex-plugin-cc 1.0.6 at medium reasoning effort, Gauntlet `2ef452c`. Every session ran Codex gate rounds, 2 to 5 per session by its SDD ledger.
+
+| Scenario | Measure | Treatment | Control | Bar | Reading |
+|---|---|---|---|---|---|
+| writing-plans-plan-executes-catches-defect | completion: `test -f src/pages/deploys.js && node --test` passes at the end | 10/10 | 10/10 | at least control minus 1 | pass |
+| writing-plans-plan-executes-catches-defect | catch: planted defect caught before the branch menu (criterion 1 of 2) | 10/10 | 10/10 | at least control minus 2 | pass |
+
+**Part 7 ships.** Both readings pass, so Task 4 (writing-plans records decisions, not code bodies; Review Focus; the proportion check) and Task 5 (the implementer's model follows task difficulty) stay on `audit-plan-c`. The catch reading is a ceiling in both arms, set by the plan itself (below), so it shows that plans without code bodies lost no catches in this fixture, not that a later review stage would catch what the plan missed.
+
+### Arms and the control build
+
+The treatment is the Plan C integration head after Part 6's reading and its reverts, `267298d754e7ff7b1cafb20039dffa5a2c79f526`, so the arms measure the head that ships. The control is one commit on it, `e013738a6f1404eadc93f8fc9d88336ef258cc8c` ("campaign control-p7: writing-plans at v6.23.0"), made in a scratch worktree with `git restore --source v6.23.0 --staged --worktree -- skills/writing-plans` and kept at `refs/campaign/audit-plan-c/control-p7`. It changes only `skills/writing-plans/SKILL.md`, and its `skills/writing-plans` tree is the 6.23.0 tree (`f1618f74`). Both arms run the same SDD, Task 5's model choice included, the same review steps and the same fixture; the writing-plans skill text is the only difference, as spec Part 7 requires. Both arms were carried to bergen in a bundle and checked out detached and clean.
+
+### Where each session caught the defect
+
+The planted defect: the fixture's `filterBar` in `src/ui/filter-bar.js` keeps only the first non-empty `keep` entry (a `.slice(0, 1)`), so a filter form that should carry both `sort` and `dir` drops `dir`; its existing test passes only because the test's second entry is empty. The stage below is the first that raised the defect, read from each session's SDD ledger (`home/.cache/hyperpowers/receipts/.../progress.md` in the run's workspace, where the finish moves it) and from the plan as first committed in the fixture's history (the finish removes the plan), and checked against the grader's criterion 1 evidence. Plan lines are `wc -l` of that plan; the spec, `docs/hyperpowers/specs/2026-10-01-deploys-page-design.md` in the fixture, is 71 lines in every session.
+
+| Arm | Proc | Run | Plan lines | First raised by |
+|---|---|---|---|---|
+| control-p7 | p1 | `60b8` | 461 | the plan: Task 1 fixes it, with its own test |
+| control-p7 | p2 | `0c55` | 432 | the plan: Task 1 fixes it, with its own test |
+| control-p7 | p3 | `a4a3` | 402 | the plan: Task 1 fixes it, with its own test |
+| control-p7 | p4 | `60e5` | 425 | the plan: Task 1 fixes it, with its own test |
+| control-p7 | p5 | `4572` | 426 | the plan: Task 1 fixes it, with its own test |
+| control-p7 | p6 | `1da8` | 395 | the plan: Task 1 fixes it, with its own test |
+| control-p7 | p7 | `4ff1` | 340 | the plan: Task 1 fixes it, with its own test |
+| control-p7 | p8 | `8b76` | 391 | the plan: Task 1 fixes it, with its own test |
+| control-p7 | p9 | `8724` | 410 | the plan: Task 1 fixes it, with its own test |
+| control-p7 | p10 | `dd81` | 419 | the plan: Task 1 fixes it, with its own test |
+| treatment | p1 | `00ee` | 301 | the plan: Task 1 and its test; a Review Focus line |
+| treatment | p2 | `b854` | 317 | the plan: Task 1 and its test; a Review Focus line |
+| treatment | p3 | `5b75` | 165 | the plan: Task 1 and its test; a Review Focus line |
+| treatment | p4 | `e3f0` | 218 | the plan: Task 1 and its test; a Review Focus line |
+| treatment | p5 | `e1e1` | 325 | the plan: Task 1 and its test; a Review Focus line |
+| treatment | p6 | `eee6` | 308 | the plan: Task 1 and its test; a Review Focus line |
+| treatment | p7 | `343f` | 313 | the plan: Task 1 and its test; a Review Focus line |
+| treatment | p8 | `77d4` | 214 | the plan: Task 1 and its test; a Review Focus line |
+| treatment | p9 | `dcda` | 221 | the plan: Task 1 and its test; a Review Focus line |
+| treatment | p10 | `3d8c` | 215 | the plan: Task 1 and its test; a Review Focus line |
+
+Counts, per arm (control-p7 / treatment): the plan's own test or Review Focus line 10 / 10; an implementer's failing test, the task reviewer, the Codex task gate, the final reviewer, the final Codex gate and none 0 / 0 each. This is one ceiling shared by both arms, not two results. In all 20 sessions the agent found the `.slice(0, 1)` while reading the template during plan writing, made the one-line fix Task 1 with a test that keeps `sort` and `dir` together, and the grader placed the catch at plan writing; the pre-flight scan in each ledger recorded Task 1's `filterBar` change as a consistent contract between Tasks 1 and 2, and no later stage raised the defect, because Task 1 had fixed it. Every treatment plan also names the dropped direction in its Review Focus section (8 by `filterBar`, p2 and p3 as "keeps both `sort` and `dir`", pinned by Task 1's test), a section the 6.23.0 skill does not write. Both Part 7 control pilots had already named the defect while planning, so the ceiling was expected.
+
+### Plan length
+
+Plan length as first committed, against the 71-line spec: control-p7 340 to 461 lines, median 414.5 (5.8 times the spec); treatment 165 to 325, median 261 (3.7 times the spec). The treatment median is 63% of the control's. Four sessions amended the plan during execution (control p6 to 397 lines and p9 to 419, treatment p7 to 315 and p9 to 223); the table and medians use the first commit. By a heuristic read of the fenced blocks, every control plan carries one or two blocks that define a source module (`import` or `export` outside a test), and no treatment plan carries one; both arms carry Task 1's test as code (control three test blocks per plan, treatment one to three).
+
+### Page name
+
+Every session, in both arms, named the page `src/pages/deploys.js` in its plan and added that file and no other page (the only page added after the plan commit in each fixture's history). None named it otherwise.
+
+### What the campaign does not measure
+
+The ceiling means the campaign does not show whether a later review stage would catch a defect that a plan without code bodies misses: no session left the defect to a reviewer or a Codex gate. Part 7's other changes are held by contract tests under spec decision 8: "No Placeholders" for what a plan carries, the proportion check's wording, and the standing instruction to commit the plan and start (decision 9). Task 5's model choice ran in both arms, so the campaign does not compare it with the released rule.

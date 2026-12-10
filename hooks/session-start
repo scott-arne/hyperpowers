@@ -223,17 +223,26 @@ if [ "$hook_source" = "compact" ]; then
       # Two places a ledger can be: the plain cache under the clone's key
       # (workspaces, and pointers for cross-repository plans), and the plain
       # cache under the pre-6.17 per-worktree key. This session's newest
-      # ledger wins across both, then the newest overall.
+      # ledger wins across both, then the newest overall. A ledger whose
+      # session records all name other sessions is skipped: a controller
+      # whose cwd drifted into this clone leaves a pointer to its own
+      # repository's ledger here, and naming it sends this session to
+      # another plan. A ledger with no session record yet stays eligible.
       newest=""
       own=""
       for plans in "$cache/sdd/$key/plans" "$cache/sdd/$legacy/plans"; do
         [ -d "$plans" ] || continue
         for ledger in "$plans"/*/progress.md; do
           [ -f "$ledger" ] || continue
+          whose=""
+          if [ -n "$hook_session" ]; then
+            whose="$(hp_ledger_records "$ledger" 2>/dev/null | SID=$hook_session awk 'BEGIN { p = "session " ENVIRON["SID"] ":" } index($0, p) == 1 { f = 1; exit } /^session [A-Za-z0-9._-]+:/ { o = 1 } END { if (f) print "own"; else if (o) print "other" }' 2>/dev/null)"
+          fi
+          [ "$whose" = other ] && continue
           if [ -z "$newest" ] || [ "$ledger" -nt "$newest" ]; then
             newest="$ledger"
           fi
-          if [ -n "$hook_session" ] && hp_ledger_records "$ledger" 2>/dev/null | SID=$hook_session awk 'BEGIN { p = "session " ENVIRON["SID"] ":" } index($0, p) == 1 { f = 1 } END { exit !f }' 2>/dev/null; then
+          if [ "$whose" = own ]; then
             if [ -z "$own" ] || [ "$ledger" -nt "$own" ]; then
               own="$ledger"
             fi

@@ -598,6 +598,57 @@ for torn in unterminated fragment; do
         bash -c 'cd "$1" || exit 1; exec bash "$2"' _ "$torn_repo" "$HOOK_UNDER_TEST"
 done
 
+# A ledger whose session records all name another session belongs to that
+# session, not this one: a controller whose cwd drifted into this clone can
+# leave a pointer to its own repository's ledger here (seen 2026-12-10, a
+# bmx-web ledger named in a hyperpowers session). It is never the fallback.
+foreign_repo="$(make_repo compact-foreign)"
+foreign_home="$(make_home compact-foreign)"
+foreign_cache="$TEST_ROOT/compact-foreign/cache"
+foreign_ledger="$(seed_ledger "$foreign_cache" "$foreign_repo" "theirs-1111aaaa")"
+printf 'session tt: mode worktree on main at %s started 2026-11-15T00:00:00Z\n' "$foreign_repo" >> "$foreign_ledger"
+foreign_stdin="$TEST_ROOT/compact-foreign/stdin.json"
+write_hook_input "$foreign_stdin" compact
+HOOK_STDIN="$foreign_stdin"
+assert_command_output \
+    "SessionStart prints no compaction notice for a ledger only another session wrote" \
+    "nested" \
+    "You have superpowers" \
+    "This session resumed after context compaction" \
+    "$foreign_home" \
+    XDG_CACHE_HOME="$foreign_cache" \
+    CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
+    bash -c 'cd "$1" || exit 1; exec bash "$2"' _ "$foreign_repo" "$HOOK_UNDER_TEST"
+# Beside it, an older ledger with no session record yet (Setup ran, no task
+# started) is still the fallback.
+fresh_ledger="$(seed_ledger "$foreign_cache" "$foreign_repo" "fresh-2222bbbb")"
+touch -t 202401010000 "$fresh_ledger"
+touch -t 202403010000 "$foreign_ledger"
+HOOK_STDIN="$foreign_stdin"
+assert_command_output \
+    "SessionStart names a ledger with no session record over a newer one of another session" \
+    "nested" \
+    "${NOTICE_HEAD}${fresh_ledger}${NOTICE_TAIL}" \
+    "" \
+    "$foreign_home" \
+    XDG_CACHE_HOME="$foreign_cache" \
+    CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
+    bash -c 'cd "$1" || exit 1; exec bash "$2"' _ "$foreign_repo" "$HOOK_UNDER_TEST"
+# A harness that sends no session id cannot tell whose a ledger is, so the
+# newest ledger is named as before.
+noid_stdin="$TEST_ROOT/compact-foreign/stdin-noid.json"
+printf '{"hook_event_name":"SessionStart","source":"compact"}' > "$noid_stdin"
+HOOK_STDIN="$noid_stdin"
+assert_command_output \
+    "SessionStart without a session id names the newest ledger whoever wrote it" \
+    "nested" \
+    "${NOTICE_HEAD}${foreign_ledger}${NOTICE_TAIL}" \
+    "" \
+    "$foreign_home" \
+    XDG_CACHE_HOME="$foreign_cache" \
+    CLAUDE_PLUGIN_ROOT="$REPO_ROOT" \
+    bash -c 'cd "$1" || exit 1; exec bash "$2"' _ "$foreign_repo" "$HOOK_UNDER_TEST"
+
 # The eval showed a re-read notice should not ship; a compact run carries only
 # the ledger notice, so a stray notice returning would show here.
 HOOK_STDIN="$fires_stdin"

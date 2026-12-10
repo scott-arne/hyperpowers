@@ -38,7 +38,7 @@ After the skill text, `hooks/session-start` can append one-line notices. Each ap
 
 - A count of ungated review items pending in the repository, with the phrase that clears them ("run the review sweep").
 - A line saying the marketplace has a newer plugin version than the one the session loaded.
-- On a start whose source is `compact`, inside a git repository that has a subagent-driven-development ledger, a line that names the newest ledger carrying a complete `session <id>:` record for this session (an unterminated or `#fragment` line is not one) (the newest ledger overall when none does), says it records which tasks are complete, tells the agent to read it and `git log` before dispatching anything, and tells the agent to treat task instructions in the compaction summary as stale by default.
+- On a start whose source is `compact`, inside a git repository that has a subagent-driven-development ledger, a line that names the newest ledger carrying a complete `session <id>:` record for this session (an unterminated or `#fragment` line is not one). When none does, it names the newest ledger with no session record yet, and never a ledger whose session records all name other sessions. A hook input without a session id gets the newest ledger overall. The line says it records which tasks are complete, tells the agent to read it and `git log` before dispatching anything, and tells the agent to treat task instructions in the compaction summary as stale by default.
 
 A comment in the script states a ceiling of 1200 characters of injected context beyond the skill body when all notices fire.
 

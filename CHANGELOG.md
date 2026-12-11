@@ -2,6 +2,10 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.24.2 (2026-12-10)
+
+- **The compaction notice no longer names another session's SDD ledger.** When no ledger carried this session's records, the session-start hook fell back to the newest ledger of any session. A controller in another repository whose working directory had drifted into this clone left a pointer to its own ledger here, and every compaction in this repository then sent the resumed session to that plan. The fallback now skips a ledger whose session records all name other sessions. A ledger with no session record yet, and a hook input without a session id, are handled as before.
+
 ## 6.24.1 (2026-12-10)
 
 - **The SDD stop guard sees a background agent launched before your last message.** An implementer dispatched in the background keeps running through a human prompt, but the guard read only the current turn, so the stop that ended the new turn saw nothing live and refused it. Three of the twenty `open-tasks` refusals in the field logs were this case. The guard now also reads agent launches and completion notices from before the prompt, within its 16 MB transcript cap, and allows the stop while one has not reported back. Replaying all 45 logged refusals changes exactly those three. An agent that died without a notice counts as live within the cap, so the guard allows the stop, as it does whenever it cannot tell.

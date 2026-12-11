@@ -1,6 +1,6 @@
 ---
 sources: skills/subagent-driven-development hooks/session-start hooks/hooks.json hooks/sdd-stop-guard hooks/lib/stop-guard.mjs skills/finishing-a-development-branch/settle-open-items.md docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md docs/hyperpowers/specs/2026-10-23-sdd-stop-guard-design.md hooks/sdd-dispatch-guard hooks/lib/dispatch-guard.mjs docs/hyperpowers/specs/2026-11-10-sdd-dispatch-guard-design.md
-source-digest: a4efd2d767c9
+source-digest: 3e18dce0944b
 ---
 # How subagent-driven development keeps its place
 

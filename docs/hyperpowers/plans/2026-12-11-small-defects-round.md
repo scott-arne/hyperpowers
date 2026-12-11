@@ -42,7 +42,7 @@
 
 ### Task 1: sdd-dir refuses when a 6.22.0 ledger exists for the plan
 
-**Risk tier:** standard — a new refusal path in the script every SDD run starts with; no change to what it writes
+**Risk tier:** high — touches `sdd-dir`, the writer of the durable SDD ledger; the change adds a refusal before any write
 
 **Depends on:** none
 
@@ -98,7 +98,7 @@ git commit -m "sdd-dir: refuse a new ledger while a 6.22.0 ledger exists for the
 
 ### Task 2: The stop guard counts a running Monitor
 
-**Risk tier:** standard — changes a Stop hook decision on every SDD turn end; fails open by design and is covered by unit tests
+**Risk tier:** high — changes the Stop hook's block/allow decision, output the harness trusts on every SDD turn end
 
 **Depends on:** none
 
@@ -121,7 +121,7 @@ Tests, each with `now` set to `T0 + 60 * 1000` unless stated:
 1. `a Monitor launched in the turn with no notice is live`: `liveMonitors` is `['m1']`.
 2. `a Monitor event notice does not clear it`: still `['m1']`.
 3. `a Monitor end notice naming its tool-use id clears it`: `[]`.
-4. `a TaskStop naming its task id clears it; a TaskStop of another task does not`: `[]`, then `['m1']`.
+4. `a TaskStop naming its task id clears it; a TaskStop of another task does not; a TaskStop before the launch does not`: `[]`, then `['m1']`, then, with the matching TaskStop placed before the Monitor launch, `['m1']`.
 5. `a non-persistent Monitor past its timeout is not live`: launch at `t=1`, `timeoutMs: 1000`, `now` `T0 + 10 * 1000`: `[]`.
 6. `a persistent Monitor with an old launch is live`: `persistent: true`, `timeoutMs: 1000`, `now` `T0 + 3600 * 1000`: `['m1']`.
 7. `a Monitor whose metadata is missing stays live past any timeout`: a result without `toolUseResult`, `now` a day later: `['m1']`.
@@ -132,11 +132,11 @@ Tests, each with `now` set to `T0 + 60 * 1000` unless stated:
 - [ ] **Step 2: Run the tests to see them fail**
 
 Run: `node --test hooks/lib/stop-guard.test.mjs`
-Expected: FAIL on tests 1, 2, 4 (second half), 6, 7, 8 and 10 (`liveMonitors` is undefined).
+Expected: FAIL on all ten: `readTurn` returns no `liveMonitors` yet, so every assertion on it fails, and `decideStop` has no `live-monitor` reason.
 
 - [ ] **Step 3: Implement**
 
-In `stop-guard.mjs`: a constant `LAUNCH_MONITOR = 'Monitor started (task '`; `launchKind` returns `'monitor'` for `name === 'Monitor'` with a result starting with it. `readTurn` keeps, for each monitor launch, its tool-use id, the task id (`toolUseResult.taskId`, else the text up to the first `,` after the marker), the result record's timestamp, and `timeoutMs` and `persistent` from the record's `toolUseResult`; monitors are recorded whether the result is in the turn or earlier, as agents are. A `TaskStop` result (tool name from the `uses` map) yields a stopped task id from `JSON.parse(text).task_id`, else `/Successfully stopped task: (\S+)/`. A monitor is live unless its tool-use id is in `completed`, its task id was stopped, or `persistent === false && timeoutMs > 0 && Date.parse(ts) + timeoutMs < now`. `earlierRecord` also keeps lines that contain `"Monitor"` or `"TaskStop"` tool uses, `Monitor started (task ` or `Successfully stopped task`. `decideStop` adds the `live-monitor` allow after `live-agent`; `main` appends `turn.liveMonitors` to the decision line's `live` list. Update the comment above `readTurn` to say monitors are read like agents and why (a Monitor's notice wakes the session).
+In `stop-guard.mjs`: a constant `LAUNCH_MONITOR = 'Monitor started (task '`; `launchKind` returns `'monitor'` for `name === 'Monitor'` with a result starting with it. `readTurn` keeps, for each monitor launch, its tool-use id, the task id (`toolUseResult.taskId`, else the text up to the first `,` after the marker), the result record's timestamp, and `timeoutMs` and `persistent` from the record's `toolUseResult`; monitors are recorded whether the result is in the turn or earlier, as agents are. A `TaskStop` result (tool name from the `uses` map) yields a stopped task id from `JSON.parse(text).task_id`, else `/Successfully stopped task: (\S+)/`. Records are walked in order, so a TaskStop clears only monitors launched before it (a later launch that reuses the task id stays live). A monitor is live unless its tool-use id is in `completed`, a TaskStop after its launch named its task id, or `persistent === false && timeoutMs > 0 && Date.parse(ts) + timeoutMs < now`. `earlierRecord` also keeps lines that contain `"Monitor"` or `"TaskStop"` tool uses, `Monitor started (task ` or `Successfully stopped task`. `decideStop` adds the `live-monitor` allow after `live-agent`; `main` appends `turn.liveMonitors` to the decision line's `live` list. Update the comment above `readTurn` to say monitors are read like agents and why (a Monitor's notice wakes the session).
 
 - [ ] **Step 4: Run the tests to see them pass**
 

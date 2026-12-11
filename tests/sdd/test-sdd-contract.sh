@@ -948,6 +948,7 @@ assert_contains "$SDD_CHECKPOINT" "Task <N>: checkpoint approved: <your human pa
 assert_contains "$SDD_CHECKPOINT" "**Start** the task with \`scripts/sdd-state start PLAN_FILE N\`" "a checkpoint is started like any task"
 assert_contains "$SDD_CHECKPOINT" "git -C <plan repo> commit -m \"plan: checkpoint Task <N> adds Tasks <first>-<last>\" -- <plan path>" "the new tasks are committed in the plan file on the branch"
 assert_contains "$SDD_CHECKPOINT" "\`deps\` and \`next\` read the committed plan" "the committed plan is what the helpers read"
+assert_contains "$SDD_CHECKPOINT" "Once \`start\` prints \`status=started\`, mark the checkpoint's todo in progress" "a checkpoint marks its todo in progress at its start"
 assert_contains "$SDD_CHECKPOINT" "scripts/sdd-state done PLAN_FILE N" "a checkpoint completes through done"
 assert_not_contains "$SDD_CHECKPOINT" "amend" "a checkpoint names no amendment"
 # Split layout and the append-only ledger (Task 13, Codex gate round 1).

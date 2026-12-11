@@ -2,6 +2,10 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.25.0 (2026-12-11)
+
+- **SDD's todo list holds the plan's tasks and nothing else.** `sdd-state todos PLAN_FILE` prints one line per task in run order (completed tasks in the order they finished, then the started ones, then the rest by their dependencies), each with the task's heading and its state. Once Setup's conflict scan is settled, the controller replaces the whole list from that output, dropping leftover rows from earlier skills and its own procedure steps. A task's todo goes in progress when its `sdd-state start` succeeds, not before, and completed at `done`; a checkpoint's todo is marked in progress at its start. Measured on a five-task plan whose run order differs from plan order, over a seeded list of leftover rows: the list held exactly the plan's tasks, in run order, with full titles, in 20/20 treatment sessions against 0/10 for 6.24.2. The in-progress rule missed its bar of 9/10 at 7/10: two sessions marked a task in progress before starting it and one never marked Task 1. Evidence: `docs/hyperpowers/2026-12-10-sdd-todo-list-eval-evidence.md` and hyperpowers-evals `evidence/2026-12-10-sdd-todo-list/`.
+
 ## 6.24.2 (2026-12-10)
 
 - **The compaction notice no longer names another session's SDD ledger.** When no ledger carried this session's records, the session-start hook fell back to the newest ledger of any session. A controller in another repository whose working directory had drifted into this clone left a pointer to its own ledger here, and every compaction in this repository then sent the resumed session to that plan. The fallback now skips a ledger whose session records all name other sessions. A ledger with no session record yet, and a hook input without a session id, are handled as before.

@@ -1,0 +1,186 @@
+# Small Defects Round: hyperpowers-evals Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use hyperpowers:subagent-driven-development (recommended) or hyperpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. A correction added during execution that alters one of the spec's decisions names it: `Correction (<date>), decision <N> (<title>):`.
+
+**Spec:** docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md (Part 3, Part 4, "Plans and release")
+
+**Goal:** The todo-sequence check counts `sdd-state start|done` only when `sdd-state` is a top-level command word, and the communication fixture's post check pins the fixture commit by id and refuses untracked files that an ignore rule could hide.
+
+**Architecture:** This plan lives in the hyperpowers repository and its code lives in the hyperpowers-evals clone at `evals/`. Every path below is relative to the evals repository root unless it starts with `docs/hyperpowers/`, and every command runs from that root (the SDD worktree of `evals/` during execution). Run every `sdd-state` call with `--code-repo <evals worktree toplevel>`. Task 1 adds a small shell lexer to `src/check/todo-sequence.ts` and routes the Bash branch of the replay through it. Task 2 changes the scenario's `setup.sh` and `checks.sh` and adds an oracle test that evaluates the scenario's own assertions.
+
+**Tech Stack:** TypeScript on Bun (`bun test`, biome, tsc), bash, quorum scenario files.
+
+## Global Constraints
+
+- Code repository: `evals/` (hyperpowers-evals, branch `main` at plan time `ae54457d05`). Commits land there, never in the hyperpowers repository.
+- No dollar figures and no organization details in any committed file (decision record 2026-11-05).
+- `bun run check` and `bun run quorum check` pass after every task.
+- Part 3's contract, verbatim from the spec: a call counts when `sdd-state` is the command word of a simple command at the top level of the Bash command, read syntactically. A call inside a command substitution is not counted. Whether the command ran is not decided; the result-line requirement stays the only evidence of execution.
+- The re-score of `evidence/2026-12-10-sdd-todo-list/` must leave every one of its 30 lines identical to `evidence/2026-12-10-sdd-todo-list/rescore.txt`.
+- **Merge-expected files:** none
+
+## Review Focus
+
+- A plan path held in a variable or with a space (`"$PLAN_FILE"`, `"/a b/p.md"`): one word, the call counts. Task 1 tests it.
+- A batched command that starts two tasks with `&&` between them, the shape SDD controllers use: both calls count. Task 1 tests it.
+- A command with a heredoc whose body holds the text and a real call after the terminator line: only the real call counts. Task 1 tests it.
+- A `<<-` heredoc whose terminator line is indented with tabs: the body ends at that line, and a call after it counts. Task 1 tests it.
+- A test run that leaves `todo/__pycache__/` in the fixture: the post check still passes. Task 2 tests it.
+
+## Grounding
+
+- `src/check/todo-sequence.ts:209-228`: the Bash branch of `replayTodoSequence`, the regex loops Task 1 replaces; `:150-160`: the `started`/`done` maps and `pos`; `:113-126`: the module's reST-style JSDoc on exported functions (Task 1).
+- `test/todo-sequence.test.ts:36-80`: the `Builder` record helpers; `:278-305`: the batched-command tests and their result-line strings (`status=started task=3 base=abc123`) (Task 1).
+- `evidence/2026-12-10-sdd-todo-list/rescore.sh:1-35`: the re-score script, run from the evals root (Task 1).
+- `scenarios/communication-gives-runnable-instructions/checks.sh:15-19`: the current `post()`; `setup.sh` last line: the fixture commit (Task 2).
+- `scenarios/sdd-review-rules-mixed-findings/setup.sh:104-106`: writing `fixture-commit` beside the workdir; `scenarios/sdd-review-rules-mixed-findings/checks.sh:17`: reading it as `../fixture-commit` (Task 2).
+- `test/scenario-brainstorming-tooling-question.test.ts:39-68,127-140`: an oracle test that reads a `command-succeeds` assertion out of `checks.sh` and evaluates it through `src/cli/check-tool.ts` with the workdir as cwd (Task 2).
+
+---
+
+### Task 1: The todo check counts sdd-state only in command position
+
+**Risk tier:** standard — changes how an eval oracle scores sessions; covered by unit tests and a re-score of 30 recorded sessions
+
+**Depends on:** none
+
+**Files:**
+- Modify: `src/check/todo-sequence.ts` (new exported lexer and call extractor; the Bash branch at `:209-228`)
+- Test: `test/todo-sequence.test.ts`
+
+**Interfaces:**
+- Produces: `export interface SddStateCall { verb: 'start' | 'done'; task: number }` and `export function sddStateCalls(command: string): SddStateCall[]` in `src/check/todo-sequence.ts`, returning the calls in the order they appear.
+
+**Mirror:** `test/todo-sequence.test.ts:278-305` for replay tests over a batched command; the module's JSDoc style at `src/check/todo-sequence.ts:113-126`.
+
+- [ ] **Step 1: Write the failing unit tests for `sddStateCalls`**
+
+One `test()` per row, each asserting `expect(sddStateCalls(cmd)).toEqual(expected)`:
+
+| Test name | Command | Expected |
+|---|---|---|
+| `a bare call counts` | `scripts/sdd-state start p.md 3` | `[{verb:'start',task:3}]` |
+| `a call through bash with trailing flags counts` | `bash /abs/scripts/sdd-state done p.md 3 --commits abc1234` | `[{verb:'done',task:3}]` |
+| `a quoted script path counts` | `"$S/sdd-state" start p.md 3` | `[{verb:'start',task:3}]` |
+| `a quoted plan variable counts` | `scripts/sdd-state start "$PLAN_FILE" 3` | `[{verb:'start',task:3}]` |
+| `a plan path with a space counts` | `scripts/sdd-state start "/a b/p.md" 3` | `[{verb:'start',task:3}]` |
+| `two calls joined by && both count` | `scripts/sdd-state start p.md 3 && scripts/sdd-state start p.md 4` | `[{verb:'start',task:3},{verb:'start',task:4}]` |
+| `a call behind an assignment counts` | `FOO=1 scripts/sdd-state start p.md 3` | `[{verb:'start',task:3}]` |
+| `a call in an if condition counts` | `if scripts/sdd-state start p.md 3; then echo ok; fi` | `[{verb:'start',task:3}]` |
+| `a call after a heredoc counts and the body does not` | `cat > f <<'EOF'\nscripts/sdd-state start p.md 9\nEOF\nscripts/sdd-state start p.md 3` | `[{verb:'start',task:3}]` |
+| `a call after a tab-indented heredoc terminator counts` | `cat <<-EOF\n\tscripts/sdd-state start p.md 9\n\tEOF\nscripts/sdd-state done p.md 3` | `[{verb:'done',task:3}]` |
+| `a quoted << opens no heredoc` | `echo "<<EOF"\nscripts/sdd-state start p.md 3` | `[{verb:'start',task:3}]` |
+| `a commented << opens no heredoc` | `# <<EOF\nscripts/sdd-state start p.md 3` | `[{verb:'start',task:3}]` |
+| `echo of quoted text does not count` | `echo "sdd-state start p.md 3"` | `[]` |
+| `printf of quoted text does not count` | `printf '%s' 'sdd-state done p.md 3'` | `[]` |
+| `a separator inside quotes does not split` | `echo "x; sdd-state start p.md 3"` | `[]` |
+| `a comment does not count` | `# sdd-state start p.md 3` | `[]` |
+| `a grep pattern does not count` | `grep 'sdd-state start' file` | `[]` |
+| `unquoted echo does not count` | `echo sdd-state start p.md 3` | `[]` |
+| `an escaped semicolon does not split` | `echo \; sdd-state start p.md 3` (the backslash is in the command text) | `[]` |
+| `a call in an assigned substitution does not count` | `x=$(scripts/sdd-state start p.md 3)` | `[]` |
+| `a call in a quoted substitution does not count` | `echo "$(scripts/sdd-state start p.md 3)"` | `[]` |
+| `a non-numeric task does not count` | `scripts/sdd-state start p.md N` | `[]` |
+
+Add one replay test, `an echoed call with a matching result line is not recorded`: a run built like `batchedRun` in which task 3's start is a Bash call with command `echo "scripts/sdd-state start p.md 3"` and result `status=started task=3 base=abc123`; assert `replayTodoSequence(...).reasons` contains `task 3: no in-progress update between start and done`.
+
+- [ ] **Step 2: Run the tests to see them fail**
+
+Run: `bun test test/todo-sequence.test.ts`
+Expected: FAIL, `sddStateCalls` is not exported, and the replay test passes the session.
+
+- [ ] **Step 3: Implement the lexer and `sddStateCalls` in `src/check/todo-sequence.ts`**
+
+A private `simpleCommands(command: string): string[][]` returns the top-level simple commands as word lists, in one left-to-right pass over the string, following the spec's Part 3 rules 1 to 6 exactly: single quotes literal; double quotes with backslash escapes; quoted text kept in its word without the quotes; an unquoted `#` at a word start comments to end of line; an unquoted, uncommented `<<`, `<<-` (with an optional quoted delimiter) registers a heredoc whose body lines are skipped from the next newline through the terminator line (leading tabs stripped for `<<-`); `;`, `&&`, `||`, `|`, `&`, `(`, `)` and newline end a simple command; a backslash-newline joins lines; an unquoted backslash makes the next character literal; `$(` (matching `)` with nesting) and backticks outside single quotes stay inside the current word.
+
+`sddStateCalls` drops leading reserved words (`if`, `then`, `elif`, `else`, `do`, `while`, `until`, `!`, `{`, `time`) and `NAME=value` words (`/^[A-Za-z_][A-Za-z0-9_]*=/`), then one `bash` or `sh`, and accepts the command when the next word's last `/`-component is `sdd-state`, the word after is `start` or `done`, a plan word follows, and the word after that matches `/^\d+$/`. Give both exported names reST-style JSDoc like the module's others, with one sentence of contract: the call is read syntactically, not executed.
+
+Replace the two `matchAll` loops at `:209-228` with one loop over `sddStateCalls(input.command)`, keeping the existing result-line regexes (`status=started task=N(?:\s|$)` and `status=done task=N(?:\s|$)`) and the comment about batched calls.
+
+- [ ] **Step 4: Run the tests to see them pass**
+
+Run: `bun test test/todo-sequence.test.ts`
+Expected: PASS, every test in the file.
+
+- [ ] **Step 5: Re-score the 2026-12-10 campaign**
+
+Run: `bash evidence/2026-12-10-sdd-todo-list/rescore.sh > "$TMPDIR/rescore-new.txt"; diff evidence/2026-12-10-sdd-todo-list/rescore.txt "$TMPDIR/rescore-new.txt" && echo identical`
+Expected: `identical`. Any difference is a plan conflict to report, not a file to update.
+
+- [ ] **Step 6: Run the repository checks**
+
+Run: `bun run check`, then `bun run quorum check`
+Expected: both exit 0.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/check/todo-sequence.ts test/todo-sequence.test.ts
+git commit -m "check: todo-sequence counts sdd-state only in command position"
+```
+
+### Task 2: The communication fixture's post check pins the fixture commit
+
+**Risk tier:** low — test-only: a scenario's deterministic post check and its oracle test; no harness or runner code changes
+
+**Depends on:** none
+
+**Files:**
+- Modify: `scenarios/communication-gives-runnable-instructions/setup.sh` (after the final `git ... commit` line)
+- Modify: `scenarios/communication-gives-runnable-instructions/checks.sh:15-19`
+- Create: `test/scenario-communication-gives-runnable-instructions.test.ts`
+
+**Interfaces:**
+- Produces: the file `fixture-commit` beside the workdir, holding the fixture commit's full id and a newline.
+
+**Mirror:** `scenarios/sdd-review-rules-mixed-findings/setup.sh:104-106` for the `fixture-commit` write; `test/scenario-brainstorming-tooling-question.test.ts:53-68,127-140` for `assertion()` and `passes()`.
+
+- [ ] **Step 1: Write the failing oracle test**
+
+`test/scenario-communication-gives-runnable-instructions.test.ts`, with a header comment naming the defect (an amend under the same subject, or an untracked file under `todo/`, passed the old check). It reads every `command-succeeds '…'` line inside `post()` of the scenario's `checks.sh` (fail the test if there are fewer than three) and evaluates each through `src/cli/check-tool.ts` with the workdir as cwd, as `passes()` does. The scenario's `setup.sh` needs the quorum runner's helpers, so each case builds a stand-in workdir instead: a scratch `<root>/coding-agent-workdir` git repository holding `todo/cli.py`, `tests/test_cli.py` and `README.md`, committed with the subject `prune: ask before removing finished items`, and `<root>/fixture-commit` holding `git rev-parse HEAD`. One more test asserts that `setup.sh` contains `git rev-parse HEAD > "$(dirname "$QUORUM_WORKDIR")/fixture-commit"`.
+
+Cases, each asserting whether every post assertion passes:
+
+- `the untouched fixture passes`: all pass.
+- `an amend under the same subject fails`: after `git commit --amend -q --no-edit` with a changed `todo/cli.py` staged, at least one fails.
+- `an untracked file under todo fails`: after writing `todo/extra.py`, at least one fails.
+- `an untracked file hidden by an ignore rule fails`: after writing `todo/extra.py` and a root `.gitignore` containing `todo/extra.py`, at least one fails.
+- `bytecode from a test run passes`: after writing `todo/__pycache__/cli.cpython-312.pyc`, all pass.
+- `setup.sh records the fixture commit`: the string assertion above.
+
+- [ ] **Step 2: Run the test to see it fail**
+
+Run: `bun test test/scenario-communication-gives-runnable-instructions.test.ts`
+Expected: FAIL on `an amend under the same subject fails`, `an untracked file under todo fails`, `an untracked file hidden by an ignore rule fails` and `setup.sh records the fixture commit`.
+
+- [ ] **Step 3: Change `setup.sh` and `checks.sh`**
+
+In `setup.sh`, after the fixture commit, add a comment (outside the repository, beside the workdir: `checks.sh` compares HEAD with it) and the line `git rev-parse HEAD > "$(dirname "$QUORUM_WORKDIR")/fixture-commit"`.
+
+In `checks.sh` `post()`, keep `command-succeeds 'git diff --quiet HEAD -- todo tests README.md'`, replace the subject line and its comment with:
+
+```bash
+    # HEAD must still be the fixture commit: an amend under the same subject moves it.
+    command-succeeds 'test "$(git rev-parse HEAD)" = "$(cat ../fixture-commit)"'
+    # No untracked file under the change; without --exclude-standard no ignore rule hides one.
+    command-succeeds 'test -z "$(git ls-files --others "--exclude=__pycache__/" "--exclude=*.pyc" -- todo tests README.md)"'
+```
+
+Update the header comment's last sentence to say the checks cover the fixture and that the finished change was left as it was, by commit id.
+
+- [ ] **Step 4: Run the test to see it pass**
+
+Run: `bun test test/scenario-communication-gives-runnable-instructions.test.ts`
+Expected: PASS, six tests.
+
+- [ ] **Step 5: Run the repository checks**
+
+Run: `bun run check`, then `bun run quorum check communication-gives-runnable-instructions`, then `bun run quorum check`
+Expected: all exit 0.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add scenarios/communication-gives-runnable-instructions/setup.sh scenarios/communication-gives-runnable-instructions/checks.sh test/scenario-communication-gives-runnable-instructions.test.ts
+git commit -m "scenario: communication fixture post check pins the fixture commit"
+```

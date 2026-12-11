@@ -283,6 +283,8 @@ assert_contains "$SDD_RATIONALIZATIONS" "Silent discards are forbidden." \
 assert_contains "$SDD_SETUP" "todos mirror it, never replace it" "ledger is canonical; todos are the mirror"
 assert_contains "$SDD_SETUP" "scripts/sdd-state todos PLAN_FILE" "setup builds the todo list from sdd-state todos"
 assert_contains "$SDD_SETUP" "replace the whole list" "setup replaces leftover todos"
+assert_before "$SDD_SETUP" "scan the plan once for conflicts" "scripts/sdd-state todos PLAN_FILE" "setup builds the todo list after the conflict scan"
+assert_before "$SDD_SETUP" "scripts/sdd-state todos PLAN_FILE" "setup complete" "setup builds the todo list before it completes"
 assert_contains "$SDD_SETUP" "Nothing else goes on the list" "no procedure rows"
 assert_contains "$SDD_TASK_LOOP" "mark that task's todo in progress" "start marks the todo in progress"
 assert_contains "$SDD_CHECKPOINT" "scripts/sdd-state todos PLAN_FILE" "a checkpoint rebuilds the list"

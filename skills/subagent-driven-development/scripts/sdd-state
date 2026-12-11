@@ -47,6 +47,7 @@ usage() {
     '  start PLAN_FILE N [--session SID] [--code-repo DIR]' \
     '  done PLAN_FILE N [--commits BASE7..HEAD7] [--code-repo DIR]' \
     '  status PLAN_FILE [--code-repo DIR]' \
+    '  todos PLAN_FILE [--code-repo DIR]' \
     '  handback PLAN_FILE --reason TEXT [--session SID] [--code-repo DIR]' \
     '  finish PLAN_FILE [--session SID] [--code-repo DIR]' \
     '  prune --receipts [--days N] [--apply]' >&2
@@ -449,15 +450,20 @@ cmd_done() {
 # Reads the authoritative graph, then the ledger's records under the lock,
 # and sets DONE_L, STARTED_L, NEXT_L (started tasks first, then the
 # frontier, each in plan order), TASK_LINES (one line per started task) and
-# READY (1 when every task is done). On a refusal it prints the status line
-# and returns its exit code.
+# READY (1 when every task is done). It also sets PLAN_BLOB (the blob id read)
+# ALL_L (every task, plan order) and COMPLETED_L (the done tasks in the order their completion lines appear in
+# the records it read, which DONE_L's plan order hides). A third argument
+# "titles" also fills the TITLE map from the same blob. On a refusal it prints
+# the status line and returns its exit code.
 plan_state() {
-  local code=$2 pair blob tmp graph rc recs line t d p ready info rest front_l="" total=0 ndone=0
-  DONE_L=""; STARTED_L=""; NEXT_L=""; TASK_LINES=""; READY=0
+  local code=$2 want=${3:-} pair blob tmp graph rc recs line t d p ready info rest front_l="" total=0 ndone=0
+  DONE_L=""; STARTED_L=""; NEXT_L=""; TASK_LINES=""; READY=0; PLAN_BLOB=""; COMPLETED_L=""; ALL_L=""
   resolve_plan "$1"
   pair=$(authoritative_plan_blob) || { echo "status=error"; return 2; }
   blob=${pair%% *}; tmp=${pair#* }
-  graph=$(hp_plan_graph "$tmp"); rc=$?; rm -f "$tmp"
+  PLAN_BLOB=$blob
+  if [ "$want" = titles ]; then graph=$(hp_plan_graph --titles "$tmp"); rc=$?; else graph=$(hp_plan_graph "$tmp"); rc=$?; fi
+  rm -f "$tmp"
   [ "$rc" -eq 0 ] || { echo "status=invalid plan=${blob:0:7}"; return 2; }
   take_lock_or_busy || return $?
   ledger_ready || { rc=$?; hp_unlock; return "$rc"; }
@@ -466,10 +472,19 @@ plan_state() {
   hp_unlock
   while IFS= read -r line; do
     [ -n "$line" ] || continue
-    t=${line#task=}; t=${t%% *}; total=$((total + 1))
-    map_set DEP "$t" "${line#*depends=}" || { echo "status=invalid plan=${blob:0:7}"; return 2; }
+    t=${line#task=}; t=${t%% *}; total=$((total + 1)); ALL_L="${ALL_L:+$ALL_L,}$t"
+    d=${line#*depends=}; d=${d%% title=*}
+    map_set DEP "$t" "$d" || { echo "status=invalid plan=${blob:0:7}"; return 2; }
+    if [ "$want" = titles ]; then map_set TITLE "$t" "${line#*" title="}" || { echo "status=invalid plan=${blob:0:7}"; return 2; }; fi
     if recs_done "$recs" "$t"; then map_set DONE "$t" 1; DONE_L="${DONE_L:+$DONE_L,}$t"; ndone=$((ndone + 1)); fi
   done <<< "$graph"
+  while IFS= read -r line; do
+    t=${line#Task }; t=${t%%:*}
+    case "$t" in ''|*[!0-9]*) continue ;; esac
+    [ -n "$(map_get DONE "$t")" ] && [ -z "$(map_get SEEN "$t")" ] || continue
+    recs_match "$line" "$(hp_complete_ere "$t")" || continue
+    map_set SEEN "$t" 1; COMPLETED_L="${COMPLETED_L:+$COMPLETED_L,}$t"
+  done <<< "$recs"
   # A plan with no task headings is one whose headings were not read, never a
   # finished one: it would send the controller to the final review.
   if [ "$total" -eq 0 ]; then echo "sdd-state: the plan has no task headings (### Task N:)" >&2; echo "status=invalid plan=${blob:0:7}"; return 2; fi
@@ -479,7 +494,7 @@ plan_state() {
     [ -z "$(map_get DONE "$t")" ] || continue
     info=$(start_info "$recs" "$t")
     if [ -n "$info" ]; then
-      STARTED_L="${STARTED_L:+$STARTED_L,}$t"
+      STARTED_L="${STARTED_L:+$STARTED_L,}$t"; map_set STARTED "$t" 1
       rest=${info#* }
       TASK_LINES="$TASK_LINES"$'\n'"task $t: base=${info%% *} tier=${rest%% *} newest=${rest#* }"
       continue
@@ -519,6 +534,42 @@ cmd_next() {
   plan_state "$PLAN_ARG" "$CODE_ARG" || return $?
   if [ "$READY" -eq 1 ]; then echo "status=complete"; return 0; fi
   echo "status=next tasks=$NEXT_L"
+}
+
+# status=todos, then one line per task in run order: done tasks as the ledger
+# completed them, started tasks, then the open tasks, each taken when its
+# dependencies are done, started or already placed. A task no rule reaches
+# still gets its line (appended in plan order), so no task is dropped.
+cmd_todos() {
+  local order="" t d p st ok progress=1 left="" n=0 title
+  status_args 0 "$@"
+  plan_state "$PLAN_ARG" "$CODE_ARG" titles || return $?
+  for t in ${COMPLETED_L//,/ } ${STARTED_L//,/ }; do order="$order $t"; map_set PLACED "$t" 1; done
+  for t in ${ALL_L//,/ }; do
+    [ -n "$(map_get PLACED "$t")" ] || left="$left $t"
+  done
+  while [ "$progress" -eq 1 ] && [ -n "${left# }" ]; do
+    progress=0
+    for t in $left; do
+      ok=1; d=$(map_get DEP "$t")
+      if [ "$d" != none ]; then for p in ${d//,/ }; do [ -n "$(map_get PLACED "$p")" ] || ok=0; done; fi
+      if [ "$ok" -eq 1 ]; then
+        order="$order $t"; map_set PLACED "$t" 1; progress=1
+        left=$(for p in $left; do [ "$p" = "$t" ] || printf ' %s' "$p"; done)
+        break
+      fi
+    done
+  done
+  order="$order $left"
+  for t in $order; do n=$((n + 1)); done
+  printf 'status=todos plan=%s tasks=%s\n' "${PLAN_BLOB:0:7}" "$n"
+  for t in $order; do
+    if [ -n "$(map_get DONE "$t")" ]; then st=done
+    elif [ -n "$(map_get STARTED "$t")" ]; then st=started
+    else st=open; fi
+    title=$(map_get TITLE "$t")
+    printf 'task=%s state=%s subject=Task %s%s\n' "$t" "$st" "$t" "${title:+: $title}"
+  done
 }
 
 # --- finish ------------------------------------------------------------------
@@ -877,6 +928,7 @@ case "$sub" in
   start) cmd_start "$@" ;;
   done) cmd_done "$@" ;;
   status) cmd_status "$@" ;;
+  todos) cmd_todos "$@" ;;
   handback) cmd_handback "$@" ;;
   finish) cmd_finish "$@" ;;
   prune) cmd_prune "$@" ;;

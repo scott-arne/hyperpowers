@@ -266,17 +266,18 @@ HP_AWK_FENCE='
 # checkpoint", and the controller runs it itself (checkpoint.md). With
 # --meta each line also carries kind=<task|checkpoint> and stage=<n|none>;
 # without it the output is exactly the graph, which deps, start, done,
-# status and next parse.
+# status and next parse. With --titles each line ends with title=<text>, the
+# heading after "### Task N: " minus trailing blanks, which todos prints.
 hp_plan_graph() {
-  local meta=0 f errf out rc
-  if [ "${1:-}" = --meta ]; then meta=1; shift; fi
+  local meta=0 titles=0 f errf out rc
+  if [ "${1:-}" = --meta ]; then meta=1; shift; elif [ "${1:-}" = --titles ]; then titles=1; shift; fi
   f=$1
   errf=$(mktemp "${TMPDIR:-/tmp}/sdd-graph.XXXXXX") || return 2
   # One program both validates and emits: its END block prints task
   # lines only after every check passes, so stdout is empty on error,
   # and a second copy of the grammar could drift from the validator
   # and emit a graph it never checked.
-  out=$(awk -v meta="$meta" "$HP_AWK_FENCE"'
+  out=$(awk -v meta="$meta" -v titles="$titles" "$HP_AWK_FENCE"'
     # A heading that names a numbered stage must be "## Stage N: <name>"; a
     # stage heading resets the current task, so a line between it and the
     # next task heading belongs to no task. The stage number is "sn", not
@@ -296,7 +297,8 @@ hp_plan_graph() {
     # as "### Tasks overview" or "### Task-runner notes", is prose.
     /^### Task([ \t]*(:|$)|[ \t]+[^0-9 \t])/ { printf "malformed task heading: %s\n", $0 > "/dev/stderr"; bad = 1; exit 2 }
     /^### Task [0-9]/ { if ($0 !~ /^### Task [0-9]+:([ \t]|$)/) { printf "malformed task heading: %s\n", $0 > "/dev/stderr"; bad = 1; exit 2 }
-      n = $0; sub(/^### Task /, "", n); sub(/:.*$/, "", n); if (n in seen) { printf "duplicate heading: task %s\n", n > "/dev/stderr"; bad = 1; exit 2 } seen[n] = 1; order[++k] = n; cur = n; tstage[n] = (stage == "" ? "none" : stage); cpt[n] = ($0 ~ /^### Task [0-9]+: Checkpoint:/); next }
+      n = $0; sub(/^### Task /, "", n); sub(/:.*$/, "", n); if (n in seen) { printf "duplicate heading: task %s\n", n > "/dev/stderr"; bad = 1; exit 2 } seen[n] = 1; order[++k] = n; cur = n; tstage[n] = (stage == "" ? "none" : stage); cpt[n] = ($0 ~ /^### Task [0-9]+: Checkpoint:/)
+      tt = $0; sub(/^### Task [0-9]+:[ \t]?/, "", tt); sub(/[ \t]+$/, "", tt); title[n] = tt; next }
     cur != "" && /^\*\*Kind:\*\*/ {
       kv = $0; sub(/^\*\*Kind:\*\*[ \t]*/, "", kv); gsub(/[ \t]+$/, "", kv)
       if (kv != "checkpoint" || (cur in kind)) { printf "malformed kind line: task %s: %s\n", cur, kv > "/dev/stderr"; bad = 1; exit 2 }
@@ -338,6 +340,7 @@ hp_plan_graph() {
         printf "cycle: %s\n", path > "/dev/stderr"; exit 2 }
       for (i = 1; i <= k; i++) { t = order[i]; d = (dep[t] == "" ? "none" : dep[t])
         if (meta) printf "task=%s depends=%s kind=%s stage=%s\n", t, d, ((t in kind) ? "checkpoint" : "task"), tstage[t]
+        else if (titles) printf "task=%s depends=%s title=%s\n", t, d, title[t]
         else printf "task=%s depends=%s\n", t, d }
     }' "$f" 2>"$errf")
   rc=$?

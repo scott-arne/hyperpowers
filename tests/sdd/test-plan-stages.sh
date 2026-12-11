@@ -67,6 +67,9 @@ graph "$TEST_ROOT/staged.md"; out=$GOUT
 if [ "$GRC" -eq 0 ] && [ "$out" = "task=1 depends=none|task=2 depends=1|task=3 depends=2|" ]; then pass "the default output is unchanged by stage headings and kind lines"; else fail "default output (rc=$GRC: $out $GERR)"; fi
 graph --meta "$TEST_ROOT/staged.md"; out=$GOUT
 if [ "$GRC" -eq 0 ] && [ "$out" = "task=1 depends=none kind=task stage=1|task=2 depends=1 kind=task stage=1|task=3 depends=2 kind=checkpoint stage=2|" ]; then pass "--meta adds each task's kind and stage"; else fail "--meta (rc=$GRC: $out $GERR)"; fi
+plan titled "$(printf '# P\n\n### Task 1: Add `split()`: words, lines  \n\n**Depends on:** none\n\n### Task 2:\n\n**Depends on:** Task 1\n')"
+graph --titles "$TEST_ROOT/titled.md"; out=$GOUT
+if [ "$GRC" -eq 0 ] && [ "$out" = 'task=1 depends=none title=Add `split()`: words, lines|task=2 depends=1 title=|' ]; then pass "--titles ends each line with the heading's title, trailing blanks removed"; else fail "--titles (rc=$GRC: $out $GERR)"; fi
 plan flat '# P
 
 ### Task 1: A

@@ -111,8 +111,8 @@ list: no setup, review or Finish rows, and rows other skills left are
 removed. With a tool that replaces the list in one call, one call writes
 it; with TaskCreate, delete every existing task, then create the printed
 ones. The ledger is the progress record either way; todos mirror it, never
-replace it. Read the
-plan's `**Spec:**` header and the spec file it names: the spec is the
+replace it. Read the plan's `**Spec:**` header and the spec file it
+names: the spec is the
 binding authority the plan argues from, and conflicts inside the plan
 resolve against it. A plan whose spec is `none` or unreachable gets a
 ledger line saying so — without a spec, a conflict has no tiebreaker but

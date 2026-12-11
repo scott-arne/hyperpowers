@@ -13,12 +13,12 @@ td
 want=$'task=1 state=open subject=Task 1: A\ntask=3 state=open subject=Task 3: C\ntask=4 state=open subject=Task 4: D\ntask=2 state=open subject=Task 2: B\ntask=5 state=open subject=Task 5: E'
 if [ "$rc" -eq 0 ] && [ "${out%%$'\n'*}" = "status=todos plan=$blob7 tasks=5" ] && [ "$body" = "$want" ]; then pass "run order differs from plan order"; else fail "run order (rc=$rc: $out)"; fi
 fin() { run_state "$r" start docs/plan.md "$1" >/dev/null 2>&1; run_state "$r" "done" docs/plan.md "$1" >/dev/null 2>&1; }
-fin 1; fin 4; run_state "$r" start docs/plan.md 3 >/dev/null 2>&1
+fin 1; fin 4; fin 3; run_state "$r" start docs/plan.md 2 >/dev/null 2>&1
 td
-want=$'task=1 state=done subject=Task 1: A\ntask=4 state=done subject=Task 4: D\ntask=3 state=started subject=Task 3: C\ntask=2 state=open subject=Task 2: B\ntask=5 state=open subject=Task 5: E'
+want=$'task=1 state=done subject=Task 1: A\ntask=4 state=done subject=Task 4: D\ntask=3 state=done subject=Task 3: C\ntask=2 state=started subject=Task 2: B\ntask=5 state=open subject=Task 5: E'
 if [ "$rc" -eq 0 ] && [ "$body" = "$want" ]; then pass "done in completion order, then started, then open"; else fail "completion order (rc=$rc: $out)"; fi
 out=$(run_state "$r" status docs/plan.md 2>/dev/null)
-case "$out" in "status=ok done=1,4 "*) pass "status keeps plan order" ;; *) fail "status order ($out)" ;; esac
+case "$out" in "status=ok done=1,3,4 "*) pass "status keeps plan order" ;; *) fail "status order ($out)" ;; esac
 
 mkplan tt $'# P\n\n### Task 1: Add `split()`: words, lines  \n\n**Depends on:** none\n\n### Task 2:\n\n**Depends on:** Task 1\n'; r=$MP_REPO
 td

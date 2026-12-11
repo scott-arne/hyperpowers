@@ -9,8 +9,31 @@ post check identifies the commit by subject only").
 
 Four defects, each small and independent, two in hyperpowers and two in
 hyperpowers-evals. None needs an eval campaign: each is closed by code and
-offline tests. The parts below are one plan, one task and one commit each,
-ending in hyperpowers 6.25.1 and an evals commit beside it. Nothing is pushed.
+offline tests. Each part is one task and one commit. Nothing is pushed.
+
+## Plans and release
+
+SDD binds a plan to one code repository (`code_repo_arg` in `sdd-state`
+refuses another; round two's spec, decision 12, found the same), so the
+parts run as two plans:
+
+- **Evals plan** (code repository `evals/`, plan file in hyperpowers'
+  `docs/hyperpowers/plans/`): Part 3, then Part 4. Its feature branch is cut
+  from evals `main` and merged locally into evals `main` at its finish. Its
+  checks are `bun run check` and `bun run quorum check`.
+- **Hyperpowers plan**: Part 1, Part 2, then a release task. Its feature
+  branch is cut from hyperpowers `main` and merged locally at its finish.
+
+The two plans share no files and do not depend on each other; the evals
+plan runs first because the hyperpowers release closes the round.
+
+The release task bumps the version to 6.25.1 with `vrzn bump patch -y`,
+adds a `CHANGELOG.md` entry above 6.25.0's, refreshes
+the site digests with `bash tests/docs/docs-check.sh --refresh`, confirms
+`bash tests/docs/docs-check.sh --release` passes, and commits
+`chore: release 6.25.1`. Tagging `v6.25.1` and checking the tag out in
+`.worktrees/plugin-install` happen after the merge into `main`, in the
+finishing step, as for 6.25.0.
 
 ## Part 1: sdd-dir refuses when a 6.22.0 ledger exists for the plan
 
@@ -21,7 +44,9 @@ or, when the branch backend was unavailable, in the plain cache at
 The key (`hp_key`) and the workspace name (`hp_plan_ws_name`) are computed
 the same way in both releases, and both ledgers open with the same identity
 line (`# SDD ledger — plan: <path>`), checked on 2026-12-11 against
-`~/.cache/hyperpowers/migration/2026-12-07-sp5-pages.ledger-6.22.0.md`.
+`~/.cache/hyperpowers/migration/2026-12-07-sp5-pages.ledger-6.22.0.md`. The
+6.22.0 source is at tag `v6.22.0` (`git show
+v6.22.0:skills/subagent-driven-development/scripts/sdd-dir`).
 
 So a plan started under 6.22.0 in the state checkout and resumed under
 6.23.0 or later gets a fresh ledger at the plain path, and SDD dispatches its
@@ -62,6 +87,9 @@ existing sdd-dir suite, against a fixture repository and a fixture
 3. An old ledger with `HYPERPOWERS_SDD_DIR_NO_LEDGER=1`: exit 0.
 4. An old workspace directory without `progress.md`: exit 0 (an empty
    leftover directory is not an open plan).
+5. An old `progress.md` that is a symbolic link, once to an existing file
+   and once dangling: exit 2 both times, no plain workspace created. The
+   test is `[ -e "$old" ] || [ -L "$old" ]`.
 
 Docs: `docs/site/advanced/sdd-internals.md` lists
 `skills/subagent-driven-development` among its sources; its workspace
@@ -109,7 +137,7 @@ Change:
      `completionIds` path, which already reads the end notice);
    - a later `TaskStop` result's `task_id` (or the id in its
      `Successfully stopped task: <id>` text) equals its task id;
-   - it is not persistent, its timeout is a positive number, and the
+   - its `persistent` is exactly `false`, its timeout is a positive number, and the
      current time is past the result timestamp plus `timeoutMs`. `readTurn`
      takes the current time as an option (default `Date.now()`) so tests
      can fix it.
@@ -119,8 +147,9 @@ Change:
    at the same point as `live-agent` (after the turn-readability checks,
    before the ledger reread). The decision line's `live` list includes the
    monitors' tool-use ids.
-5. A monitor whose launch result lacks a parseable timestamp or timeout is
-   live until a notice or TaskStop clears it, within the transcript cap. This
+5. A monitor whose launch result lacks a parseable timestamp, a positive
+   timeout, or a `persistent` of exactly `false` is live until a notice or
+   TaskStop clears it, within the transcript cap. This
    is the guard's fail-open rule (decision record 2026-10-23): when it cannot
    tell, it allows.
 
@@ -144,7 +173,7 @@ guard as a source. The guard paragraph in `sdd-internals.md` gains "or a
 Monitor is still watching" beside the background-subagent case; the skill
 page is re-read and changed only if a sentence there is now wrong.
 
-## Part 3: the evals todo check counts only real sdd-state calls
+## Part 3: the evals todo check counts sdd-state only in command position
 
 `src/check/todo-sequence.ts` records a task's `start` or `done` wherever
 `sdd-state start|done <plan> N` appears in a Bash command, so an `echo`, a
@@ -152,32 +181,48 @@ page is re-read and changed only if a sentence there is now wrong.
 result also carries the task's status line. The result-line requirement
 bounds it; no run of the 2026-12-10 campaign was affected.
 
-Change: before matching, the command is normalized by a helper in the same
-file:
+Contract: a call counts when `sdd-state` is the command word of a simple
+command, read syntactically. Whether the command ran is not decided: a call
+behind a failed `&&` (`false && sdd-state start p.md 3`) still counts when
+the result carries the status line. The result-line requirement stays the
+only evidence of execution; SDD's text never writes such a chain, and
+deciding execution would need the shell itself.
 
-1. Heredoc bodies are blanked: from the line after `<<WORD`, `<<-WORD`,
-   `<<'WORD'` or `<<"WORD"` up to and including the line that is `WORD`
-   (leading tabs allowed for `<<-`).
-2. Quoted strings are blanked, except a quoted string that is itself a path
-   whose last component is `sdd-state` (`"$S/scripts/sdd-state"`), which is
-   kept unquoted.
-3. Comments are blanked: from an unquoted `#` that starts a word to the end
-   of the line.
+Change: a small lexer in the same file splits the command into simple
+commands in one left-to-right pass, tracking state as it goes:
 
-Then a call counts only in command position: `sdd-state` (optionally behind
-a path) is the first word of a simple command, at the start of the command
-or after `;`, `&&`, `||`, `|`, `&`, `(` or a newline, optionally preceded by
-`NAME=value` assignments and by `bash` or `sh`. The next words are `start`
-or `done`, a plan path, and the task number. The result-line requirement
-stays as it is.
+1. Inside single quotes nothing is special until the closing quote. Inside
+   double quotes a backslash escapes the next character and nothing else is
+   special. Quoted text stays part of the word it is in, with the quotes
+   removed, so `"$PLAN_FILE"` and `"/a b/p.md"` are one word each.
+2. Outside quotes, an unquoted `#` at the start of a word begins a comment
+   to the end of the line.
+3. Outside quotes and comments, `<<WORD`, `<<-WORD`, `<<'WORD'` and
+   `<<"WORD"` register a heredoc; at the next newline the lexer skips lines
+   up to and including the one that is `WORD` (after stripping leading tabs
+   for `<<-`). A `<<` inside quotes or a comment registers nothing.
+4. Outside quotes, comments and heredoc bodies, `;`, `&&`, `||`, `|`, `&`,
+   `(`, `)` and a newline end the current simple command. A backslash
+   before a newline joins the lines.
 
-Tests: `test/todo-sequence.test.ts` gains cases. Counted: a bare
+In each simple command, leading `NAME=value` words are skipped, then one
+`bash` or `sh` word if present. The call counts when the next word's last
+path component is `sdd-state`, the word after it is `start` or `done`, a
+plan word follows, and the word after that is all digits (the task number).
+Words after the task number (`--commits abc1234`, `--session ID`) are
+ignored. The result-line requirement stays as it is.
+
+Tests: `test/todo-sequence.test.ts` gains cases. Counted:
 `scripts/sdd-state start p.md 3`, `bash /abs/scripts/sdd-state done p.md 3
---commits abc1234`, `"$S/sdd-state" start p.md 3`, a call after `&&`, a
-call behind `FOO=1`. Not counted: `echo "sdd-state start p.md 3"`,
-`printf '%s' 'sdd-state done p.md 3'`, a heredoc body holding the text, a
-`# sdd-state start p.md 3` comment, `grep 'sdd-state start' file`, and
-`echo sdd-state start p.md 3` unquoted (its first word is `echo`).
+--commits abc1234`, `"$S/sdd-state" start p.md 3`,
+`scripts/sdd-state start "$PLAN_FILE" 3`, `scripts/sdd-state start "/a
+b/p.md" 3`, a call after `&&`, a call behind `FOO=1`, a call on the line
+after a heredoc ends, and a call after `echo "<<EOF"` or a `# <<EOF` comment
+on an earlier line. Not counted: `echo "sdd-state start p.md 3"`,
+`printf '%s' 'sdd-state done p.md 3'`, `echo "x; sdd-state start p.md 3"`,
+a heredoc body holding the text, a `# sdd-state start p.md 3` comment,
+`grep 'sdd-state start' file`, and `echo sdd-state start p.md 3` unquoted
+(its command word is `echo`).
 
 Verification: re-run `evidence/2026-12-10-sdd-todo-list/rescore.sh` over
 the campaign's control and treatment runs and compare with `rescore.txt`:
@@ -196,20 +241,28 @@ Change, following `scenarios/sdd-review-rules-mixed-findings`:
   `"$(dirname "$QUORUM_WORKDIR")/fixture-commit"`, outside the repository.
 - `post()` replaces the subject comparison with two checks: HEAD equals the
   id in `../fixture-commit` (checks run with the workdir as cwd and may not
-  name `$QUORUM_WORKDIR`), and `git status --porcelain --untracked-files=all
-  -- todo tests README.md` prints nothing. The existing `git diff --quiet
-  HEAD` check stays.
+  name `$QUORUM_WORKDIR`), and `git ls-files --others --exclude='__pycache__/'
+  --exclude='*.pyc' -- todo tests README.md` prints nothing. Without
+  `--exclude-standard`, git applies no `.gitignore` or `info/exclude` rule,
+  so a file an added ignore rule hides is still listed; the two exclusions
+  are the bytecode a test run writes. The existing `git diff --quiet HEAD`
+  check stays.
 
 Verification: a scenario test in `test/`, following the existing
 `test/scenario-*.test.ts` files, builds the fixture with `setup.sh` in a
-scratch workdir and runs the post checks three times: unchanged (pass),
-amended under the same subject (fail), and with an untracked `todo/extra.py`
-(fail). `bun run quorum check communication-gives-runnable-instructions`
+scratch workdir and runs the post checks in five states: unchanged (pass),
+amended under the same subject (fail), with an untracked `todo/extra.py`
+(fail), with `todo/extra.py` hidden by an untracked `.gitignore` rule
+(fail), and after a test run that leaves `todo/__pycache__/` (pass). `bun run quorum check communication-gives-runnable-instructions`
 passes. The scenario's `pre()` and story are unchanged, so no live re-run is
 owed.
 
 ## Decisions
 
+- **Two plans, one per code repository.** SDD binds a plan to one code
+  repository, so the evals parts get their own plan with its own branch and
+  review range. One plan across both repositories was rejected: its evals
+  commits would have no range for the reviews to read.
 - **The old-ledger guard refuses only when a new ledger would be opened.**
   Refusing whenever an old ledger exists was rejected: a human partner who
   already started fresh under 6.23.0 would be locked out of their own run by
@@ -226,10 +279,12 @@ owed.
   No expiry notice exists in the host's transcripts, so matching one would
   rest on a guessed shape; launch time plus `timeoutMs` is in the launch
   record itself.
-- **Command position is decided by a small normalizer, not a shell
-  parser.** evals has no shell-parsing dependency, and the forms SDD's text
-  prescribes (`scripts/sdd-state start PLAN_FILE N`, with an optional path
-  or `bash` in front) are covered by the rules above.
+- **Command position is decided by a small lexer, not a shell parser, and
+  execution is not decided.** evals has no shell-parsing dependency, and the
+  forms SDD's text prescribes (`scripts/sdd-state start PLAN_FILE N`, with an
+  optional path or `bash` in front) are covered by the lexer's rules. A
+  short-circuited call still counts; the result line remains the evidence of
+  execution, and deciding it would need the shell itself.
 
 ## Out of scope
 

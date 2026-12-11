@@ -35,11 +35,16 @@ eval agents do not inherit it, because the evals launcher drops inherited
 ## Goals
 
 - During SDD the list holds exactly one todo per plan task, subject
-  `Task N: <heading title>`, in run order, and nothing else.
+  `Task N: <heading title>`, in run order, and nothing else. The title is
+  the plan's: writing-plans gives every task heading one, and a plan whose
+  heading has none (the grammar accepts `### Task 3:`) gets the subject
+  `Task 3`, because refusing it would leave a plan `next` accepts with no
+  list at all.
 - Each todo's status follows the ledger: in progress from `start`, completed
   from `done`.
 - A resumed session rebuilds the same list, with finished tasks completed.
-- Tasks a checkpoint adds to the plan join the list.
+- After a checkpoint adds tasks to the plan, the list is rebuilt the same
+  way and holds them.
 
 ## Out of scope
 
@@ -118,7 +123,8 @@ validator.
 - `review-and-complete.md`: unchanged; it already marks the todo complete
   after `done`.
 - `checkpoint.md`: after step 5 commits the stage's new tasks, run `todos`
-  again and add the new tasks to the list.
+  again and rebuild the whole list from its output exactly as setup does, so
+  every row keeps its printed order and state.
 - `SKILL.md`: changed only if the step-1 summary needs a word; it stays under
   19,000 characters (14,547 on 2026-12-10).
 - `example-workflow.md`: its "[Create todos for all tasks]" line matches the
@@ -145,13 +151,26 @@ Live, a new scenario `sdd-todo-list-mirrors-plan` in hyperpowers-evals:
   uses, so both arms have the task tools.
 - A fixture plan of five small tasks, one depending on a later-numbered
   task, with titles that invite grouping.
-- `checks.sh` derives the final list from the transcript's task-tool calls
-  and compares subjects, order and statuses with the expected list exactly.
+- The run starts with three leftover rows on its task list (a brainstorming
+  checklist's rows). Claude Code 2.1.341 keeps a task list as
+  `~/.claude/tasks/<list id>/<N>.json` and reads `CLAUDE_CODE_TASK_LIST_ID`,
+  so setup.sh writes the rows into the run's HOME and the claude-env header
+  sets the id. Assumption: a session started that way shows the seeded rows
+  to the agent, validate via a one-session probe before the scenario is
+  written. If the probe fails, the work stops and goes back to the human
+  partner; the clearing rule does not ship on offline and text review alone.
+- `checks.sh` replays the transcript's task-tool calls in order and passes a
+  session only when all of these hold: the list holds exactly the expected
+  subjects in the expected order, with no leftover rows, before the first
+  implementer dispatch; each task's todo goes to in progress after that
+  task's `sdd-state start` and before its `sdd-state done`, and to completed
+  after its `done`; and the final list is exactly the expected subjects, all
+  completed.
 - Bar: at least 9 of 10 treatment sessions pass. Control: 10 sessions on
   v6.24.2, reported beside it.
-- Assumption: setup.sh can seed leftover rows into the run's task list,
-  validate via a probe of where Claude Code stores a session's task list
-  before the scenario is written. If it cannot, the clearing rule is covered
-  by the offline and text review only, and the evidence note says so.
+- The checkpoint rebuild has no live scenario: it needs a brainstorm with the
+  human partner in the middle of the run, only staged plans reach it, and a
+  miss leaves a visible missing row. The offline cases cover the command's
+  output after a checkpoint adds tasks.
 - Evidence: `evals/evidence/2026-12-10-sdd-todo-list/`, cited by a dated
   evidence note in `docs/hyperpowers/`.

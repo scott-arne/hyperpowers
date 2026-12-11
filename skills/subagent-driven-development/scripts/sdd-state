@@ -480,8 +480,10 @@ plan_state() {
     if recs_done "$recs" "$t"; then map_set DONE "$t" 1; DONE_L="${DONE_L:+$DONE_L,}$t"; ndone=$((ndone + 1)); fi
   done <<< "$graph"
   while IFS= read -r line; do
-    t=${line#Task }; t=${t%%:*}
-    case "$t" in ''|*[!0-9]*) continue ;; esac
+    # The first "Task N: complete" in a valid record is the one its prefix
+    # (list marker, emphasis) leads to; recs_match below applies the full rule.
+    [[ $line =~ Task\ ([0-9]+):\ complete ]] || continue
+    t=${BASH_REMATCH[1]}
     [ -n "$(map_get DONE "$t")" ] && [ -z "$(map_get SEEN "$t")" ] || continue
     recs_match "$line" "$(hp_complete_ere "$t")" || continue
     map_set SEEN "$t" 1; COMPLETED_L="${COMPLETED_L:+$COMPLETED_L,}$t"

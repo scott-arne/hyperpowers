@@ -33,6 +33,13 @@ td
 want=$'task=1 state=done subject=Task 1: A\ntask=2 state=started subject=Task 2: Checkpoint: Which format?\ntask=3 state=open subject=Task 3: C\ntask=4 state=open subject=Task 4: D'
 if [ "$rc" -eq 0 ] && [ "$body" = "$want" ]; then pass "a checkpoint's added tasks join the list"; else fail "checkpoint tasks (rc=$rc: $out)"; fi
 
+mkplan fm $'# P\n\n### Task 1: A\n\n**Depends on:** none\n\n### Task 2: B\n\n**Depends on:** none\n'; r=$MP_REPO; L="$MP_WS/progress.md"
+run_state "$r" start docs/plan.md 1 >/dev/null 2>&1; run_state "$r" start docs/plan.md 2 >/dev/null 2>&1
+printf -- '- Task 2: complete (formatted)\n**Task 1: complete**\n' >> "$L"
+td
+want=$'task=2 state=done subject=Task 2: B\ntask=1 state=done subject=Task 1: A'
+if [ "$rc" -eq 0 ] && [ "$body" = "$want" ]; then pass "formatted completion lines keep the ledger's order"; else fail "formatted completion order (rc=$rc: $out)"; fi
+
 mkplan nw "$FWD"; r=$MP_REPO; rm -rf "$MP_WS"; td
 if [ "$rc" -eq 2 ] && [ "$out" = "status=no-workspace" ]; then pass "no workspace is no-workspace"; else fail "no workspace (rc=$rc: $out)"; fi
 

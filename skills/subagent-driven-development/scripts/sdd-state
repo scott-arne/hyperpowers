@@ -450,9 +450,10 @@ cmd_done() {
 # Reads the authoritative graph, then the ledger's records under the lock,
 # and sets DONE_L, STARTED_L, NEXT_L (started tasks first, then the
 # frontier, each in plan order), TASK_LINES (one line per started task) and
-# READY (1 when every task is done). It also sets PLAN_BLOB (the blob id read)
-# ALL_L (every task, plan order) and COMPLETED_L (the done tasks in the order their completion lines appear in
-# the records it read, which DONE_L's plan order hides). A third argument
+# READY (1 when every task is done). It also sets PLAN_BLOB (the blob id
+# read), ALL_L (every task, plan order) and COMPLETED_L (the done tasks in
+# the order their completion lines appear in the records it read, which
+# DONE_L's plan order hides). A third argument
 # "titles" also fills the TITLE map from the same blob. On a refusal it prints
 # the status line and returns its exit code.
 plan_state() {

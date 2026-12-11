@@ -91,6 +91,9 @@ Import `sddStateCalls` from `../src/check/todo-sequence.ts`. One `test()` per ro
 | `a call in an assigned substitution does not count` | `x=$(scripts/sdd-state start p.md 3)` | `[]` |
 | `a call in a quoted substitution does not count` | `echo "$(scripts/sdd-state start p.md 3)"` | `[]` |
 | `a non-numeric task does not count` | `scripts/sdd-state start p.md N` | `[]` |
+| `a quoted reserved word is a command word` | `"if" scripts/sdd-state start p.md 3` | `[]` |
+| `a quoted assignment is a command word` | `"FOO=1" scripts/sdd-state start p.md 3` | `[]` |
+| `an escaped reserved word is a command word` | `\if scripts/sdd-state start p.md 3` (the backslash is in the command text) | `[]` |
 
 - [ ] **Step 4: Run the file to see it fail**
 
@@ -99,9 +102,9 @@ Expected: FAIL: the module has no `sddStateCalls` export, so the file does not l
 
 - [ ] **Step 5: Implement the lexer and `sddStateCalls` in `src/check/todo-sequence.ts`**
 
-A private `simpleCommands(command: string): string[][]` returns the top-level simple commands as word lists, in one left-to-right pass over the string, following the spec's Part 3 rules 1 to 6 exactly: single quotes literal; double quotes with backslash escapes; quoted text kept in its word without the quotes; an unquoted `#` at a word start comments to end of line; an unquoted, uncommented `<<`, `<<-` (with an optional quoted delimiter) registers a heredoc whose body lines are skipped from the next newline through the terminator line (leading tabs stripped for `<<-`); `;`, `&&`, `||`, `|`, `&`, `(`, `)` and newline end a simple command; a backslash-newline joins lines; an unquoted backslash makes the next character literal; `$(` (matching `)` with nesting) and backticks outside single quotes stay inside the current word.
+A private `simpleCommands(command: string): Word[][]`, with `interface Word { text: string; quoted: boolean }` (`quoted` is true when any part of the word was quoted or backslash-escaped), returns the top-level simple commands as word lists, in one left-to-right pass over the string, following the spec's Part 3 rules 1 to 6 exactly: single quotes literal; double quotes with backslash escapes; quoted text kept in its word without the quotes; an unquoted `#` at a word start comments to end of line; an unquoted, uncommented `<<`, `<<-` (with an optional quoted delimiter) registers a heredoc whose body lines are skipped from the next newline through the terminator line (leading tabs stripped for `<<-`); `;`, `&&`, `||`, `|`, `&`, `(`, `)` and newline end a simple command; a backslash-newline joins lines; an unquoted backslash makes the next character literal; `$(` (matching `)` with nesting) and backticks outside single quotes stay inside the current word.
 
-`sddStateCalls` drops leading reserved words (`if`, `then`, `elif`, `else`, `do`, `while`, `until`, `!`, `{`, `time`) and `NAME=value` words (`/^[A-Za-z_][A-Za-z0-9_]*=/`), then one `bash` or `sh`, and accepts the command when the next word's last `/`-component is `sdd-state`, the word after is `start` or `done`, a plan word follows, and the word after that matches `/^\d+$/`. Give both exported names reST-style JSDoc like the module's others, with one sentence of contract: the call is read syntactically, not executed.
+`sddStateCalls` drops leading reserved words (`if`, `then`, `elif`, `else`, `do`, `while`, `until`, `!`, `{`, `time`) and `NAME=value` words (`/^[A-Za-z_][A-Za-z0-9_]*=/`), each only when its `quoted` is false (a quoted `"if"` or `"FOO=1"` is an ordinary command word), then one unquoted `bash` or `sh`, and accepts the command when the next word's last `/`-component is `sdd-state`, the word after is `start` or `done`, a plan word follows, and the word after that matches `/^\d+$/`. Give both exported names reST-style JSDoc like the module's others, with one sentence of contract: the call is read syntactically, not executed.
 
 Replace the two `matchAll` loops at `:209-228` with one loop over `sddStateCalls(input.command)`, keeping the existing result-line regexes (`status=started task=N(?:\s|$)` and `status=done task=N(?:\s|$)`) and the comment about batched calls.
 

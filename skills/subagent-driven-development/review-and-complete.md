@@ -135,7 +135,9 @@ approved or was skipped by tier — in this order:
   that this is not the plan's code repository, and a usage error that the
   arguments are wrong: each of those, and any other status, stops you, not
   the loop; show its stderr line).
-- Mark the todo complete (where you keep todos), and run `next`.
+- Mark the todo complete (where you keep todos), and run `next`. The next
+  task's todo stays as it is until that task's `start` prints
+  `status=started` (task-loop.md marks it then).
 
 A task whose reviews and gate approved but that has no completion line is
 resumed at `done`, never redispatched.

@@ -21,12 +21,6 @@ skills/communication/SKILL.md line 34 says a message uses "a list only for paral
 
 Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md), docs/hyperpowers/plans/2026-12-02-backlog-round-two.md (Task 3 Codex gate, final review)
 
-# 2026-12-03: A dollar check that run archives can pass
-
-The plans' commit check `git diff --cached | grep -n '\$[0-9]'` is never silent on an evals evidence commit: archived git hook `.sample` files carry shell parameters such as `$1` (580 matches in the A4 commit, 2058 in the A5/A6 commit), so a real dollar figure would hide among them. Five quorum logs did carry real `est cost` figures, caught by reading. Either `archive-runs.sh` drops `git-dir/hooks/*.sample`, or the check uses a monetary pattern.
-
-Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md), docs/hyperpowers/plans/2026-12-02-backlog-round-two.md (Tasks 4 and 5)
-
 # 2026-12-04: Evals Codex-secret cleanup follow-ups
 
 Three small items left by the audit Plan B evals plan, all in hyperpowers-evals. A TOML datetime in the operator's copied `[model_providers.<name>]` table is seeded as an empty table instead of refusing (`src/setup-helpers/codex-live-seed.ts`, `tomlValue`). No SIGINT test covers a symlinked `home/.codex` whose unlink fails. After an agent swaps `home/` itself for a symlink, the cleanup's rename-back could place the secret-free residue under the link target as `.codex` (nothing is deleted).

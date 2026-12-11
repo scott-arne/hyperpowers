@@ -228,6 +228,8 @@ At least 9 non-void runs `todo=pass` meets the bar. Fewer stops this task: repor
 
 As Task 1 Steps 4 and 5. Commit message: `evidence: SDD todo-list treatment campaign`.
 
+Correction (2026-12-11): the first treatment campaign, on f935b82e, scored 3/10. The list content held in all 10 sessions: plan tasks only, in run order, with full titles. All 7 failures were the in-progress rule: 4 sessions marked the next task in progress right after the previous task's `done`, before its `start`; 2 started Tasks 3 and 4 together; 1 never marked Task 3. Your human partner chose to fix the text and re-run, so this task gets one fix round. In `review-and-complete.md` §5, the mark-complete bullet gains a clause saying the next task's todo stays as it is until that task's `start` prints `status=started`. A contract assertion covers the clause, and the round takes the scoped re-review and the per-task Codex gate. Round 1's logs, runs and tally move to `evidence/2026-12-10-sdd-todo-list/treatment-round1/` (`logs/`, `runs/`, `tally.txt`) and are committed there. Steps 1-4 then run again on a new arm at the fix head; the paths above and the 9/10 bar apply to that second campaign. If it also misses the bar, the task stops as BLOCKED, with no further text change.
+
 ### Task 5: Evidence note and backlog
 
 **Risk tier:** low — documentation

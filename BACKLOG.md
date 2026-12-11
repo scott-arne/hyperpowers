@@ -93,3 +93,21 @@ Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md]
 The stop guard reads background agents from before the last human prompt since this fix, but a Monitor is not a launch it recognizes in any turn. A Monitor wakes the session when it fires or expires, so a stop while one runs is not a stall. Counting it needs Monitor notices matched by task id (they carry no tool-use id) and its own tests. Neither oeviz block on 2026-12-09 depended on it.
 
 Source: the SDD Stop Guard Issue investigation, 2026-12-10
+
+# 2026-12-11: SDD's in-progress todo mark still misses in 3 of 10 sessions
+
+After the next-task clause in review-and-complete.md §5 (d72e17b4), the treatment campaign scored 7/10 on the in-progress rule, rescored with the fixed check: two sessions marked a task in progress before its `sdd-state start` (Task 3 in 3ab6, Task 2 in a817) and one never marked Task 1 (e3d0). The list content held in 20/20 runs. A further text change needs its own campaign; see the evidence note's follow-ups.
+
+Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md), docs/hyperpowers/2026-12-10-sdd-todo-list-eval-evidence.md, plan Task 4
+
+# 2026-12-11: No test for the todos run-order fallback
+
+`sdd-state todos` has a fallback for a task it cannot place in run order (skills/subagent-driven-development/scripts/sdd-state, near line 566). The final review found it unreachable through a validated graph, so a test would need a corrupted internal state; it stays a defensive guard without one.
+
+Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md), plan Task 2
+
+# 2026-12-11: The evals todo check reads sdd-state text anywhere in a command
+
+evals/src/check/todo-sequence.ts records a `start` or `done` wherever `sdd-state start|done <plan> N` appears in a Bash command, so an `echo` or heredoc holding that text counts when the result also carries the task's own status line. The result gate bounds it; no campaign run was affected.
+
+Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md), plan Task 4

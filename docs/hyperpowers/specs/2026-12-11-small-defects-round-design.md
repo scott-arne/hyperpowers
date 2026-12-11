@@ -182,7 +182,12 @@ result also carries the task's status line. The result-line requirement
 bounds it; no run of the 2026-12-10 campaign was affected.
 
 Contract: a call counts when `sdd-state` is the command word of a simple
-command, read syntactically. Whether the command ran is not decided: a call
+command at the top level of the Bash command, read syntactically. A call
+inside a command substitution (`$(…)` or backticks) is not counted: the
+lexer treats the substitution as part of the word it sits in. SDD's text
+runs `sdd-state start` and `done` as plain commands, never inside a
+substitution, and the rescore below checks the narrower reading against 30
+real sessions. Whether the command ran is not decided: a call
 behind a failed `&&` (`false && sdd-state start p.md 3`) still counts when
 the result carries the status line. The result-line requirement stays the
 only evidence of execution; SDD's text never writes such a chain, and
@@ -204,9 +209,18 @@ commands in one left-to-right pass, tracking state as it goes:
 4. Outside quotes, comments and heredoc bodies, `;`, `&&`, `||`, `|`, `&`,
    `(`, `)` and a newline end the current simple command. A backslash
    before a newline joins the lines.
+5. Outside quotes, a backslash makes the next character part of the
+   current word, so `echo \; sdd-state start p.md 3` is one simple command
+   whose command word is `echo`.
+6. Outside single quotes, `$(` opens a command substitution that stays part
+   of the current word up to its matching `)`, counting nested parentheses,
+   and a backtick does the same up to the next unescaped backtick. Neither
+   ends the simple command, and nothing inside them is split out.
 
-In each simple command, leading `NAME=value` words are skipped, then one
-`bash` or `sh` word if present. The call counts when the next word's last
+In each simple command, leading reserved words (`if`, `then`, `elif`,
+`else`, `do`, `while`, `until`, `!`, `{`, `time`) and `NAME=value` words are
+skipped, then one `bash` or `sh` word if present, so `if scripts/sdd-state
+start p.md 3; then` counts. The call counts when the next word's last
 path component is `sdd-state`, the word after it is `start` or `done`, a
 plan word follows, and the word after that is all digits (the task number).
 Words after the task number (`--commits abc1234`, `--session ID`) are
@@ -216,13 +230,17 @@ Tests: `test/todo-sequence.test.ts` gains cases. Counted:
 `scripts/sdd-state start p.md 3`, `bash /abs/scripts/sdd-state done p.md 3
 --commits abc1234`, `"$S/sdd-state" start p.md 3`,
 `scripts/sdd-state start "$PLAN_FILE" 3`, `scripts/sdd-state start "/a
-b/p.md" 3`, a call after `&&`, a call behind `FOO=1`, a call on the line
+b/p.md" 3`, a call after `&&`, a call behind `FOO=1`, `if scripts/sdd-state start p.md
+3; then …; fi`, a call on the line
 after a heredoc ends, and a call after `echo "<<EOF"` or a `# <<EOF` comment
 on an earlier line. Not counted: `echo "sdd-state start p.md 3"`,
 `printf '%s' 'sdd-state done p.md 3'`, `echo "x; sdd-state start p.md 3"`,
 a heredoc body holding the text, a `# sdd-state start p.md 3` comment,
-`grep 'sdd-state start' file`, and `echo sdd-state start p.md 3` unquoted
-(its command word is `echo`).
+`grep 'sdd-state start' file`, `echo sdd-state start p.md 3` unquoted
+(its command word is `echo`), `echo \; sdd-state start p.md 3`,
+`x=$(scripts/sdd-state start p.md 3)`, and
+`echo "$(scripts/sdd-state start p.md 3)"` (inside a substitution, by the
+contract above).
 
 Verification: re-run `evidence/2026-12-10-sdd-todo-list/rescore.sh` over
 the campaign's control and treatment runs and compare with `rescore.txt`:

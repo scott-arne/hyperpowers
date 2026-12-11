@@ -88,11 +88,6 @@ A plain glossary of this fork's own terms (ledger, receipt, gate, lens, risk tie
 
 Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), Out of scope
 
-# TODO List
-
-Do not show the hyperpowers procedure as part of the TODO list. Load the TODO list with the SDD tasks in order that
-they'll be performed with a title for each task.
-
 # 2026-12-10: The stop guard does not count a running Monitor
 
 The stop guard reads background agents from before the last human prompt since this fix, but a Monitor is not a launch it recognizes in any turn. A Monitor wakes the session when it fires or expires, so a stop while one runs is not a stall. Counting it needs Monitor notices matched by task id (they carry no tool-use id) and its own tests. Neither oeviz block on 2026-12-09 depended on it.

@@ -54,7 +54,7 @@ Take the task first, then record BASE:
   task graph does not parse: fix the plan file, commit it on the branch,
   and run `next` again.
 - `start` answers `status=started task=N base=<sha>` for a task it has just
-  started. `resumed=1` means the task was started already, by this session
+  started; mark that task's todo in progress (where you keep todos). `resumed=1` means the task was started already, by this session
   before a compaction or by an earlier session that has ended: the `base=`
   is the recorded one, and the task continues from its newest ledger line
   (the task's `newest=` in `status`, and the step table in SKILL.md), never

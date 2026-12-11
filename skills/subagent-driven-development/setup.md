@@ -102,9 +102,16 @@ sequences, the single most expensive failure observed.
   through `scripts/sdd-state finish PLAN_FILE`, after it writes a receipt
   that keeps the ledger, and nothing else reclaims a workspace.
 
-Read the plan once, note its context and Global Constraints, and create a
-todo per task where your harness surfaces todos — the ledger is the
-progress record either way; todos mirror it, never replace it. Read the
+Read the plan once and note its context and Global Constraints. Where your
+harness surfaces todos, run `scripts/sdd-state todos PLAN_FILE` and replace
+the whole list with exactly one todo per printed `task=` line, its subject
+as printed after `subject=`, in printed order, with `state=done` lines
+completed and `state=started` lines in progress. Nothing else goes on the
+list: no setup, review or Finish rows, and rows other skills left are
+removed. With a tool that replaces the list in one call, one call writes
+it; with TaskCreate, delete every existing task, then create the printed
+ones. The ledger is the progress record either way; todos mirror it, never
+replace it. Read the
 plan's `**Spec:**` header and the spec file it names: the spec is the
 binding authority the plan argues from, and conflicts inside the plan
 resolve against it. A plan whose spec is `none` or unreachable gets a

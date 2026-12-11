@@ -281,6 +281,11 @@ assert_contains "$SDD_RATIONALIZATIONS" "Silent discards are forbidden." \
 # implementer identity is written into the ledger so compaction cannot orphan
 # fix-round resumes, and a covering command that cannot fail is not evidence.
 assert_contains "$SDD_SETUP" "todos mirror it, never replace it" "ledger is canonical; todos are the mirror"
+assert_contains "$SDD_SETUP" "scripts/sdd-state todos PLAN_FILE" "setup builds the todo list from sdd-state todos"
+assert_contains "$SDD_SETUP" "replace the whole list" "setup replaces leftover todos"
+assert_contains "$SDD_SETUP" "Nothing else goes on the list" "no procedure rows"
+assert_contains "$SDD_TASK_LOOP" "mark that task's todo in progress" "start marks the todo in progress"
+assert_contains "$SDD_CHECKPOINT" "scripts/sdd-state todos PLAN_FILE" "a checkpoint rebuilds the list"
 assert_contains "$SDD_TASK_LOOP" "in the ledger's task entry" "implementer identity anchored to the ledger"
 assert_contains "$SDD_TASK_LOOP" "after compaction the ledger is the only place the identity survives" "identity survives compaction via the ledger"
 assert_contains "$SDD_TASK_LOOP" "A covering command must be able to fail." "vacuous covering commands are not evidence"

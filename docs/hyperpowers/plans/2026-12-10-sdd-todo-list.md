@@ -46,7 +46,7 @@
 
 ### Task 1: Control campaign on v6.24.2
 
-**Risk tier:** low — no code change: runs the released skill through the evals scenario and records the result
+**Risk tier:** standard — runs the released skill through the evals scenario and commits the evidence in hyperpowers-evals; no code in this repository changes
 
 **Depends on:** none
 
@@ -79,7 +79,7 @@ Outside the sandbox, after a clean `git -C <arm> status --short`: `git worktree 
 
 ### Task 2: `sdd-state todos`
 
-**Risk tier:** standard — a new sdd-state subcommand and a new output variant of the plan-graph parser
+**Risk tier:** high — sdd-state takes the plan lock and its output is what the controller copies
 
 **Depends on:** none
 
@@ -100,7 +100,7 @@ Outside the sandbox, after a clean `git -C <arm> status --short`: `git worktree 
 
   one task line per task, `subject=Task <N>` when the title is empty. Refusals print only the status line, with `status`'s exit codes: `busy` 3, `no-workspace` 2, `invalid plan=<blob7>` 2, `wrong-repo expected=<root7>` 9, `error` 2. `--session` is a usage error, as for `status`.
 - Order: done tasks in the order their `Task N: complete` lines appear in the ledger; then started tasks in plan order; then open tasks by repeatedly taking the first open task in plan order whose dependencies are all done, started or already placed.
-- `plan_state` gains the authoritative blob id in a global `PLAN_BLOB` and, when called with a third argument `titles`, the title of each task in a map read from the same plan blob with `--titles` (never a second read of the branch).
+- `plan_state` gains two globals and one option: `PLAN_BLOB`, the authoritative blob id; `COMPLETED_L`, the done tasks comma-separated in the order their `Task N: complete` lines appear in the `recs` snapshot it takes under the lock (no second ledger read); and, when called with a third argument `titles`, the title of each task in a map read from the same plan blob with `--titles` (never a second read of the branch). `DONE_L` keeps its plan order, so `status` output is unchanged.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -115,7 +115,10 @@ Outside the sandbox, after a clean `git -C <arm> status --short`: `git worktree 
 - `no workspace`: as `test-next-invalid.sh:13`, expect exit 2 and exactly `status=no-workspace`.
 - `invalid plan`: a malformed heading, expect exit 2, output `status=invalid plan=<7>` and no task line.
 - `foreign code repo`: as `test-next.sh:27-31`, expect exit 9 and `status=wrong-repo expected=<root7>`.
+- `busy`: with the plan's lock held, as `tests/sdd/state/test-handback.sh:28` holds it, expect exit 3 and exactly `status=busy`.
+- `error`: with the ledger unreadable, as `tests/sdd/state/test-next-invalid.sh:11`, expect exit 2 and exactly `status=error`.
 - `--session is a usage error`: expect exit 2.
+- `status keeps plan order`: after the out-of-order completions of the second case, `status` still prints `done=1,4` (plan order), so adding `COMPLETED_L` changed nothing in `status`.
 
 - [ ] **Step 2: Run them to see them fail**
 
@@ -128,7 +131,7 @@ Record the heading's title in the heading rule (the text after the first `: `), 
 
 - [ ] **Step 4: Add `PLAN_BLOB` and titles to `plan_state`, and `cmd_todos`**
 
-`cmd_todos` uses `status_args 0`, calls `plan_state "$PLAN_ARG" "$CODE_ARG" titles`, reads the completion order from the ledger records `plan_state` already took, and prints the lines in the order above. Add the usage line `  todos PLAN_FILE [--code-repo DIR]` after `status` and the dispatch entry `todos) cmd_todos "$@" ;;`.
+`cmd_todos` uses `status_args 0`, calls `plan_state "$PLAN_ARG" "$CODE_ARG" titles`, takes the done tasks from `COMPLETED_L`, and prints the lines in the order above. Add the usage line `  todos PLAN_FILE [--code-repo DIR]` after `status` and the dispatch entry `todos) cmd_todos "$@" ;;`.
 
 - [ ] **Step 5: Run the suites**
 
@@ -146,7 +149,7 @@ git commit -m "sdd-state: todos prints the plan's tasks in run order with their 
 
 **Risk tier:** standard — skill text that changes a behaviour rule
 
-**Depends on:** Task 2
+**Depends on:** Task 1, Task 2
 
 **Files:**
 - Modify: `skills/subagent-driven-development/setup.md:105-108`
@@ -199,7 +202,7 @@ git commit -m "sdd: the todo list holds the plan's tasks from sdd-state todos an
 
 ### Task 4: Treatment campaign
 
-**Risk tier:** low — no code change: runs the branch's skill through the evals scenario and records the result
+**Risk tier:** standard — runs the branch's skill through the evals scenario and commits the evidence in hyperpowers-evals; no code in this repository changes
 
 **Depends on:** Task 1, Task 3
 

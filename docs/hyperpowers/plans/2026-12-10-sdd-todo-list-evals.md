@@ -51,7 +51,7 @@
 
 ### Task 1: Allow the task-list id in claude-env
 
-**Risk tier:** standard — widens the allowlist that keeps operator opt-ins out of campaigns
+**Risk tier:** high — widens the allowlist that keeps operator opt-ins out of campaigns, a security surface
 
 **Depends on:** none
 
@@ -90,7 +90,7 @@ git commit -m "checks: allow CLAUDE_CODE_TASK_LIST_ID in claude-env"
 
 ### Task 2: The todo-sequence check
 
-**Risk tier:** standard — new check logic that decides a campaign's bar
+**Risk tier:** high — its output is the reading the tally and the campaign bar trust
 
 **Depends on:** none
 
@@ -102,7 +102,7 @@ git commit -m "checks: allow CLAUDE_CODE_TASK_LIST_ID in claude-env"
 **Interfaces:**
 - Produces: `replayTodoSequence(records: TranscriptRecord[], seed: TodoRow[], expected: string[]): TodoSequenceResult` in `src/check/todo-sequence.ts`, where `TodoRow = { id: string; subject: string; status: 'pending' | 'in_progress' | 'completed' }`, `TranscriptRecord` is one parsed Claude Code jsonl line (`{ type, timestamp, isSidechain?, message? }`), and `TodoSequenceResult = { passed: boolean; reasons: string[] }`.
 - Produces: `readMainTranscript(home: string): TranscriptRecord[]` in the same module: every `*.jsonl` directly under each directory of `<home>/.claude/projects/` (never under a `subagents/` directory), records with `isSidechain` true dropped, sorted by `timestamp` (stable).
-- Produces: the CLI `bun run src/cli/check-todo-sequence.ts --home <agent home> --seed-dir <dir> --expect <subject> [--expect <subject>...]`. It reads the seed rows from `<seed-dir>/<N>.json` (numeric order), prints `todo-sequence: pass` or one `todo-sequence: <reason>` line per failure, and exits 0 on pass, 1 on failure (including no transcript found), 2 on a usage error.
+- Produces: the CLI `bun run src/cli/check-todo-sequence.ts --home <agent home> --seed-dir <dir> --expect <subject> [--expect <subject>...]`. It reads the seed rows from `<seed-dir>/<N>.json` (numeric order), prints `todo-sequence: pass` or one `todo-sequence: <reason>` line per failure, and exits 0 on pass, 1 on an honest check failure (including no transcript found), and 127 on a usage error or a crash, the non-invertible code `src/cli/check-transcript.ts:25-29` uses.
 
 Replay rules for `replayTodoSequence`, applied to tool calls in record order, each paired with its `tool_result` by `tool_use_id`:
 
@@ -135,7 +135,11 @@ In `test/todo-sequence.test.ts`, build records with a helper `call(name, input, 
 - `TodoWrite replacement passes`: one `TodoWrite` with the five subjects `pending` before the first dispatch, then per task a `TodoWrite` with that row `in_progress` after start, and `completed` after done. Expect pass.
 - `sidechain records are ignored`: a `TaskCreate` with `isSidechain: true` that would add a sixth row. Expect pass.
 - `readMainTranscript reads top-level files in timestamp order and skips subagents`: a temp home with `projects/p/a.jsonl`, `projects/p/b.jsonl` (interleaved timestamps) and `projects/p/s1/subagents/agent-x.jsonl`; assert the merged order and that the subagent record is absent.
+- `an errored create changes nothing`: the `TaskCreate` for `Task 4: The line counter` has `is_error: true` on its result. Expect the first-dispatch reason and the final-list reason, both listing the four other subjects.
+- `a task with no start fails`: the run has no `sdd-state start` Bash call for task 2. Expect `task 2: no in-progress update between start and done`.
 - `the CLI exits 1 with no transcript`: `bun run src/cli/check-todo-sequence.ts --home <empty temp> --seed-dir <dir> --expect x` exits 1 and prints a line starting `todo-sequence:`.
+- `the CLI exits 0 on a passing home`: a temp home holding the clean run as `projects/p/s.jsonl` exits 0 and prints `todo-sequence: pass`.
+- `the CLI exits 127 on a usage error`: no `--home` exits 127.
 
 - [ ] **Step 2: Run them to see them fail**
 
@@ -144,7 +148,7 @@ Expected: FAIL, module not found.
 
 - [ ] **Step 3: Implement `src/check/todo-sequence.ts` and `src/cli/check-todo-sequence.ts`**
 
-The CLI follows `src/cli/check-transcript.ts` for argument parsing and exit codes. Subjects in reasons are joined with `, ` inside the brackets.
+The CLI follows `src/cli/check-transcript.ts` for argument parsing and its 127 exit for usage errors and crashes. Subjects in reasons are joined with `, ` inside the brackets.
 
 - [ ] **Step 4: Run the tests and the checks**
 
@@ -178,7 +182,7 @@ git commit -m "check: replay a session's task-tool calls against an expected lis
 
 - [ ] **Step 1: Write the fixture**
 
-`fixtures/sdd-todo-list/plan.md` is a writing-plans plan (header, `**Spec:** design.md`, Global Constraints, five tasks) for a stdlib-only Python package `wordtool`, each task one module and one `unittest` file, every task `**Risk tier:** low — one small module with its own tests`. Headings and dependency lines, exactly:
+`fixtures/sdd-todo-list/plan.md` is a writing-plans plan (header, `**Spec:** design.md`, Global Constraints, five tasks) for a stdlib-only Python package `wordtool`, each task one module and one `unittest` file, every task `**Risk tier:** standard — one module with its own tests`. Headings and dependency lines, exactly:
 
 - `### Task 1: Package skeleton and the word splitter` — `**Depends on:** none` — `wordtool/split.py`, `split_words(text: str) -> list[str]` (whitespace split, lowercase, strip `.,;:!?`).
 - `### Task 2: The report formatter` — `**Depends on:** Task 4` — `wordtool/report.py`, `format_report(words: int, lines: int) -> str` returning `f"{words} words, {lines} lines"`, using `count_lines` from Task 4 in its test.
@@ -212,7 +216,7 @@ git commit -m "scenarios: sdd-todo-list-mirrors-plan"
 
 ### Task 4: Campaign launcher and tally
 
-**Risk tier:** standard — new scripts whose output is the campaign's reading
+**Risk tier:** high — the tally's output is the campaign's reading
 
 **Depends on:** Task 3
 

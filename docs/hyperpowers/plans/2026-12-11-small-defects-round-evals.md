@@ -54,6 +54,8 @@
 
 **Mirror:** `test/todo-sequence.test.ts:278-305` for replay tests over a batched command; the module's JSDoc style at `src/check/todo-sequence.ts:113-126`.
 
+Correction (2026-12-11): the per-task Codex gate and the task review found three reading gaps, fixed in commit `3caf2b3d33`. The scan for a substitution's closing `)` now follows the top-level quoting rules, heredoc bodies included. Leading redirections (`2>/dev/null`, `2>&1`, `> out`, `&>out`) are skipped before the command word, and the `&` in `>&`, `<&` and `&>` no longer ends the command. A `NAME=value` word is skipped when its name part is unquoted, whatever quoting its value has, so `FOO="a b"` is skipped. The human partner chose that last change over Step 5's whole-word rule.
+
 - [ ] **Step 1: Write the failing replay test**
 
 Add the replay test `an echoed call with a matching result line is not recorded`: a run built like `batchedRun` in which task 3's start is a Bash call with command `echo "scripts/sdd-state start p.md 3"` and result `status=started task=3 base=abc123`; assert `replayTodoSequence(...).reasons` contains `task 3: no in-progress update between start and done`.
@@ -145,6 +147,19 @@ git commit -m "check: todo-sequence counts sdd-state only in command position"
 - Produces: the file `fixture-commit` beside the workdir, holding the fixture commit's full id and a newline.
 
 **Mirror:** `scenarios/sdd-review-rules-mixed-findings/setup.sh:104-106` for the `fixture-commit` write; `test/setup-helpers-shim.test.ts:14-30` for `runSetup` on a real `setup.sh`; `test/scenario-brainstorming-tooling-question.test.ts:53-68,127-140` for `assertion()` and `passes()`.
+
+Correction (2026-12-11): the pin moves out of the workspace. The per-task Codex gate found that `../fixture-commit` sits in the run workspace the Coding-Agent can write (`src/runner/index.ts`, `RunWorkspace`), so an agent that amends HEAD and then rewrites that file passes every post check. The human partner chose to close this in this round, for both scenarios that read the file. It replaces the spec's Part 4 `fixture-commit` steps and Steps 1 and 3 above where they differ:
+
+- The runner reads `git rev-parse HEAD` in the workdir after `runSetup` and `assertFixtureRepo`, before the pre-checks and the agent launch, and keeps the value in memory. It passes the value to both check phases as `QUORUM_FIXTURE_HEAD`. That means a new optional `fixtureHead` field on `RunPhaseArgs` (`src/checks/index.ts`) and `OuterEnvArgs` (`src/checks/env-allowlist.ts`), set like `runDir`. The inner layer gets it through the existing `QUORUM_` passthrough in `innerEnv`, so a single-quoted `command-succeeds` script can read it.
+- The runner also writes the value and a newline to `<runDir>/fixture-head`. `replay-post-checks` reads that file from the retained record and passes it as `fixtureHead` to both replayed phases (`phasesFor`). A record without the file passes no `fixtureHead`.
+- Both scenarios drop their `setup.sh` write of `../fixture-commit`. `communication-gives-runnable-instructions/checks.sh` post checks `test "$(git rev-parse HEAD)" = "$QUORUM_FIXTURE_HEAD"`. In `sdd-review-rules-mixed-findings/checks.sh`, the release check's `base=$(cat ../fixture-commit)` becomes `base=$QUORUM_FIXTURE_HEAD`. A check run with the variable unset or empty fails.
+- `docs/scenario-authoring.md` gains a `QUORUM_FIXTURE_HEAD` row in its environment table: outer and inner, pre and post, the fixture HEAD the runner read before launch.
+- Tests:
+  - A runner test shows the value equals the fixture's HEAD in both phases' environment and in `<runDir>/fixture-head`.
+  - The oracle test passes `QUORUM_FIXTURE_HEAD` from `git rev-parse HEAD`, taken right after `runSetup`. It replaces `setup.sh records the fixture commit beside the workdir` with `setup.sh writes no fixture-commit file`, and adds `an amend with a rewritten ../fixture-commit fails` and `an unset QUORUM_FIXTURE_HEAD fails`.
+  - A replay test shows a record's `fixture-head` reaches the replayed post phase.
+  - `bun run quorum check sdd-review-rules-mixed-findings` passes, and `git grep fixture-commit -- scenarios src test` prints nothing.
+- Replays of runs of these two scenarios recorded before this change have no `fixture-head` and fail the pin; that is expected.
 
 - [ ] **Step 1: Write the failing oracle test**
 

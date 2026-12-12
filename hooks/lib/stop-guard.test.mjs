@@ -860,6 +860,34 @@ test('before the turn, a malformed line is skipped and the cap ends the scan wit
     assert.deepEqual(guard.readTurn(far).liveAgents, ['a1']);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+// The cap is a byte offset, so it can fall inside the tool-use record and keep
+// the launch result after it: the result alone still proves a launch.
+test('a launch result whose tool use lies just past the cap is still a launch, and its notice or TaskStop still clears it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  try {
+    const split = (name, use, res, after) => {
+      const lines = [human(0, 'go'), use, res, ...after, human(50, 'next?'), assistant(51, 'Working.')].map((r) => JSON.stringify(r));
+      const p = rawTranscript(root, name, lines);
+      // Bytes from the result line to the end, with its leading and the final newline.
+      const kept = Buffer.byteLength(lines.slice(2).join('\n')) + 2;
+      return guard.readTurn(p, { capBytes: kept + 8, now: T0 + 60 * 1000 }); // and 8 bytes of the use record's tail
+    };
+    const mon = split('mon.jsonl', monitorUse(1, 'm1'), monitorResult(2, 'm1', 't1'), []);
+    assert.equal(mon.ok, true); assert.equal(mon.tooLong, false); assert.deepEqual(mon.liveMonitors, ['m1']);
+    assert.deepEqual(split('mon-end.jsonl', monitorUse(1, 'm1'), monitorResult(2, 'm1', 't1'), [monitorEnd(3, 'm1', 't1')]).liveMonitors, []);
+    const stop = [assistant(3, '', [['k1', 'TaskStop', { task_id: 't1' }]]), taskStopResult(4, 'k1', 't1')];
+    assert.deepEqual(split('mon-stop.jsonl', monitorUse(1, 'm1'), monitorResult(2, 'm1', 't1'), stop).liveMonitors, []);
+    const agentUse = assistant(1, '', [['a1', 'Agent', { prompt: 'x', run_in_background: true }]]);
+    assert.deepEqual(split('agent.jsonl', agentUse, result(2, 'a1', AGENT_LAUNCHED), []).liveAgents, ['a1']);
+    assert.deepEqual(split('agent-done.jsonl', agentUse, result(2, 'a1', AGENT_LAUNCHED), [notice(3, 'a1')]).liveAgents, []);
+    const sendUse = assistant(1, '', [['s1', 'SendMessage', { to: 'a1', message: 'fix' }]]);
+    assert.deepEqual(split('send.jsonl', sendUse, result(2, 's1', RESUMED), []).liveAgents, ['s1']);
+    // A result with no launch marker stays nothing, split or not.
+    const bashUse = assistant(1, '', [['b1', 'Bash', { command: 'cat log' }]]);
+    const plain = split('plain.jsonl', bashUse, result(2, 'b1', 'ok'), []);
+    assert.deepEqual(plain.liveMonitors, []); assert.deepEqual(plain.liveAgents, []);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 test('lines are split on the newline byte, so a multibyte character straddling a chunk boundary decodes whole', () => {
   const root = mkdtempSync(join(tmpdir(), 'sg-'));
   const text = 'Tâche 3 terminée: résumé 日本語 écrit.';

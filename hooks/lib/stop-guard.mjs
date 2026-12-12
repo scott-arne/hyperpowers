@@ -562,6 +562,16 @@ function launchKind(name, background, text) {
   if (name === 'Monitor' && head.startsWith(LAUNCH_MONITOR)) return 'monitor';
   return null;
 }
+// The tool a launch result came from, for a result whose tool use the cap cut
+// off. Reading the marker without the tool's name can mistake a foreground
+// result that quotes it for a launch, which only allows a stop.
+function capCutUse(text) {
+  const head = text.replace(/^\s+/, '');
+  if (head.startsWith(LAUNCH_MONITOR)) return { name: 'Monitor', input: {} };
+  if (head.startsWith(LAUNCH_AGENT)) return { name: 'Agent', input: {} };
+  if (head.startsWith(SEND_OK) && RESUMED.some((m) => head.includes(m))) return { name: 'SendMessage', input: {} };
+  return null;
+}
 // The task id a TaskStop result names, or null when it names none.
 function stoppedTask(text) {
   try {
@@ -630,10 +640,10 @@ function earlierRecord(l) {
 export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAIL_CHUNK, now = Date.now() } = {}) {
   const none = { ok: false, tooLong: false, promptTs: null, lastAssistantText: '', liveAgents: [], liveShells: [], liveMonitors: [], detail: 'unreadable' };
   if (!transcriptPath || !existsSync(transcriptPath)) return none;
-  const turnRecs = []; const earlierRecs = []; let tooLong = false; let found = false;
+  const turnRecs = []; const earlierRecs = []; let tooLong = false; let found = false; let capped = false;
   try {
     for (const l of linesFromEnd(transcriptPath, capBytes, chunkBytes)) {
-      if (l === null) { tooLong = !found; break; }
+      if (l === null) { tooLong = !found; capped = found; break; }
       if (!l.trim()) continue;
       if (found) { const rec = earlierRecord(l); if (rec) earlierRecs.push(rec); continue; }
       // A line in the scanned region that is not a record leaves the turn's
@@ -671,7 +681,10 @@ export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAI
     if (rec.type !== 'user' || !isToolResult(rec)) continue;
     for (const b of rec.message.content) {
       if (b.type !== 'tool_result') continue;
-      const use = uses.get(b.tool_use_id); if (!use) continue;
+      // The cap is a byte offset and can fall inside the record holding a
+      // launch's tool use while keeping its result; dropping that result
+      // would read a live agent or Monitor as absent and refuse the stop.
+      const use = uses.get(b.tool_use_id) || (capped ? capCutUse(resultText(b)) : null); if (!use) continue;
       const text = resultText(b);
       // Records are walked in order, so a TaskStop ends only the monitors
       // launched before it; a later launch that reuses the task id stays live.

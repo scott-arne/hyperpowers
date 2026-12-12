@@ -88,3 +88,9 @@ Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpo
 
 Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md), plan Task 2
 
+
+# 2026-12-12: The stop guard drops a Monitor result whose launch falls outside the scan cap
+
+`readTurn` in `hooks/lib/stop-guard.mjs` (near line 674) skips a retained `Monitor started` result when the tool-use record before it lies just outside the bounded backward scan, because the `uses` map lacks its id. A monitor still watching then reads as absent and the guard can refuse a stop it should allow. It needs a transcript where the cap falls between the two adjacent records. The fix the final Codex gate suggested: when the scan ended at the cap and a launch-like Monitor result has no matching tool use, return the unreadable (fail-open) turn, with a test that places the cap between the two records.
+
+Source: [docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md](docs/hyperpowers/specs/2026-12-11-small-defects-round-design.md), final Codex gate round 1

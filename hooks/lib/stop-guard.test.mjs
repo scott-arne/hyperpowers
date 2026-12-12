@@ -947,6 +947,7 @@ test('a TaskStop naming its task id clears it; a TaskStop of another task does n
   assert.deepEqual(liveMonitorsOf(root, [...monitorLaunch, ...stop(3, 'w1'), assistant(5, 'Stopped.')]), []);
   assert.deepEqual(liveMonitorsOf(root, [...monitorLaunch, ...stop(3, 'w2'), assistant(5, 'Stopped another.')]), ['m1']);
   assert.deepEqual(liveMonitorsOf(root, [human(0, 'go'), ...stop(1, 'w1'), monitorUse(3, 'm1'), monitorResult(4, 'm1', 'w1'), assistant(5, 'Re-armed.')]), ['m1']);
+  assert.deepEqual(liveMonitorsOf(root, [...monitorLaunch, ...stop(3, 'w1'), human(10, 'next'), assistant(11, 'Idle.')]), []);
 });
 test('a non-persistent Monitor past its timeout is not live', () => {
   const root = mkdtempSync(join(tmpdir(), 'sg-'));

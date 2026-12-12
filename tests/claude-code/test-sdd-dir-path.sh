@@ -527,6 +527,51 @@ rm -f "$ws_link_dir/progress.md"; printf '# SDD ledger — plan: plan.md\n' > "$
 rc=0
 out=$(cd "$TEST_ROOT/repo-wslink" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null) || rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "$ws_link_dir" ]; then pass "with the link replaced by a regular file the workspace resolves"; else fail "with the link replaced by a regular file the workspace resolves (rc=$rc: $out)"; fi
+echo ""
+echo "Test: a plan with a 6.22.0 ledger in the old state checkout is refused when sdd-dir would open a new ledger"
+# 6.23.0 stopped reading the state checkout, so a fresh ledger would
+# dispatch the plan's finished tasks again.
+repo_old="$TEST_ROOT/repo-old"
+make_repo "$repo_old"
+printf 'plan\n' > "$repo_old/plan.md"
+git -C "$repo_old" add plan.md
+git -C "$repo_old" commit -q -m "initial"
+old_name=$(cd "$repo_old" && . "$LIB" && hp_plan_ws_name plan.md)
+old_ws="$XDG_CACHE_HOME/hyperpowers/state/$(state_key "$repo_old")/plans/$old_name"
+new_ws="$XDG_CACHE_HOME/hyperpowers/sdd/$(state_key "$repo_old")/plans/$old_name"
+old_identity='# SDD ledger — plan: plan.md'
+mkdir -p "$old_ws"
+printf '%s\n' "$old_identity" > "$old_ws/progress.md"
+rc=0
+out=$(cd "$repo_old" && bash "$SDD_DIR_SCRIPT" plan.md 2>"$TEST_ROOT/old-ledger.err") || rc=$?
+if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -qF "$old_ws/progress.md" "$TEST_ROOT/old-ledger.err" && grep -q 'finish the plan on the release that started it' "$TEST_ROOT/old-ledger.err" && grep -q 'move that workspace directory aside' "$TEST_ROOT/old-ledger.err"; then pass "an old ledger refuses a new one, naming it and the two ways out"; else fail "an old ledger refuses a new one (rc=$rc, out='$out', err=$(cat "$TEST_ROOT/old-ledger.err"))"; fi
+if [ ! -e "$new_ws" ]; then pass "the refusal creates no new workspace"; else fail "the refusal creates no new workspace"; fi
+mkdir -p "$new_ws"
+printf '%s\n' "$old_identity" > "$new_ws/progress.md"
+rc=0
+out=$(cd "$repo_old" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null) || rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "$new_ws" ]; then pass "an existing new ledger resolves despite an old one"; else fail "an existing new ledger resolves despite an old one (rc=$rc: $out)"; fi
+rm -rf "${new_ws:?}"
+rc=0
+out=$(cd "$repo_old" && HYPERPOWERS_SDD_DIR_NO_LEDGER=1 bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null) || rc=$?
+if [ "$rc" -eq 0 ]; then pass "the no-ledger mode is not refused"; else fail "the no-ledger mode is not refused (rc=$rc: $out)"; fi
+rm -rf "${new_ws:?}"
+rm -f "$old_ws/progress.md"
+rc=0
+out=$(cd "$repo_old" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null) || rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = "$new_ws" ] && [ -f "$new_ws/progress.md" ]; then pass "an old workspace without a ledger does not refuse"; else fail "an old workspace without a ledger does not refuse (rc=$rc: $out)"; fi
+rm -rf "${new_ws:?}"
+printf 'target\n' > "$TEST_ROOT/old-target"
+ln -s "$TEST_ROOT/old-target" "$old_ws/progress.md"
+rc=0
+out=$(cd "$repo_old" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null) || rc=$?
+if [ "$rc" -eq 2 ] && [ -z "$out" ] && [ ! -e "$new_ws" ]; then pass "an old ledger that is a symbolic link refuses"; else fail "an old ledger that is a symbolic link refuses (rc=$rc: $out)"; fi
+rm -f "$old_ws/progress.md"
+ln -s "$TEST_ROOT/old-missing" "$old_ws/progress.md"
+rc=0
+out=$(cd "$repo_old" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null) || rc=$?
+if [ "$rc" -eq 2 ] && [ -z "$out" ] && [ ! -e "$new_ws" ]; then pass "an old ledger that is a dangling symbolic link refuses"; else fail "an old ledger that is a dangling symbolic link refuses (rc=$rc: $out)"; fi
+
 if [ "$failures" -gt 0 ]; then
     echo "STATUS: FAILED ($failures failures)"
     exit 1

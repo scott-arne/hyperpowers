@@ -86,6 +86,15 @@ refuse_ws_links() {
   return 2
 }
 refuse_ws_links || exit 2
+# 6.23.0 stopped reading the old state checkout, so a fresh ledger here would
+# dispatch the plan's finished tasks again.
+if [ -z "${HYPERPOWERS_SDD_DIR_NO_LEDGER:-}" ] && [ ! -e "$dir/progress.md" ] && [ ! -L "$dir/progress.md" ]; then
+  old="$(hp_cache_root)/state/$key/plans/$ws/progress.md"
+  if [ -e "$old" ] || [ -L "$old" ]; then
+    echo "sdd-dir: a ledger from 6.22.0 or earlier exists for this plan at $old; finish the plan on the release that started it, or, if the plan is abandoned, move that workspace directory aside and run sdd-dir again" >&2
+    exit 2
+  fi
+fi
 # The workspace directory is created under the repository lock, the lock
 # finish removes under, and only when it is missing, so a call that finds
 # the workspace takes no lock.

@@ -2,6 +2,10 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.25.2 (2026-12-12)
+
+- **The stop guard no longer loses a launch whose tool call falls just past its transcript cap.** The guard reads the last 16 MB of the transcript, and that byte offset can fall inside the record holding a background agent's, a SendMessage resume's or a Monitor's tool call while keeping the result after it. The guard dropped such a result, read the work as absent and could refuse a stop it should allow. It now counts the launch from the result's text, and the launch's end notice or a TaskStop still clears it.
+
 ## 6.25.1 (2026-12-12)
 
 - **`sdd-dir` no longer starts a fresh ledger over a resumed 6.22.0 plan.** It refuses to open a new ledger while a 6.22.0 ledger exists for the plan in the old state checkout, and the refusal also covers an old state path that cannot be searched. A resumed 6.22.0 plan used to start fresh and dispatch finished tasks again.

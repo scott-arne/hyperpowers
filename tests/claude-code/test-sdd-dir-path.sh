@@ -571,6 +571,18 @@ ln -s "$TEST_ROOT/old-missing" "$old_ws/progress.md"
 rc=0
 out=$(cd "$repo_old" && bash "$SDD_DIR_SCRIPT" plan.md 2>/dev/null) || rc=$?
 if [ "$rc" -eq 2 ] && [ -z "$out" ] && [ ! -e "$new_ws" ]; then pass "an old ledger that is a dangling symbolic link refuses"; else fail "an old ledger that is a dangling symbolic link refuses (rc=$rc: $out)"; fi
+rm -f "$old_ws/progress.md"
+printf '%s\n' "$old_identity" > "$old_ws/progress.md"
+rm -rf "${new_ws:?}"
+if [ "$(id -u)" = 0 ]; then
+  echo "--- skip: running as root, chmod does not deny access"
+else
+  chmod 000 "$old_ws"
+  rc=0
+  out=$(cd "$repo_old" && bash "$SDD_DIR_SCRIPT" plan.md 2>"$TEST_ROOT/old-noperm.err") || rc=$?
+  chmod 755 "$old_ws"
+  if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -qF "$old_ws" "$TEST_ROOT/old-noperm.err" && [ ! -e "$new_ws" ]; then pass "an old workspace that cannot be searched refuses"; else fail "an old workspace that cannot be searched refuses (rc=$rc, out='$out', err=$(cat "$TEST_ROOT/old-noperm.err"))"; fi
+fi
 
 if [ "$failures" -gt 0 ]; then
     echo "STATUS: FAILED ($failures failures)"

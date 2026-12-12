@@ -490,6 +490,7 @@ export function decideStop({ discovery, plan, turn, jobs, jobsUnreadable = [], r
   if (refusalsUnreadable) return { decision: 'allow', reason: 'hook-error', state, detail: `decision log unreadable: ${refusalsUnreadable}` };
   if (!turn.ok || turn.tooLong) return { decision: 'allow', reason: 'turn-too-long', state, ...(turn.detail ? { detail: turn.detail } : {}) };
   if ((turn.liveAgents || []).length) return { decision: 'allow', reason: 'live-agent', state };
+  if ((turn.liveMonitors || []).length) return { decision: 'allow', reason: 'live-monitor', state };
   // The ledger is reread here for the hand-back line. A read that fails after
   // discovery found the file — a permission change, a transient error, a
   // finish racing this turn — says nothing about whether this turn handed
@@ -513,6 +514,8 @@ const LAUNCH_AGENT = 'Async agent launched';
 const LAUNCH_BASH = 'Command running in background with ID';
 const LAUNCH_BASH_AUTO = 'Command did not complete within its';
 const AUTO_MOVED = 'was moved to the background';
+const LAUNCH_MONITOR = 'Monitor started (task ';
+const TASK_STOPPED = 'Successfully stopped task';
 const SEND_OK = '{"success":true,"message":"';
 const RESUMED = ['Resuming agent ', 'in the background with your message'];
 const AGENT_TOOLS = new Set(['Agent', 'Task']);
@@ -556,7 +559,17 @@ function launchKind(name, background, text) {
   if (name === 'Bash' && background && head.startsWith(LAUNCH_BASH)) return 'shell';
   if (name === 'Bash' && head.startsWith(LAUNCH_BASH_AUTO) && head.includes(AUTO_MOVED)) return 'shell';
   if (name === 'SendMessage' && head.startsWith(SEND_OK) && RESUMED.some((m) => head.includes(m))) return 'agent';
+  if (name === 'Monitor' && head.startsWith(LAUNCH_MONITOR)) return 'monitor';
   return null;
+}
+// The task id a TaskStop result names, or null when it names none.
+function stoppedTask(text) {
+  try {
+    const r = JSON.parse(text);
+    if (r && typeof r === 'object' && typeof r.task_id === 'string' && r.task_id) return r.task_id;
+  } catch { /* the plain-text form */ }
+  const m = text.match(/Successfully stopped task: (\S+)/);
+  return m ? m[1] : null;
 }
 
 // Lines of the file from its end, newest first, decoded only once complete:
@@ -589,11 +602,12 @@ export function* linesFromEnd(path, capBytes, chunkBytes) {
   } finally { closeSync(fd); }
 }
 
-// Before the turn only agent launches and completions are read, so a line
-// that names neither is not parsed: the scan runs to the cap on every stop.
+// Before the turn only agent and monitor launches, TaskStops and completions
+// are read, so a line that names none of them is not parsed: the scan runs to
+// the cap on every stop.
 function earlierRecord(l) {
-  const agentUse = l.includes('"tool_use"') && [...AGENT_TOOLS, 'SendMessage'].some((n) => l.includes(`"${n}"`));
-  if (!agentUse && !l.includes(LAUNCH_AGENT) && !l.includes(RESUMED[0]) && !l.includes('<tool-use-id>')) return null;
+  const use = l.includes('"tool_use"') && [...AGENT_TOOLS, 'SendMessage', 'Monitor', 'TaskStop'].some((n) => l.includes(`"${n}"`));
+  if (!use && ![LAUNCH_AGENT, RESUMED[0], LAUNCH_MONITOR, TASK_STOPPED, '<tool-use-id>'].some((m) => l.includes(m))) return null;
   let rec; try { rec = JSON.parse(l); } catch { return null; }
   if (rec === null || typeof rec !== 'object' || Array.isArray(rec) || rec.isSidechain) return null;
   return rec;
@@ -608,8 +622,13 @@ function earlierRecord(l) {
 // Earlier shells are left to jobs/. An agent that died without a notice (a
 // session that exited) stays live within the cap, which allows the stop,
 // the answer the guard gives whenever it cannot tell.
-export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAIL_CHUNK } = {}) {
-  const none = { ok: false, tooLong: false, promptTs: null, lastAssistantText: '', liveAgents: [], liveShells: [], detail: 'unreadable' };
+// Monitors are read like agents, before the prompt too, because a Monitor's
+// notices wake the session just as an agent's completion does. One stops
+// being live on its end notice, on a TaskStop of its task after its launch,
+// or once a non-persistent watch is past its timeout (`now`, epoch ms); a
+// timeout or launch time that cannot be read keeps it live.
+export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAIL_CHUNK, now = Date.now() } = {}) {
+  const none = { ok: false, tooLong: false, promptTs: null, lastAssistantText: '', liveAgents: [], liveShells: [], liveMonitors: [], detail: 'unreadable' };
   if (!transcriptPath || !existsSync(transcriptPath)) return none;
   const turnRecs = []; const earlierRecs = []; let tooLong = false; let found = false;
   try {
@@ -640,7 +659,7 @@ export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAI
   const promptTs = turnRecs[0].timestamp;
   if (typeof promptTs !== 'string' || Number.isNaN(Date.parse(promptTs))) return { ...none, detail: 'no-prompt' };
   let lastAssistantText = '';
-  const uses = new Map(); const launched = new Map(); const completed = new Set();
+  const uses = new Map(); const launched = new Map(); const completed = new Set(); const monitors = new Map();
   const inTurn = new Set(turnRecs);
   for (const rec of [...earlierRecs, ...turnRecs]) {
     if (rec.type === 'assistant') {
@@ -653,13 +672,34 @@ export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAI
     for (const b of rec.message.content) {
       if (b.type !== 'tool_result') continue;
       const use = uses.get(b.tool_use_id); if (!use) continue;
-      const kind = launchKind(use.name, use.input.run_in_background === true, resultText(b));
-      if (kind === 'agent' || (kind && inTurn.has(rec))) launched.set(b.tool_use_id, kind);
+      const text = resultText(b);
+      // Records are walked in order, so a TaskStop ends only the monitors
+      // launched before it; a later launch that reuses the task id stays live.
+      if (use.name === 'TaskStop') {
+        const task = stoppedTask(text);
+        if (task !== null) for (const m of monitors.values()) if (m.taskId === task) m.stopped = true;
+        continue;
+      }
+      const kind = launchKind(use.name, use.input.run_in_background === true, text);
+      if (kind === 'monitor') {
+        const meta = rec.toolUseResult && typeof rec.toolUseResult === 'object' ? rec.toolUseResult : {};
+        const rest = text.replace(/^\s+/, '').slice(LAUNCH_MONITOR.length);
+        const comma = rest.indexOf(',');
+        const taskId = typeof meta.taskId === 'string' && meta.taskId ? meta.taskId : (comma >= 0 ? rest.slice(0, comma) : null);
+        monitors.set(b.tool_use_id, { taskId, ts: rec.timestamp, timeoutMs: meta.timeoutMs, persistent: meta.persistent, stopped: false });
+      } else if (kind === 'agent' || (kind && inTurn.has(rec))) launched.set(b.tool_use_id, kind);
     }
   }
-  const liveAgents = []; const liveShells = [];
+  const liveAgents = []; const liveShells = []; const liveMonitors = [];
   for (const [id, kind] of launched) if (!completed.has(id)) (kind === 'agent' ? liveAgents : liveShells).push(id);
-  return { ok: true, tooLong: false, promptTs, lastAssistantText, liveAgents, liveShells };
+  for (const [id, m] of monitors) {
+    if (completed.has(id) || m.stopped) continue;
+    const launchedAt = typeof m.ts === 'string' ? Date.parse(m.ts) : NaN;
+    const expired = m.persistent === false && typeof m.timeoutMs === 'number' && Number.isFinite(m.timeoutMs) && m.timeoutMs > 0
+      && !Number.isNaN(launchedAt) && launchedAt + m.timeoutMs < now;
+    if (!expired) liveMonitors.push(id);
+  }
+  return { ok: true, tooLong: false, promptTs, lastAssistantText, liveAgents, liveShells, liveMonitors };
 }
 
 export function main(stdinText, env = process.env) {
@@ -691,7 +731,7 @@ export function main(stdinText, env = process.env) {
   const line = {
     ts: new Date().toISOString(), session: sessionId, decision: d.decision, reason: d.reason,
     plan: plan?.plan ?? null, open: plan?.open ?? null, total: plan?.total ?? null,
-    live: [...(turn.liveAgents || []), ...(turn.liveShells || []), ...jobs],
+    live: [...(turn.liveAgents || []), ...(turn.liveShells || []), ...jobs, ...(turn.liveMonitors || [])],
     refusals: d.decision === 'block' ? refusalsRead.refusals + 1 : 0,
     stop_hook_active: Boolean(input.stop_hook_active), elapsed_ms: Date.now() - started,
   };

@@ -555,6 +555,11 @@ test('a live tracked agent allows; a live shell blocks with the live-shell messa
   r = decide(e, ws, turn());
   assert.equal(r.reason, 'live-shell'); assert.match(r.message, /job\(s\) soak are live/);
 });
+test('a live Monitor allows as live-monitor', () => {
+  const e = env(); const ws = workspaceFor(e); ledger(ws, e, { tasksDone: [1] });
+  assert.equal(decide(e, ws, turn({ liveMonitors: ['m1'] })).reason, 'live-monitor');
+  assert.equal(decide(e, ws, turn({ liveMonitors: ['m1'], liveShells: ['b1'] })).reason, 'live-monitor');
+});
 test('liveJobs: only this session\'s live jobs count; a meta without a session field counts; another session\'s and this session\'s finished job do not', () => {
   const e = env(); const ws = workspaceFor(e); ledger(ws, e, { tasksDone: [1] });
   const job = (name, meta) => { mkdirSync(join(ws, 'jobs', `${name}-x-0001`), { recursive: true }); writeFileSync(join(ws, 'jobs', `${name}-x-0001`, 'meta.json'), JSON.stringify({ name, ...meta })); };
@@ -774,6 +779,12 @@ const AGENT_LAUNCHED = 'Async agent launched successfully. agentId: a1';
 const BASH_BG = 'Command running in background with ID: b1. Output is being written to: /x';
 const BASH_MOVED = 'Command did not complete within its 120s timeout and was moved to the background (ID: b2).';
 const RESUMED = '{"success":true,"message":"Resuming agent a1 in the background with your message"}';
+const monitorResult = (t, id, taskId, { timeoutMs = 1800000, persistent = false } = {}) => ({ ...result(t, id, `Monitor started (task ${taskId}, expires in 30m unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event.`), toolUseResult: { taskId, timeoutMs, persistent } });
+const taskNotice = (t, content) => ({ type: 'user', timestamp: at(t), isSidechain: false, origin: { kind: 'task-notification' }, message: { role: 'user', content } });
+const monitorEvent = (t, taskId) => taskNotice(t, `<task-notification>\n<task-id>${taskId}</task-id>\n<summary>Monitor event: "x"</summary>\n<event>line</event>\n</task-notification>`);
+const monitorEnd = (t, id, taskId) => taskNotice(t, `<task-notification>\n<task-id>${taskId}</task-id>\n<tool-use-id>${id}</tool-use-id>\n<status>completed</status>\n<summary>Monitor "x" stream ended</summary>\n</task-notification>`);
+const taskStopResult = (t, id, taskId) => result(t, id, `{"message":"Successfully stopped task: ${taskId} (cmd)","task_id":"${taskId}","task_type":"local_bash"}`);
+const monitorUse = (t, id) => assistant(t, '', [[id, 'Monitor', { command: 'tail -f x', description: 'x', timeout_ms: 1800000 }]]);
 
 test('readTurn finds the last human prompt and the last assistant text', () => {
   const root = mkdtempSync(join(tmpdir(), 'sg-'));
@@ -911,6 +922,64 @@ test('every tool-use id a notice names is cleared, and a completion queued mid-t
   assert.deepEqual(guard.readTurn(transcript(root, [...launches, queued, assistant(9, 'Shell back.')])).liveShells, []);
   const t = guard.readTurn(transcript(root, [...launches, assistant(9, 'None back.')]));
   assert.deepEqual(t.liveAgents.sort(), ['a1', 'a2']); assert.deepEqual(t.liveShells, ['b1']);
+});
+// A Monitor wakes the session with its notices, so a watch still running is
+// live work, read like an agent, and cleared by its end notice, a TaskStop, or
+// its own timeout. Metadata the guard cannot read keeps it live (fail open).
+const NOW = T0 + 60 * 1000;
+const monitorLaunch = [human(0, 'go'), monitorUse(1, 'm1'), monitorResult(2, 'm1', 'w1')];
+const liveMonitorsOf = (root, recs, now = NOW) => guard.readTurn(transcript(root, recs), { now }).liveMonitors;
+test('a Monitor launched in the turn with no notice is live', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  assert.deepEqual(liveMonitorsOf(root, [...monitorLaunch, assistant(3, 'Watching.')]), ['m1']);
+});
+test('a Monitor event notice does not clear it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  assert.deepEqual(liveMonitorsOf(root, [...monitorLaunch, monitorEvent(3, 'w1'), assistant(4, 'One event.')]), ['m1']);
+});
+test('a Monitor end notice naming its tool-use id clears it', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  assert.deepEqual(liveMonitorsOf(root, [...monitorLaunch, monitorEnd(3, 'm1', 'w1'), assistant(4, 'Ended.')]), []);
+});
+test('a TaskStop naming its task id clears it; a TaskStop of another task does not; a TaskStop before the launch does not', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  const stop = (t, taskId) => [assistant(t, '', [['k1', 'TaskStop', { task_id: taskId }]]), taskStopResult(t + 1, 'k1', taskId)];
+  assert.deepEqual(liveMonitorsOf(root, [...monitorLaunch, ...stop(3, 'w1'), assistant(5, 'Stopped.')]), []);
+  assert.deepEqual(liveMonitorsOf(root, [...monitorLaunch, ...stop(3, 'w2'), assistant(5, 'Stopped another.')]), ['m1']);
+  assert.deepEqual(liveMonitorsOf(root, [human(0, 'go'), ...stop(1, 'w1'), monitorUse(3, 'm1'), monitorResult(4, 'm1', 'w1'), assistant(5, 'Re-armed.')]), ['m1']);
+});
+test('a non-persistent Monitor past its timeout is not live', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  const recs = [human(0, 'go'), monitorUse(1, 'm1'), monitorResult(1, 'm1', 'w1', { timeoutMs: 1000 }), assistant(2, 'Watching.')];
+  assert.deepEqual(liveMonitorsOf(root, recs, T0 + 10 * 1000), []);
+});
+test('a persistent Monitor with an old launch is live', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  const recs = [human(0, 'go'), monitorUse(1, 'm1'), monitorResult(1, 'm1', 'w1', { timeoutMs: 1000, persistent: true }), assistant(2, 'Watching.')];
+  assert.deepEqual(liveMonitorsOf(root, recs, T0 + 3600 * 1000), ['m1']);
+});
+test('a Monitor whose metadata is missing stays live past any timeout', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  const bare = monitorResult(2, 'm1', 'w1'); delete bare.toolUseResult;
+  assert.deepEqual(liveMonitorsOf(root, [human(0, 'go'), monitorUse(1, 'm1'), bare, assistant(3, 'Watching.')], T0 + 86400 * 1000), ['m1']);
+});
+test('a Monitor whose timeout or timestamp is malformed stays live', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  const day = T0 + 86400 * 1000;
+  const stringTimeout = monitorResult(2, 'm1', 'w1', { timeoutMs: '1000' });
+  assert.deepEqual(liveMonitorsOf(root, [human(0, 'go'), monitorUse(1, 'm1'), stringTimeout, assistant(3, 'Watching.')], day), ['m1']);
+  const badTs = { ...monitorResult(2, 'm1', 'w1', { timeoutMs: 1000 }), timestamp: 'not-a-date' };
+  assert.deepEqual(liveMonitorsOf(root, [human(0, 'go'), monitorUse(1, 'm1'), badTs, assistant(3, 'Watching.')], day), ['m1']);
+});
+test('a Monitor launched before the human prompt is live in the next turn', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  assert.deepEqual(liveMonitorsOf(root, [...monitorLaunch, human(50, 'status?'), assistant(51, 'Still watching.')]), ['m1']);
+});
+test('a foreground Bash that prints the Monitor marker is not a launch', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  const recs = [human(0, 'go'), assistant(1, '', [['b1', 'Bash', { command: 'cat log' }]]), result(2, 'b1', 'Monitor started (task b1, expires in 30m unless the source ends first.'), assistant(3, 'Read it.')];
+  const t = guard.readTurn(transcript(root, recs), { now: NOW });
+  assert.deepEqual(t.liveMonitors, []); assert.deepEqual(t.liveShells, []);
 });
 const rawTranscript = (root, name, lines) => { const p = join(root, name); writeFileSync(p, lines.join('\n') + '\n'); return p; };
 // A transcript whose only human prompt sits at least `gapBytes` before the end.

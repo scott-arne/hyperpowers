@@ -2,6 +2,12 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.25.1 (2026-12-12)
+
+- **`sdd-dir` no longer starts a fresh ledger over a resumed 6.22.0 plan.** It refuses to open a new ledger while a 6.22.0 ledger exists for the plan in the old state checkout, and the refusal also covers an old state path that cannot be searched. A resumed 6.22.0 plan used to start fresh and dispatch finished tasks again.
+- **The stop guard allows a stop while a Monitor is still watching.** The allowance ends with the Monitor's end notice, a TaskStop or its timeout.
+- Companion changes in hyperpowers-evals: the todo-sequence check counts `sdd-state` only as a top-level command (the 2026-12-10 re-score is unchanged), and the communication fixture's post check pins its commit.
+
 ## 6.25.0 (2026-12-11)
 
 - **SDD's todo list holds the plan's tasks and nothing else.** `sdd-state todos PLAN_FILE` prints one line per task in run order (completed tasks in the order they finished, then the started ones, then the rest by their dependencies), each with the task's heading and its state. Once Setup's conflict scan is settled, the controller replaces the whole list from that output, dropping leftover rows from earlier skills and its own procedure steps. A task's todo goes in progress when its `sdd-state start` succeeds, not before, and completed at `done`; a checkpoint's todo is marked in progress at its start. Measured on a five-task plan whose run order differs from plan order, over a seeded list of leftover rows: the list held exactly the plan's tasks, in run order, with full titles, in 20/20 treatment sessions against 0/10 for 6.24.2. The in-progress rule missed its bar of 9/10 at 7/10: two sessions marked a task in progress before starting it and one never marked Task 1. Evidence: `docs/hyperpowers/2026-12-10-sdd-todo-list-eval-evidence.md` and hyperpowers-evals `evidence/2026-12-10-sdd-todo-list/`.

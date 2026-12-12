@@ -9,12 +9,6 @@ Let's also brainstorm how it would be possible to swap between parallel developm
 
 Status (2026-12-09): item 2 (separate slices of one plan in parallel sessions) shipped in 6.18.0. Item 1 (parallel tasks under one controller) waited for the audit remediation's Plan C, which shipped in 6.24.0, and is open again, with the question relay. Plan B removed the per-task branches and merge-back, so item 1 builds on the per-task worktrees and serialized merge recoverable from the v6.20.0 tag (decision 2 of docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md).
 
-# 2026-12-02: Fixture post check identifies the commit by subject only
-
-The post check of `evals/scenarios/communication-gives-runnable-instructions/checks.sh` confirms that tracked files under `todo`, `tests` and `README.md` match HEAD and that HEAD carries the fixture commit's subject. An agent that amends a change under the same subject, or adds an untracked file under `todo/`, still passes. Closing it means comparing HEAD with the fixture commit's id (recorded by `setup.sh`) and refusing untracked files. Raised as a medium by the final Codex gate of the round two evals plan.
-
-Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md), docs/hyperpowers/plans/2026-12-02-backlog-round-two-evals.md (final Codex gate)
-
 # 2026-12-03: Communication list rule beside the numbered-steps rule
 
 skills/communication/SKILL.md line 34 says a message uses "a list only for parallel items", while the "Instructions Your Human Partner Carries Out" section asks for numbered steps, which are ordered. The section shipped as measured (A4 re-measure 9/10), so the wording was left alone; the next change to the communication skill should make line 34 allow numbered steps for instructions, and re-measure.
@@ -39,12 +33,6 @@ For testing or other actions that require a human, provide explicit, clear, inst
 `tests/hooks/test-broker-janitor.sh` ("healthy broker untouched"), `tests/codex-review-gate/test-broker-health.sh` ("live socket + live pid -> healthy", "socket file present but no listener") and `tests/codex-review-gate/test-codex-preflight.sh` ("the no-timeout PATH still finds a timeout binary") fail on Linux and pass on macOS. They fail the same way at v6.22.0 on a Linux host, so they predate Plan B: the fixtures stand a regular file in for a listening socket and expect a timeout binary on a macOS path. Make the fixtures portable (a real listening socket; a timeout lookup that does not assume the macOS path) if Linux becomes a supported host.
 
 Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-12-03-audit-plan-b.md (Task 12 timing runs on a Linux host)
-
-# 2026-12-08: sdd-dir guard against a 6.22.0-layout ledger
-
-A plan started under 6.22.0 keeps its ledger under the old `state/<key>/plans/<ws>/` (or plain `sdd/<key>/`) layout. Under 6.23.0, `sdd-dir` does not look there, so resuming such a plan starts a fresh workspace and dispatches completed tasks again; a claimed task's branch work is left behind. A guard would have `sdd-dir` refuse, naming the old ledger, when one exists for the same plan. The 6.23.0 release step lists every open old-layout plan on the host instead.
-
-Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), docs/hyperpowers/plans/2026-12-03-audit-plan-b.md (final review)
 
 # 2026-12-08: What the quick check runs when it falls back
 
@@ -88,12 +76,6 @@ A plain glossary of this fork's own terms (ledger, receipt, gate, lens, risk tie
 
 Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), Out of scope
 
-# 2026-12-10: The stop guard does not count a running Monitor
-
-The stop guard reads background agents from before the last human prompt since this fix, but a Monitor is not a launch it recognizes in any turn. A Monitor wakes the session when it fires or expires, so a stop while one runs is not a stall. Counting it needs Monitor notices matched by task id (they carry no tool-use id) and its own tests. Neither oeviz block on 2026-12-09 depended on it.
-
-Source: the SDD Stop Guard Issue investigation, 2026-12-10
-
 # 2026-12-11: SDD's in-progress todo mark still misses in 3 of 10 sessions
 
 After the next-task clause in review-and-complete.md §5 (d72e17b4), the treatment campaign scored 7/10 on the in-progress rule, rescored with the fixed check: two sessions marked a task in progress before its `sdd-state start` (Task 3 in 3ab6, Task 2 in a817) and one never marked Task 1 (e3d0). The list content held in 20/20 runs. A further text change needs its own campaign; see the evidence note's follow-ups.
@@ -106,8 +88,3 @@ Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpo
 
 Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md), plan Task 2
 
-# 2026-12-11: The evals todo check reads sdd-state text anywhere in a command
-
-evals/src/check/todo-sequence.ts records a `start` or `done` wherever `sdd-state start|done <plan> N` appears in a Bash command, so an `echo` or heredoc holding that text counts when the result also carries the task's own status line. The result gate bounds it; no campaign run was affected.
-
-Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md), plan Task 4

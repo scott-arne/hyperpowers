@@ -303,7 +303,7 @@ printf 'changed\n' >> "$d/src/ok.txt"
 run_quick_split "$d"
 check "a map doubt makes the exit status 1 when every suite passed" [ "$status" -eq 1 ]
 check "the suites the map selects still run" has_line "$out" "PASS tests/ok.sh ("
-check "the summary counts the map doubt" has_line "$out" "run-quick: 6 suites, 0 failed, 1 map doubt(s)"
+check "the summary, the last line, counts the map doubt and names no log directory" [ "$(printf '%s\n' "$out" | tail -n 1)" = "run-quick: 6 suites, 0 failed, 1 map doubt(s)" ]
 check "the map doubt is named on stderr" has_line "$err" "run-quick: map doubt: no rule matches src/none.txt"
 check "a map doubt never runs the full set" test ! -e "$d/tests/full.ran"
 
@@ -328,6 +328,7 @@ printf 'changed\n' >> "$d/src/ok.txt"
 OUT="$TEST_ROOT/logs-doubt-pass" run_quick "$d"
 check "a map doubt with a caller's OUT exits 1" [ "$status" -eq 1 ]
 check "a caller's log directory is kept" test -f "$TEST_ROOT/logs-doubt-pass/tests_ok.sh.log"
+check "its summary, the last line, names no log directory" [ "$(printf '%s\n' "$out" | tail -n 1)" = "run-quick: 6 suites, 0 failed, 1 map doubt(s)" ]
 
 d="$(make_fixture command-doubt)"
 run_quick "$d" nosuch..work

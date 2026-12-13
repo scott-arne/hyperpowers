@@ -120,7 +120,7 @@ Command doubts:
 - a base or head git cannot resolve, or a `git diff` that fails;
 - no merge base with `main`;
 - a `--paths-from` file that does not exist;
-- no map file at the map path.
+- no map file at the map path, or one that cannot be read.
 
 Each prints `run-quick: <reason>` on stderr and exits 2 without running
 anything, for a run and for `--list` alike. Exit 2 means nothing could be

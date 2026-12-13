@@ -34,10 +34,11 @@
 # printed on stderr as "run-quick: map doubt: <reason>", the suite or line is
 # dropped, and what the rest of the map selects still runs (or is listed); a
 # rule left with no suite still matches its paths. The summary then adds
-# ", <D> map doubt(s)" after the failure count. A command doubt (a bad range, a failed git diff, no
-# merge base with main, no path list or map file, a missing always-run suite)
-# is printed as "run-quick: <reason>" and nothing runs. An empty diff selects
-# the always-run set.
+# ", <D> map doubt(s)" after the failure count. A command doubt (a bad range,
+# a failed git diff, no merge base with main, no path list or map file, a map
+# that cannot be read, a missing always-run suite) is printed as
+# "run-quick: <reason>" and nothing runs. An empty diff selects the always-run
+# set.
 #
 # exit: 0 every suite passed and no doubt, or --list with no doubt | 1 a suite
 #       failed or a map doubt | 2 usage or a command doubt
@@ -139,6 +140,8 @@ read_map() {
   local line glob rest suite tab kept n=0
   tab=$(printf '\t')
   [ -f "$map" ] || command_doubt "no map at $map"
+  # The loop's own redirect would fail quietly and read no rule at all.
+  { : < "$map"; } 2> /dev/null || command_doubt "cannot read map at $map"
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
     case "$line" in '#'*) continue ;; esac

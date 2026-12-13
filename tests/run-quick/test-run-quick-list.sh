@@ -251,6 +251,17 @@ expect_doubt "a map line with no glob is a map doubt" "$d" "$(expected)" 1 \
   "map line 1 does not parse (no glob)" -- --map "$TEST_ROOT/no-glob.tsv"
 expect_command_doubt "a map that does not exist exits 2" "$d" "no map at" --map "$TEST_ROOT/absent.tsv"
 
+# The range keeps git off the working tree, which would otherwise try to read
+# the unreadable map and fail its diff first.
+d="$(make_fixture unreadable-map)"
+if [ "$(id -u)" -eq 0 ]; then
+  echo "  [SKIP] a map that cannot be read exits 2 (root reads it anyway)"
+else
+  chmod 000 "$d/tests/quick-map.tsv"
+  expect_command_doubt "a map that cannot be read exits 2" "$d" "cannot read map at tests/quick-map.tsv" main..work
+  chmod 644 "$d/tests/quick-map.tsv"
+fi
+
 d="$(make_fixture not-a-file)"
 printf '%s\n' src/two.txt > "$TEST_ROOT/src-two"
 write_map "$TEST_ROOT/missing-suite.tsv" 'src/*|tests/a.sh tests/missing.sh'

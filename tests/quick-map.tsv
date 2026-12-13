@@ -7,7 +7,8 @@
 # not a file and a rule naming tests/run-offline.sh are each a map doubt,
 # which fails the quick check until the map is fixed, so keep every tracked
 # path matched and every suite name current; tests/run-quick/test-quick-map.sh
-# checks both.
+# checks both. A file a task deletes, or the old name of one it renames, needs
+# no rule: run-quick.sh does not count a path gone from the head as unmatched.
 #
 # A rule that names only tests/shell-lint/test-lint-shell.sh, which always
 # runs, marks a path that needs nothing beyond the always-run set.

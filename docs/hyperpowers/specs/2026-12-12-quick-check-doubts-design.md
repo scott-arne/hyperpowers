@@ -74,6 +74,15 @@ is an edit the task made; a bad range is a wrong command.
   rule the exit status already enforces. Assumption: implementers read exit 1
   with `map doubt` lines as a failure to fix in the task, validate via the
   first SDD run in this repository that adds a new path.
+- **A removed path needs no rule.** When the changed paths come from a git
+  diff, a path no rule matches that is gone from the head (the range's head,
+  or the working tree with no range) is not a map doubt; a path a rule
+  matches still selects that rule's suites. A path given with `--paths-from`
+  keeps the doubt whether or not it exists, because callers use that option
+  to probe paths that are not in the tree. Rejected: a doubt for every
+  unmatched path, which leaves a task that deletes or renames a file able to
+  clear the doubt only with a rule for a file that no longer exists, and that
+  rule would merge to main.
 
 No decision record: each decision is cheap to reverse.
 
@@ -85,7 +94,10 @@ Doubts fall into two kinds.
 
 Map doubts:
 
-- a changed path no rule matches;
+- a changed path no rule matches, unless git reported it and it is gone from
+  the head (the range's head, or the working tree with no range), as a
+  deleted file or a rename's old name is; a `--paths-from` path no rule
+  matches is a doubt whether or not it exists;
 - a map line that does not parse (no tab, more than one tab, no glob, no
   suite);
 - a suite name in a rule that is not a file;

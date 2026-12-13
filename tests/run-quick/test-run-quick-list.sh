@@ -217,6 +217,30 @@ git -C "$d" rm -q lib/x.txt
 commit_all "$d" "delete"
 expect_list "a deleted file counts under its path" "$d" "$(expected tests/a.sh tests/c.sh)" main..work
 
+# A path gone from the head needs no rule: the only rule that could clear it
+# would name a file that no longer exists. A path a rule matches still selects.
+d="$(make_fixture deletion-unmatched)"
+git -C "$d" rm -q other/z.txt
+commit_all "$d" "delete an unmatched file"
+expect_list "a deleted file no rule matches is not a map doubt" "$d" "$(expected)" main..work
+
+d="$(make_fixture rename-in)"
+git -C "$d" mv other/z.txt src/z.txt
+commit_all "$d" "rename from an unmatched path"
+case "$(git -C "$d" diff --name-status -M main work)" in
+  R*) pass "the fixture's rename in is one git reports as a rename" ;;
+  *) fail "the fixture's rename in is one git reports as a rename" ;;
+esac
+expect_list "a rename whose old path no rule matches is not a map doubt" "$d" "$(expected tests/a.sh)" main..work
+
+d="$(make_fixture worktree-deletion)"
+rm "$d/other/z.txt"
+expect_list "with no range, a deleted file no rule matches is not a map doubt" "$d" "$(expected)"
+printf 'new\n' > "$d/other/new.txt"
+git -C "$d" add other/new.txt
+expect_doubt "with no range, an added file no rule matches is still a map doubt" "$d" "$(expected)" 1 \
+  "no rule matches other/new.txt"
+
 d="$(make_fixture unmatched)"
 printf 'changed\n' >> "$d/other/z.txt"
 commit_all "$d" "change other"

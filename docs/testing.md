@@ -108,7 +108,11 @@ needs nothing beyond the always-run set.
 A doubt fails the check until its cause is fixed; the quick check never runs
 the full offline set. A map doubt is a changed path no rule matches, a map
 line that does not parse, a suite name that is not a file, or a rule that
-names `tests/run-offline.sh`. `run-quick.sh` prints each one on stderr as
+names `tests/run-offline.sh`. A changed path gone from the head (the range's
+head, or the working tree when no range is given), such as a deleted file or
+the old name of a renamed one, needs no rule; a path given with
+`--paths-from` needs one whether or not it exists. `run-quick.sh` prints each
+map doubt on stderr as
 `run-quick: map doubt: <reason>`, still runs (or, with `--list`, prints) what
 the readable rules select, ends with the summary
 `run-quick: <N> suites, <F> failed, <D> map doubt(s)`, and exits 1. A

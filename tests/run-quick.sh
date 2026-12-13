@@ -30,13 +30,16 @@
 #
 # A doubt fails the check until its cause is fixed. A map doubt is a changed
 # path no rule matches, a map line that does not parse, a suite name that is
-# not a file, or a rule that names tests/run-offline.sh. Every map doubt is
-# printed on stderr as "run-quick: map doubt: <reason>", the suite or line is
-# dropped, and what the rest of the map selects still runs (or is listed); a
-# rule left with no suite still matches its paths. The summary then adds
-# ", <D> map doubt(s)" after the failure count. A command doubt (a bad range,
-# a failed git diff, no merge base with main, no path list or map file, a map
-# that cannot be read, a missing always-run suite) is printed as
+# not a file, or a rule that names tests/run-offline.sh. A changed path that
+# git reports but that is gone from the head (the range's head, or the working
+# tree with no range), such as a deleted file or a rename's old name, needs no
+# rule; a path from --paths-from needs one whether or not it exists. Every map
+# doubt is printed on stderr as "run-quick: map doubt: <reason>", the suite or
+# line is dropped, and what the rest of the map selects still runs (or is
+# listed); a rule left with no suite still matches its paths. The summary then
+# adds ", <D> map doubt(s)" after the failure count. A command doubt (a bad
+# range, a failed git diff, no merge base with main, no path list or map file,
+# a map that cannot be read, a missing always-run suite) is printed as
 # "run-quick: <reason>" and nothing runs. An empty diff selects the always-run
 # set.
 #
@@ -100,13 +103,17 @@ map_doubt() {
 
 # changed_paths: set paths to the changed paths, one per line. Every field
 # after the status letter is a path, which is how a rename counts under both
-# names.
+# names. It also sets paths_mode (list, range or worktree) and, for a range,
+# paths_head, so select_suites can tell whether a path is gone from the head.
 paths=""
+paths_mode=""
+paths_head=""
 changed_paths() {
   local base head status
   if [ -n "$paths_from" ]; then
     [ -f "$paths_from" ] || command_doubt "no path list at $paths_from"
     paths=$(cat "$paths_from")
+    paths_mode=list
     return 0
   fi
   if [ "$have_range" -eq 1 ]; then
@@ -120,11 +127,14 @@ changed_paths() {
       || command_doubt "git cannot resolve $head"
     status=$(git -c core.quotepath=off diff --name-status -M "$base" "$head" -- 2> /dev/null) \
       || command_doubt "git diff $range failed"
+    paths_mode=range
+    paths_head=$head
   else
     base=$(git merge-base main HEAD 2> /dev/null) \
       || command_doubt "no merge base with main"
     status=$(git -c core.quotepath=off diff --name-status -M "$base" -- 2> /dev/null) \
       || command_doubt "git diff against the merge base failed"
+    paths_mode=worktree
   fi
   paths=$(printf '%s\n' "$status" | awk -F '\t' 'NF >= 2 { for (i = 2; i <= NF; i++) print $i }')
 }
@@ -183,7 +193,7 @@ read_map() {
 
 # select_suites: set selected to the always-run set and what the rules add,
 # sorted and without repeats, and record a map doubt for each changed path no
-# rule matches. It runs in this shell, not in a command substitution, so the
+# rule matches that is still in the head (any path, for --paths-from). It runs in this shell, not in a command substitution, so the
 # doubts it records and the exit of a command doubt both reach the script.
 selected=""
 select_suites() {
@@ -208,7 +218,17 @@ select_suites() {
       esac
       i=$((i + 1))
     done
-    [ "$hit" -eq 1 ] || map_doubt "no rule matches $path"
+    [ "$hit" -eq 0 ] || continue
+    # A path gone from the head (a deleted file, a rename's old name) is not
+    # a doubt: the only rule that could clear it would name a file that no
+    # longer exists, and that rule would merge to main. A --paths-from list
+    # keeps the doubt, because callers use it to probe paths that are not
+    # there yet.
+    case "$paths_mode" in
+      range) git cat-file -e "$paths_head:$path" 2> /dev/null || continue ;;
+      worktree) [ -e "$path" ] || [ -L "$path" ] || continue ;;
+    esac
+    map_doubt "no rule matches $path"
   done < <(printf '%s\n' "$paths")
   selected=$(printf '%s\n' "$picked" | tr ' ' '\n' | grep -v '^$' | LC_ALL=C sort -u)
 }

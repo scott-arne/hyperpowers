@@ -2,6 +2,10 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.26.1 (2026-12-13)
+
+- **A brainstorming card mockup made of several blocks shows them stacked top to bottom.** The visual companion laid the blocks inside `.card-image` out in one centred row, and `.placeholder`'s padding overrode their inline heights, so the card showed a strip of squashed boxes. `.card-image` is now a column that stretches its blocks to the card width, a lone block fills the card, and a placeholder inside a card gets compact padding. `tests/brainstorm-server/card-layout.test.js` measures a wireframe card in headless Chrome and prints SKIP where Chrome cannot start.
+
 ## 6.26.0 (2026-12-13)
 
 - **The quick check fails when it doubts its selection instead of running the full offline set.** `tests/run-quick.sh` used to fall back to `tests/run-offline.sh` whenever a changed path matched no rule in `tests/quick-map.tsv`, the map had a bad line or named a missing suite, or the diff could not be read. That run takes over two hours, so a task's per-step check stalled for that long on a new file. A map doubt now prints `run-quick: map doubt: <reason>`, still runs (or with `--list` prints) what the rest of the map selects, and exits 1. A command doubt (a bad range, a failing `git diff`, a missing or unreadable map) prints its reason and exits 2 without running any suite. A file deleted or renamed away in the diff needs no rule; a path given with `--paths-from` still does. SDD's implementer prompt, task reviewer and task loop tell the implementer to fix the map in the task and run the check again.

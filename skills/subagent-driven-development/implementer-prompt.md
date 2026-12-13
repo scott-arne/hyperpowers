@@ -57,8 +57,9 @@ Subagent (general-purpose):
     rule for each new path, naming the suites that test it, or the corrected
     line or suite name) and run the check again. When it exits 2, nothing was
     selected: fix the cause its message names (a wrong range, or a map the
-    task moved or deleted) and run it again. When the project names a quick check, the full suite is not
-    yours to run: the controller runs it once, at finish.
+    task moved or deleted) and run it again. When the project names a quick
+    check, the full suite is not yours to run: the controller runs it once,
+    at finish.
 
     ## Tests
 

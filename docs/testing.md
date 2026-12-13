@@ -111,9 +111,10 @@ line that does not parse, a suite name that is not a file, or a rule that
 names `tests/run-offline.sh`. `run-quick.sh` prints each one on stderr as
 `run-quick: map doubt: <reason>`, still runs (or, with `--list`, prints) what
 the readable rules select, ends with the summary
-`run-quick: <N> suites, <F> failed, <D> map doubt(s)`, and exits 1. A command doubt is a range that is not `<base>..<head>`, a ref git
-cannot resolve, a `git diff` that fails, no merge base with `main`, or a
-missing `--paths-from` file or map: it prints `run-quick: <reason>`, runs
+`run-quick: <N> suites, <F> failed, <D> map doubt(s)`, and exits 1. A
+command doubt is a range that is not `<base>..<head>`, a ref git
+cannot resolve, a `git diff` that fails, no merge base with `main`, a
+missing `--paths-from` file or map, or a missing always-run suite: it prints `run-quick: <reason>`, runs
 nothing, and exits 2. So a new suite or a new top-level path needs a rule:
 `bash tests/run-quick/test-quick-map.sh` fails when a tracked path matches
 no rule or when a suite of the offline set is selected by no rule

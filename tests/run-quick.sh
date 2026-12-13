@@ -33,8 +33,8 @@
 # not a file, or a rule that names tests/run-offline.sh. Every map doubt is
 # printed on stderr as "run-quick: map doubt: <reason>", the suite or line is
 # dropped, and what the rest of the map selects still runs (or is listed); a
-# rule left with no suite still matches its paths. The summary then ends
-# ", <D> map doubt(s)". A command doubt (a bad range, a failed git diff, no
+# rule left with no suite still matches its paths. The summary then adds
+# ", <D> map doubt(s)" after the failure count. A command doubt (a bad range, a failed git diff, no
 # merge base with main, no path list or map file, a missing always-run suite)
 # is printed as "run-quick: <reason>" and nothing runs. An empty diff selects
 # the always-run set.

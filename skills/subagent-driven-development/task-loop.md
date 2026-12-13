@@ -166,11 +166,10 @@ the report claims.
 The per-task check is the project's quick check, not its full suite. A
 project that names no quick check runs its own test command per task
 instead. Either way the full suite runs once, as a tracked job, in Final
-Review ([final-and-finish.md](final-and-finish.md)). When `run-quick.sh
---list` printed `tests/run-offline.sh`, the implementer runs the suites the
-quick map names for its changed files instead and says in its report that
-the quick check fell back; the full offline set still waits for Final
-Review.
+Review ([final-and-finish.md](final-and-finish.md)). The per-task
+check never runs the full offline set: when `run-quick.sh` names a map doubt
+or exits 2, the implementer fixes the cause in the task and runs the check
+again.
 
 Implementer subagents report one of four statuses. Handle each appropriately:
 

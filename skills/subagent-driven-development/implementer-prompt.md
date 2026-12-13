@@ -52,12 +52,12 @@ Subagent (general-purpose):
     it reads `git diff`, and put its last line in your report), or another
     quick check the project names. When the project names no quick check,
     the per-task check is the project's test command, run once before
-    committing. Run
-    `bash tests/run-quick.sh --list` first: when it prints the single line
-    `tests/run-offline.sh`, your change selects the full suite, so do not
-    start it; run the suites the quick map (`tests/quick-map.tsv`) names for
-    your changed files instead, and say in your report that the quick check
-    fell back. When the project names a quick check, the full suite is not
+    committing. When `run-quick.sh` exits 1 with
+    `run-quick: map doubt:` lines, fix `tests/quick-map.tsv` in this task (a
+    rule for each new path, naming the suites that test it, or the corrected
+    line or suite name) and run the check again. When it exits 2, nothing was
+    selected: fix the cause its message names (a wrong range, or a map the
+    task moved or deleted) and run it again. When the project names a quick check, the full suite is not
     yours to run: the controller runs it once, at finish.
 
     ## Tests

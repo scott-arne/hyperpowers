@@ -107,9 +107,10 @@ Subagent (general-purpose):
     project's test command, run once before committing. When the project
     names a quick check, the full suite runs once, at finish, under the
     controller: a report that shows the per-task check and no full-suite run
-    is complete, and the full suite is never yours to start. A report that
-    says the quick check fell back to `tests/run-offline.sh` and shows the
-    suites the quick map names for the changed files is complete too.
+    is complete, and the full suite is never yours to start. A report whose
+    quick check ended on a map doubt or on exit 2 is incomplete, and a change
+    to `tests/quick-map.tsv` is reviewed like code: a new rule names suites
+    that test the path.
 
     Warnings or other noise in the implementer's reported test output are
     findings — test output should be pristine.

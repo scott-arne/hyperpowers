@@ -55,9 +55,9 @@ Subagent (general-purpose):
     committing. When `run-quick.sh` exits 1 with
     `run-quick: map doubt:` lines, fix `tests/quick-map.tsv` in this task (a
     rule for each new path, naming the suites that test it, or the corrected
-    line or suite name) and run the check again. When it exits 2, nothing was
-    selected: fix the cause its message names (a wrong range, or a map the
-    task moved or deleted) and run it again. When the project names a quick
+    line or suite name) and run the check again. When it exits 2, no suite
+    ran: fix the cause its message names (a wrong range, or a map the task
+    moved or deleted) and run it again. When the project names a quick
     check, the full suite is not yours to run: the controller runs it once,
     at finish.
 

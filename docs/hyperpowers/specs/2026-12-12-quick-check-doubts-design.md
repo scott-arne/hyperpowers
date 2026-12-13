@@ -123,9 +123,9 @@ Command doubts:
 - no map file at the map path, or one that cannot be read.
 
 Each prints `run-quick: <reason>` on stderr and exits 2 without running
-anything, for a run and for `--list` alike. Exit 2 means nothing could be
-selected; the cause is the one its message names, which may be the command (a
-wrong range) or the task (a map file it moved or deleted).
+anything, for a run and for `--list` alike. Exit 2 means no suite ran; the
+cause is the one its message names, which may be the command (a wrong range)
+or the task (a map file it moved or deleted).
 
 The `exec bash tests/run-offline.sh` fallback and the `FULL` variable are
 removed. Exit statuses: 0 every suite passed and no doubt (or `--list` with no
@@ -142,11 +142,10 @@ that runs `--list` first and falls back to "the suites the quick map names"
 is replaced by one rule. When `bash tests/run-quick.sh` exits 1 with
 `run-quick: map doubt:` lines, fix the map in this task (a rule for each new
 path, naming the suites that test it, or the corrected line or suite name) and
-run the check again. When it exits 2, nothing was selected: fix the cause its
-message names (a wrong range, or a map the task moved or deleted) and run it
-again. The
-sentences around it (stage new files first, put the last line in the report,
-the full suite is the controller's at finish) stay.
+run the check again. When it exits 2, no suite ran: fix the cause its message
+names (a wrong range, or a map the task moved or deleted) and run it again.
+The sentences around it (stage new files first, put the last line in the
+report, the full suite is the controller's at finish) stay.
 
 `skills/subagent-driven-development/task-reviewer-prompt.md`: the sentence
 that accepts a report saying the quick check fell back is replaced. A report

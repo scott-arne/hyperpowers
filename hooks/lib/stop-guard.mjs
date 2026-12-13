@@ -641,11 +641,24 @@ export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAI
   const none = { ok: false, tooLong: false, promptTs: null, lastAssistantText: '', liveAgents: [], liveShells: [], liveMonitors: [], detail: 'unreadable' };
   if (!transcriptPath || !existsSync(transcriptPath)) return none;
   const turnRecs = []; const earlierRecs = []; let tooLong = false; let found = false; let capped = false;
+  // The id of every tool use in the scanned region, launch or not: a result
+  // is read from its text alone only when its use lies past the cap, never
+  // when a foreground use (a Bash that prints a launch marker) was scanned.
+  const scannedUses = new Set();
+  const noteUses = (rec) => { if (rec.type === 'assistant') for (const b of rec.message?.content || []) if (b.type === 'tool_use') scannedUses.add(b.id); };
   try {
     for (const l of linesFromEnd(transcriptPath, capBytes, chunkBytes)) {
       if (l === null) { tooLong = !found; capped = found; break; }
       if (!l.trim()) continue;
-      if (found) { const rec = earlierRecord(l); if (rec) earlierRecs.push(rec); continue; }
+      if (found) {
+        const rec = earlierRecord(l);
+        if (rec) { earlierRecs.push(rec); noteUses(rec); continue; }
+        if (l.includes('"tool_use"')) {
+          let other; try { other = JSON.parse(l); } catch { continue; }
+          if (other !== null && typeof other === 'object' && !Array.isArray(other)) noteUses(other);
+        }
+        continue;
+      }
       // A line in the scanned region that is not a record leaves the turn's
       // own boundary in doubt: carrying on would read the previous turn's
       // prompt as this one's and attribute its hand-back line here. Skipping
@@ -684,7 +697,7 @@ export function readTurn(transcriptPath, { capBytes = TAIL_CAP, chunkBytes = TAI
       // The cap is a byte offset and can fall inside the record holding a
       // launch's tool use while keeping its result; dropping that result
       // would read a live agent or Monitor as absent and refuse the stop.
-      const use = uses.get(b.tool_use_id) || (capped ? capCutUse(resultText(b)) : null); if (!use) continue;
+      const use = uses.get(b.tool_use_id) || (capped && !scannedUses.has(b.tool_use_id) ? capCutUse(resultText(b)) : null); if (!use) continue;
       const text = resultText(b);
       // Records are walked in order, so a TaskStop ends only the monitors
       // launched before it; a later launch that reuses the task id stays live.

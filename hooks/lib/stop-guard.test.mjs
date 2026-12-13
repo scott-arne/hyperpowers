@@ -888,6 +888,28 @@ test('a launch result whose tool use lies just past the cap is still a launch, a
     assert.deepEqual(plain.liveMonitors, []); assert.deepEqual(plain.liveAgents, []);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+// Only a result whose tool use lies past the cap is read from its text: on a
+// capped scan, a foreground result that opens with a launch marker and whose
+// use was scanned launches nothing, before the prompt as in it.
+test('on a capped scan, a foreground result that opens with a launch marker launches nothing when its tool use was scanned', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sg-'));
+  try {
+    const capped = (name, before, inTurn = []) => {
+      const lines = [human(0, 'go'), ...before, human(50, 'next?'), ...inTurn, assistant(51, 'Working.')].map((r) => JSON.stringify(r));
+      const p = rawTranscript(root, name, lines);
+      // Everything after the first prompt, so the scan ends at the cap.
+      const kept = Buffer.byteLength(lines.slice(1).join('\n')) + 2;
+      return guard.readTurn(p, { capBytes: kept + 8, now: T0 + 60 * 1000 });
+    };
+    const bash = (id) => assistant(1, '', [[id, 'Bash', { command: 'cat fixture' }]]);
+    for (const [label, text] of [['agent', AGENT_LAUNCHED], ['resume', RESUMED], ['monitor', 'Monitor started (task t1, expires in 30m).']]) {
+      const early = capped(`early-${label}.jsonl`, [bash('b1'), result(2, 'b1', text)]);
+      assert.equal(early.ok, true, label); assert.deepEqual(early.liveAgents, [], label); assert.deepEqual(early.liveMonitors, [], label);
+      const late = capped(`late-${label}.jsonl`, [], [bash('b2'), result(50.5, 'b2', text)]);
+      assert.equal(late.ok, true, label); assert.deepEqual(late.liveAgents, [], label); assert.deepEqual(late.liveMonitors, [], label);
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 test('lines are split on the newline byte, so a multibyte character straddling a chunk boundary decodes whole', () => {
   const root = mkdtempSync(join(tmpdir(), 'sg-'));
   const text = 'Tâche 3 terminée: résumé 日本語 écrit.';

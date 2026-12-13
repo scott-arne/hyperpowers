@@ -33,7 +33,7 @@ that cover what you changed (see "The quick check" below).
 | `tests/communication/` | the communication skill's asking and showing rules and the skills that point at them (`test-communication-contract.sh`, including the move of Deciding Together from brainstorming to `asking.md`), and the `show` script: page rendering (`test-render-screen.sh`), `show file` (`test-show-file.sh`), `show diff`'s inline threshold, stat and path lines and configured-difftool case (`test-show-diff.sh`), and the forged-choice check (`test-show-forge.sh` drives headless Chrome against a real companion and prints SKIP where Chrome cannot start) | each `test-*.sh`, one per `bash` call |
 | `tests/explicit-skill-requests/` | Haiku-specific, multi-turn, and skill-name-prompted behavior (live) | `tests/explicit-skill-requests/run-all.sh` |
 | `tests/shell-lint/` | shellcheck over the repo's shell scripts | `bash tests/shell-lint/test-lint-shell.sh` |
-| `tests/run-quick/` | the quick check: `run-quick.sh`'s selection rules through `--list` against a fixture repository with its own map (`test-run-quick-list.sh`), its parallel run, result lines and exit status against stub suites (`test-run-quick-run.sh`), and this repository's `tests/quick-map.tsv` (`test-quick-map.sh`: the map parses, every tracked path matches a rule, every suite of the offline set can be selected, and only the SDD scripts and `tests/sdd/` select the state suites) | each `test-*.sh`, one per `bash` call |
+| `tests/run-quick/` | the quick check: `run-quick.sh`'s selection rules and its doubts through `--list` against a fixture repository with its own map (`test-run-quick-list.sh`), its parallel run, result lines and exit status against stub suites (`test-run-quick-run.sh`), and this repository's `tests/quick-map.tsv` (`test-quick-map.sh`: the map parses, every tracked path matches a rule, no rule names `tests/run-offline.sh`, every suite of the offline set can be selected, and only the SDD scripts and `tests/sdd/` select the state suites) | each `test-*.sh`, one per `bash` call |
 | `tests/docs/` | the documentation site: every skill has a page, the skills index links it, a page whose `source-digest` no longer matches its `sources` is reported (a warning, and a failure with `--release`), skill pages keep the template, no dollar amounts; plus the checker's own fixture test; and the changelog check (`test-changelog-version.sh`: the newest `## X.Y.Z` heading in `CHANGELOG.md` is the version every manifest in `vrzn.toml` carries) | each `test-*.sh`, one per `bash` call |
 | `tests/skill-size/` | every `skills/*/SKILL.md` is under 20,000 bytes, the most Claude Code re-attaches after a compaction; an exception list names the skills still over the limit (empty since writing-skills was split), and it only shrinks | `bash tests/skill-size/test-skill-size.sh` |
 
@@ -105,11 +105,16 @@ anything else under `bash`. A rule that names only
 `tests/shell-lint/test-lint-shell.sh`, which always runs, marks a path that
 needs nothing beyond the always-run set.
 
-Every doubt selects the full offline set: a changed path no rule matches, a
-map line that does not parse, a suite name that is not a file, or a range
-git cannot resolve. `run-quick.sh` then prints the reason on stderr and runs
-`tests/run-offline.sh`, and `--list` prints the single line
-`tests/run-offline.sh`. So a new suite or a new top-level path needs a rule:
+A doubt fails the check until its cause is fixed; the quick check never runs
+the full offline set. A map doubt is a changed path no rule matches, a map
+line that does not parse, a suite name that is not a file, or a rule that
+names `tests/run-offline.sh`. `run-quick.sh` prints each one on stderr as
+`run-quick: map doubt: <reason>`, still runs (or, with `--list`, prints) what
+the readable rules select, ends with the summary
+`run-quick: <N> suites, <F> failed, <D> map doubt(s)`, and exits 1. A command doubt is a range that is not `<base>..<head>`, a ref git
+cannot resolve, a `git diff` that fails, no merge base with `main`, or a
+missing `--paths-from` file or map: it prints `run-quick: <reason>`, runs
+nothing, and exits 2. So a new suite or a new top-level path needs a rule:
 `bash tests/run-quick/test-quick-map.sh` fails when a tracked path matches
 no rule or when a suite of the offline set is selected by no rule
 (`bash tests/run-offline.sh --list` prints that set). The state suites

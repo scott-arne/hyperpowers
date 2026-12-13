@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Checks this repository's tests/quick-map.tsv against the repository itself:
 # the map parses and names only real suites, every tracked path matches a
-# rule, every suite of the offline set can be selected, and the state suites
-# are named only where they belong. Nothing is run but --list.
+# rule, no rule names the offline set, every suite of the offline set can be
+# selected, and the state suites are named only where they belong. Nothing is
+# run but --list.
 
 set -euo pipefail
 
@@ -10,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 QUICK="$REPO_ROOT/tests/run-quick.sh"
 MAP="$REPO_ROOT/tests/quick-map.tsv"
-FULL=tests/run-offline.sh
+OFFLINE=tests/run-offline.sh
 STATE=tests/sdd/test-sdd-state.sh
 
 failures=0
@@ -27,62 +28,81 @@ trap cleanup EXIT
 pass() { echo "  [PASS] ${1}"; }
 fail() { echo "  [FAIL] ${1}"; failures=$((failures + 1)); }
 
-# list_for PATH...: what --list selects when exactly these paths changed.
+# list_for PATH...: run --list as if exactly these paths changed, in this
+# shell, and set list_out to its stdout and list_status to its exit status.
+# Its stderr is left in $TEST_ROOT/stderr.
 list_for() {
   printf '%s\n' "$@" > "$TEST_ROOT/paths"
-  bash "$QUICK" --list --paths-from "$TEST_ROOT/paths" 2> "$TEST_ROOT/stderr"
+  list_status=0
+  bash "$QUICK" --list --paths-from "$TEST_ROOT/paths" > "$TEST_ROOT/stdout" 2> "$TEST_ROOT/stderr" || list_status=$?
+  list_out="$(cat "$TEST_ROOT/stdout")"
 }
 
-# selects LABEL PATH SUITE: a change to PATH selects SUITE.
+# selects LABEL PATH SUITE: a change to PATH selects SUITE, with no doubt.
 selects() {
-  if grep -qxF -- "${3}" < <(list_for "${2}"); then
+  list_for "${2}"
+  if [ "$list_status" -eq 0 ] && grep -qxF -- "${3}" < <(printf '%s\n' "$list_out"); then
     pass "${1}"
   else
-    fail "${1}"
+    fail "${1} (exit $list_status)"
     sed 's/^/      /' "$TEST_ROOT/stderr"
   fi
 }
 
-# leaves_out LABEL PATH SUITE: a change to PATH selects a quick set without SUITE.
+# leaves_out LABEL PATH SUITE: a change to PATH selects a quick set without
+# SUITE, with no doubt.
 leaves_out() {
-  local out
-  out="$(list_for "${2}")"
-  if [ "$out" != "$FULL" ] && ! grep -qxF -- "${3}" < <(printf '%s\n' "$out"); then
+  list_for "${2}"
+  if [ "$list_status" -eq 0 ] && ! grep -qxF -- "${3}" < <(printf '%s\n' "$list_out"); then
     pass "${1}"
   else
-    fail "${1}"
-    printf '%s\n' "$out" | sed 's/^/      /'
+    fail "${1} (exit $list_status)"
+    printf '%s\n' "$list_out" | sed 's/^/      /'
+    sed 's/^/      /' "$TEST_ROOT/stderr"
   fi
 }
 
 echo "=== quick map ==="
 
 : > "$TEST_ROOT/none"
-out="$(bash "$QUICK" --list --paths-from "$TEST_ROOT/none" 2> "$TEST_ROOT/stderr")"
-if [ "$out" != "$FULL" ] && [ -n "$out" ]; then
+status=0
+out="$(bash "$QUICK" --list --paths-from "$TEST_ROOT/none" 2> "$TEST_ROOT/stderr")" || status=$?
+if [ "$status" -eq 0 ] && [ -n "$out" ] && ! grep -q '^run-quick: map doubt:' "$TEST_ROOT/stderr"; then
   pass "the map parses and every suite it names is a file"
 else
-  fail "the map parses and every suite it names is a file"
+  fail "the map parses and every suite it names is a file (exit $status)"
   sed 's/^/      /' "$TEST_ROOT/stderr"
 fi
 always="$out"
 
 git -C "$REPO_ROOT" -c core.quotepath=off ls-files > "$TEST_ROOT/tracked"
-out="$(bash "$QUICK" --list --paths-from "$TEST_ROOT/tracked" 2> "$TEST_ROOT/stderr")"
-if [ "$out" != "$FULL" ]; then
+status=0
+out="$(bash "$QUICK" --list --paths-from "$TEST_ROOT/tracked" 2> "$TEST_ROOT/stderr")" || status=$?
+if [ "$status" -eq 0 ]; then
   pass "every tracked path matches a rule"
 else
-  fail "every tracked path matches a rule"
+  fail "every tracked path matches a rule (exit $status)"
   sed 's/^/      /' "$TEST_ROOT/stderr"
 fi
 everything="$out"
+
+# A per-task check never runs the full offline set, so no rule may name it.
+offline_rules="$(awk -F '\t' -v offline="$OFFLINE" '
+  /^#/ || NF < 2 { next }
+  { n = split($2, w, /[[:space:]]+/); for (i = 1; i <= n; i++) if (w[i] == offline) { print $1; next } }
+' "$MAP")"
+if [ -z "$offline_rules" ]; then
+  pass "no rule names $OFFLINE"
+else
+  fail "rules that name $OFFLINE: $(printf '%s' "$offline_rules" | tr '\n' ' ')"
+fi
 
 # With every tracked path changed, the selection is every suite the map can
 # reach, so a suite of the offline set missing from it can never be selected.
 # A runner without --list would run the whole set here, so that is checked
 # before it is called.
-if ! grep -q -- '--list) LIST=1' "$REPO_ROOT/$FULL"; then
-  fail "$FULL has no --list option"
+if ! grep -q -- '--list) LIST=1' "$REPO_ROOT/$OFFLINE"; then
+  fail "$OFFLINE has no --list option"
 else
   unreachable=""
   listed=0
@@ -90,7 +110,7 @@ else
     [ -n "$suite" ] || continue
     listed=$((listed + 1))
     grep -qxF -- "$suite" < <(printf '%s\n' "$everything") || unreachable="$unreachable $suite"
-  done < <(bash "$REPO_ROOT/$FULL" --list)
+  done < <(bash "$REPO_ROOT/$OFFLINE" --list)
   if [ "$listed" -gt 0 ] && [ -z "$unreachable" ]; then
     pass "every suite of the offline set is selected by some path"
   else
@@ -147,8 +167,8 @@ selects "a change to the tracked-job library selects the tracked-job suites" tes
 # Every SDD script selects at least one suite of its own, beyond the docs
 # check that every skill file selects.
 while IFS= read -r script; do
-  out="$(list_for "$script")"
-  if grep -qE '^tests/(sdd|claude-code)/' < <(printf '%s\n' "$out"); then
+  list_for "$script"
+  if [ "$list_status" -eq 0 ] && grep -qE '^tests/(sdd|claude-code)/' < <(printf '%s\n' "$list_out"); then
     pass "$script selects a suite under tests/sdd/ or tests/claude-code/"
   else
     fail "$script selects no suite under tests/sdd/ or tests/claude-code/"
@@ -163,10 +183,10 @@ selects "a change to a nested state suite selects the here-string fence" tests/s
 
 # The fence reaches shell files under tests/ through the rules that already
 # cover them, not through a catch-all: a catch-all would match a new suite no
-# rule names, and that path has to fall back to the full offline set, which
-# runs the new suite and this file's unmapped-suite check. The rules are
-# matched here the way run-quick matches them (bash case, * crosses "/"), over
-# the files the fence scans: a .sh name or a sh/bash shebang.
+# rule names, and that path has to be a map doubt, which fails the quick
+# check until a rule names the new suite. The rules are matched here the way
+# run-quick matches them (bash case, * crosses "/"), over the files the fence
+# scans: a .sh name or a sh/bash shebang.
 fence=tests/hooks/test-no-heredocs-in-hooks.sh
 fence_globs=()
 fence_named=()
@@ -203,12 +223,12 @@ if [ "$shell_files" -gt 0 ] && [ -z "$missing_fence" ]; then
 else
   fail "mapped shell files under tests/ that do not select the here-string fence:${missing_fence:- none of $shell_files}"
 fi
-out="$(list_for tests/sdd/test-unmapped-suite.sh)"
-if [ "$out" = "$FULL" ]; then
-  pass "a new suite under tests/ that no rule names selects the full offline set"
+list_for tests/sdd/test-unmapped-suite.sh
+if [ "$list_status" -eq 1 ] && grep -qxF 'run-quick: map doubt: no rule matches tests/sdd/test-unmapped-suite.sh' "$TEST_ROOT/stderr"; then
+  pass "a new suite under tests/ that no rule names is a map doubt"
 else
-  fail "a new suite under tests/ that no rule names selects the full offline set"
-  printf '%s\n' "$out" | sed 's/^/      /'
+  fail "a new suite under tests/ that no rule names is a map doubt (exit $list_status)"
+  sed 's/^/      /' "$TEST_ROOT/stderr"
 fi
 
 echo

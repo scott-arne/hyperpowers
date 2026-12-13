@@ -3,9 +3,10 @@
 # One rule per line: a glob, one tab, and suites separated by single spaces.
 # A glob is a bash case pattern matched against the whole repository-relative
 # path, so * also matches "/". A path that matches several rules selects the
-# union. A path no rule matches, a line that does not parse and a suite that
-# is not a file each select the full offline set, so keep every tracked path
-# matched and every suite name current; tests/run-quick/test-quick-map.sh
+# union. A path no rule matches, a line that does not parse, a suite that is
+# not a file and a rule naming tests/run-offline.sh are each a map doubt,
+# which fails the quick check until the map is fixed, so keep every tracked
+# path matched and every suite name current; tests/run-quick/test-quick-map.sh
 # checks both.
 #
 # A rule that names only tests/shell-lint/test-lint-shell.sh, which always
@@ -47,7 +48,8 @@ scripts/*	tests/packaging/test-package-skill.sh tests/docs/test-docs-skills.sh
 # that use it. Every rule that covers a shell file also names the here-string
 # fence, tests/hooks/test-no-heredocs-in-hooks.sh, whose scope is every shell
 # file under tests/. There is no tests/ catch-all on purpose: a new suite that
-# no rule names must fall back to the full offline set, which runs it.
+# no rule names must be a map doubt, which fails the quick check until a rule
+# names it.
 tests/run-offline.sh	tests/run-quick/test-quick-map.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/run-quick.sh	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/quick-map.tsv	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh

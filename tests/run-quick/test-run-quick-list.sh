@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Proves the selection rules of tests/run-quick.sh through its --list seam
 # (docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md,
-# Part 2). Each case builds a small git repository with its own map and a
-# known diff, and compares the suites --list prints with the expected set.
-# No suite is run.
+# Part 2, and docs/hyperpowers/specs/2026-12-12-quick-check-doubts-design.md
+# for the doubts). Each case builds a small git repository with its own map
+# and a known diff, and compares the suites --list prints, its doubts and its
+# exit status with the expected ones. No suite is run.
 #
 # Fixture files are written with printf (heredocs under tests/ can deadlock
 # on small macOS pipes).
@@ -29,7 +30,6 @@ pass() { echo "  [PASS] ${1}"; }
 fail() { echo "  [FAIL] ${1}"; failures=$((failures + 1)); }
 
 ALWAYS="tests/shell-lint/test-lint-shell.sh tests/packaging/test-skill-frontmatter.sh tests/packaging/test-package-skill.sh tests/packaging/test-no-orphan-skill-files.sh tests/skill-size/test-skill-size.sh"
-FULL=tests/run-offline.sh
 
 # write_map FILE LINE...: one map line per argument; a rule's two fields are
 # given as "glob|suites" and joined with a tab here.
@@ -97,23 +97,70 @@ expect_list() {
   fi
 }
 
-# expect_full LABEL DIR REASON [ARGS...]: --list exits 0, prints only the full
-# set's runner, and names REASON on stderr.
-expect_full() {
-  local label="${1}" dir="${2}" reason="${3}" out err status=0
+# has_offline TEXT: TEXT has the line tests/run-offline.sh, which no case may
+# print: a per-task check never runs the full offline set.
+has_offline() { grep -qxF tests/run-offline.sh < <(printf '%s\n' "${1}"); }
+
+# has_doubt TEXT REASON: TEXT has the map doubt line for REASON, either whole
+# or followed by ": " and the map line it quotes.
+has_doubt() {
+  local line want="run-quick: map doubt: ${2}"
+  while IFS= read -r line; do
+    [ "$line" = "$want" ] && return 0
+    case "$line" in "$want: "*) return 0 ;; esac
+  done < <(printf '%s\n' "${1}")
+  return 1
+}
+
+# expect_doubt LABEL DIR WANT COUNT REASON... [-- ARGS...]: --list exits 1,
+# prints WANT, and prints exactly COUNT map doubt lines on stderr, one for each
+# REASON among them. ARGS go after --, so the reasons can be any number.
+expect_doubt() {
+  local label="${1}" dir="${2}" want="${3}" count="${4}" out err status=0 got ok=1 reason
+  local reasons=()
+  shift 4
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do reasons+=("$1"); shift; done
+  [ $# -eq 0 ] || shift
+  out="$(bash "$QUICK" --list --root "$dir" "$@" 2> "$TEST_ROOT/stderr")" || status=$?
+  err="$(cat "$TEST_ROOT/stderr")"
+  got=$(printf '%s\n' "$err" | grep -c '^run-quick: map doubt: ' || true)
+  [ "$status" -eq 1 ] && [ "$out" = "$want" ] && [ "$got" -eq "$count" ] || ok=0
+  ! has_offline "$out" || ok=0
+  for reason in ${reasons[@]+"${reasons[@]}"}; do
+    has_doubt "$err" "$reason" || ok=0
+  done
+  if [ "$ok" -eq 1 ]; then
+    pass "$label"
+  else
+    fail "$label (exit $status, $got map doubt(s), expected $count)"
+    printf '%s\n' "--- expected" "$want" "--- stdout" "$out" "--- stderr" "$err" | sed 's/^/      /'
+  fi
+}
+
+# expect_command_doubt LABEL DIR REASON [ARGS...]: --list exits 2, prints
+# nothing on stdout, and names REASON on a stderr line starting "run-quick: ".
+expect_command_doubt() {
+  local label="${1}" dir="${2}" reason="${3}" out err status=0 matched=0 line
   shift 3
   out="$(bash "$QUICK" --list --root "$dir" "$@" 2> "$TEST_ROOT/stderr")" || status=$?
   err="$(cat "$TEST_ROOT/stderr")"
-  case "$err" in
-    "run-quick: full offline set: "*"$reason"*) matched=1 ;;
-    *) matched=0 ;;
-  esac
-  if [ "$status" -eq 0 ] && [ "$out" = "$FULL" ] && [ "$matched" -eq 1 ]; then
+  while IFS= read -r line; do
+    case "$line" in "run-quick: "*"$reason"*) matched=1 ;; esac
+  done < <(printf '%s\n' "$err")
+  if [ "$status" -eq 2 ] && [ -z "$out" ] && [ "$matched" -eq 1 ] && ! has_offline "$out"; then
     pass "$label"
   else
     fail "$label (exit $status, expected the reason: $reason)"
     printf '%s\n' "--- stdout" "$out" "--- stderr" "$err" | sed 's/^/      /'
   fi
+}
+
+# drop_tree DIR REV: delete the loose object of REV's root tree, so a diff
+# that reads it fails while REV itself still resolves.
+drop_tree() {
+  local tree
+  tree=$(git -C "${1}" rev-parse "${2}^{tree}")
+  rm -f "${1}/.git/objects/${tree:0:2}/${tree:2}"
 }
 
 echo "=== run-quick --list ==="
@@ -162,7 +209,8 @@ expect_list "a rename counts under its old and its new path" "$d" "$(expected te
 d="$(make_fixture rename-out)"
 git -C "$d" mv lib/x.txt other/x.txt
 commit_all "$d" "rename to an unmatched path"
-expect_full "a rename whose new path no rule matches selects the full set" "$d" "no rule matches other/x.txt" main..work
+expect_doubt "a rename whose new path no rule matches is a map doubt" "$d" "$(expected tests/a.sh tests/c.sh)" 1 \
+  "no rule matches other/x.txt" -- main..work
 
 d="$(make_fixture deletion)"
 git -C "$d" rm -q lib/x.txt
@@ -172,41 +220,82 @@ expect_list "a deleted file counts under its path" "$d" "$(expected tests/a.sh t
 d="$(make_fixture unmatched)"
 printf 'changed\n' >> "$d/other/z.txt"
 commit_all "$d" "change other"
-expect_full "a changed path no rule matches selects the full set" "$d" "no rule matches other/z.txt" main..work
+expect_doubt "a changed path no rule matches is a map doubt" "$d" "$(expected)" 1 \
+  "no rule matches other/z.txt" -- main..work
 printf 'changed\n' >> "$d/src/two.txt"
 commit_all "$d" "change two as well"
-expect_full "one unmatched path among matched ones still selects the full set" "$d" "no rule matches other/z.txt" main..work
+expect_doubt "one unmatched path among matched ones is a map doubt, and the matched ones keep their suites" "$d" "$(expected tests/a.sh)" 1 \
+  "no rule matches other/z.txt" -- main..work
+
+d="$(make_fixture every-unmatched)"
+printf '%s\n' other/z.txt other/y.txt > "$TEST_ROOT/two-unmatched"
+expect_doubt "every unmatched path is reported" "$d" "$(expected)" 2 \
+  "no rule matches other/z.txt" "no rule matches other/y.txt" -- --paths-from "$TEST_ROOT/two-unmatched"
+printf '%s\n' other/z.txt other/z.txt > "$TEST_ROOT/twice-unmatched"
+expect_doubt "a path listed twice is reported once" "$d" "$(expected)" 1 \
+  "no rule matches other/z.txt" -- --paths-from "$TEST_ROOT/twice-unmatched"
 
 d="$(make_fixture bad-line)"
 write_map "$TEST_ROOT/no-tab.tsv" 'src/*|tests/a.sh' 'lib/* tests/c.sh'
-expect_full "a map line with no tab selects the full set" "$d" "map line does not parse" --map "$TEST_ROOT/no-tab.tsv"
+printf '%s\n' src/two.txt lib/x.txt > "$TEST_ROOT/bad-line-paths"
+expect_doubt "a map line with no tab is a map doubt, and the lines that parse still select" "$d" "$(expected tests/a.sh)" 2 \
+  "map line 2 does not parse (no tab): lib/* tests/c.sh" "no rule matches lib/x.txt" -- --map "$TEST_ROOT/no-tab.tsv" --paths-from "$TEST_ROOT/bad-line-paths"
 printf 'src/*\ttests/a.sh\ttests/b.sh\n' > "$TEST_ROOT/two-tabs.tsv"
-expect_full "a map line with two tabs selects the full set" "$d" "map line does not parse" --map "$TEST_ROOT/two-tabs.tsv"
+expect_doubt "a map line with two tabs is a map doubt" "$d" "$(expected)" 1 \
+  "map line 1 does not parse (more than one tab)" -- --map "$TEST_ROOT/two-tabs.tsv"
 printf 'src/*\t \n' > "$TEST_ROOT/no-suite.tsv"
-expect_full "a map line with no suite selects the full set" "$d" "map line does not parse" --map "$TEST_ROOT/no-suite.tsv"
+expect_doubt "a map line with no suite is a map doubt" "$d" "$(expected)" 1 \
+  "map line 1 does not parse (no suite)" -- --map "$TEST_ROOT/no-suite.tsv"
 printf '\ttests/a.sh\n' > "$TEST_ROOT/no-glob.tsv"
-expect_full "a map line with no glob selects the full set" "$d" "map line does not parse" --map "$TEST_ROOT/no-glob.tsv"
-expect_full "a map that does not exist selects the full set" "$d" "no map at" --map "$TEST_ROOT/absent.tsv"
+expect_doubt "a map line with no glob is a map doubt" "$d" "$(expected)" 1 \
+  "map line 1 does not parse (no glob)" -- --map "$TEST_ROOT/no-glob.tsv"
+expect_command_doubt "a map that does not exist exits 2" "$d" "no map at" --map "$TEST_ROOT/absent.tsv"
 
 d="$(make_fixture not-a-file)"
+printf '%s\n' src/two.txt > "$TEST_ROOT/src-two"
 write_map "$TEST_ROOT/missing-suite.tsv" 'src/*|tests/a.sh tests/missing.sh'
-expect_full "a suite name that is not a file selects the full set" "$d" "map names tests/missing.sh, which is not a file" --map "$TEST_ROOT/missing-suite.tsv"
+expect_doubt "a suite name that is not a file is a map doubt, and its rule keeps its other suites" "$d" "$(expected tests/a.sh)" 1 \
+  "map line 1 names tests/missing.sh, which is not a file" -- --map "$TEST_ROOT/missing-suite.tsv" --paths-from "$TEST_ROOT/src-two"
+write_map "$TEST_ROOT/only-missing.tsv" 'src/*|tests/missing.sh'
+expect_doubt "a rule whose only suite is missing still matches its paths" "$d" "$(expected)" 1 \
+  "map line 1 names tests/missing.sh, which is not a file" -- --map "$TEST_ROOT/only-missing.tsv" --paths-from "$TEST_ROOT/src-two"
+write_map "$TEST_ROOT/missing-twice.tsv" 'src/*|tests/missing.sh tests/missing.sh'
+expect_doubt "a suite named twice on one line is reported once" "$d" "$(expected)" 1 \
+  "map line 1 names tests/missing.sh, which is not a file" -- --map "$TEST_ROOT/missing-twice.tsv" --paths-from "$TEST_ROOT/src-two"
+write_map "$TEST_ROOT/names-offline.tsv" 'src/*|tests/a.sh tests/run-offline.sh'
+expect_doubt "a rule naming the full set is a map doubt" "$d" "$(expected tests/a.sh)" 1 \
+  "map line 1 names tests/run-offline.sh, which a per-task check never runs" -- --map "$TEST_ROOT/names-offline.tsv" --paths-from "$TEST_ROOT/src-two"
 rm "$d/tests/skill-size/test-skill-size.sh"
-expect_full "an always-run suite that is not a file selects the full set" "$d" "always-run suite tests/skill-size/test-skill-size.sh is not a file"
+expect_command_doubt "an always-run suite that is not a file exits 2" "$d" "always-run suite tests/skill-size/test-skill-size.sh is not a file"
 
 d="$(make_fixture bad-range)"
-expect_full "a base git cannot resolve selects the full set" "$d" "git cannot resolve nosuch" nosuch..work
-expect_full "a head git cannot resolve selects the full set" "$d" "git cannot resolve nosuch" main..nosuch
-expect_full "an argument that is not a range selects the full set" "$d" "is not <base>..<head>" work
+expect_command_doubt "a base git cannot resolve exits 2" "$d" "git cannot resolve nosuch" nosuch..work
+expect_command_doubt "a head git cannot resolve exits 2" "$d" "git cannot resolve nosuch" main..nosuch
+expect_command_doubt "an argument that is not a range exits 2" "$d" "range work is not <base>..<head>" work
 git -C "$d" branch -q -m main trunk
-expect_full "no branch named main selects the full set when no range is given" "$d" "no merge base with main"
+expect_command_doubt "no branch named main exits 2 when no range is given" "$d" "no merge base with main"
+
+d="$(make_fixture range-diff-fails)"
+printf 'changed\n' >> "$d/src/two.txt"
+commit_all "$d" "change two"
+drop_tree "$d" work
+if git -C "$d" rev-parse -q --verify 'work^{commit}' > /dev/null; then
+  pass "with its tree gone, work still resolves"
+else
+  fail "with its tree gone, work still resolves"
+fi
+expect_command_doubt "a range whose diff fails exits 2" "$d" "git diff main..work failed" main..work
+
+d="$(make_fixture base-diff-fails)"
+drop_tree "$d" main
+expect_command_doubt "a merge-base diff that fails exits 2" "$d" "git diff against the merge base failed"
 
 d="$(make_fixture paths-from)"
 printf '%s\n' src/two.txt lib/x.txt > "$TEST_ROOT/paths"
 expect_list "--paths-from takes the changed paths from a file" "$d" "$(expected tests/a.sh tests/c.sh)" --paths-from "$TEST_ROOT/paths"
 : > "$TEST_ROOT/no-paths"
 expect_list "--paths-from with an empty file selects the always-run set" "$d" "$(expected)" --paths-from "$TEST_ROOT/no-paths"
-expect_full "--paths-from a file that does not exist selects the full set" "$d" "no path list at" --paths-from "$TEST_ROOT/absent-paths"
+expect_command_doubt "--paths-from a file that does not exist exits 2" "$d" "no path list at" --paths-from "$TEST_ROOT/absent-paths"
 
 d="$(make_fixture usage)"
 status=0

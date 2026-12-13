@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # run-quick: the per-task check. Runs an always-run set plus the suites that
 # tests/quick-map.tsv selects for the changed paths. The full offline set
-# (tests/run-offline.sh) stays the check at finish.
+# (tests/run-offline.sh) stays the check at finish; this script never runs it.
 # Design: docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md
-# (Part 2).
+# (Part 2), and docs/hyperpowers/specs/2026-12-12-quick-check-doubts-design.md
+# for the doubts.
 #
 # Usage: run-quick.sh [--list] [--root DIR] [--map FILE] [--paths-from FILE]
 #                     [<base>..<head>]
@@ -27,12 +28,19 @@
 # path that matches several rules selects the union of their suites. A renamed
 # file counts under its old and its new path, a deleted file under its path.
 #
-# Every doubt selects the full offline set: a changed path no rule matches, a
-# map line that does not parse, a suite name that is not a file, or a range
-# git cannot resolve. --list then prints the one line tests/run-offline.sh,
-# and the reason goes to stderr. An empty diff selects the always-run set.
+# A doubt fails the check until its cause is fixed. A map doubt is a changed
+# path no rule matches, a map line that does not parse, a suite name that is
+# not a file, or a rule that names tests/run-offline.sh. Every map doubt is
+# printed on stderr as "run-quick: map doubt: <reason>", the suite or line is
+# dropped, and what the rest of the map selects still runs (or is listed); a
+# rule left with no suite still matches its paths. The summary then ends
+# ", <D> map doubt(s)". A command doubt (a bad range, a failed git diff, no
+# merge base with main, no path list or map file, a missing always-run suite)
+# is printed as "run-quick: <reason>" and nothing runs. An empty diff selects
+# the always-run set.
 #
-# exit: 0 every suite passed, or --list | 1 a suite failed | 2 usage
+# exit: 0 every suite passed and no doubt, or --list with no doubt | 1 a suite
+#       failed or a map doubt | 2 usage or a command doubt
 set -u
 
 # The always-run set: shell lint, frontmatter, packaging and the size test.
@@ -41,7 +49,6 @@ tests/packaging/test-skill-frontmatter.sh
 tests/packaging/test-package-skill.sh
 tests/packaging/test-no-orphan-skill-files.sh
 tests/skill-size/test-skill-size.sh'
-FULL=tests/run-offline.sh
 
 usage() {
   echo 'usage: run-quick.sh [--list] [--root DIR] [--map FILE] [--paths-from FILE] [<base>..<head>]' >&2
@@ -74,89 +81,114 @@ case "$paths_from" in '' | /*) ;; *) paths_from="$PWD/$paths_from" ;; esac
 cd "$root" || { echo "run-quick: cannot enter $root" >&2; exit 2; }
 [ -n "$map" ] || map=tests/quick-map.tsv
 
-# A function that meets a doubt prints the reason on stdout and returns 1, so
-# the caller's command substitution holds either the answer or the reason.
-doubt() { printf '%s\n' "$1"; }
+# command_doubt REASON: nothing can be selected, so say why and stop.
+command_doubt() {
+  echo "run-quick: $1" >&2
+  exit 2
+}
 
-# changed_paths: print each changed path, one per line, or a doubt. Every
-# field after the status letter is a path, which is how a rename counts under
-# both names.
+# map_doubt REASON: record a map doubt once, in the order it was met.
+doubts=()
+map_doubt() {
+  local d
+  for d in ${doubts[@]+"${doubts[@]}"}; do
+    [ "$d" != "$1" ] || return 0
+  done
+  doubts+=("$1")
+}
+
+# changed_paths: set paths to the changed paths, one per line. Every field
+# after the status letter is a path, which is how a rename counts under both
+# names.
+paths=""
 changed_paths() {
   local base head status
   if [ -n "$paths_from" ]; then
-    [ -f "$paths_from" ] || { doubt "no path list at $paths_from"; return 1; }
-    cat "$paths_from"
+    [ -f "$paths_from" ] || command_doubt "no path list at $paths_from"
+    paths=$(cat "$paths_from")
     return 0
   fi
   if [ "$have_range" -eq 1 ]; then
     case "$range" in
       *..*) base=${range%%..*}; head=${range#*..} ;;
-      *) doubt "range $range is not <base>..<head>"; return 1 ;;
+      *) command_doubt "range $range is not <base>..<head>" ;;
     esac
     git rev-parse -q --verify "$base^{commit}" > /dev/null 2>&1 \
-      || { doubt "git cannot resolve $base"; return 1; }
+      || command_doubt "git cannot resolve $base"
     git rev-parse -q --verify "$head^{commit}" > /dev/null 2>&1 \
-      || { doubt "git cannot resolve $head"; return 1; }
+      || command_doubt "git cannot resolve $head"
     status=$(git -c core.quotepath=off diff --name-status -M "$base" "$head" -- 2> /dev/null) \
-      || { doubt "git diff $range failed"; return 1; }
+      || command_doubt "git diff $range failed"
   else
     base=$(git merge-base main HEAD 2> /dev/null) \
-      || { doubt "no merge base with main"; return 1; }
+      || command_doubt "no merge base with main"
     status=$(git -c core.quotepath=off diff --name-status -M "$base" -- 2> /dev/null) \
-      || { doubt "git diff against the merge base failed"; return 1; }
+      || command_doubt "git diff against the merge base failed"
   fi
-  printf '%s\n' "$status" | awk -F '\t' 'NF >= 2 { for (i = 2; i <= NF; i++) print $i }'
+  paths=$(printf '%s\n' "$status" | awk -F '\t' 'NF >= 2 { for (i = 2; i <= NF; i++) print $i }')
 }
 
-# read_map: fill globs[] and suites[] from the map, or print a doubt.
+# read_map: fill globs[] and suites[] from the map. A line that does not parse
+# is a map doubt and is skipped; a suite that is not a file, or the full
+# offline set, is a map doubt and is dropped from its rule, which keeps its
+# other suites and still matches when none is left.
 rules=0
 globs=()
 suites=()
 read_map() {
-  local line glob rest suite tab
+  local line glob rest suite tab kept n=0
   tab=$(printf '\t')
-  [ -f "$map" ] || { doubt "no map at $map"; return 1; }
+  [ -f "$map" ] || command_doubt "no map at $map"
   while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
     case "$line" in '#'*) continue ;; esac
     case "$line" in *[![:space:]]*) ;; *) continue ;; esac
     case "$line" in
       *"$tab"*) ;;
-      *) doubt "map line does not parse (no tab): $line"; return 1 ;;
+      *) map_doubt "map line $n does not parse (no tab): $line"; continue ;;
     esac
     glob=${line%%"$tab"*}
     rest=${line#*"$tab"}
     case "$rest" in
-      *"$tab"*) doubt "map line does not parse (more than one tab): $line"; return 1 ;;
+      *"$tab"*) map_doubt "map line $n does not parse (more than one tab): $line"; continue ;;
     esac
-    [ -n "$glob" ] || { doubt "map line does not parse (no glob): $line"; return 1; }
+    [ -n "$glob" ] || { map_doubt "map line $n does not parse (no glob): $line"; continue; }
     case "$rest" in
       *[![:space:]]*) ;;
-      *) doubt "map line does not parse (no suite): $line"; return 1 ;;
+      *) map_doubt "map line $n does not parse (no suite): $line"; continue ;;
     esac
+    kept=""
     set -f
     for suite in $rest; do
-      if [ ! -f "$suite" ]; then
-        set +f
-        doubt "map names $suite, which is not a file"
-        return 1
+      # Checked before existence, so a rule naming the full set is a doubt
+      # whether or not that file is there.
+      if [ "$suite" = tests/run-offline.sh ]; then
+        map_doubt "map line $n names $suite, which a per-task check never runs"
+      elif [ ! -f "$suite" ]; then
+        map_doubt "map line $n names $suite, which is not a file"
+      else
+        kept="$kept $suite"
       fi
     done
     set +f
     globs[rules]=$glob
-    suites[rules]=$rest
+    suites[rules]=$kept
     rules=$((rules + 1))
   done < "$map"
 }
 
-# select_suites: print the always-run set and what the rules add, sorted and
-# without repeats, or print a doubt.
+# select_suites: set selected to the always-run set and what the rules add,
+# sorted and without repeats, and record a map doubt for each changed path no
+# rule matches. It runs in this shell, not in a command substitution, so the
+# doubts it records and the exit of a command doubt both reach the script.
+selected=""
 select_suites() {
-  local suite path paths picked i hit
+  local suite path picked i hit
   while IFS= read -r suite; do
-    [ -f "$suite" ] || { doubt "always-run suite $suite is not a file"; return 1; }
+    [ -f "$suite" ] || command_doubt "always-run suite $suite is not a file"
   done < <(printf '%s\n' "$ALWAYS")
-  paths=$(changed_paths) || { printf '%s\n' "$paths"; return 1; }
-  read_map || return 1
+  changed_paths
+  read_map
   picked=$ALWAYS
   while IFS= read -r path; do
     [ -n "$path" ] || continue
@@ -172,16 +204,16 @@ select_suites() {
       esac
       i=$((i + 1))
     done
-    [ "$hit" -eq 1 ] || { doubt "no rule matches $path"; return 1; }
+    [ "$hit" -eq 1 ] || map_doubt "no rule matches $path"
   done < <(printf '%s\n' "$paths")
-  printf '%s\n' "$picked" | tr ' ' '\n' | grep -v '^$' | LC_ALL=C sort -u
+  selected=$(printf '%s\n' "$picked" | tr ' ' '\n' | grep -v '^$' | LC_ALL=C sort -u)
 }
 
-# Checked before the selection is acted on, so a bad value never lets the
-# full offline set start either. --list runs nothing and ignores it. A value
-# with a leading zero (0, 00, 05) is refused: only [1-9][0-9]* is a job count.
-# A value longer than 9 digits is refused too: past bash's integer range it
-# would wrap in an arithmetic comparison.
+# Checked before the selection, so a bad value is a usage error even on a
+# doubt. --list runs nothing and ignores it. A value with a leading zero (0,
+# 00, 05) is refused: only [1-9][0-9]* is a job count. A value longer than 9
+# digits is refused too: past bash's integer range it would wrap in an
+# arithmetic comparison.
 jobs=${RUN_QUICK_JOBS:-4}
 if [ "$list" -eq 0 ]; then
   case "$jobs" in
@@ -198,17 +230,15 @@ if [ "$list" -eq 0 ]; then
   esac
 fi
 
-if ! selected=$(select_suites); then
-  echo "run-quick: full offline set: $selected" >&2
-  if [ "$list" -eq 1 ]; then
-    echo "$FULL"
-    exit 0
-  fi
-  exec bash "$FULL"
-fi
+select_suites
+for d in ${doubts[@]+"${doubts[@]}"}; do
+  echo "run-quick: map doubt: $d" >&2
+done
+ndoubts=${#doubts[@]}
 
 if [ "$list" -eq 1 ]; then
   printf '%s\n' "$selected"
+  [ "$ndoubts" -eq 0 ] || exit 1
   exit 0
 fi
 
@@ -273,12 +303,15 @@ while IFS= read -r suite; do
   fi
 done < <(printf '%s\n' "$selected")
 
+summary="run-quick: $total suites, $failed failed"
+[ "$ndoubts" -eq 0 ] || summary="$summary, $ndoubts map doubt(s)"
 if [ "$failed" -gt 0 ]; then
-  echo "run-quick: $total suites, $failed failed (logs: $OUT)"
+  echo "$summary (logs: $OUT)"
   exit 1
 fi
-echo "run-quick: $total suites, 0 failed"
+echo "$summary"
 if [ "$made_out" -eq 1 ]; then
   case "$OUT" in '' | /) ;; *) rm -rf "${OUT:?}" ;; esac
 fi
+[ "$ndoubts" -eq 0 ] || exit 1
 exit 0

@@ -45,9 +45,9 @@ ALWAYS="tests/shell-lint/test-lint-shell.sh tests/packaging/test-skill-frontmatt
 #                    named to sort last, because xargs launches nothing more
 #                    once a worker has died of a signal
 #   src/slow.txt  -> tests/slow.sh     sleeps 2 seconds, then passes
-#   src/none.txt  -> no rule, so the full set
+#   src/none.txt  -> no rule, so a map doubt
 # and a tests/run-offline.sh that prints "stub offline set ran", leaves
-# tests/full.ran behind and exits 7.
+# tests/full.ran behind and exits 7, to prove that a doubt never runs it.
 make_fixture() {
   local dir="$TEST_ROOT/${1}" suite name
   mkdir -p "$dir/src" "$dir/tests" "$dir/pkg"
@@ -228,7 +228,7 @@ check "the over-long job count gets the usage message" has_line "$out" "run-quic
 d="$(make_fixture bad-jobs-doubt)"
 printf 'changed\n' >> "$d/src/none.txt"
 RUN_QUICK_JOBS=0 run_quick "$d"
-check "RUN_QUICK_JOBS=0 on a doubt is a usage error" [ "$status" -eq 2 ]
+check "RUN_QUICK_JOBS=0 on a map doubt is a usage error" [ "$status" -eq 2 ]
 check "the usage message is printed" has_line "$out" "run-quick: RUN_QUICK_JOBS must be a positive integer"
 check "the full set did not start" test ! -e "$d/tests/full.ran"
 
@@ -253,7 +253,7 @@ check "a 9-digit RUN_QUICK_SLOW_SECS is accepted" [ "$status" -eq 0 ]
 d="$(make_fixture bad-slow-secs-doubt)"
 printf 'changed\n' >> "$d/src/none.txt"
 RUN_QUICK_SLOW_SECS=0 run_quick "$d"
-check "RUN_QUICK_SLOW_SECS=0 on a doubt is a usage error" [ "$status" -eq 2 ]
+check "RUN_QUICK_SLOW_SECS=0 on a map doubt is a usage error" [ "$status" -eq 2 ]
 check "the full set did not start on a bad slow threshold" test ! -e "$d/tests/full.ran"
 
 d="$(make_fixture slow-suite)"
@@ -297,12 +297,54 @@ TMPDIR="$TEST_ROOT/tmp-own" run_quick "$d"
 check "an all-pass run with no OUT exits 0" [ "$status" -eq 0 ]
 check "the log directory it made is removed" [ -z "$(ls -A "$TEST_ROOT/tmp-own")" ]
 
-d="$(make_fixture full-set)"
+d="$(make_fixture map-doubt)"
 printf 'changed\n' >> "$d/src/none.txt"
-run_quick "$d"
-check "a doubt runs the full set's runner" has_line "$out" "stub offline set ran"
-check "the reason is printed" has_line "$out" "run-quick: full offline set: no rule matches src/none.txt"
-check "the runner's exit status is the script's" [ "$status" -eq 7 ]
+printf 'changed\n' >> "$d/src/ok.txt"
+run_quick_split "$d"
+check "a map doubt makes the exit status 1 when every suite passed" [ "$status" -eq 1 ]
+check "the suites the map selects still run" has_line "$out" "PASS tests/ok.sh ("
+check "the summary counts the map doubt" has_line "$out" "run-quick: 6 suites, 0 failed, 1 map doubt(s)"
+check "the map doubt is named on stderr" has_line "$err" "run-quick: map doubt: no rule matches src/none.txt"
+check "a map doubt never runs the full set" test ! -e "$d/tests/full.ran"
+
+d="$(make_fixture map-doubt-fail)"
+printf 'changed\n' >> "$d/src/none.txt"
+printf 'changed\n' >> "$d/src/bad.txt"
+OUT="$TEST_ROOT/logs-doubt" run_quick "$d"
+check "a map doubt with a failing suite exits 1" [ "$status" -eq 1 ]
+check "the summary counts the failure and the doubt and names the log directory" has_line "$out" "run-quick: 6 suites, 1 failed, 1 map doubt(s) (logs: $TEST_ROOT/logs-doubt)"
+
+d="$(make_fixture map-doubt-logs)"
+printf 'changed\n' >> "$d/src/none.txt"
+printf 'changed\n' >> "$d/src/ok.txt"
+mkdir -p "$TEST_ROOT/tmp-doubt"
+TMPDIR="$TEST_ROOT/tmp-doubt" run_quick "$d"
+check "a map doubt with no OUT exits 1" [ "$status" -eq 1 ]
+check "the log directory it made is removed when no suite failed" [ -z "$(ls -A "$TEST_ROOT/tmp-doubt")" ]
+
+d="$(make_fixture map-doubt-out)"
+printf 'changed\n' >> "$d/src/none.txt"
+printf 'changed\n' >> "$d/src/ok.txt"
+OUT="$TEST_ROOT/logs-doubt-pass" run_quick "$d"
+check "a map doubt with a caller's OUT exits 1" [ "$status" -eq 1 ]
+check "a caller's log directory is kept" test -f "$TEST_ROOT/logs-doubt-pass/tests_ok.sh.log"
+
+d="$(make_fixture command-doubt)"
+run_quick "$d" nosuch..work
+check "a command doubt exits 2" [ "$status" -eq 2 ]
+check "a command doubt runs no suite" [ -z "$(printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ')" ]
+check "a command doubt never runs the full set" test ! -e "$d/tests/full.ran"
+
+d="$(make_fixture diff-doubt)"
+printf 'changed\n' >> "$d/src/ok.txt"
+git -C "$d" add -A
+git -C "$d" commit -q -m "change ok"
+tree=$(git -C "$d" rev-parse 'work^{tree}')
+rm -f "$d/.git/objects/${tree:0:2}/${tree:2}"
+run_quick "$d" main..work
+check "a range whose diff fails exits 2" [ "$status" -eq 2 ]
+check "the failed diff is named" has_line "$out" "run-quick: git diff main..work failed"
+check "a failed diff runs no suite" [ -z "$(printf '%s\n' "$out" | grep '^PASS ')" ]
 
 echo
 if [ "$failures" -gt 0 ]; then

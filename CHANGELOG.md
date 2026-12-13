@@ -2,6 +2,10 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.26.0 (2026-12-13)
+
+- **The quick check fails when it doubts its selection instead of running the full offline set.** `tests/run-quick.sh` used to fall back to `tests/run-offline.sh` whenever a changed path matched no rule in `tests/quick-map.tsv`, the map had a bad line or named a missing suite, or the diff could not be read. That run takes over two hours, so a task's per-step check stalled for that long on a new file. A map doubt now prints `run-quick: map doubt: <reason>`, still runs (or with `--list` prints) what the rest of the map selects, and exits 1. A command doubt (a bad range, a failing `git diff`, a missing or unreadable map) prints its reason and exits 2 without running any suite. A file deleted or renamed away in the diff needs no rule; a path given with `--paths-from` still does. SDD's implementer prompt, task reviewer and task loop tell the implementer to fix the map in the task and run the check again.
+
 ## 6.25.3 (2026-12-12)
 
 - **The stop guard no longer takes a foreground result for a launch on a long transcript.** 6.25.2 read a launch from a result's text whenever the scan stopped at the cap and the result had no matching tool call. Before the prompt the guard keeps only launch, TaskStop and SendMessage calls, so on any transcript over 16 MB a foreground Bash result that began with a launch marker also had no matching call, and it read as a live agent or Monitor, which let a premature stop through. The guard now records every tool call it scans and reads a launch from result text only when its call lies past the cap.

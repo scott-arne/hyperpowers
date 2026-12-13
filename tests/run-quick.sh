@@ -193,8 +193,9 @@ read_map() {
 
 # select_suites: set selected to the always-run set and what the rules add,
 # sorted and without repeats, and record a map doubt for each changed path no
-# rule matches that is still in the head (any path, for --paths-from). It runs in this shell, not in a command substitution, so the
-# doubts it records and the exit of a command doubt both reach the script.
+# rule matches that is still in the head (any path, for --paths-from). It
+# runs in this shell, not in a command substitution, so the doubts it records
+# and the exit of a command doubt both reach the script.
 selected=""
 select_suites() {
   local suite path picked i hit

@@ -265,6 +265,16 @@ expect_doubt "a suite named twice on one line is reported once" "$d" "$(expected
 write_map "$TEST_ROOT/names-offline.tsv" 'src/*|tests/a.sh tests/run-offline.sh'
 expect_doubt "a rule naming the full set is a map doubt" "$d" "$(expected tests/a.sh)" 1 \
   "map line 1 names tests/run-offline.sh, which a per-task check never runs" -- --map "$TEST_ROOT/names-offline.tsv" --paths-from "$TEST_ROOT/src-two"
+# Another spelling of the same file is the same doubt, so a rule cannot reach
+# the full set by writing its path differently.
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$d/tests/run-offline.sh"
+write_map "$TEST_ROOT/names-offline-dot.tsv" 'src/*|tests/a.sh ./tests/run-offline.sh'
+expect_doubt "a rule naming the full set as ./tests/run-offline.sh is a map doubt" "$d" "$(expected tests/a.sh)" 1 \
+  "map line 1 names ./tests/run-offline.sh, which a per-task check never runs" -- --map "$TEST_ROOT/names-offline-dot.tsv" --paths-from "$TEST_ROOT/src-two"
+write_map "$TEST_ROOT/names-offline-up.tsv" 'src/*|tests/a.sh tests/../tests/run-offline.sh'
+expect_doubt "a rule naming the full set through .. is a map doubt" "$d" "$(expected tests/a.sh)" 1 \
+  "map line 1 names tests/../tests/run-offline.sh, which a per-task check never runs" -- --map "$TEST_ROOT/names-offline-up.tsv" --paths-from "$TEST_ROOT/src-two"
+rm "$d/tests/run-offline.sh"
 rm "$d/tests/skill-size/test-skill-size.sh"
 expect_command_doubt "an always-run suite that is not a file exits 2" "$d" "always-run suite tests/skill-size/test-skill-size.sh is not a file"
 

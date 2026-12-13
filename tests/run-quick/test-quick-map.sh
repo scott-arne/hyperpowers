@@ -86,10 +86,23 @@ else
 fi
 everything="$out"
 
-# A per-task check never runs the full offline set, so no rule may name it.
+# A per-task check never runs the full offline set, so no rule may name it,
+# under any spelling: each suite is normalized (".", "..", repeated slashes)
+# before the comparison.
 offline_rules="$(awk -F '\t' -v offline="$OFFLINE" '
+  function norm(p,   parts, k, n, i, out) {
+    n = split(p, parts, "/"); k = 0
+    for (i = 1; i <= n; i++) {
+      if (parts[i] == "" || parts[i] == ".") continue
+      if (parts[i] == ".." && k > 0 && stack[k] != "..") { k--; continue }
+      stack[++k] = parts[i]
+    }
+    out = ""
+    for (i = 1; i <= k; i++) out = out (i > 1 ? "/" : "") stack[i]
+    return out
+  }
   /^#/ || NF < 2 { next }
-  { n = split($2, w, /[[:space:]]+/); for (i = 1; i <= n; i++) if (w[i] == offline) { print $1; next } }
+  { n = split($2, w, /[[:space:]]+/); for (i = 1; i <= n; i++) if (w[i] != "" && norm(w[i]) == offline) { print $1; next } }
 ' "$MAP")"
 if [ -z "$offline_rules" ]; then
   pass "no rule names $OFFLINE"

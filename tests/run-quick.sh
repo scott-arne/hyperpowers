@@ -160,9 +160,10 @@ read_map() {
     kept=""
     set -f
     for suite in $rest; do
-      # Checked before existence, so a rule naming the full set is a doubt
-      # whether or not that file is there.
-      if [ "$suite" = tests/run-offline.sh ]; then
+      # The literal name is checked before existence, so a rule naming the
+      # full set is a doubt whether or not that file is there; -ef catches
+      # any other spelling of the same file (./, .., a link).
+      if [ "$suite" = tests/run-offline.sh ] || [ "$suite" -ef tests/run-offline.sh ]; then
         map_doubt "map line $n names $suite, which a per-task check never runs"
       elif [ ! -f "$suite" ]; then
         map_doubt "map line $n names $suite, which is not a file"

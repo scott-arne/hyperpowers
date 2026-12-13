@@ -335,6 +335,13 @@ check "a command doubt exits 2" [ "$status" -eq 2 ]
 check "a command doubt runs no suite" [ -z "$(printf '%s\n' "$out" | grep -E '^(PASS|FAIL) ')" ]
 check "a command doubt never runs the full set" test ! -e "$d/tests/full.ran"
 
+d="$(make_fixture offline-alias)"
+printf 'src/ok.txt\ttests/ok.sh ./tests/run-offline.sh\n' > "$TEST_ROOT/offline-alias.tsv"
+printf '%s\n' src/ok.txt > "$TEST_ROOT/offline-alias-paths"
+run_quick "$d" --map "$TEST_ROOT/offline-alias.tsv" --paths-from "$TEST_ROOT/offline-alias-paths"
+check "a rule naming ./tests/run-offline.sh exits 1" [ "$status" -eq 1 ]
+check "a rule naming ./tests/run-offline.sh never runs the full set" test ! -e "$d/tests/full.ran"
+
 d="$(make_fixture diff-doubt)"
 printf 'changed\n' >> "$d/src/ok.txt"
 git -C "$d" add -A

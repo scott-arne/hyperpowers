@@ -2,6 +2,10 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.25.3 (2026-12-12)
+
+- **The stop guard no longer takes a foreground result for a launch on a long transcript.** 6.25.2 read a launch from a result's text whenever the scan stopped at the cap and the result had no matching tool call. Before the prompt the guard keeps only launch, TaskStop and SendMessage calls, so on any transcript over 16 MB a foreground Bash result that began with a launch marker also had no matching call, and it read as a live agent or Monitor, which let a premature stop through. The guard now records every tool call it scans and reads a launch from result text only when its call lies past the cap.
+
 ## 6.25.2 (2026-12-12)
 
 - **The stop guard no longer loses a launch whose tool call falls just past its transcript cap.** The guard reads the last 16 MB of the transcript, and that byte offset can fall inside the record holding a background agent's, a SendMessage resume's or a Monitor's tool call while keeping the result after it. The guard dropped such a result, read the work as absent and could refuse a stop it should allow. It now counts the launch from the result's text, and the launch's end notice or a TaskStop still clears it.

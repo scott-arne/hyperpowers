@@ -14,9 +14,10 @@ escaped quote"), and parts of two hyperpowers BACKLOG.md entries
 
 ## Problem
 
-Ten small items, all in hyperpowers-evals: eight defects, one missing test
-case, and one open question the spec settles. Each is closed by code, a
-comment, or an offline test. None changes skill text, so none needs an eval
+Ten small items, all in hyperpowers-evals: seven defects, one missing test
+case, and two open questions the spec settles (the errored Agent call and
+the exit 5). Each is closed by code, an offline test, or a comment that
+records the decision. None changes skill text, so none needs an eval
 campaign. Nothing is pushed, and there is no hyperpowers release, because no
 hyperpowers runtime file changes.
 
@@ -58,8 +59,8 @@ existing `throw new Error(`${NAME}: cannot copy ${path} from the operator
 config`)`. Arrays keep their own branch, which runs first.
 
 Tests, in `test/setup-helpers-codex-live.test.ts`: an operator config whose
-selected provider table holds an offset datetime, a local date, or a local
-time makes the seed throw the `cannot copy` error naming that key's path; an
+selected provider table holds an offset datetime, a local datetime, a local
+date, or a local time makes the seed throw the `cannot copy` error naming that key's path; an
 inline table inside the provider table is still copied.
 
 ## Part 2: the transcript reader warns on a corrupt line
@@ -96,7 +97,10 @@ a shell command. Two shapes hide a call today:
 - A leading `>|` redirection: the `|` after `>` is read as a pipe and ends
   the simple command, so `>|out scripts/sdd-state start p.md 3` counts
   nothing. Change: a `|` immediately after a `>` stays in the word, as the
-  `&` of `>&` already does (the branch that tests `redirAt === i - 1`).
+  `&` of `>&` already does (the branch that tests `redirAt === i - 1`), and
+  `redirectionTarget` recognises `>|` as a whole operator, tried before `>`.
+  Without the second half, a bare `>| out` would read as `>` with the
+  attached target `|`, and `out` would be taken for the command.
 - ANSI-C quoting: `$'it\'s'` is read as `$` followed by an ordinary
   single-quoted word, so the escaped quote closes it and
   `echo $'it\'s'; scripts/sdd-state start p.md 3` counts nothing. Change:
@@ -106,7 +110,8 @@ a shell command. Two shapes hide a call today:
   needs the word boundary right, not the decoded value.
 
 Tests, in `test/todo-sequence.test.ts`: each of the two commands above
-counts its `sdd-state start` call; `echo a >| f; scripts/sdd-state start p.md
+counts its `sdd-state start` call, and so does the bare-operator form
+`>| out scripts/sdd-state start p.md 3`; `echo a >| f; scripts/sdd-state start p.md
 3` still counts it (a trailing `>|` was already right); a plain `'...'` word
 and `$"..."` are unaffected.
 
@@ -125,10 +130,13 @@ On Python 3.12 and later, `python3 -m unittest discover -s tests` exits 5
 `fixtures/sdd-dispatch-guard` skeletons, which ship an empty `tests/`
 package. The post-checks run it only after the plan's tasks add tests, so
 verdicts are unaffected, but a session's baseline run sees exit 5. The
-fixtures stay unchanged (see Decisions). Change: a comment beside the
-`unittest discover` post-check in `scenarios/sdd-todo-list-mirrors-plan`,
-`scenarios/sdd-dispatch-guard` and `scenarios/sdd-dispatch-guard-fork`
-explains the exit 5 and why the fixture has no placeholder test.
+fixtures stay unchanged (see Decisions), so a session still sees the exit 5:
+this part does not remove that surprise, it records the decision to accept
+it. Change: a comment beside the `unittest discover` post-check in
+`scenarios/sdd-todo-list-mirrors-plan`, `scenarios/sdd-dispatch-guard` and
+`scenarios/sdd-dispatch-guard-fork` explains the exit 5 and why the fixture
+has no placeholder test, for whoever triages a session that reacted to it.
+The BACKLOG entry closes as decided, not fixed.
 
 Check: `bun run quorum check` passes.
 
@@ -139,7 +147,9 @@ Check: `bun run quorum check` passes.
 interrupted run stops the whole tally with a traceback. Change: a
 `verdict.json` that cannot be read or parsed, or whose top level is not a
 JSON object, reads as a void run with final `missing`, todo `missing` and
-reason `corrupt verdict.json`. A test in `test_tally.py` covers it.
+reason `corrupt verdict.json`. Tests in `test_tally.py`: invalid JSON, a
+JSON array at the top level, and a `verdict.json` that is a directory (the
+unreadable case) each read as that void run.
 
 `evidence/2026-11-30-workflow-audit-remediation/question_count.py`: a
 corrupt `trajectory.json` raises from `json.loads`. Change: a
@@ -147,7 +157,9 @@ corrupt `trajectory.json` raises from `json.loads`. Change: a
 JSON object, returns None, as a missing one does, and prints
 `question_count: <path>: unreadable trajectory.json` to stderr. That
 campaign's `tally.py` already reads None as `indeterminate`. Tests in
-`test_question_count.py`: a corrupt trajectory returns None; an agent step
+`test_question_count.py`: invalid JSON, a JSON array at the top level, and a
+`trajectory.json` that is a directory each return None and print exactly
+that stderr line; an agent step
 whose `message` is a list of content parts, handed back to the user, counts
 its question sentences.
 
@@ -190,8 +202,9 @@ In the hyperpowers BACKLOG.md:
   `fixtures/sdd-todo-list` and `fixtures/sdd-dispatch-guard` would give
   every later session a different fixture than the 2026-12-10 campaign and
   the dispatch-guard campaigns measured, and a plan task could trip over the
-  extra file. No evidence note records a session misled by the exit 5. Your
-  human partner chose comments on 2026-12-13.
+  extra file. No evidence note records a session misled by the exit 5. The
+  cost is that sessions still see it: the comments serve whoever triages a
+  run, not the session. Your human partner chose comments on 2026-12-13.
 - **An errored Agent call still counts as the first dispatch.** Counting
   only a successful dispatch was rejected: rule 1 measures the list when the
   controller tried to dispatch, and an attempt that errored is that moment.

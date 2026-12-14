@@ -54,8 +54,8 @@ digraph when_to_use {
 
 Each step's full text is in its own file beside this one. Read a step's file when you enter the step; after a compaction, the step table below names the one to read.
 
-1. **Setup** ([setup.md](setup.md)): find the plan's workspace with `scripts/sdd-dir`, settle where the work happens (hyperpowers:using-git-worktrees), append your session line to the ledger, read the plan and the spec, run the pre-flight scan, and commit the plan on the feature branch. Setup's last action appends `session <sid>: setup complete`.
-2. **Take a task and dispatch** ([task-loop.md](task-loop.md)): `scripts/sdd-state next PLAN_FILE` names the task; `scripts/sdd-state start PLAN_FILE N` records its base. Dispatch the implementer on the feature branch, answer its questions, handle its report.
+1. **Setup** ([setup.md](setup.md)): find the plan's workspace with `scripts/sdd-dir`, settle where the work happens (hyperpowers:using-git-worktrees), append your session line to the ledger, read the plan and the spec, run the pre-flight scan, and commit the plan on the feature branch. Setup's last action appends `session <sid>: setup complete lanes=<1|2>`.
+2. **Take a task and dispatch** ([task-loop.md](task-loop.md); [lanes.md](lanes.md)): with `lanes=2`, up to two tasks run at once, each in its own worktree, and each merges into the feature branch once approved. `scripts/sdd-state next PLAN_FILE` names the task; `scripts/sdd-state start PLAN_FILE N` records its base. Dispatch the implementer on the feature branch, answer its questions, handle its report.
 3. **Review the task** ([review-and-complete.md](review-and-complete.md)): generate the review package and dispatch the task reviewer. Blocking findings go to step 4; a finding that conflicts with the plan text goes to your human partner first.
 4. **Fix loop** ([fix-loop.md](fix-loop.md)): fix rounds, each with a scoped re-review, under the shared cap in the rules below. When no finding is left open, go back to review-and-complete.md for the gate.
 5. **Codex task gate and completion** ([review-and-complete.md](review-and-complete.md)): unless the task's effective tier is low, run the per-task Codex gate (blocking findings re-enter step 4). Then run `scripts/sdd-state done PLAN_FILE N --commits <base7>..<head7>`; any status but `done` stops. Then step 2.
@@ -63,7 +63,7 @@ Each step's full text is in its own file beside this one. Read a step's file whe
 
 ## After a compaction: the step table
 
-Print `scripts/sdd-state status PLAN_FILE` and the ledger lines of your task and your Setup (`grep -E '^(Task <N>:|session <sid>: setup complete)' <workspace>/progress.md`, leaving out `Task <N>:` when `status` lists no started task); `scripts/sdd-dir PLAN_FILE` prints the workspace. Do not Read the whole ledger after a compaction: it grows with the plan. `status` prints one `task N:` line per started task, and its `newest=` names the kind of that task's newest `start`, `report`, `review`, `fix round` or Codex gate round line; the ledger lines you printed say whether that line approves or blocks; a line it does not name, such as a deferred minor or the gate directory, leaves your step unchanged, and so does an implementer line, which leaves `newest=start`. Then Read the step file this table names:
+Print `scripts/sdd-state status PLAN_FILE` and the ledger lines of your task and your Setup (`grep -E '^(Task <N>:|session <sid>: (setup complete|lanes=1 fallback))' <workspace>/progress.md`, with one `Task <N>:` for each started task, none when `status` lists none); `scripts/sdd-dir PLAN_FILE` prints the workspace. Do not Read the whole ledger after a compaction: it grows with the plan. `status` prints one `task N:` line per started task, and its `newest=` names the kind of that task's newest `start`, `report`, `review`, `fix round`, Codex gate round, `dispatch`, `merged`, `merge conflict` (`conflict`), `question`, `answer`, `BLOCKED` (`blocked`) or `ruling` line; the ledger lines you printed say whether that line approves or blocks; a line it does not name, such as a deferred minor or the gate directory, leaves your step unchanged, and so does an implementer line, which leaves `newest=` as it was. Then Read the step file this table names:
 
 | State | Step file |
 |---|---|
@@ -74,13 +74,16 @@ Print `scripts/sdd-state status PLAN_FILE` and the ledger lines of your task and
 | the started task's newest line is its `start` or `report` line (`newest=start` or `newest=report`) | [task-loop.md](task-loop.md) |
 | its newest line is a `review` or Codex gate line approving it | [review-and-complete.md](review-and-complete.md) |
 | its newest line is a `fix round` line, or a `review` or Codex gate line with blocking findings | [fix-loop.md](fix-loop.md) |
+| a started task's newest line is `dispatch` (`newest=dispatch`), `question`, `answer` or `blocked` | [lanes.md](lanes.md) |
+| its newest line is a `merged` line (`newest=merged`) | [review-and-complete.md](review-and-complete.md) |
+| its newest line is a `merge conflict` line (`newest=conflict`) or a `ruling` line | [fix-loop.md](fix-loop.md) |
 | every task is done (`final=ready`) | [final-and-finish.md](final-and-finish.md) |
 
-A state the table does not cover reads [task-loop.md](task-loop.md), and you record that in the ledger.
+With two started tasks, read the table once for each. A state the table does not cover reads [task-loop.md](task-loop.md), and you record that in the ledger.
 
 `scripts/sdd-state start` and `done` write a task's `start` and `complete` lines themselves. The table reads these other ledger lines, so write each one where its step says:
 
-- `session <sid>: setup complete`, Setup's last action;
+- `session <sid>: setup complete lanes=<1|2>`, Setup's last action;
 - `Task <N>: report <status> <one line>`, after an implementer's report;
 - `Task <N>: review <approved|blocking> <reviewer id> <one line>`, after a task review or scoped re-review;
 - `Task <N>: codex gate round <R> <approved|blocking> <one line>`, after each per-task Codex gate round.
@@ -92,7 +95,7 @@ These hold in every step file. Where a step file and this section differ, this s
 - Tasks with a `Task <N>: complete` line are DONE — do not re-dispatch them. Conversation memory does not survive compaction. After compaction, trust the ledger and `git log` over your own recollection.
 - Dispatch implementer, task-reviewer, fix-round, re-review and final-reviewer subagents with `run_in_background: false`. Your next step always depends on the result, and a foreground call keeps your turn open, which is what an editor such as Zed shows as the session working. A background dispatch ends the turn while the subagent runs, and the editor shows the session idle.
 - Run a covering command expected to finish within 10 minutes in the foreground, with an explicit timeout of at least its expected runtime and at most 600000 ms. A command that may run past 10 minutes is a tracked job; [task-loop.md](task-loop.md), "Waiting on subagents and long commands", gives its commands and watch budget.
-- One implementer at a time in this session: never dispatch two implementers at once, and never run a second controller session on the plan while this one is live.
+- At most two tasks run at once in this session, and only when Setup recorded `lanes=2` ([lanes.md](lanes.md)); otherwise one implementer at a time. Never run a second controller session on the plan while this one is live.
 - Never fix findings yourself in the controller session — your context stays clean for coordination, and controller fixes skip review. The one exception is the de-minimis fix in [fix-loop.md](fix-loop.md).
 - The default rules in [fix-loop.md](fix-loop.md) decide every finding of a task review, scoped re-review or per-task Codex gate: rules 1 to 4 reach every finding, a reviewer-labelled Minor and an approving review's notes included, so a trivial one is the de-minimis fix, made at once with no extra review round; a Minor they leave is a deferred minor, never a fix round, so an approving review stays approving, unless rule 3 sends a note into the loop as a related critical.
 - The task reviewer's blocking findings and the per-task Codex gate's blocking findings form one loop with ONE shared cap of **five rounds per task**: the gate does not run a count of its own.

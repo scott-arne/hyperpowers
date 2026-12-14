@@ -4,6 +4,14 @@ Date: 2026-12-13. Source: BACKLOG.md "Parallel development on the same
 machine", item 1 (several tasks of one plan at once under one controller),
 with the question relay.
 
+Status: design approved in chat on 2026-12-13 (five clarifying answers, the
+approach, six sections). Codex spec review: round 1 raised 12 blocking
+findings, resolved in this revision except a live compaction test, which
+the human partner accepted as a follow-up; round 2, the last, raised 2,
+fixed after it on the human partner's instruction without a confirming
+Codex pass. Section 1 was revised after approval (one worktree per lane)
+and the human partner kept the revision.
+
 ## Problem
 
 An SDD controller runs one task at a time: implementer, task review, fix
@@ -178,11 +186,16 @@ as the task's base, as today.
 prompt gains a first step for lane dispatches: `git reset --hard <base>` on
 the fresh worktree's branch, then `git rev-parse HEAD` to confirm it, then
 any worktree setup the plan's Global Constraints name (in this repository,
-`npm ci` in `tests/brainstorm-server` before the quick check). When the
-call returns, its result names the worktree path and branch; the
-controller writes them in the task's implementer line, which already has
-`worktree` and `branch` fields, before it acts on the report. That line is
-the lane's worktree record.
+`npm ci` in `tests/brainstorm-server` before the quick check). Before any
+edit, the implementer writes `worktree=<path>` and `branch=<name>` as the
+first two lines of its report file, whose path the controller's `dispatch`
+line (section 5) already names; that registration is durable before the
+lane has a commit. When the call returns, its result names the worktree
+path and branch; the controller writes them in the task's implementer line,
+which already has `worktree` and `branch` fields, before it acts on the
+report. That line is the lane's worktree record. When an interrupted
+dispatch left no implementer line, the registration in the report file is
+the record.
 
 **Every later dispatch of the lane** (each fix round, an integration fix
 round, a fresh implementer after an answer) is a foreground Agent call
@@ -287,8 +300,10 @@ gains:
 
 - `head=<sha>`: the newest `head=` token among the task's lines (absent
   until the first report);
-- `worktree=<path>`: from the task's implementer line, in a lane;
-- new values of `newest=` for the new line kinds: `merged`, `conflict`,
+- `worktree=<path>`: from the task's implementer line, in a lane, or,
+  when there is none, from the registration in the report file its newest
+  `dispatch` line names;
+- new values of `newest=` for the new line kinds: `dispatch`, `merged`, `conflict`,
   `question`, `answer`, `blocked` (the existing `BLOCKED at cap` line, and
   the new `Task <N>: BLOCKED <one line>` for an implementer blocker that
   needs a ruling) and `ruling`.
@@ -296,11 +311,23 @@ gains:
 The base the task's `start` recorded stays its base, except after a
 `restart` line (section 7), whose base replaces it.
 
+**The dispatch line.** Before every lane dispatch (the implementer, each
+fix round, an integration fix round, a fresh implementer after an answer),
+the controller appends `Task <N>: dispatch <implementer|fix|integration>
+report=<report file>`. A newest `dispatch` line is a dispatch in flight:
+after a compaction or an interruption the controller reconciles it before
+sending anything new, with today's in-flight rule. A finished report in the
+file resumes at handling the report; otherwise it compares the lane's
+worktree HEAD with the lane head, and dispatches again, naming any commits
+the interrupted agent left, only when that agent cannot be recovered. No
+second writer is sent into a lane while its newest line is `dispatch`.
+
 The step table in `SKILL.md` is read once for each started task, and gains
 rows:
 
 | newest | step |
 |---|---|
+| `dispatch` | reconcile the dispatch in flight, in `lanes.md` |
 | `merged` | `done`, in review-and-complete.md |
 | `conflict` | an integration fix round, in fix-loop.md |
 | `question` | ask it (section 6), in `lanes.md` |
@@ -352,8 +379,9 @@ its own.
   <reason>` and starts no new lane. The other lane, if any, finishes its
   pipeline in its worktree and merges. Then the failed task runs serially:
   a new `sdd-state restart PLAN_FILE N` appends `Task <N>: restart
-  base=<feature head>`, refusing when the task has any `report`, `head=` or
-  implementer line with a worktree, and the task runs on the feature branch
+  base=<feature head>`, refusing when the task has any `report`, `head=`,
+  implementer line with a worktree, or `dispatch` line whose report file
+  holds a worktree registration, and the task runs on the feature branch
   as today. Every later task runs serially.
 - A lost worktree. A later dispatch whose HEAD check fails, or a worktree
   path that no longer exists, is reported to the human partner as BLOCKED
@@ -396,9 +424,13 @@ Offline, in `tests/sdd/test-sdd-state.sh`:
   head that does not descend from the base.
 - A batch's members: the first `merge` merges and the second records
   `found`.
-- `status` prints `head=`, `worktree=` and each new `newest=` value.
+- `status` prints `head=`, `worktree=` and each new `newest=` value,
+  including a lane whose agent committed but never returned: a `dispatch`
+  line, a report file holding only the registration, and no implementer
+  line give `newest=dispatch` and the registered worktree.
 - `restart` records a new base that `status` and `done` use, and refuses a
-  task with a report, a head or a lane worktree.
+  task with a report, a head, a lane worktree, or a registration in the
+  report file of its `dispatch` line.
 - `done --commits` accepts a lane range while the feature HEAD holds another
   merge.
 - `review-package` accepts a range on a branch that is not checked out.

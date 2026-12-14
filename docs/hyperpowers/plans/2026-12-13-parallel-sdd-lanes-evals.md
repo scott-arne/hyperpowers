@@ -87,6 +87,7 @@ git commit -m "test: two SDD lanes in the todo-sequence check"
 **Files:**
 - Modify: `src/check/todo-sequence.ts:32-37,60-103,459-516,609-619`
 - Create: `src/check/lane-sequence.ts`, `src/cli/check-lane-sequence.ts`, `test/lane-sequence.test.ts`
+- Modify: `test/todo-sequence.test.ts` (the `todo-sequence ignores merge, status and finish calls` test, beside `cleanRun`)
 
 **Interfaces:**
 - Consumes: `readMainTranscript(home)`, `sddStateCalls(command)`.
@@ -139,7 +140,7 @@ Expected: all pass; `bun run check` exits 0.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/check/todo-sequence.ts src/check/lane-sequence.ts src/cli/check-lane-sequence.ts test/lane-sequence.test.ts
+git add src/check/todo-sequence.ts src/check/lane-sequence.ts src/cli/check-lane-sequence.ts test/lane-sequence.test.ts test/todo-sequence.test.ts
 git commit -m "feat: lane-sequence check for parallel SDD lanes"
 ```
 

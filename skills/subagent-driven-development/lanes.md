@@ -29,7 +29,7 @@ two lines; the step table's grep prints both.
 ### The loop
 
 `scripts/sdd-state next PLAN_FILE` names started tasks first, then the ready
-ones. Start the first two it names with `scripts/sdd-state start PLAN_FILE N`,
+ones. Start the first two it names (a checkpoint waits, as Checkpoints says) with `scripts/sdd-state start PLAN_FILE N`,
 both before any dispatch, so both record the feature head as their base.
 Mark each task's todo in progress when its `start` prints `status=started`:
 while two lanes run, two todos are in progress. A task with no partner

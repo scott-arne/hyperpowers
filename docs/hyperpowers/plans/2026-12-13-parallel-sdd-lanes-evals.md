@@ -130,6 +130,8 @@ Group tool calls by `message.id`, in transcript order. A call's position is its 
 
 Correction (2026-12-14): `finished` also accepts `sdd-state next` answering `status=complete` in place of the `status` call, before the last successful `finish`, and `next` is parsed as a verb with no task number. SDD learns the plan is done from `next`, and runs `status` only after a compaction or a resume; replayed over the 10 finished sessions of the 2026-12-11 todo-list campaign, the status-only bar failed all 10. Both answers come from the same readiness test in `sdd-state`. Batch pairing also counts every `sdd-state` call in command position, so `done 1 && next && start 3` keeps its results (final whole-branch review, decided by the human partner).
 
+Correction (2026-12-14): an `Agent` or `AskUserQuestion` call counts toward `paired`, `overlap` or `question` only when its tool result exists and is not an error. The scenario's `files-exist` record also requires `tests/test_parse.py`, `tests/test_money.py`, `tests/test_totals.py` and `tests/test_report.py`, a post-phase `command-succeeds` smoke imports the four modules and asserts `parse_line("bolt,3") == ("bolt", 3)`, `total_quantity(["bolt,3", "nut,4"]) == 7` and `report(["bolt,3", "nut,4"], unit_cents=150) == "7 items, " + format_price(1050)`, and the tally's `end` bar requires that smoke record too. Four empty modules with only the placeholder test would otherwise score `end=pass` (final Codex gate; the `end` change decided by the human partner).
+
 - [ ] **Step 5: Write the CLI in `src/cli/check-lane-sequence.ts`**
 
 Arguments `--home` and `--bar`, each once; anything else, or a bar not in `LaneBar`, is usage (exit 127).

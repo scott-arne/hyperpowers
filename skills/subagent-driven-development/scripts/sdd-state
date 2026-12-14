@@ -11,6 +11,7 @@
 #   sdd-state next PLAN_FILE [--session SID] [--code-repo DIR]
 #   sdd-state start PLAN_FILE N [--session SID] [--code-repo DIR]
 #   sdd-state done PLAN_FILE N [--commits BASE7..HEAD7] [--code-repo DIR]
+#   sdd-state merge PLAN_FILE N --head SHA [--code-repo DIR]
 #   sdd-state status PLAN_FILE [--code-repo DIR]
 #   sdd-state handback PLAN_FILE --reason TEXT [--session SID] [--code-repo DIR]
 #   sdd-state finish PLAN_FILE [--session SID] [--code-repo DIR]
@@ -19,10 +20,11 @@
 # stdout: one line of space-separated key=value pairs, status= first; status
 # adds one line per started task, and deps and deps --check print their
 # status line and then their lines; prune lists one receipt per line first.
-# exit: 0 ok | 1 conflicts (deps --check) |
+# exit: 0 ok | 1 conflicts (deps --check), conflict (merge) |
 #       2 usage or internal (error, no-workspace, invalid: a plan graph that
-#       does not parse, or a plan with no task headings, unknown-task) |
-#       3 busy | 4 not-started (done) | 6 open-tasks (finish) |
+#       does not parse, or a plan with no task headings, unknown-task;
+#       merge's refusals wrong-branch, dirty, not-descendant) |
+#       3 busy | 4 not-started (done, merge) | 6 open-tasks (finish) |
 #       7 blocked (start) | 8 plan-not-committed (start) | 9 wrong-repo |
 #       13 live-jobs (finish, while a tracked job is live)
 set -uo pipefail
@@ -46,6 +48,7 @@ usage() {
     '  next PLAN_FILE [--session SID] [--code-repo DIR]' \
     '  start PLAN_FILE N [--session SID] [--code-repo DIR]' \
     '  done PLAN_FILE N [--commits BASE7..HEAD7] [--code-repo DIR]' \
+    '  merge PLAN_FILE N --head SHA [--code-repo DIR]' \
     '  status PLAN_FILE [--code-repo DIR]' \
     '  todos PLAN_FILE [--code-repo DIR]' \
     '  handback PLAN_FILE --reason TEXT [--session SID] [--code-repo DIR]' \
@@ -481,6 +484,94 @@ cmd_done() {
   hp_ledger_append "$ledger" "Task $n: complete (commits $commits)" || { hp_unlock; echo "status=error"; return 2; }
   hp_unlock
   echo "status=done task=$n"
+}
+
+# Integrates an approved lane's head into the integration branch, checked out
+# in the code repository, and records it. Every refusal comes before git
+# changes anything, and both failure paths leave the worktree clean and the
+# feature head where it was, so the controller can retry or hand back.
+cmd_merge() {
+  local plan="" n="" head="" code="" out rc pair blob tmp graph title ledger recs info base integration branch feature mode new
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --head) [ $# -ge 2 ] || usage; head=$2; shift 2 ;;
+      --code-repo) [ $# -ge 2 ] || usage; code=$2; shift 2 ;;
+      -*) usage ;;
+      *) if [ -z "$plan" ]; then plan=$1; elif [ -z "$n" ]; then n=$1; else usage; fi; shift ;;
+    esac
+  done
+  [ -n "$plan" ] && [ -n "$n" ] && [ -n "$head" ] || usage
+  case "$n" in *[!0-9]*) usage ;; esac
+  [[ "$head" =~ ^[0-9a-f]{7,40}$ ]] || usage
+  resolve_plan "$plan"
+  # The title names the merge commit; plan_task reads the same blob without it.
+  pair=$(authoritative_plan_blob) || { echo "status=error"; return 2; }
+  blob=${pair%% *}; tmp=${pair#* }
+  graph=$(hp_plan_graph --titles "$tmp"); rc=$?; rm -f "$tmp"
+  [ "$rc" -eq 0 ] || { echo "status=invalid plan=${blob:0:7}"; return 2; }
+  case $'\n'"$graph"$'\n' in
+    *$'\n'"task=$n "*) title=$'\n'"$graph"; title=${title#*$'\n'"task=$n "}; title=${title%%$'\n'*}; title=${title#*" title="} ;;
+    *) echo "status=unknown-task task=$n tasks=$(printf '%s\n' "$graph" | grep -c .)"; return 2 ;;
+  esac
+  take_lock_or_busy || return $?
+  ledger_ready || { rc=$?; hp_unlock; return "$rc"; }
+  ledger="$WSDIR/progress.md"
+  out=$(code_repo_arg "$code" "$ledger") || { rc=$?; hp_unlock; [ -z "$out" ] || printf '%s\n' "$out"; return "$rc"; }
+  code=$out
+  recs=$(hp_ledger_records "$ledger") || { hp_unlock; echo "status=error"; return 2; }
+  integration=$(plan_field "$(plan_line_of "$ledger")" integration)
+  # No plan line means no task was ever started; the not-started check below answers that.
+  if [ -n "$integration" ]; then
+    branch=$(git -C "$code" branch --show-current 2>/dev/null)
+    if [ "$branch" != "$integration" ]; then hp_unlock; echo "status=wrong-branch expected=$integration actual=${branch:-detached}"; return 2; fi
+  fi
+  # Untracked files are left alone: a merge that would overwrite one fails
+  # before it changes anything and reads as an error below.
+  if [ -n "$(git -C "$code" status --porcelain --untracked-files=no 2>/dev/null)" ]; then hp_unlock; echo "status=dirty"; return 2; fi
+  info=$(start_info "$recs" "$n")
+  if [ -z "$info" ]; then hp_unlock; echo "status=not-started task=$n"; return 4; fi
+  base=$(info_field "$info" 1)
+  head=$(git -C "$code" rev-parse -q --verify "$head^{commit}" 2>/dev/null) || { hp_unlock; echo "sdd-state: no such commit: $head" >&2; echo "status=error"; return 2; }
+  git -C "$code" merge-base --is-ancestor "$base" "$head" 2>/dev/null; rc=$?
+  if [ "$rc" -eq 1 ]; then hp_unlock; echo "status=not-descendant task=$n"; return 2; fi
+  [ "$rc" -eq 0 ] || { hp_unlock; echo "sdd-state: cannot compare $head with the base $base" >&2; echo "status=error"; return 2; }
+  if recs_match "$recs" "^Task $n: merged "; then hp_unlock; echo "status=merged task=$n already=1"; return 0; fi
+  feature=$(git -C "$code" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || { hp_unlock; echo "status=error"; return 2; }
+  # The feature branch already holds the head after a crash between an
+  # earlier merge and its record, and for every batch member after the first.
+  if git -C "$code" merge-base --is-ancestor "$head" "$feature" 2>/dev/null; then
+    hp_ledger_append "$ledger" "Task $n: merged ${head:0:7} into ${feature:0:7} (found)" || { hp_unlock; echo "status=error"; return 2; }
+    hp_unlock
+    echo "status=merged task=$n head=$feature mode=found"; return 0
+  fi
+  # A feature head the lane descends from (the base, or a head an integration
+  # round merged into the lane) fast-forwards; any other gets a merge commit.
+  if git -C "$code" merge-base --is-ancestor "$feature" "$head" 2>/dev/null; then
+    mode=ff; out=$( { git -C "$code" merge -q --ff-only "$head" >/dev/null; } 2>&1 ); rc=$?
+  else
+    mode=merge; out=$( { git -C "$code" merge -q --no-ff -m "merge Task $n: $title" "$head" >/dev/null; } 2>&1 ); rc=$?
+  fi
+  if [ "$rc" -ne 0 ]; then
+    if [ -n "$(git -C "$code" diff --name-only --diff-filter=U 2>/dev/null)" ]; then
+      git -C "$code" merge --abort >/dev/null 2>&1
+      hp_ledger_append "$ledger" "Task $n: merge conflict ${head:0:7} onto ${feature:0:7}" || { hp_unlock; echo "status=error"; return 2; }
+      hp_unlock
+      echo "status=conflict task=$n"; return 1
+    fi
+    if git -C "$code" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then git -C "$code" merge --abort >/dev/null 2>&1; fi
+    new=$(git -C "$code" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)
+    [ "$new" = "$feature" ] || echo "sdd-state: the feature head moved from $feature to ${new:-nothing} during a failed merge" >&2
+    hp_unlock
+    printf '%s\n' "${out%%$'\n'*}" >&2
+    echo "status=error"; return 2
+  fi
+  # Test seam: HYPERPOWERS_TEST_WRITER_AT=merge-after-update stops between the
+  # branch update and its record, as a crash there would.
+  case "${HYPERPOWERS_TEST_WRITER_AT:-}" in merge-after-update) hp_unlock; echo "status=error"; return 2 ;; esac
+  new=$(git -C "$code" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || { hp_unlock; echo "status=error"; return 2; }
+  hp_ledger_append "$ledger" "Task $n: merged ${head:0:7} into ${new:0:7} ($mode)" || { hp_unlock; echo "status=error"; return 2; }
+  hp_unlock
+  echo "status=merged task=$n head=$new mode=$mode"
 }
 
 # <plan> <code-repo value>: the plan's state as status and next report it.
@@ -968,6 +1059,7 @@ case "$sub" in
   next) cmd_next "$@" ;;
   start) cmd_start "$@" ;;
   done) cmd_done "$@" ;;
+  merge) cmd_merge "$@" ;;
   status) cmd_status "$@" ;;
   todos) cmd_todos "$@" ;;
   handback) cmd_handback "$@" ;;

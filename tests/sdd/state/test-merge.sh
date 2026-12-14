@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# SDD state: merge, which integrates an approved lane's head into the
+# integration branch and records it in the ledger.
+# Shared setup and helpers: lib.sh. Runs alone, or with the others through tests/sdd/test-sdd-state.sh.
+# shellcheck source=tests/sdd/state/lib.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+echo "merge"
+
+PLAN5=$'# P\n\n**Spec:** docs/spec.md\n\n### Task 1: A\n\n**Depends on:** none\n\n### Task 2: B\n\n**Depends on:** none\n\n### Task 3: C\n\n**Depends on:** none\n\n### Task 4: D\n\n**Depends on:** none\n\n### Task 5: E\n\n**Depends on:** none\n'
+# merge_fixture <name>: PLAN5 with Tasks 1 and 2 started at base B on main.
+# Sets r, L and B.
+merge_fixture() {
+  mkplan "$1" "$PLAN5"; r=$MP_REPO; L="$MP_WS/progress.md"
+  B=$(git -C "$r" rev-parse HEAD)
+  run_state "$r" start docs/plan.md 1 >/dev/null 2>&1
+  run_state "$r" start docs/plan.md 2 >/dev/null 2>&1
+}
+# lane <branch> <file> <text> [<from>]: one commit on a new branch from B (or
+# <from>) writing <text> to <file>; prints its sha and leaves main checked out.
+lane() {
+  git -C "$r" checkout -q -b "$1" "${4:-$B}"
+  printf '%s\n' "$3" > "$r/$2"; git -C "$r" add "$2"; git -C "$r" commit -qm "$1"
+  git -C "$r" rev-parse HEAD
+  git -C "$r" checkout -q main
+}
+merge() { out=$(run_state "$r" merge docs/plan.md "$@" 2>"$TEST_ROOT/merge.err"); rc=$?; err=$(cat "$TEST_ROOT/merge.err"); }
+main_sha() { git -C "$r" rev-parse main; }
+has_line() { grep -qxF "$1" "$L"; }
+
+# 1. With main at the base the merge fast-forwards; once main has moved it
+# makes a merge commit; a second call answers already=1; and with the merged
+# line gone, the head main already holds is recorded as found.
+merge_fixture modes
+h1=$(lane lane1 a.txt one); h2=$(lane lane2 b.txt two)
+merge 1 --head "$h1"
+if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=1 head=$h1 mode=ff" ] && [ "$(main_sha)" = "$h1" ] && has_line "Task 1: merged ${h1:0:7} into ${h1:0:7} (ff)"; then
+  pass "main at the base fast-forwards to the lane head"
+else fail "ff (rc=$rc out=$out err=$err)"; fi
+merge 2 --head "$h2"; m=$(main_sha)
+if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=2 head=$m mode=merge" ] \
+  && [ "$(git -C "$r" rev-list --parents -n 1 main | wc -w | tr -d ' ')" = 3 ] \
+  && [ "$(git -C "$r" log -1 --format=%s main)" = "merge Task 2: B" ] && has_line "Task 2: merged ${h2:0:7} into ${m:0:7} (merge)"; then
+  pass "a moved main gets a two-parent merge commit named for the task"
+else fail "merge (rc=$rc out=$out err=$err)"; fi
+merge 2 --head "$h2"
+if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=2 already=1" ] && [ "$(main_sha)" = "$m" ]; then pass "a second call answers already=1"; else fail "already (rc=$rc out=$out)"; fi
+grep -v '^Task 2: merged ' "$L" > "$TEST_ROOT/ledger.tmp"; cat "$TEST_ROOT/ledger.tmp" > "$L"
+merge 2 --head "$h2"
+if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=2 head=$m mode=found" ] && [ "$(main_sha)" = "$m" ] && has_line "Task 2: merged ${h2:0:7} into ${m:0:7} (found)"; then
+  pass "a head main already holds is recorded as found, with no commit"
+else fail "found (rc=$rc out=$out err=$err)"; fi
+
+# 2. A crash between the branch update and the ledger append leaves a head the
+# next call records as found.
+merge_fixture seam
+h1=$(lane lane1 a.txt one)
+export HYPERPOWERS_TEST_WRITER_AT=merge-after-update
+merge 1 --head "$h1"
+unset HYPERPOWERS_TEST_WRITER_AT
+if [ "$rc" -eq 2 ] && [ "$(main_sha)" = "$h1" ] && ! grep -q '^Task 1: merged ' "$L"; then pass "the seam stops after main moved and before the ledger line"; else fail "seam (rc=$rc out=$out)"; fi
+merge 1 --head "$h1"
+if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=1 head=$h1 mode=found" ] && has_line "Task 1: merged ${h1:0:7} into ${h1:0:7} (found)"; then
+  pass "the call after the crash records found"
+else fail "after seam (rc=$rc out=$out err=$err)"; fi
+
+# 3. A batch: Tasks 3 and 4 share one lane head; the first merges, the second
+# finds it, and done takes the lane's own range for both.
+merge_fixture batch
+run_state "$r" start docs/plan.md 3 >/dev/null 2>&1; run_state "$r" start docs/plan.md 4 >/dev/null 2>&1
+h=$(lane batch c.txt three)
+merge 3 --head "$h"; o3=$out
+merge 4 --head "$h"; o4=$out
+d3=$(run_state "$r" done docs/plan.md 3 --commits "${B:0:7}..${h:0:7}" 2>&1)
+d4=$(run_state "$r" done docs/plan.md 4 --commits "${B:0:7}..${h:0:7}" 2>&1)
+case "$o3" in "status=merged task=3 head="*" mode=ff"|"status=merged task=3 head="*" mode=merge") ok3=1 ;; *) ok3=0 ;; esac
+if [ "$ok3" = 1 ] && [ "$o4" = "status=merged task=4 head=$(main_sha) mode=found" ] && [ "$d3" = "status=done task=3" ] && [ "$d4" = "status=done task=4" ]; then
+  pass "a batch merges once, finds the shared head for the next member, and both complete"
+else fail "batch ($o3 | $o4 | $d3 | $d4)"; fi
+
+# 4. Two lanes editing the same line: the second merge aborts, leaves main and
+# the worktree as they were, and records the conflict.
+merge_fixture conflict
+h1=$(lane lane1 same.txt one); h2=$(lane lane2 same.txt two)
+merge 1 --head "$h1"
+merge 2 --head "$h2"
+if [ "$rc" -eq 1 ] && [ "$out" = "status=conflict task=2" ] && [ -z "$(git -C "$r" status --porcelain)" ] && [ "$(main_sha)" = "$h1" ] \
+  && [ ! -e "$r/.git/MERGE_HEAD" ] && has_line "Task 2: merge conflict ${h2:0:7} onto ${h1:0:7}"; then
+  pass "a conflict aborts cleanly and records the conflict line"
+else fail "conflict (rc=$rc out=$out err=$err status=$(git -C "$r" status --porcelain | tr '\n' '|'))"; fi
+
+# 5. A failing pre-merge-commit hook is an error, not a conflict: main and the
+# worktree stay as they were and no merged line is written.
+merge_fixture hook
+h1=$(lane lane1 a.txt one); h2=$(lane lane2 b.txt two)
+merge 1 --head "$h1"
+printf '#!/bin/sh\necho "hook says no" >&2\nexit 1\n' > "$r/.git/hooks/pre-merge-commit"; chmod +x "$r/.git/hooks/pre-merge-commit"
+merge 2 --head "$h2"
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -n "$err" ] && [ "$(main_sha)" = "$h1" ] && [ -z "$(git -C "$r" status --porcelain)" ] \
+  && [ ! -e "$r/.git/MERGE_HEAD" ] && ! grep -q '^Task 2: merge' "$L"; then
+  pass "a failing hook prints status=error with git's message and changes nothing"
+else fail "hook (rc=$rc out=$out err=$err status=$(git -C "$r" status --porcelain | tr '\n' '|'))"; fi
+
+# 6. Refusals, each changing neither main nor the ledger.
+merge_fixture refuse
+h1=$(lane lane1 a.txt one)
+hx=$(lane old x.txt old "$B~1")
+before=$(cat "$L")
+# refused <label> <rc> <out>: the last merge printed <out>, exited <rc> and changed nothing.
+refused() {
+  if [ "$rc" -eq "$2" ] && [ "$out" = "$3" ] && [ "$(main_sha)" = "$B" ] && [ "$(cat "$L")" = "$before" ]; then pass "$1"; else fail "$1 (rc=$rc out=$out err=$err)"; fi
+}
+git -C "$r" checkout -q -b other
+merge 1 --head "$h1"; refused "another branch is refused" 2 "status=wrong-branch expected=main actual=other"
+git -C "$r" checkout -q --detach main
+merge 1 --head "$h1"; refused "a detached HEAD is refused" 2 "status=wrong-branch expected=main actual=detached"
+git -C "$r" checkout -q main
+printf 'changed\n' > "$r/docs/spec.md"
+merge 1 --head "$h1"; refused "a modified tracked file is refused" 2 "status=dirty"
+git -C "$r" checkout -q -- docs/spec.md
+merge 5 --head "$h1"; refused "a task never started is refused" 4 "status=not-started task=5"
+merge 1 --head "$hx"; refused "a head that does not descend from the base is refused" 2 "status=not-descendant task=1"
+
+state_suite_status

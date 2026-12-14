@@ -12,6 +12,7 @@
 #   sdd-state start PLAN_FILE N [--session SID] [--code-repo DIR]
 #   sdd-state done PLAN_FILE N [--commits BASE7..HEAD7] [--code-repo DIR]
 #   sdd-state merge PLAN_FILE N --head SHA [--code-repo DIR]
+#   sdd-state restart PLAN_FILE N [--code-repo DIR]
 #   sdd-state status PLAN_FILE [--code-repo DIR]
 #   sdd-state handback PLAN_FILE --reason TEXT [--session SID] [--code-repo DIR]
 #   sdd-state finish PLAN_FILE [--session SID] [--code-repo DIR]
@@ -23,8 +24,9 @@
 # exit: 0 ok | 1 conflicts (deps --check), conflict (merge) |
 #       2 usage or internal (error, no-workspace, invalid: a plan graph that
 #       does not parse, or a plan with no task headings, unknown-task;
-#       merge's refusals wrong-branch, dirty, not-descendant) |
-#       3 busy | 4 not-started (done, merge) | 6 open-tasks (finish) |
+#       merge's refusals wrong-branch, dirty, not-descendant; restart's
+#       has-work) |
+#       3 busy | 4 not-started (done, merge, restart) | 6 open-tasks (finish) |
 #       7 blocked (start) | 8 plan-not-committed (start) | 9 wrong-repo |
 #       13 live-jobs (finish, while a tracked job is live)
 set -uo pipefail
@@ -49,6 +51,7 @@ usage() {
     '  start PLAN_FILE N [--session SID] [--code-repo DIR]' \
     '  done PLAN_FILE N [--commits BASE7..HEAD7] [--code-repo DIR]' \
     '  merge PLAN_FILE N --head SHA [--code-repo DIR]' \
+    '  restart PLAN_FILE N [--code-repo DIR]' \
     '  status PLAN_FILE [--code-repo DIR]' \
     '  todos PLAN_FILE [--code-repo DIR]' \
     '  handback PLAN_FILE --reason TEXT [--session SID] [--code-repo DIR]' \
@@ -339,8 +342,9 @@ plan_task() {
 # the task has no start record. Tabs, not spaces, because the path fields
 # may hold spaces; read a field with info_field, and add a new one at the
 # end so the numbers below stay put.
-#   1 base      the first start record's base=
-#   2 tier      that record's tier=
+#   1 base      the newest restart record's base= when there is one, else
+#               the first start record's base=
+#   2 tier      the first start record's tier=
 #   3 newest    the kind of the newest start, report, review, fix round,
 #               codex gate round, dispatch, merged, merge conflict
 #               (conflict), question, answer, BLOCKED (blocked) or ruling
@@ -351,6 +355,12 @@ plan_task() {
 #   6 dispatch  when the task has no implementer line, the report file its
 #               newest dispatch line names, or empty; its registration is
 #               the worktree record of a lane whose implementer never returned
+#   7 report    1 when the task has a report record, or empty
+#   8 implwt    the newest implementer line's worktree path whatever the lane
+#               mode, or empty
+#   9 dispatched the report file the newest dispatch line names, whatever the
+#               implementer lines, or empty
+# Fields 7 to 9 are what restart reads to tell whether the task did work.
 start_info() {
   printf '%s\n' "$1" | awk -v n="$2" '
     function is(r, w) { return r == w || index(r, w " ") == 1 }
@@ -361,7 +371,8 @@ start_info() {
       m = split(r, f, " "); for (i = 1; i <= m; i++) if (f[i] ~ /^head=[0-9a-f]+$/) head = substr(f[i], 6) }
     is(r, "start") { k = "start"
       if (base == "") { for (i = 2; i <= m; i++) { if (f[i] ~ /^base=/) base = substr(f[i], 6); else if (f[i] ~ /^tier=/) tier = substr(f[i], 6) } } }
-    is(r, "report") { k = "report" }
+    is(r, "restart") { for (i = 2; i <= m; i++) if (f[i] ~ /^base=/) rbase = substr(f[i], 6) }
+    is(r, "report") { k = "report"; reported = 1 }
     is(r, "review") { k = "review" }
     is(r, "fix round") { k = "fix-round" }
     is(r, "codex gate round") { k = "codex-gate" }
@@ -377,7 +388,7 @@ start_info() {
     is(r, "implementer") { impl = 1; wt = ""; j = index(r, ", worktree ")
       if (j) { s = substr(r, j + 11); b = 0; while ((i = index(substr(s, b + 1), ", branch ")) > 0) b += i
         if (b) wt = substr(s, 1, b - 1); else { sub(/\)[^)]*$/, "", s); wt = s } } }
-    END { if (base != "") print base, tier, k, head, (lanes ? wt : ""), (impl ? "" : rep) }'
+    END { if (base != "") print (rbase != "" ? rbase : base), tier, k, head, (lanes ? wt : ""), (impl ? "" : rep), (reported ? 1 : ""), wt, rep }'
 }
 info_field() { printf '%s\n' "$1" | cut -f "$2"; } # <start_info line> <field number>
 # <report file> -> the worktree path of the registration on its first line
@@ -484,6 +495,43 @@ cmd_done() {
   hp_ledger_append "$ledger" "Task $n: complete (commits $commits)" || { hp_unlock; echo "status=error"; return 2; }
   hp_unlock
   echo "status=done task=$n"
+}
+
+# Gives a started task the code repository's HEAD as its new base, for a lane
+# task that fell back to serial before doing any work: its recorded base is
+# behind the branch the serial implementer works on. A task with any sign of
+# work (a report, a head= word, an implementer's worktree, or a lane's
+# registration) is refused, since its commits would fall outside the range.
+cmd_restart() {
+  local plan="" n="" code="" out rc recs info wt ledger base
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --code-repo) [ $# -ge 2 ] || usage; code=$2; shift 2 ;;
+      -*) usage ;;
+      *) if [ -z "$plan" ]; then plan=$1; elif [ -z "$n" ]; then n=$1; else usage; fi; shift ;;
+    esac
+  done
+  [ -n "$plan" ] && [ -n "$n" ] || usage
+  case "$n" in *[!0-9]*) usage ;; esac
+  resolve_plan "$plan"
+  out=$(plan_task "$n") || { rc=$?; printf '%s\n' "$out"; return "$rc"; }
+  take_lock_or_busy || return $?
+  ledger_ready || { rc=$?; hp_unlock; return "$rc"; }
+  ledger="$WSDIR/progress.md"
+  out=$(code_repo_arg "$code" "$ledger") || { rc=$?; hp_unlock; [ -z "$out" ] || printf '%s\n' "$out"; return "$rc"; }
+  code=$out
+  recs=$(hp_ledger_records "$ledger") || { hp_unlock; echo "status=error"; return 2; }
+  info=$(start_info "$recs" "$n")
+  if [ -z "$info" ]; then hp_unlock; echo "status=not-started task=$n"; return 4; fi
+  wt=$(info_field "$info" 8)
+  [ -n "$wt" ] || wt=$(registered_worktree "$(info_field "$info" 9)")
+  if [ -n "$(info_field "$info" 7)" ] || [ -n "$(info_field "$info" 4)" ] || [ -n "$wt" ]; then
+    hp_unlock; echo "status=has-work task=$n"; return 2
+  fi
+  base=$(git -C "$code" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || { hp_unlock; echo "sdd-state: the code repository has no commit: $code" >&2; echo "status=error"; return 2; }
+  hp_ledger_append "$ledger" "Task $n: restart base=$base" || { hp_unlock; echo "status=error"; return 2; }
+  hp_unlock
+  echo "status=restarted task=$n base=$base"
 }
 
 # Integrates an approved lane's head into the integration branch, checked out
@@ -1060,6 +1108,7 @@ case "$sub" in
   start) cmd_start "$@" ;;
   done) cmd_done "$@" ;;
   merge) cmd_merge "$@" ;;
+  restart) cmd_restart "$@" ;;
   status) cmd_status "$@" ;;
   todos) cmd_todos "$@" ;;
   handback) cmd_handback "$@" ;;

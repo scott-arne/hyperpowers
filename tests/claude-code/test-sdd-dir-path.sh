@@ -177,6 +177,22 @@ else
     fail "review-package uses default path through sdd-dir (expected: $expected_path)"
 fi
 
+# 10a1. A lane's range: BASE and HEAD on a branch that is not checked out.
+lane_base=$(git -C "$repo_a" rev-parse HEAD)
+git -C "$repo_a" checkout -q -b lane-pkg
+git -C "$repo_a" commit --allow-empty -m "lane commit one" >/dev/null
+git -C "$repo_a" commit --allow-empty -m "lane commit two" >/dev/null
+lane_head=$(git -C "$repo_a" rev-parse HEAD)
+git -C "$repo_a" checkout -q main
+lane_review="$TEST_ROOT/lane-review.diff"
+( cd "$repo_a" && bash "$REVIEW_PACKAGE" plan.md "$lane_base" "$lane_head" "$lane_review" ) >/dev/null
+lane_commits=$(sed -n '/^## Commits$/,/^## Files changed$/p' "$lane_review" 2>/dev/null | grep -c 'lane commit' || true)
+if [ "$lane_commits" = 2 ] && [ "$(git -C "$repo_a" branch --show-current)" = main ]; then
+    pass "review-package lists a lane's commits from a branch that is not checked out"
+else
+    fail "review-package lists a lane's commits from a branch that is not checked out (got $lane_commits)"
+fi
+
 # 10b. review-package rejects nonexistent plan file.
 if ( cd "$repo_a" && bash "$REVIEW_PACKAGE" nonexistent.md HEAD~1 HEAD ) >/dev/null 2>&1; then
     fail "review-package rejects nonexistent plan file"

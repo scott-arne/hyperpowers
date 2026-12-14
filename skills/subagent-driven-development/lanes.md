@@ -1,10 +1,10 @@
-## Lanes: two tasks at once
+## Lanes: two at once
 
 Part of [SKILL.md](SKILL.md); the rules there hold in this step.
 
-A lane is one started task taken through its whole pipeline in its own
-worktree: implementer, task review, fix rounds, the per-task Codex gate,
-merge and `done`. With `lanes=2`, up to two lanes run side by side. Every
+A lane is one started task, or one batch (below), taken through its whole
+pipeline in its own worktree: implementer, task review, fix rounds, the
+per-task Codex gate, merge and `done`. With `lanes=2`, up to two lanes run side by side. Every
 per-task rule of the other step files holds in each lane on its own: the
 task's brief, report file, model, risk tier, gate dir, ledger lines, todo
 marks, round cap and breaker. This file says what lane mode changes; for
@@ -29,10 +29,10 @@ two lines; the step table's grep prints both.
 ### The loop
 
 `scripts/sdd-state next PLAN_FILE` names started tasks first, then the ready
-ones. Start the first two it names (a checkpoint waits, as Checkpoints says) with `scripts/sdd-state start PLAN_FILE N`,
-both before any dispatch, so both record the feature head as their base.
+ones. Start the tasks of the first two lanes it names (a checkpoint waits, as Checkpoints says) with `scripts/sdd-state start PLAN_FILE N`,
+all before any dispatch, so all record the feature head as their base.
 Mark each task's todo in progress when its `start` prints `status=started`:
-while two lanes run, two todos are in progress. A task with no partner
+while two lanes run, every task in them has its todo in progress. A task with no partner
 still runs as a lane, in its own worktree. Then, on each pass:
 
 1. For each lane, find its next action from its task's newest ledger line,

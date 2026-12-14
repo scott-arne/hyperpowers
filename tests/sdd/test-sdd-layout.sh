@@ -67,7 +67,7 @@ done < <(printf '%s\n' \
   'Dispatch implementer, task-reviewer, fix-round, re-review and final-reviewer subagents with `run_in_background: false`.' \
   'Run a covering command expected to finish within 10 minutes in the foreground' \
   'A command that may run past 10 minutes is a tracked job' \
-  'At most two tasks run at once in this session' \
+  'At most two lanes run at once in this session' \
   'Never fix findings yourself in the controller session' \
   'ONE shared cap of **five rounds per task**' \
   'still leaves blocking findings open, stop dispatching')

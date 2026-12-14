@@ -975,7 +975,7 @@ assert_contains "$SDD" "| a started task's newest line is \`dispatch\` (\`newest
 assert_contains "$SDD" '| its newest line is a `merged` line (`newest=merged`) | [review-and-complete.md](review-and-complete.md) |' "the step table sends newest=merged to review-and-complete.md"
 assert_contains "$SDD" '| its newest line is a `merge conflict` line (`newest=conflict`) or a `ruling` line | [fix-loop.md](fix-loop.md) |' "the step table sends a merge conflict or ruling line to fix-loop.md"
 assert_contains "$SDD" "With two started tasks, read the table once for each." "the step table is read once per started task"
-assert_contains "$SDD" 'At most two tasks run at once in this session, and only when Setup recorded `lanes=2` ([lanes.md](lanes.md)); otherwise one implementer at a time. Never run a second controller session on the plan while this one is live.' "SKILL.md states the two-lane rule"
+assert_contains "$SDD" 'At most two lanes run at once in this session (a batch is one lane), and only when Setup recorded `lanes=2` ([lanes.md](lanes.md)); otherwise one implementer at a time. Never run a second controller session on the plan while this one is live.' "SKILL.md states the two-lane rule"
 assert_not_contains "$SDD" "One implementer at a time in this session" "the one-implementer rule is replaced"
 assert_contains "$SDD" "[lanes.md](lanes.md)): with \`lanes=2\`" "the process list names lanes.md at step 2"
 assert_contains "$SDD_LANES" "SDD lanes: serial" "lanes.md names the serial opt-out line"

@@ -95,7 +95,7 @@ h1=$(lane lane1 a.txt one); h2=$(lane lane2 b.txt two)
 merge 1 --head "$h1"
 printf '#!/bin/sh\necho "hook says no" >&2\nexit 1\n' > "$r/.git/hooks/pre-merge-commit"; chmod +x "$r/.git/hooks/pre-merge-commit"
 merge 2 --head "$h2"
-if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ -n "$err" ] && [ "$(main_sha)" = "$h1" ] && [ -z "$(git -C "$r" status --porcelain)" ] \
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [[ $err == *"hook says no"* ]] && [ "$(main_sha)" = "$h1" ] && [ -z "$(git -C "$r" status --porcelain)" ] \
   && [ ! -e "$r/.git/MERGE_HEAD" ] && ! grep -q '^Task 2: merge' "$L"; then
   pass "a failing hook prints status=error with git's message and changes nothing"
 else fail "hook (rc=$rc out=$out err=$err status=$(git -C "$r" status --porcelain | tr '\n' '|'))"; fi

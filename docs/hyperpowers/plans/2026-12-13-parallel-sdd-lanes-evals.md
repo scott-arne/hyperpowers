@@ -128,6 +128,8 @@ Add `id?: string` to the `message` type at `:36`. Accept `merge` (task number af
 
 Group tool calls by `message.id`, in transcript order. A call's position is its record order; a Bash call's outcome is read from its tool result, as `sddStateCalls` does. `paired` needs a message with role `implementer` dispatches for Tasks 1 and 2. `overlap` needs a message with a `review`, `fix`, `re-review` or `integration` dispatch for one task and any dispatch for another. `question` needs a message with the price question (as the test defines it) and an Agent dispatch for a task other than 2. `refill` compares the first `start 3` answering `status=started` with the first `merge 2` answering `status=merged`. `finished` needs a `status` answering `final=ready` and, after it, a `finish` answering `status=finished`.
 
+Correction (2026-12-14): `finished` also accepts `sdd-state next` answering `status=complete` in place of the `status` call, before the last successful `finish`, and `next` is parsed as a verb with no task number. SDD learns the plan is done from `next`, and runs `status` only after a compaction or a resume; replayed over the 10 finished sessions of the 2026-12-11 todo-list campaign, the status-only bar failed all 10. Both answers come from the same readiness test in `sdd-state`. Batch pairing also counts every `sdd-state` call in command position, so `done 1 && next && start 3` keeps its results (final whole-branch review, decided by the human partner).
+
 - [ ] **Step 5: Write the CLI in `src/cli/check-lane-sequence.ts`**
 
 Arguments `--home` and `--bar`, each once; anything else, or a bar not in `LaneBar`, is usage (exit 127).

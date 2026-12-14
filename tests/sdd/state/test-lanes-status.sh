@@ -59,6 +59,7 @@ printf 'Task 2: dispatch implementer report=%s\n' "$ws/reports/task-2-report.md"
 case "$t" in *" worktree=/w/lane2b newest=dispatch") pass "a dispatch's registration gives worktree= and newest=dispatch" ;; *) fail "registration ($t)" ;; esac
 printf 'worktree=/w/elsewhere\nbranch=worktree-agent-c\n' > "$TEST_ROOT/elsewhere.md"
 printf 'Task 2: dispatch implementer report=%s\n' "$TEST_ROOT/elsewhere.md" >> "$L"; t=$(tline)
+cp "$TEST_ROOT/elsewhere.md" "$ws/../../elsewhere.md" # the traversal target exists, so only containment refuses it
 printf 'Task 2: dispatch implementer report=%s\n' "$ws/reports/../../../elsewhere.md" >> "$L"; u=$(tline)
 case "$t|$u" in *worktree=*) fail "outside registration ($t | $u)" ;; *" newest=dispatch|"*" newest=dispatch") pass "a registration outside the workspace is not read" ;; *) fail "outside lines ($t | $u)" ;; esac
 

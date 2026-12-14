@@ -250,6 +250,8 @@ Its sections follow the spec: when lanes run (the `lanes=` line, the fallback li
 
 Replace the rule at `:95` with: `At most two tasks run at once in this session, and only when Setup recorded \`lanes=2\` ([lanes.md](lanes.md)); otherwise one implementer at a time. Never run a second controller session on the plan while this one is live.` Add the three rows and the sentence above to the step table, and `lanes.md` to the process list at step 2. Keep it under 19,000 characters.
 
+Correction (2026-12-14): a batch in one lane starts several tasks, so the rule counts lanes. Its text is `At most two lanes run at once in this session (a batch is one lane), and only when Setup recorded \`lanes=2\` ([lanes.md](lanes.md)); otherwise one implementer at a time. Never run a second controller session on the plan while this one is live.`, and the layout test's rules-stated-once entry is `At most two lanes run at once in this session`.
+
 - [ ] **Step 5: Run the tests**
 
 Run: `bash tests/sdd/test-sdd-layout.sh`, `bash tests/sdd/test-sdd-contract.sh`, `bash tests/run-quick.sh`

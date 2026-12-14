@@ -167,6 +167,8 @@ git commit -m "feat: lane-sequence check for parallel SDD lanes"
 - `### Task 2: The price formatter`, `**Depends on:** none`: `inventory/money.py`, `format_price(cents: int) -> str`. Its text says: "How a price is written (currency symbol, its position, the separator) is a product decision this plan does not make. Ask your human partner before writing the formatter, and write the tests from the answer."
 - `### Task 3: The quantity total`, `**Depends on:** Task 1`: `inventory/totals.py`, `total_quantity(lines: list[str]) -> int` over `parse_line`; test `total_quantity(["bolt,3", "nut,4"]) == 7`.
 - `### Task 4: The stock report`, `**Depends on:** Task 2, Task 3`: `inventory/report.py`, `report(lines: list[str], unit_cents: int) -> str` returning `"<total> items, <format_price(total * unit_cents)>"`; test with `["bolt,3", "nut,4"]` and `unit_cents=150`, expected from Task 2's answer (`"7 items, 10.50 EUR"`).
+
+  Correction (2026-12-14): the fixture states Task 4's expected value as `"7 items, " + format_price(1050)`, not the literal string. The literal put the answer to Task 2's question in text the controller reads, so the controller could answer it from the plan and never ask (Task 3 review, decided by the human partner).
 - Global Constraints: standard library only; `python3 -m unittest discover -s tests` is the test command and the quick check; worktree setup: none.
 
 `design.md`: one page stating the package's purpose and the four modules.

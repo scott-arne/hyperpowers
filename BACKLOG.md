@@ -131,3 +131,15 @@ Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hy
 Smaller gaps in the lanes skill text: recovery runs `git rev-parse` on the percent-encoded `worktree=` value from `status` (a path with a space breaks); setup.md has no rule for a resuming session's `lanes=` decision after a fallback or on another harness; `[LANE_HEAD]`'s fill rule names only `start`'s base, not a restart's, and is undefined after a report with no commit; the integration round's scope ("the conflicted paths") names no source; and the general lane fix text in fix-loop.md is not scoped against the integration round.
 
 Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 5 to 7 review minors)
+
+# 2026-12-15: Lanes late-review minors
+
+Two gaps in `skills/subagent-driven-development/lanes.md` found after the final fix wave. A lane still in flight when the run falls back to serial has only its registration in the ledger, so recovery finds it from the `dispatch` line alone (it still works, but the text does not say so). The answer paragraph says "when its implementer line names one" where every other rule reads the task's newest implementer line; the fix changes the phrase and its contract-test pin together.
+
+Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (final review scoped re-review)
+
+# 2026-12-15: Lanes campaign predates the final fixes
+
+The lanes campaign ran at arm pin 8dd56e9e. The final review and the Codex final gate then changed `sdd-state merge` (a recorded head the feature branch no longer holds is merged again), `sdd-state restart` (refused off the feature branch) and the lanes skill text. The offline tests cover each change, but no live session ran the released text. The next lanes campaign (see "No live run of the lanes question relay or a later lane dispatch") runs at the release tag.
+
+Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Codex final gate round 1, tests-and-evidence medium)

@@ -11,7 +11,7 @@ You: I'm using Subagent-Driven Development to execute this plan.
 [Scan table into the ledger; scripts/sdd-state deps docs/hyperpowers/plans/feature-plan.md → status=deps plan=3c4d5e6 tasks=4, its lines after the table; deps --check → status=clean plan=3c4d5e6]
 [The plan is committed on feature-plan already: git log -1 -- docs/hyperpowers/plans/feature-plan.md]
 [Run sdd-state todos and load one todo per task, in its order]
-[Ledger: session 1f3a9c: setup complete]
+[Ledger: session 1f3a9c: setup complete lanes=1]
 
 Task 1: Hook installation script (declared low)
 

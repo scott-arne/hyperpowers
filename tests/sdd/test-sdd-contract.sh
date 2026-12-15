@@ -1012,7 +1012,7 @@ assert_contains "$IMPL" "write \`worktree=<path>\` and \`branch=<name>\` as the 
 assert_contains "$IMPL" "[WORKTREE_SETUP]" "a lane implementer runs the plan's worktree setup"
 assert_before "$IMPL" "git reset --hard [LANE_HEAD]" "## Task Description" "the lane block comes first"
 assert_contains "$IMPL" "confirm that \`git rev-parse HEAD\` in [LANE_WORKTREE] equals [LANE_HEAD]" "a later lane implementer checks the lane head"
-assert_contains "$IMPL" "report BLOCKED and change nothing" "a lane head mismatch changes nothing"
+assert_contains "$IMPL" "equals [LANE_HEAD]; if it does not, report BLOCKED and change nothing" "a lane head mismatch changes nothing"
 assert_contains "$SDD_TASK_LOOP" "**A checkpoint task is not dispatched.**" "the task loop does not dispatch a checkpoint"
 assert_contains "$EXECP" "**Checkpoint tasks.**" "executing-plans runs checkpoints inline"
 assert_contains "$EXECP" "Write the stage's tasks into the plan file itself" "inline runs edit the plan in place"

@@ -231,8 +231,8 @@ branch is not the integration branch the plan line records, or HEAD is
 detached; the worktree has uncommitted changes; the task is not started;
 `--head` does not descend from the task's base. Then:
 
-- When the task already has a `merged` line, it prints
-  `status=merged task=N already=1`.
+- When the task already has a `merged` line and the feature branch still
+  contains `--head`, it prints `status=merged task=N already=1`.
 - When the feature branch already contains `--head` (a crash after an
   earlier merge, or a later member of a batch), it appends
   `Task <N>: merged <head7> into <feature7> (found)` and makes no commit.

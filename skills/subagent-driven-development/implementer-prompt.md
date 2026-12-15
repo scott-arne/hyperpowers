@@ -2,6 +2,15 @@
 
 Use this template when dispatching an implementer subagent.
 
+In a lane dispatch ([lanes.md](lanes.md)), fill the lane placeholders
+this way: [FEATURE_BRANCH] is the branch of the ledger's newest session
+line (`on <branch>`); [LANE_HEAD] is the task's `head=` in
+`sdd-state status`, or, before the task's first report, the `base=` that
+`sdd-state start` printed for it, never the feature branch's current
+head; [LANE_WORKTREE] is the worktree in the task's newest implementer
+line; [WORKTREE_SETUP] is the setup command the plan's Global
+Constraints name, or `none: skip this step` when they name none.
+
 ```
 Subagent (general-purpose):
   description: "Implement Task N: [task name]"   # lane dispatches: "Task N implementer" (lanes.md)
@@ -68,7 +77,10 @@ Subagent (general-purpose):
     5. Self-review (see below)
     6. Report back
 
-    Work from: [directory]
+    Work from: [directory — a serial dispatch: the feature branch's checkout;
+    a lane dispatch: `the new worktree you start in` for a new worktree,
+    [LANE_WORKTREE] for the lane's worktree; never your own checkout in a
+    lane]
 
     **While you work:** If you encounter something unexpected or unclear, **ask questions**.
     It's always OK to pause and clarify. Don't guess or make assumptions.

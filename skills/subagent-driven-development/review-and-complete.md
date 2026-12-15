@@ -148,7 +148,7 @@ re-review ([fix-loop.md](fix-loop.md)) also goes straight to `merge`.
 `done` takes the lane's own range, `--commits <base7>..<head7>`, from the
 task's base to the merged lane head. After `done` prints `status=done`,
 remove the lane's worktree and its branch outside the sandbox, as Merging
-says.
+says, with the checkout and branch it never removes.
 
 A task whose reviews and gate approved but that has no completion line is
 resumed at `done`, never redispatched.

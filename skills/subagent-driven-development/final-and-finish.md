@@ -113,13 +113,15 @@ open goes on as a late item and does not hold Finish back:
    `Task <N>: implementer` lines, and skip a pair whose path is your
    session's own toplevel (`git rev-parse --show-toplevel`) or whose branch
    is the feature branch: a serial run's lines name only those, and this
-   step removes nothing. For each other pair, check that the feature branch
-   contains the branch's head
+   step removes nothing. Skip a pair whose branch no longer exists
+   (`git rev-parse -q --verify refs/heads/<branch>` prints nothing): its
+   removal after `done` ran. For each other pair, check that the feature
+   branch contains the branch's head
    (`git merge-base --is-ancestor <branch> <feature branch>`); then, outside
    the sandbox, run `git worktree remove <path>` when `git worktree list`
-   still shows the path, and `git branch -d <branch>` when the branch still
-   exists. A branch the feature branch does not contain, or a removal that
-   fails, is reported to your human partner and left; never force either.
+   still shows the path, and `git branch -d <branch>`. A branch the
+   feature branch does not contain, or a removal that fails, is reported
+   to your human partner and left; never force either.
    Remove only these pairs: never select worktrees by name pattern, and
    never touch your own checkout, the feature branch, or a worktree no
    implementer line names, such as the plugin's install worktree.

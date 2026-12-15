@@ -206,9 +206,13 @@ with its lane block, the conflict as its one finding and the conflicted
 paths as its scope, after the line
 `Task <N>: dispatch integration report=<report file>`. Its `fix round` line
 carries `head=<sha>`, and its scoped re-review packages the lane head
-`merge` refused (FIX_BASE) to that new head. When the re-review leaves no
-finding open, run `merge` again: the gate approved the task before the
-conflict, and an integration round does not run it again.
+`merge` refused (FIX_BASE) to that new head. Tell the re-reviewer that the
+commits merged in from the feature branch are already approved and out of
+scope: it reviews the resolution, `git show --remerge-diff <merge commit>`,
+so no finding against the other lane's code spends this task's rounds.
+When the re-review leaves no finding open, run `merge` again: the gate
+approved the task before the conflict, and an integration round does not
+run it again.
 
 **The breaker.** At the spent cap SKILL.md stops dispatching. The task
 does not silently continue and nothing is parked on your own authority:

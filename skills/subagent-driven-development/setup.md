@@ -151,8 +151,10 @@ Then decide the lane mode, whether two tasks may run at once
 
 - the harness is Claude Code and its Agent tool offers `run_in_background`
   (fork mode does not);
-- `deps --check`, run again with `--ledger` once its conflict rows are
-  settled, printed `status=clean`;
+- `scripts/sdd-state deps --check PLAN_FILE`, run again without
+  `--ledger` once its conflict rows are settled, printed `status=clean`: a
+  pair accepted with `scan: accepted-overlap` still shares a file, so it
+  keeps the run serial;
 - the `deps` lines you quoted show at least two tasks with no order between
   them;
 - the plan's Global Constraints carry no line `SDD lanes: serial`.

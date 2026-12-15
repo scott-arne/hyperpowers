@@ -12,15 +12,13 @@ each lane, also read the step file the table in SKILL.md names.
 
 ### When lanes run
 
-Setup decides the mode once ([setup.md](setup.md)) and writes it as the
-last word of its last ledger line: `session <sid>: setup complete lanes=2`
-or `session <sid>: setup complete lanes=1`. It is `lanes=1` unless the
-harness is Claude Code with `run_in_background` on the Agent tool (fork
-mode has none), `deps --check` printed `status=clean`, at least two tasks
-have no order between them, and the plan's Global Constraints carry no line
-`SDD lanes: serial`. With `lanes=1` the run is serial and this file does
-not apply, except that a task whose newest line is a `BLOCKED` line
-(`newest=blocked`) is the breaker's hand-back in [fix-loop.md](fix-loop.md).
+Setup decides the mode once, under the conditions [setup.md](setup.md)
+lists, and writes it as the last word of its last ledger line:
+`session <sid>: setup complete lanes=2` or
+`session <sid>: setup complete lanes=1`. With `lanes=1` the run is serial
+and this file does not apply, except that a task whose newest line is a
+`BLOCKED` line (`newest=blocked`) is the breaker's hand-back in
+[fix-loop.md](fix-loop.md).
 
 A later `session <sid>: lanes=1 fallback <reason>` line (Failures, below)
 ends lane mode for new work. After a compaction, read the mode from these
@@ -78,10 +76,11 @@ removal after `done`.
   worktree and branch, and the task's next implementer is again an isolated
   dispatch from the task's base, with a new report file.
 - **Every later dispatch of the lane** (each fix round, an integration
-  round, a fresh implementer after an answer) is an Agent call without
-  `isolation`, told to work only in the lane's worktree path and to confirm
-  first that `git rev-parse HEAD` there equals the lane head you name. On a
-  mismatch it reports BLOCKED and changes nothing.
+  round, a fresh implementer after an answer while the lane has its
+  worktree) is an Agent call without `isolation`, told to work only in the
+  lane's worktree path and to confirm first that `git rev-parse HEAD` there
+  equals the lane head you name. On a mismatch it reports BLOCKED and
+  changes nothing.
 - **Every controller step that reads the lane's checkout** runs in the
   lane's worktree: the rerun of the covering command, the quick check, the
   de-minimis and rule-4 fixes and their commits, and the per-task Codex
@@ -101,11 +100,13 @@ an interruption, reconcile it before you send anything new, with the
 in-flight rule in [task-loop.md](task-loop.md): when the report file holds
 the report that dispatch was asked for, resume at handling the report;
 otherwise compare `git rev-parse HEAD` in the lane's worktree (`status`'s
-`worktree=`, or the registration in the report file) with the lane head (`head=`, or the base before
+`worktree=`, or the registration in the report file; after a fallback line
+`status` prints no `worktree=`, so read the worktree from the task's
+implementer line) with the lane head (`head=`, or the base before
 the first report), and dispatch again only when the interrupted agent
-cannot be recovered, naming any commits it left. A `restart` line after the
-newest `dispatch` line means the task fell back before its implementer ran
-(Failures, below).
+cannot be recovered, naming any commits it left. A task that fell back
+before its implementer ran has a `restart` line, which `status` reads as
+`newest=start` (Failures, below).
 
 Every Agent call of a lane, writers and reviewers alike, has the
 `description` `Task <N> <role>`, the role one of `implementer`, `review`,
@@ -187,8 +188,12 @@ lane's merge.
 After `done`, remove the lane's worktree and its branch, both named in the
 task's implementer line, outside the sandbox (inside it `.git/worktrees` is
 read-only, and a removal can stop halfway): `git worktree remove <path>`,
-then `git branch -d <branch>`. A removal that fails is reported to your
-human partner and left. Finish removes any lane worktree still left
+then `git branch -d <branch>`. Never remove your session's own toplevel
+(`git rev-parse --show-toplevel`) or delete the feature branch, the
+exclusions of Finish step 2: a task restarted after a fallback names those
+in its implementer line, and it completes as a serial task, with no
+removal. A removal that fails is reported to your human partner and left.
+Finish removes any lane worktree still left
 ([final-and-finish.md](final-and-finish.md)).
 
 A batch of small same-shape tasks ([task-loop.md](task-loop.md)) takes one
@@ -210,9 +215,11 @@ one question per task, each naming its task. When the other lane is waiting
 on a Codex job, the widget goes alone and the job runs on.
 
 Append the answer as `Task <N>: answer <one line>`, and give the task a
-fresh implementer in its lane's worktree (`dispatch implementer`) with the
-answer. A `question` line with no `answer` after it is asked again after a
-compaction, recomposed from the report file it names.
+fresh implementer with the answer (`dispatch implementer`): in its lane's
+worktree when its implementer line names one, otherwise a new isolated
+dispatch from the task's base with a new report file, as The lane's
+worktree says. A `question` line with no `answer` after it is asked again
+after a compaction, recomposed from the report file it names.
 
 A ruling is not an answer. A task BLOCKED at the spent cap (the breaker
 writes `Task <N>: BLOCKED at cap — ...`), or by a blocker only your human

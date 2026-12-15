@@ -79,7 +79,7 @@ Print `scripts/sdd-state status PLAN_FILE` and the ledger lines of your task and
 | its newest line is a `merge conflict` line (`newest=conflict`) or a `ruling` line | [fix-loop.md](fix-loop.md) |
 | every task is done (`final=ready`) | [final-and-finish.md](final-and-finish.md) |
 
-With two started tasks, read the table once for each. A state the table does not cover reads [task-loop.md](task-loop.md), and you record that in the ledger.
+Read the table once for each started task. A state the table does not cover reads [task-loop.md](task-loop.md), and you record that in the ledger.
 
 `scripts/sdd-state start` and `done` write a task's `start` and `complete` lines themselves. The table reads these other ledger lines, so write each one where its step says:
 

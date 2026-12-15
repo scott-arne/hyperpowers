@@ -107,3 +107,27 @@ Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (questio
 In lanes-11 (`sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`) the controller ran `EnterWorktree` with the lane's `agent-*` worktree path and then returned to its workspace, instead of `lanes.md`'s `(cd <worktree> && ...)` subshell. Its lanes still merged cleanly, but a controller that moves its own working directory into a lane risks running the next lane's commands in the wrong tree. If it recurs, name the subshell form as the only way to run a command in a lane.
 
 Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-ups), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11)
+
+# 2026-12-15: Serial BLOCKED-at-cap now routes through lanes.md
+
+In a `lanes=1` run, a `Task <N>: BLOCKED at cap` line now reads `newest=blocked` in `sdd-state status`, and SKILL.md's step table sends that to `lanes.md`, which sends it on to the breaker in `fix-loop.md`. The run ends at the same step, but serial recovery now reads a lane file it never needed. A `lanes=1` branch in the table row would remove the detour.
+
+Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (final review M3)
+
+# 2026-12-15: sdd-state merge edge cases
+
+Four small gaps in `sdd-state merge`, none reachable without an unusual state: the conflict path records the conflict without checking `git merge --abort`'s exit status (a failed abort leaves the next `merge` refused as `dirty`); the dirty check ignores untracked files (a colliding one gets `status=error` with git's line); a clean pending merge the human partner left in the controller's checkout is not refused, and the error path's abort discards it; and `cmd_merge` repeats `plan_task`'s plan read.
+
+Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 2 review and Codex gate minors)
+
+# 2026-12-15: sdd-state restart and test gaps
+
+`sdd-state restart`'s has-work check reads only the task's newest implementer and dispatch lines, so an earlier registered dispatch is not consulted. `registered_worktree`'s symlink refusal has no test of its own (the traversal case is tested). The sdd-common INT lock test flakes under host load and passes alone.
+
+Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 1 and 3 review minors)
+
+# 2026-12-15: Lane text loose ends
+
+Smaller gaps in the lanes skill text: recovery runs `git rev-parse` on the percent-encoded `worktree=` value from `status` (a path with a space breaks); setup.md has no rule for a resuming session's `lanes=` decision after a fallback or on another harness; `[LANE_HEAD]`'s fill rule names only `start`'s base, not a restart's, and is undefined after a report with no commit; the integration round's scope ("the conflicted paths") names no source; and the general lane fix text in fix-loop.md is not scoped against the integration round.
+
+Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 5 to 7 review minors)

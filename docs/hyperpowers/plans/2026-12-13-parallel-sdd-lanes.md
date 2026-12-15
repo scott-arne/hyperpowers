@@ -420,6 +420,8 @@ From the run's transcript: an `Agent` call with `isolation: "worktree"` returned
 
 `git add evidence/2026-12-13-parallel-sdd-lanes/smoke/lanes-1.log evidence/2026-12-13-parallel-sdd-lanes/smoke/launch.out`, `scripts/dollar-scan --staged -- evidence/2026-12-13-parallel-sdd-lanes` printing `hits: 0`, commit `evidence: parallel SDD lanes smoke run`.
 
+Correction (2026-12-14): the first smoke run (`sdd-parallel-lanes-claude-auto-20261215T030722Z-78ad`, evals c1527ebfff) confirmed the isolated dispatches, but no later lane dispatch ran, and the fixture's Task 2 text ("Ask your human partner before writing the formatter") let Setup's scan ask the price question before any dispatch, so the question and refill bars could not pass. Your human partner chose to fix the fixture first. In evals, the fixture's Task 2 now commits a `split_cents(cents: int) -> tuple[int, int]` helper (non-negative only) first, and only then writes `format_price` in the house price style that a shipped `inventory/style.py` records. That file leaves the price style undecided for the product owner, so the question comes up in the middle of the lane, after a commit, and the answer goes to a fresh implementer in the lane's worktree with no `isolation`. `design.md` drops the sentence that leaves the format to the human partner and says a negative amount raises `ValueError`. The story's scripted answers are unchanged. Then run Steps 2 to 4 again with first index 2 (`launch.sh lanes <feature head> 1 2`, log `smoke/lanes-2.log`), and commit `evidence: parallel SDD lanes smoke run 2`. If Step 3 still fails, report BLOCKED.
+
 ### Task 11: The campaign
 
 **Risk tier:** low — runs the measurement and commits its evidence in hyperpowers-evals; changes no code

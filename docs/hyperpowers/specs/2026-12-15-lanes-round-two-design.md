@@ -69,19 +69,28 @@ and the lane text, and in the evals lane check, scaffold tests and tally.
   SDD session reads them.
 - **Campaign first, then release the measured code.** Chosen: the final
   review and the Codex final gate run before any live run, the campaign runs
-  at the feature head (the arm pin), and 6.27.1 ships that code: between the
+  at the `main` commit the core-fixes plan merged (the arm pin), and 6.27.1
+  ships that code: between the
   arm pin and the tag only the release-only files of §4 change, which the
   release step checks. A skill or `sdd-state` change after the campaign gets
   a scoped re-measure first. Rejected: releasing first and measuring the
   tag, which ships the text before a bar can fail; and committing the
   version bump and digests before the campaign, which puts the evidence note
   and the CHANGELOG entry, written from the readings, after the tag anyway.
-- **Two plans, evals first.** Chosen: an evals plan (code in
-  hyperpowers-evals, run with `--code-repo`) and a core plan (code in this
-  repository), as 6.27.0 had. The core plan's live tasks start only after
-  the evals plan has finished and merged into evals `main`, and they name
-  that evals commit. Rejected: one plan across both repositories, which an
-  SDD run cannot track, since a plan has one code repository.
+- **Three plans: evals, core fixes, then live.** Chosen: an evals plan
+  (code in hyperpowers-evals, run with `--code-repo`), a core-fixes plan
+  (§1 and §2, code in this repository) that finishes normally, with SDD's
+  final review and Codex final gate, merged into local `main` and not
+  released, and a live plan on a branch from that `main` (smoke runs,
+  campaign, evidence note, release). The live plan starts only after the
+  other two have finished and merged, and names both repositories' commits.
+  Rejected: one plan across both repositories, which an SDD run cannot
+  track, since a plan has one code repository; and two plans with a
+  whole-branch review task inside the core plan before the live tasks,
+  since SDD has no task kind for a review, so a subagent would run reviews
+  and Codex companion calls SDD keeps for the controller, and SDD's own
+  final review would then cover the same code again. Revised during plan
+  writing on 2026-12-15 by the human partner, from two plans.
 - **Opaque legacy samples for the question.** Chosen: Task 2 matches the
   printed prices in a gzipped sample whose rows split evenly between two
   styles, read after `split_cents` is committed. Rejected: a plain-text tool
@@ -253,15 +262,18 @@ Tests in evals:
 
 ### 4. Campaign and release
 
-Two plans carry the work (Decisions, "Two plans, evals first"). The evals
-plan holds §3. The core plan holds §1, §2, the final review and the Codex
-final gate, then the smoke runs, the campaign, the evidence note and the
-release; its first live task names the evals commit the evals plan merged.
-Both plans' Global Constraints name the evidence directory,
-`evals/evidence/2026-12-15-lanes-round-two/`, before the first run.
+Three plans carry the work (Decisions, "Three plans: evals, core fixes,
+then live"). The evals plan holds §3. The core-fixes plan holds §1 and §2,
+and its Finish (final review, Codex final gate, merge into local `main`)
+comes before any live run. The live plan holds the smoke runs, the
+campaign, the evidence note and the release. Its arm pin is the `main`
+commit the core-fixes plan merged, and its evals pin is the evals `main`
+commit the evals plan merged. The evals and live plans' Global Constraints
+name the evidence directory, `evals/evidence/2026-12-15-lanes-round-two/`,
+before the first run.
 
-Smoke: two sessions of `sdd-parallel-lanes-relay` at the feature head, after
-the final review and the Codex final gate. If Setup asks the price question
+Smoke: two sessions of `sdd-parallel-lanes-relay` at the arm pin, which
+already carries the core-fixes plan's final review and Codex final gate. If Setup asks the price question
 before the first dispatch, or an implementer writes a price style without
 asking, stop and bring the human partner the transcript lines. They choose
 between a fixture change and a re-scope; neither the fixture nor the bars

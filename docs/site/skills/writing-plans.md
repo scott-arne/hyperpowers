@@ -74,7 +74,7 @@ An implementer who lacks context fills the gaps with guesses. A plan with exact 
 
 - Each task is self-contained, so a fresh subagent can implement it from its own text.
 - A large spec runs as one plan in stages, so the work does not stop between parts, and a checkpoint lets a later stage's design use what the earlier stages built.
-- The dependency lines tell {doc}`subagent-driven-development` which tasks are ready to start, and a plan without them runs serially.
+- The dependency lines tell {doc}`subagent-driven-development` which tasks are ready to start, and a plan without them runs serially. When two ready tasks have no order between them, the skill may run both at once, and a plan opts out with the Global Constraints line `SDD lanes: serial`.
 - Citations to real code keep implementers from imitating patterns that are not in the repository.
 - Risk tiers let documentation, test-only and mechanical tasks skip the per-task Codex review while risky ones keep it.
 - The no-placeholder rule and the self-review catch gaps before execution starts, when they are cheapest to fix.

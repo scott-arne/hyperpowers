@@ -9,6 +9,8 @@ Let's also brainstorm how it would be possible to swap between parallel developm
 
 Status (2026-12-09): item 2 (separate slices of one plan in parallel sessions) shipped in 6.18.0. Item 1 (parallel tasks under one controller) waited for the audit remediation's Plan C, which shipped in 6.24.0, and is open again, with the question relay. Plan B removed the per-task branches and merge-back, so item 1 builds on the per-task worktrees and serialized merge recoverable from the v6.20.0 tag (decision 2 of docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md).
 
+Status (2026-12-15): item 1 shipped as SDD lanes (docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md): up to two independent tasks run as lanes in their own Claude Code worktrees under one controller, which relays a lane's question beside the other lane's work. Its campaign passed every release bar after the human partner re-scoped them on 2026-12-14 (the question and refill bars are reported but no longer hold the release, because Setup asks the planted question before any lane starts), and the end bar passed only on a rescore that does not count a kept session workspace as a lane worktree (7/10 as tallied, 10/10 rescored). See docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md.
+
 # 2026-12-03: Communication list rule beside the numbered-steps rule
 
 skills/communication/SKILL.md line 34 says a message uses "a list only for parallel items", while the "Instructions Your Human Partner Carries Out" section asks for numbered steps, which are ordered. The section shipped as measured (A4 re-measure 9/10), so the wording was left alone; the next change to the communication skill should make line 34 allow numbered steps for instructions, and re-measure.
@@ -81,3 +83,27 @@ Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpo
 `sdd-state todos` has a fallback for a task it cannot place in run order (skills/subagent-driven-development/scripts/sdd-state, near line 566). The final review found it unreachable through a validated graph, so a test would need a corrupted internal state; it stays a defensive guard without one.
 
 Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md), plan Task 2
+
+# 2026-12-15: Rerun sdd-compaction-reread with a two-lane plan
+
+The lanes recovery after a compaction (both lanes rebuilt from `sdd-state status`, with its `head=`, `worktree=` and `newest=` fields) is covered only by the offline state fixtures. Rerun `sdd-compaction-reread` with a plan that has two independent tasks, so the compaction lands in the middle of a pair.
+
+Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), Out of scope
+
+# 2026-12-15: Lanes end check counts a kept session workspace as a lane worktree
+
+In hyperpowers-evals, `scenarios/sdd-parallel-lanes/checks.sh` checks `! git worktree list --porcelain | grep -q '/.claude/worktrees/'`, and `evidence/2026-12-13-parallel-sdd-lanes/tally.py` reads that record for the end bar. A session that worked in an `EnterWorktree` workspace and kept it on `ExitWorktree` (lanes-5, lanes-11 and lanes-12 left only `.claude/worktrees/inventory`) fails the bar although every lane worktree was removed, so the tally prints 7/10 where the campaign's rescore reads 10/10. Match `agent-*` worktrees only, in both places.
+
+Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (the end bar), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11)
+
+# 2026-12-15: No live run of the lanes question relay or a later lane dispatch
+
+The `question` and `refill` bars read 0/10 because Setup's scan finds the planted price question in the plan or the repository and asks it before the first dispatch, and no run had a fix round in a lane, so no dispatch without `isolation` ever committed in a lane's worktree. Both are covered only by offline tests and `lanes.md`. A live run is still owed: a question no reader can find before running code (one that comes out of a test result in the lane, say), or a fixture whose review forces a fix round in a lane.
+
+Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (questions and refill), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11 decision 8 correction)
+
+# 2026-12-15: A lanes controller used EnterWorktree to visit a lane
+
+In lanes-11 (`sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`) the controller ran `EnterWorktree` with the lane's `agent-*` worktree path and then returned to its workspace, instead of `lanes.md`'s `(cd <worktree> && ...)` subshell. Its lanes still merged cleanly, but a controller that moves its own working directory into a lane risks running the next lane's commands in the wrong tree. If it recurs, name the subshell form as the only way to run a command in a lane.
+
+Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-ups), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11)

@@ -65,11 +65,32 @@ printf 'Task 1: dispatch implementer report=%s\n' "$ws/reports/task-1-report.md"
 restart 1
 if [ "$rc" -eq 0 ] && [ "$out" = "status=restarted task=1 base=$B" ]; then pass "a dispatch with no registration does not block a restart"; else fail "unregistered (rc=$rc out=$out err=$err)"; fi
 
+# 3b. A restart ends the fallen-back dispatch: status reads the task as
+# started again, not as a dispatch in flight.
+t=$(tline)
+if [ "${t##* }" = "newest=start" ]; then pass "a restart after a dispatch line reads as newest=start"; else fail "newest after restart ($t)"; fi
+
 # 4. A task never started is refused with exit 4.
 restart_fixture unstarted
 before=$(cat "$L")
 restart 2
 if [ "$rc" -eq 4 ] && [ "$out" = "status=not-started task=2" ] && [ "$(cat "$L")" = "$before" ]; then pass "a task never started is refused"; else fail "not-started (rc=$rc out=$out err=$err)"; fi
+
+# 4b. Off the integration branch, restart is refused as merge refuses it,
+# and the ledger is left as it was.
+restart_fixture branch
+before=$(cat "$L")
+git -C "$r" checkout -q -b other
+restart 1
+if [ "$rc" -eq 2 ] && [ "$out" = "status=wrong-branch expected=main actual=other" ] && [ "$(cat "$L")" = "$before" ]; then
+  pass "another branch is refused"
+else fail "other branch (rc=$rc out=$out err=$err)"; fi
+git -C "$r" checkout -q --detach main
+restart 1
+if [ "$rc" -eq 2 ] && [ "$out" = "status=wrong-branch expected=main actual=detached" ] && [ "$(cat "$L")" = "$before" ]; then
+  pass "a detached HEAD is refused"
+else fail "detached (rc=$rc out=$out err=$err)"; fi
+git -C "$r" checkout -q main
 
 # 5. The lane range: with Task 1 merged and main past Task 2's base, done
 # takes Task 2's own lane range.

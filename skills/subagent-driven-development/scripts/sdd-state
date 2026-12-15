@@ -25,7 +25,7 @@
 #       2 usage or internal (error, no-workspace, invalid: a plan graph that
 #       does not parse, or a plan with no task headings, unknown-task;
 #       merge's refusals wrong-branch, dirty, not-descendant; restart's
-#       has-work) |
+#       has-work, wrong-branch) |
 #       3 busy | 4 not-started (done, merge, restart) | 6 open-tasks (finish) |
 #       7 blocked (start) | 8 plan-not-committed (start) | 9 wrong-repo |
 #       13 live-jobs (finish, while a tracked job is live)
@@ -348,10 +348,12 @@ plan_task() {
 #   3 newest    the kind of the newest start, report, review, fix round,
 #               codex gate round, dispatch, merged, merge conflict
 #               (conflict), question, answer, BLOCKED (blocked) or ruling
-#               record; any other record leaves it as it was
+#               record, a restart record reading as start; any other record
+#               leaves it as it was
 #   4 head      the newest head=<hex> word among the task's records, or empty
-#   5 worktree  the newest implementer line's worktree path when the ledger
-#               has a "setup complete lanes=2" line, or empty
+#   5 worktree  the newest implementer line's worktree path when the
+#               ledger's newest "setup complete lanes=<1|2>" or "lanes=1
+#               fallback" line is "setup complete lanes=2", or empty
 #   6 dispatch  when the task has no implementer line, the report file its
 #               newest dispatch line names, or empty; its registration is
 #               the worktree record of a lane whose implementer never returned
@@ -365,13 +367,14 @@ start_info() {
   printf '%s\n' "$1" | awk -v n="$2" '
     function is(r, w) { return r == w || index(r, w " ") == 1 }
     BEGIN { p = "Task " n ": "; OFS = "\t" }
-    /^session [^ ]+: setup complete lanes=2$/ { lanes = 1 }
+    /^session [^ ]+: setup complete lanes=[12]$/ { lanes = ($NF == "lanes=2") }
+    /^session [^ ]+: lanes=1 fallback( |$)/ { lanes = 0 }
     index($0, p) != 1 { next }
     { r = substr($0, length(p) + 1)
       m = split(r, f, " "); for (i = 1; i <= m; i++) if (f[i] ~ /^head=[0-9a-f]+$/) head = substr(f[i], 6) }
     is(r, "start") { k = "start"
       if (base == "") { for (i = 2; i <= m; i++) { if (f[i] ~ /^base=/) base = substr(f[i], 6); else if (f[i] ~ /^tier=/) tier = substr(f[i], 6) } } }
-    is(r, "restart") { for (i = 2; i <= m; i++) if (f[i] ~ /^base=/) rbase = substr(f[i], 6) }
+    is(r, "restart") { k = "start"; for (i = 2; i <= m; i++) if (f[i] ~ /^base=/) rbase = substr(f[i], 6) }
     is(r, "report") { k = "report"; reported = 1 }
     is(r, "review") { k = "review" }
     is(r, "fix round") { k = "fix-round" }
@@ -497,11 +500,26 @@ cmd_done() {
   echo "status=done task=$n"
 }
 
+# <code repo> <ledger>: prints the wrong-branch status line and returns 2
+# when the code repository is not on the integration branch the plan line
+# records, a detached HEAD included. No plan line means no task was ever
+# started; the caller's not-started check answers that.
+integration_branch_check() {
+  local integration branch
+  integration=$(plan_field "$(plan_line_of "$2")" integration)
+  [ -n "$integration" ] || return 0
+  branch=$(git -C "$1" branch --show-current 2>/dev/null)
+  [ "$branch" = "$integration" ] && return 0
+  echo "status=wrong-branch expected=$integration actual=${branch:-detached}"; return 2
+}
+
 # Gives a started task the code repository's HEAD as its new base, for a lane
 # task that fell back to serial before doing any work: its recorded base is
 # behind the branch the serial implementer works on. A task with any sign of
 # work (a report, a head= word, an implementer's worktree, or a lane's
-# registration) is refused, since its commits would fall outside the range.
+# registration) is refused, since its commits would fall outside the range,
+# and so is a code repository off the integration branch, whose HEAD is no
+# base for the serial run.
 cmd_restart() {
   local plan="" n="" code="" out rc recs info wt ledger base
   while [ $# -gt 0 ]; do
@@ -520,6 +538,7 @@ cmd_restart() {
   ledger="$WSDIR/progress.md"
   out=$(code_repo_arg "$code" "$ledger") || { rc=$?; hp_unlock; [ -z "$out" ] || printf '%s\n' "$out"; return "$rc"; }
   code=$out
+  integration_branch_check "$code" "$ledger" || { rc=$?; hp_unlock; return "$rc"; }
   recs=$(hp_ledger_records "$ledger") || { hp_unlock; echo "status=error"; return 2; }
   info=$(start_info "$recs" "$n")
   if [ -z "$info" ]; then hp_unlock; echo "status=not-started task=$n"; return 4; fi
@@ -539,7 +558,7 @@ cmd_restart() {
 # changes anything, and both failure paths leave the worktree clean and the
 # feature head where it was, so the controller can retry or hand back.
 cmd_merge() {
-  local plan="" n="" head="" code="" out rc pair blob tmp graph title ledger recs info base integration branch feature mode new
+  local plan="" n="" head="" code="" out rc pair blob tmp graph title ledger recs info base feature mode new
   while [ $# -gt 0 ]; do
     case "$1" in
       --head) [ $# -ge 2 ] || usage; head=$2; shift 2 ;;
@@ -567,12 +586,7 @@ cmd_merge() {
   out=$(code_repo_arg "$code" "$ledger") || { rc=$?; hp_unlock; [ -z "$out" ] || printf '%s\n' "$out"; return "$rc"; }
   code=$out
   recs=$(hp_ledger_records "$ledger") || { hp_unlock; echo "status=error"; return 2; }
-  integration=$(plan_field "$(plan_line_of "$ledger")" integration)
-  # No plan line means no task was ever started; the not-started check below answers that.
-  if [ -n "$integration" ]; then
-    branch=$(git -C "$code" branch --show-current 2>/dev/null)
-    if [ "$branch" != "$integration" ]; then hp_unlock; echo "status=wrong-branch expected=$integration actual=${branch:-detached}"; return 2; fi
-  fi
+  integration_branch_check "$code" "$ledger" || { rc=$?; hp_unlock; return "$rc"; }
   # Untracked files are left alone: a merge that would overwrite one fails
   # before it changes anything and reads as an error below.
   if [ -n "$(git -C "$code" status --porcelain --untracked-files=no 2>/dev/null)" ]; then hp_unlock; echo "status=dirty"; return 2; fi

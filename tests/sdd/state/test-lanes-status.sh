@@ -51,6 +51,19 @@ lane_fixture serial serial
 printf 'Task 2: implementer a1 (model m, session s1, worktree /w/lane2, branch worktree-agent-a1)\n' >> "$L"; t=$(tline)
 case "$t" in *worktree=*) fail "serial worktree ($t)" ;; *" newest=start") pass "a ledger without lanes=2 prints no worktree=" ;; *) fail "serial line ($t)" ;; esac
 
+# 3b. The newest setup complete or fallback line sets the lane mode: a
+# fallback, or a later session's lanes=1, turns worktree= off, and a later
+# lanes=2 turns it on again.
+lane_fixture fallback
+printf 'Task 2: implementer a1 (model m, session s1, worktree /w/lane2, branch worktree-agent-a1)\n' >> "$L"
+printf 'session s1: lanes=1 fallback no worktree\n' >> "$L"; a=$(tline)
+lane_fixture later
+printf 'Task 2: implementer a1 (model m, session s1, worktree /w/lane2, branch worktree-agent-a1)\n' >> "$L"
+printf 'session s2: setup complete lanes=1\n' >> "$L"; b=$(tline)
+printf 'session s3: setup complete lanes=2\n' >> "$L"; c=$(tline)
+case "$a|$b" in *worktree=*) fail "worktree after lanes=1 ($a | $b)" ;; *" newest=start|"*" newest=start") pass "a fallback or a later lanes=1 line turns worktree= off" ;; *) fail "lanes=1 lines ($a | $b)" ;; esac
+case "$c" in *" worktree=/w/lane2 "*) pass "a later lanes=2 line turns worktree= on again" ;; *) fail "lanes=2 again ($c)" ;; esac
+
 # 4. With no implementer line, the registration in the report file the newest
 # dispatch line names gives worktree=, only from inside the workspace.
 lane_fixture reg

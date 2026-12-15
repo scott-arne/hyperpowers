@@ -4,12 +4,40 @@ Use this template when dispatching an implementer subagent.
 
 ```
 Subagent (general-purpose):
-  description: "Implement Task N: [task name]"
+  description: "Implement Task N: [task name]"   # lane dispatches: "Task N implementer" (lanes.md)
   model: [MODEL — REQUIRED: choose per SKILL.md Model Selection; an omitted
          model silently inherits the session's most expensive one]
   run_in_background: false   # Claude Code: dispatch in the foreground (task-loop.md "Waiting on subagents and long commands"); omit on harnesses without the flag
+  isolation: "worktree"   # lane dispatches only, when the lane has no worktree yet (lanes.md); omit otherwise
   prompt: |
     You are implementing Task N: [task name]
+
+    ## In a Lane (lane dispatches only)
+
+    [Omit this section unless the task runs in a lane (lanes.md). Keep the
+    paragraph that fits this dispatch and delete the other.]
+
+    **A new worktree.** You start in a worktree Claude Code made for this
+    dispatch, on a branch of its own. Before you edit anything:
+    1. If `git branch --show-current` prints [FEATURE_BRANCH], or
+       `git status --short` prints anything, you are not in a new worktree:
+       report BLOCKED and change nothing.
+    2. Run `git reset --hard [LANE_HEAD]`, then `git rev-parse HEAD`, which
+       must print [LANE_HEAD].
+    3. Run the worktree setup the plan's Global Constraints name:
+       [WORKTREE_SETUP].
+    4. Then write `worktree=<path>` and `branch=<name>` as the first two
+       lines of your report file before any edit, with the path
+       `git rev-parse --show-toplevel` prints and the branch
+       `git branch --show-current` prints. Keep those two lines at the top
+       when you write the full report.
+    This worktree is the directory you work from.
+
+    **The lane's worktree.** First confirm that `git rev-parse HEAD` in
+    [LANE_WORKTREE] equals [LANE_HEAD]; if it does not, report BLOCKED and
+    change nothing. Work only in [LANE_WORKTREE]: your shell's directory
+    resets between commands, so run each one there
+    (`cd [LANE_WORKTREE] && ...`), and edit only files under it.
 
     ## Task Description
 

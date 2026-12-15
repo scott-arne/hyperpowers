@@ -146,6 +146,20 @@ create the printed ones. On `status=busy` run it again; any other status
 leaves the list as it is and goes to your human partner with its line. The
 ledger is the progress record either way; todos mirror it, never replace it.
 
-Setup's last action: append `session <sid>: setup complete` to the ledger (a
-later session writes its own). The step table in SKILL.md reads it to tell a
-compaction during Setup from one after it.
+Then decide the lane mode, whether two tasks may run at once
+([lanes.md](lanes.md)). Record `lanes=2` only when all of these hold:
+
+- the harness is Claude Code and its Agent tool offers `run_in_background`
+  (fork mode does not);
+- `deps --check`, run again with `--ledger` once its conflict rows are
+  settled, printed `status=clean`;
+- the `deps` lines you quoted show at least two tasks with no order between
+  them;
+- the plan's Global Constraints carry no line `SDD lanes: serial`.
+
+Otherwise record `lanes=1`: the run is serial.
+
+Setup's last action: append `session <sid>: setup complete lanes=<1|2>` to
+the ledger (a later session writes its own). The step table in SKILL.md
+reads it to tell a compaction during Setup from one after it, and the mode
+is its last word.

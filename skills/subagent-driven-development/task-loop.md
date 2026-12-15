@@ -41,6 +41,8 @@ On a harness whose subagents run asynchronously, never poll a wait interface wit
 
 ### 1. Dispatch the implementer
 
+In lane mode (`lanes=2`), take and dispatch tasks as [lanes.md](lanes.md) says.
+
 Take the task first, then record BASE:
 
 - Ask what to take: `scripts/sdd-state next PLAN_FILE`. `status=next
@@ -142,13 +144,13 @@ Template: [implementer-prompt.md](implementer-prompt.md)
 
 ### 2. Handle the report
 
-Append `Task <N>: report <status> <one line>` to the ledger when the report arrives, before acting on it.
+Append `Task <N>: report <status> <one line>` to the ledger when the report arrives, before acting on it; in lane mode, `Task <N>: report <status> head=<sha> <one line>`.
 
 **Subagent Reports Are Claims.** Subagent reports are claims, not
 evidence. Before acting on any completed-status report (DONE or DONE_WITH_CONCERNS) or a fix report —
 dispatching the reviewer, re-running a gate, marking a task complete — the
 controller re-runs the named covering test command directly and compares
-the output against the report. A misreported result is a failed task:
+the output against the report; in lane mode, rerun the covering command in the lane's worktree. A misreported result is a failed task:
 re-dispatch with the discrepancy named, not a bookkeeping correction.
 
 Every implementer and fix dispatch names either its covering test

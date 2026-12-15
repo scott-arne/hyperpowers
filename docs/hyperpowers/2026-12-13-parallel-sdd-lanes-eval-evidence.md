@@ -55,7 +55,7 @@ The scenario's worktree check, `! git worktree list --porcelain | grep -q '/.cla
 - lanes-11, `sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`
 - lanes-12, `sdd-parallel-lanes-claude-auto-20261215T075154Z-f8c3`
 
-The rule behind the rescore says the end bar's "no lane worktree is left" counts only worktrees an isolation dispatch made (`worktreePath` under `.claude/worktrees/agent-*`). The bar exists to check lane cleanup, and a session workspace that the session's own `ExitWorktree` kept is not a lane. The rule was written after lanes-5's result was read and before any later result was read. It is a reading of a check that is stricter than the rule: the check text is unchanged, and `tally.py` and the scenario check still score these three runs as fail, so rerunning `tally.py` prints `end=7/10`. The other seven lanes runs left no worktree under `.claude/worktrees/`. The end bar passes only on the rescore.
+The rule behind the rescore says the end bar's "no lane worktree is left" counts only worktrees an isolation dispatch made (`worktreePath` under `.claude/worktrees/agent-*`). The bar exists to check lane cleanup, and a session workspace that the session's own `ExitWorktree` kept is not a lane. The rule was written after lanes-5's result was read and before any later result was read. It is a reading of a check that is stricter than the rule: the check text is unchanged, and `tally.py` and the scenario check still score these three runs as fail, so rerunning `tally.py` prints `end=7/10`. The other seven lanes runs left no worktree under `.claude/worktrees/`. The end bar passes only on the rescore, which the human partner accepted for release on 2026-12-15.
 
 ## Regression
 

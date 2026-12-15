@@ -139,5 +139,16 @@ approved or was skipped by tier — in this order:
   task's todo stays as it is until that task's `start` prints
   `status=started` (task-loop.md marks it then).
 
+In lane mode (`lanes=2`), run `scripts/sdd-state merge PLAN_FILE N --head <sha>`
+before `done`, from your session's checkout with the approved lane head,
+and act on its answer as [lanes.md](lanes.md) ("Merging") says. A task
+resumed at `done` with no `merged` line runs `merge` first; a newest
+`merged` line (`newest=merged`) goes straight to `done`. An integration round's approving
+re-review ([fix-loop.md](fix-loop.md)) also goes straight to `merge`.
+`done` takes the lane's own range, `--commits <base7>..<head7>`, from the
+task's base to the merged lane head. After `done` prints `status=done`,
+remove the lane's worktree and its branch outside the sandbox, as Merging
+says.
+
 A task whose reviews and gate approved but that has no completion line is
 resumed at `done`, never redispatched.

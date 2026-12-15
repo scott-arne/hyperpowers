@@ -82,6 +82,14 @@ harness cannot message a live subagent either, dispatch a fresh implementer
 with the brief path, the report-file path, and the findings; the report file
 is the persistent memory either way.
 
+**In lane mode** (`lanes=2`), every round's dispatch, the takeover's
+included, is a later dispatch of the lane, made as [lanes.md](lanes.md)
+says (its `dispatch fix` line first, the description `Task <N> fix`), with
+the "The lane's worktree" paragraph of
+[implementer-prompt.md](implementer-prompt.md)'s lane block. The
+round's scoped re-review packages lane heads: FIX_BASE is the head the
+previous review saw, and HEAD the round's `head=`.
+
 **Rounds 4-5 — dispatch a fresh takeover implementer on a more capable
 model** (per [Model Selection](SKILL.md#model-selection)), with the brief path, the report-file path,
 the open findings, and this framing: "A prior implementer attempted this
@@ -97,9 +105,10 @@ output; dispatch the re-review once all three are present. That
 precondition covers the findings the round fixed; a round that declines
 every finding is defined below. Name the covering test files in the fix
 message — a one-line fix does not need the whole suite. The per-task loop
-gives a fix round to an implementer rather than a fixer, so it never uses
-[fix-subagent-prompt.md](fix-subagent-prompt.md) — that template belongs to
-the final review's one fix wave.
+gives a fix round to an implementer rather than a fixer, so it uses
+[fix-subagent-prompt.md](fix-subagent-prompt.md) only for a lane's
+integration round (below) — that template belongs to the final review's one
+fix wave.
 
 **The re-review is scoped.** Run `scripts/review-package PLAN_FILE FIX_BASE HEAD`
 where FIX_BASE is the head the previous review saw, and dispatch
@@ -134,6 +143,10 @@ whose `review` line approves goes on to the gate.
 
 **After each round,** append to the ledger:
 `Task <N>: fix round <R>/5 (<X> addressed, <Y> declined, <Z> open — <finding one-liners>; commits <a7>..<b7>)`
+In lane mode the line ends with the lane head, taken as
+[lanes.md](lanes.md) says ("The lane head"):
+`Task <N>: fix round <R>/5 (<X> addressed, <Y> declined, <Z> open — <finding one-liners>; commits <a7>..<b7>) head=<sha>`;
+a round with no commit carries no `head=`.
 
 One narrow exception to the controller rule in SKILL.md: a fix fully specified by the finding itself — exact file, exact
 lines, exact replacement, no judgment left — touching at most 3 lines in
@@ -174,7 +187,28 @@ finding as one beyond the bounds), then the commit and the fix report in the tas
 report file, and the ledger line
 `Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7>`.
 
+**In lane mode** (`lanes=2`), a de-minimis or rule-4 fix, its covering
+command and its commit run in the lane's worktree ([lanes.md](lanes.md)),
+and its ledger line ends with `head=<sha>`, the head after the controller's
+commit in the lane's worktree: the de-minimis round line as the fix round
+line above, and the rule-4 line as
+`Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7> head=<sha>`.
+
 When the re-review leaves no finding open, go to the per-task Codex gate in [review-and-complete.md](review-and-complete.md), or, for an effective-low task, to step 5 there.
+
+**An integration fix round (lane mode).** A task whose newest line is a
+`merge conflict` line (`newest=conflict`) gets an integration fix round:
+[lanes.md](lanes.md) ("Merging") says what it does. It is a fix round like
+the others: it takes the next round number under the shared cap (at the
+spent cap, the breaker below), on the model that round number gives above.
+Compose its dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md)
+with its lane block, the conflict as its one finding and the conflicted
+paths as its scope, after the line
+`Task <N>: dispatch integration report=<report file>`. Its `fix round` line
+carries `head=<sha>`, and its scoped re-review packages the lane head
+`merge` refused (FIX_BASE) to that new head. When the re-review leaves no
+finding open, run `merge` again: the gate approved the task before the
+conflict, and an integration round does not run it again.
 
 **The breaker.** At the spent cap SKILL.md stops dispatching. The task
 does not silently continue and nothing is parked on your own authority:
@@ -182,4 +216,9 @@ surface the open findings to your human partner as BLOCKED, each with the
 rounds already spent, what was tried, and the evidence. Ledger it:
 `Task <N>: BLOCKED at cap — <finding one-liners>`. They decide what happens
 next.
+
+A task whose newest line is a `ruling` line (`Task <N>: ruling <one line>`,
+written as [lanes.md](lanes.md) says) holds their decision on a BLOCKED
+task: carry out the ruling as the breaker says, so what happens next is
+what they decided.
 

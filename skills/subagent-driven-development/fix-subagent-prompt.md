@@ -1,17 +1,25 @@
 # Fix Subagent Prompt Template
 
-You are dispatched for the FINAL-REVIEW fix wave only: the per-task fix loop
+You are dispatched for the FINAL-REVIEW fix wave, or for a lane's integration
+round ([fix-loop.md](fix-loop.md)), only: the per-task fix loop
 hands rounds 1-3 to an implementer (a fresh foreground one on Claude Code, a
 resume elsewhere), applies a de-minimis fix itself under the carve-out's
-bounds, or dispatches a takeover implementer (rounds 4-5) — it never uses
-this prompt. You fix the final review's blocking findings, and the open items your human partner chose to fix now, in one wave;
+bounds, or dispatches a takeover implementer (rounds 4-5) — it uses this
+prompt for nothing else. You fix the final review's blocking findings, and the open items your human partner chose to fix now, in one wave;
 exactly one scoped re-review follows.
+
+In an integration round, fill [LANE_WORKTREE], [LANE_HEAD] and
+[FEATURE_BRANCH] as the header notes of
+[implementer-prompt.md](implementer-prompt.md) say; omit the lane block in
+a final-review wave.
 
 ```
 Subagent (general-purpose):
-  description: "Fix findings for Task N: [task name]"
+  description: "Fix findings for Task N: [task name]"   # integration rounds: "Task N integration" (lanes.md)
   model: [MODEL — REQUIRED: match the smallest model the fix demands;
-         single-file mechanical fixes take the cheapest tier]
+         single-file mechanical fixes take the cheapest tier; an
+         integration round takes the model its round number gives in
+         fix-loop.md]
   run_in_background: false   # Claude Code: dispatch in the foreground (task-loop.md "Waiting on subagents and long commands"); omit on harnesses without the flag
   prompt: |
     You are fixing review findings for [Task N: task name | the final whole-branch review wave].
@@ -27,6 +35,15 @@ Subagent (general-purpose):
     another file, STOP and report BLOCKED with the reason — do not expand
     scope on your own.
     Never execute fixture or scenario scripts against a real checkout — run them in a scratch directory.
+
+    ## In a Lane (integration rounds only)
+
+    First confirm that `git rev-parse HEAD` in [LANE_WORKTREE] equals
+    [LANE_HEAD]; if it does not, report BLOCKED and change nothing. Work
+    only in [LANE_WORKTREE]: your shell's directory resets between
+    commands, so run each one there (`cd [LANE_WORKTREE] && ...`). Run
+    `git merge [FEATURE_BRANCH]`, resolve the conflicts within the scope
+    above, run the covering command(s), and commit the merge.
 
     ## Context
 

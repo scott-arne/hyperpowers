@@ -105,7 +105,25 @@ open goes on as a late item and does not hold Finish back:
    step removes the ledger, and
    hyperpowers:finishing-a-development-branch takes the mode, the plan and
    the spec as its input; after a compaction, that message is what you resume from.
-2. **Finish the workspace** with `scripts/sdd-state finish PLAN_FILE`:
+2. **Remove the lane worktrees.** Before `scripts/sdd-state finish` removes
+   the ledger, remove each worktree the plan's implementer lines name that
+   still exists, with its branch ([lanes.md](lanes.md) removes each one
+   after `done`; this catches any left). Take each distinct
+   `worktree <path>, branch <name>` pair from the plan's
+   `Task <N>: implementer` lines, and skip a pair whose path is your
+   session's own toplevel (`git rev-parse --show-toplevel`) or whose branch
+   is the feature branch: a serial run's lines name only those, and this
+   step removes nothing. For each other pair, check that the feature branch
+   contains the branch's head
+   (`git merge-base --is-ancestor <branch> <feature branch>`); then, outside
+   the sandbox, run `git worktree remove <path>` when `git worktree list`
+   still shows the path, and `git branch -d <branch>` when the branch still
+   exists. A branch the feature branch does not contain, or a removal that
+   fails, is reported to your human partner and left; never force either.
+   Remove only these pairs: never select worktrees by name pattern, and
+   never touch your own checkout, the feature branch, or a worktree no
+   implementer line names, such as the plugin's install worktree.
+3. **Finish the workspace** with `scripts/sdd-state finish PLAN_FILE`:
    it refuses with `open-tasks tasks=<list>` (exit 6) while a started task
    lacks a completion line (that is a plan not finished: complete the
    tasks it names first); with `live-jobs` (exit 13) while a tracked job it
@@ -125,7 +143,7 @@ open goes on as a late item and does not hold Finish back:
    `error` (exit 2) that the removal failed: any status other than
    `finished` stops Finish until the command succeeds; show its stderr
    line.
-3. **Verify deletion** with `test ! -d "<workspace>"` to confirm it is gone.
+4. **Verify deletion** with `test ! -d "<workspace>"` to confirm it is gone.
 
 A clean finish that leaves the workspace behind is an INCOMPLETE finish —
 "keeping it for reference" is not an option; the repo's commits and the

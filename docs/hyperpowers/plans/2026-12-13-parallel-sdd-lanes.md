@@ -431,6 +431,8 @@ Correction (2026-12-14): the first smoke run (`sdd-parallel-lanes-claude-auto-20
 **Files:**
 - Create (evals): `evidence/2026-12-13-parallel-sdd-lanes/lanes-runs/`, `regression-runs/`, `logs/lanes-*.log`, `logs/regression-*.log`, `tally.txt`
 
+Correction (2026-12-14), decision 8 (Two plans and one campaign): smoke runs 1 and 2 (`smoke/lanes-1.log`, `smoke/lanes-2.log`; the second on the fixture from evals 91a00d58f1) both ran Tasks 1 and 2 as parallel lanes and passed paired, overlap and finished. In both, Setup's scan found the price question (from the plan text in run 1, from `inventory/style.py` in run 2) and asked it before the first dispatch, as setup.md requires. So the question never reached a lane, Task 2 never waited on it, and Task 3 never took a freed lane. Neither run needed a fix round. Your human partner chose to re-scope the campaign. The release bars are now `paired` at least 8, `overlap` at least 7 and `end` at least 9 for the lanes arm, and `list` at least 9 and `inprogress` at least 7 for the regression arm. `question` and `refill` are still tallied and reported, but they do not hold the release. The evidence note (Task 12) says they could not be reached in evals, and that the question relay, and a lane's later dispatch without `isolation`, are covered only by offline tests and skill text. Task 10 ends with the two smoke runs as its evidence. The arm stays at 8dd56e9e and is the `<feature head>` pin below, because every commit since then changes only this plan.
+
 - [ ] **Step 1: Run 10 lanes sessions**
 
 As Task 10 Step 2, with `launch.sh lanes <feature head> 10 1`. Expected: `exited code=0` and ten `run-id:` lines across `logs/lanes-*.log`.

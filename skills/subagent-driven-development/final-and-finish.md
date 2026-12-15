@@ -101,8 +101,8 @@ open goes on as a late item and does not hold Finish back:
    its `Full suite: green at <HEAD sha>` line, every `open item:` line, and a `late item: <text>` line
    for each re-review leftover, each Minor finding of a final-reviewer
    re-run, and each final Codex gate medium or low note, into the hand-off
-   message you are about to send: the next
-   step removes the ledger, and
+   message you are about to send: step 3
+   removes the ledger, and
    hyperpowers:finishing-a-development-branch takes the mode, the plan and
    the spec as its input; after a compaction, that message is what you resume from.
 2. **Remove the lane worktrees.** Before `scripts/sdd-state finish` removes

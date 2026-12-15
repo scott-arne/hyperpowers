@@ -81,18 +81,17 @@ Take the task first, then record BASE:
   passed, is not the repository the plan line records: return to the
   checkout your session line names. Any other status stops the dispatch
   until `start` succeeds; show its stderr line.
-- Tasks commit on the feature branch in this session's worktree; there is
-  no task branch. Record BASE from `start`: the `base=` commit it prints,
-  the feature branch's HEAD when the task started (`status` prints it again
-  after a compaction). The review package and the fix-round diffs both
-  need it.
+- With `lanes=1`, tasks commit on the feature branch in this session's
+  worktree; there is no task branch (lane mode: lanes.md). Record BASE
+  from `start`: the `base=` commit it prints, the feature branch's HEAD
+  when the task started (`status` prints it again after a compaction).
+  The review package and the fix-round diffs both need it.
 - **Task brief:** before dispatching an implementer, run this skill's
   `scripts/task-brief PLAN_FILE N` — it extracts the task's full text to a
   uniquely named file and prints `wrote <path>: <N> lines`. Take the path
   from that line; do not paste the line itself into a dispatch. Compose the
-  dispatch so the
-  brief stays the single source of
-  requirements. Your dispatch should contain: (1) one line on where this
+  dispatch so the brief stays the single source of requirements. Your
+  dispatch should contain: (1) one line on where this
   task fits in the project; (2) the brief path, introduced as "read this
   first — it is your requirements, with the exact values to use verbatim";
   (3) interfaces and decisions from earlier tasks that the brief cannot

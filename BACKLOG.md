@@ -1,15 +1,8 @@
-# Parallel development on the same machine
+# Swapping between parallel work to brainstorm, answer questions or grant permissions
 
-Do we specifically address ways to faciliate parallel development on the same machine? This falls into two categories:
+How could the human partner swap between parallel development tasks to brainstorm, ask and answer questions, or grant permissions?
 
-1. Working on multiple tasks in parallel during SDD in the same slice if they do not block each other.
-2. Working on two separate slices of the same plan if they do not block each other.
-
-Let's also brainstorm how it would be possible to swap between parallel development tasks to brainstorm, ask/answwer questions or grant permissions.
-
-Status (2026-12-09): item 2 (separate slices of one plan in parallel sessions) shipped in 6.18.0. Item 1 (parallel tasks under one controller) waited for the audit remediation's Plan C, which shipped in 6.24.0, and is open again, with the question relay. Plan B removed the per-task branches and merge-back, so item 1 builds on the per-task worktrees and serialized merge recoverable from the v6.20.0 tag (decision 2 of docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md).
-
-Status (2026-12-15): item 1 is implemented as SDD lanes, for release 6.27.0 (docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md): up to two independent tasks run as lanes in their own Claude Code worktrees under one controller, which is designed to relay a lane's question beside the other lane's work. Its campaign passed every release bar after the human partner re-scoped them on 2026-12-14 (the question and refill bars are reported but no longer hold the release, because Setup asks the planted question before any lane starts), and the end bar passed only on a rescore that does not count a kept session workspace as a lane worktree (7/10 as tallied, 10/10 rescored). See docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md.
+Status (2026-12-15): what came before this entry has shipped. Separate slices of one plan in parallel sessions shipped in 6.18.0, and parallel tasks under one controller (SDD lanes) in 6.27.0 (docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md). The lanes question relay covers only a lane's question to the controller; brainstorming and permission grants across parallel sessions or lanes are not addressed.
 
 # 2026-12-03: Communication list rule beside the numbered-steps rule
 

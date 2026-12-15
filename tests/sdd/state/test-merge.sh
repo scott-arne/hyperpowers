@@ -50,6 +50,22 @@ if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=2 head=$m mode=found" ] && 
   pass "a head main already holds is recorded as found, with no commit"
 else fail "found (rc=$rc out=$out err=$err)"; fi
 
+# 1b. A recorded merge the feature branch no longer holds (rolled back before
+# done) is merged again rather than answered already=1.
+merge_fixture rollback
+h1=$(lane lane1 a.txt one)
+merge 1 --head "$h1"
+git -C "$r" reset -q --hard "$B"
+merge 1 --head "$h1"
+if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=1 head=$h1 mode=ff" ] && [ "$(main_sha)" = "$h1" ] \
+  && [ "$(grep -c '^Task 1: merged ' "$L")" = 2 ]; then
+  pass "a rolled-back merge is merged again and recorded again"
+else fail "rollback (rc=$rc out=$out err=$err)"; fi
+merge 1 --head "$h1"
+if [ "$rc" -eq 0 ] && [ "$out" = "status=merged task=1 already=1" ] && [ "$(grep -c '^Task 1: merged ' "$L")" = 2 ]; then
+  pass "the call after the re-merge answers already=1"
+else fail "rollback already (rc=$rc out=$out)"; fi
+
 # 2. A crash between the branch update and the ledger append leaves a head the
 # next call records as found.
 merge_fixture seam

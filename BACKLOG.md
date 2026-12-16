@@ -101,12 +101,6 @@ In lanes-11 (`sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`) the control
 
 Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-ups), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11)
 
-# 2026-12-15: sdd-state merge edge cases
-
-Four small gaps in `sdd-state merge`, none reachable without an unusual state: the conflict path records the conflict without checking `git merge --abort`'s exit status (a failed abort leaves the next `merge` refused as `dirty`); the dirty check ignores untracked files (a colliding one gets `status=error` with git's line); a clean pending merge the human partner left in the controller's checkout is not refused, and the error path's abort discards it; and `cmd_merge` repeats `plan_task`'s plan read.
-
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 2 review and Codex gate minors)
-
 # 2026-12-15: sdd-state restart and test gaps
 
 `sdd-state restart`'s has-work check reads only the task's newest implementer and dispatch lines, so an earlier registered dispatch is not consulted. `registered_worktree`'s symlink refusal has no test of its own (the traversal case is tested). The sdd-common INT lock test flakes under host load and passes alone.

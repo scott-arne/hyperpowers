@@ -322,21 +322,29 @@ task_tier() {
     cur && !found && /^\*\*Risk tier:\*\*/ { v = $0; sub(/^\*\*Risk tier:\*\*[ \t]*/, "", v); split(v, w, /[ \t]+/); t = w[1]; found = 1 }
     END { if (t == "low" || t == "standard" || t == "high") print t; else print "none" }' "$1"
 }
-# <n> -> "<depends> <tier> <blob>" for task N of the authoritative plan and
-# the blob id it was parsed from. A plan that does not parse, or has no task
-# N, prints the refusal's status line instead and returns 2.
-plan_task() {
-  local pair blob tmp graph rc tier deps total
+# <n>: reads task N from the authoritative plan once and sets PT_BLOB (the
+# blob id it was parsed from), PT_DEPS, PT_TIER and PT_TITLE. A plan that
+# does not parse, or has no task N, prints the refusal's status line instead
+# and returns 2.
+plan_task_read() {
+  local pair tmp graph rc line
+  PT_BLOB=""; PT_DEPS=""; PT_TIER=""; PT_TITLE=""
   pair=$(authoritative_plan_blob) || { echo "status=error"; return 2; }
-  blob=${pair%% *}; tmp=${pair#* }
-  graph=$(hp_plan_graph "$tmp"); rc=$?
-  [ "$rc" -eq 0 ] || { rm -f "$tmp"; echo "status=invalid plan=${blob:0:7}"; return 2; }
-  tier=$(task_tier "$tmp" "$1"); rm -f "$tmp"
+  PT_BLOB=${pair%% *}; tmp=${pair#* }
+  graph=$(hp_plan_graph --titles "$tmp"); rc=$?
+  [ "$rc" -eq 0 ] || { rm -f "$tmp"; echo "status=invalid plan=${PT_BLOB:0:7}"; return 2; }
+  PT_TIER=$(task_tier "$tmp" "$1"); rm -f "$tmp"
   case $'\n'"$graph"$'\n' in
-    *$'\n'"task=$1 "*) deps=${graph#*task="$1" depends=}; deps=${deps%%$'\n'*} ;;
-    *) total=$(printf '%s\n' "$graph" | grep -c .); echo "status=unknown-task task=$1 tasks=$total"; return 2 ;;
+    *$'\n'"task=$1 "*) line=$'\n'"$graph"; line=${line#*$'\n'"task=$1 depends="}; line=${line%%$'\n'*} ;;
+    *) echo "status=unknown-task task=$1 tasks=$(printf '%s\n' "$graph" | grep -c .)"; return 2 ;;
   esac
-  printf '%s %s %s\n' "$deps" "$tier" "$blob"
+  # The depends value holds no space, so the first " title=" ends it.
+  PT_DEPS=${line%%" title="*}; PT_TITLE=${line#*" title="}
+}
+# <n> -> "<depends> <tier> <blob>" for task N, or plan_task_read's refusal.
+plan_task() {
+  plan_task_read "$1" || return $?
+  printf '%s %s %s\n' "$PT_DEPS" "$PT_TIER" "$PT_BLOB"
 }
 # <records> <n> -> one line of tab-separated fields for task N, nothing when
 # the task has no start record. Tabs, not spaces, because the path fields
@@ -553,12 +561,30 @@ cmd_restart() {
   echo "status=restarted task=$n base=$base"
 }
 
+# <git stderr>: the one line a failed merge prints, which is git's first line.
+# When that line is the untracked-overwrite header, git names the colliding
+# files on the tab-indented lines after it; they are appended to the header,
+# each in double quotes so a path with spaces stays one readable item, so the
+# controller's BLOCKED record can say which files collided.
+merge_error_line() {
+  local msg=${1%%$'\n'*} rest=$1 line
+  case "$msg" in
+    *"untracked working tree files would be overwritten by "*)
+      while [ "${rest#*$'\n'}" != "$rest" ]; do
+        rest=${rest#*$'\n'}; line=${rest%%$'\n'*}
+        case "$line" in $'\t'*) msg+=" \"${line#$'\t'}\"" ;; *) break ;; esac
+      done ;;
+  esac
+  printf '%s\n' "$msg"
+}
+
 # Integrates an approved lane's head into the integration branch, checked out
 # in the code repository, and records it. Every refusal comes before git
-# changes anything, and both failure paths leave the worktree clean and the
-# feature head where it was, so the controller can retry or hand back.
+# changes anything, and both failure paths leave the feature head where it
+# was and the worktree clean (unless `git merge --abort` itself fails), so the
+# controller can retry or hand back.
 cmd_merge() {
-  local plan="" n="" head="" code="" out rc pair blob tmp graph title ledger recs info base feature mode new
+  local plan="" n="" head="" code="" out rc title ledger recs info base feature mode new abort
   while [ $# -gt 0 ]; do
     case "$1" in
       --head) [ $# -ge 2 ] || usage; head=$2; shift 2 ;;
@@ -571,15 +597,9 @@ cmd_merge() {
   case "$n" in *[!0-9]*) usage ;; esac
   [[ "$head" =~ ^[0-9a-f]{7,40}$ ]] || usage
   resolve_plan "$plan"
-  # The title names the merge commit; plan_task reads the same blob without it.
-  pair=$(authoritative_plan_blob) || { echo "status=error"; return 2; }
-  blob=${pair%% *}; tmp=${pair#* }
-  graph=$(hp_plan_graph --titles "$tmp"); rc=$?; rm -f "$tmp"
-  [ "$rc" -eq 0 ] || { echo "status=invalid plan=${blob:0:7}"; return 2; }
-  case $'\n'"$graph"$'\n' in
-    *$'\n'"task=$n "*) title=$'\n'"$graph"; title=${title#*$'\n'"task=$n "}; title=${title%%$'\n'*}; title=${title#*" title="} ;;
-    *) echo "status=unknown-task task=$n tasks=$(printf '%s\n' "$graph" | grep -c .)"; return 2 ;;
-  esac
+  # The title names the merge commit.
+  plan_task_read "$n" || return $?
+  title=$PT_TITLE
   take_lock_or_busy || return $?
   ledger_ready || { rc=$?; hp_unlock; return "$rc"; }
   ledger="$WSDIR/progress.md"
@@ -589,7 +609,11 @@ cmd_merge() {
   integration_branch_check "$code" "$ledger" || { rc=$?; hp_unlock; return "$rc"; }
   # Untracked files are left alone: a merge that would overwrite one fails
   # before it changes anything and reads as an error below.
-  if [ -n "$(git -C "$code" status --porcelain --untracked-files=no 2>/dev/null)" ]; then hp_unlock; echo "status=dirty"; return 2; fi
+  # A pending merge that changes no file shows only as MERGE_HEAD; refusing it
+  # here means the aborts below only ever abort a merge this call started.
+  if [ -n "$(git -C "$code" status --porcelain --untracked-files=no 2>/dev/null)" ] || git -C "$code" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+    hp_unlock; echo "status=dirty"; return 2
+  fi
   info=$(start_info "$recs" "$n")
   if [ -z "$info" ]; then hp_unlock; echo "status=not-started task=$n"; return 4; fi
   base=$(info_field "$info" 1)
@@ -619,7 +643,15 @@ cmd_merge() {
   fi
   if [ "$rc" -ne 0 ]; then
     if [ -n "$(git -C "$code" diff --name-only --diff-filter=U 2>/dev/null)" ]; then
-      git -C "$code" merge --abort >/dev/null 2>&1
+      # A conflict line after a failed abort would leave the next call refused
+      # as dirty with a record that reads as a clean conflict.
+      # Test seam: HYPERPOWERS_TEST_WRITER_AT=merge-abort-fails makes the
+      # abort fail by passing git an option it does not know.
+      abort=(--abort)
+      case "${HYPERPOWERS_TEST_WRITER_AT:-}" in merge-abort-fails) abort=(--abort --no-such-option) ;; esac
+      out=$( { git -C "$code" merge "${abort[@]}" >/dev/null; } 2>&1 ) || {
+        hp_unlock; echo "sdd-state: merge --abort failed: ${out%%$'\n'*}" >&2; echo "status=error"; return 2
+      }
       hp_ledger_append "$ledger" "Task $n: merge conflict ${head:0:7} onto ${feature:0:7}" || { hp_unlock; echo "status=error"; return 2; }
       hp_unlock
       echo "status=conflict task=$n"; return 1
@@ -628,7 +660,7 @@ cmd_merge() {
     new=$(git -C "$code" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)
     [ "$new" = "$feature" ] || echo "sdd-state: the feature head moved from $feature to ${new:-nothing} during a failed merge" >&2
     hp_unlock
-    printf '%s\n' "${out%%$'\n'*}" >&2
+    merge_error_line "$out" >&2
     echo "status=error"; return 2
   fi
   # Test seam: HYPERPOWERS_TEST_WRITER_AT=merge-after-update stops between the

@@ -115,6 +115,26 @@ if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [[ $err == *"hook says no"*
   && [ ! -e "$r/.git/MERGE_HEAD" ] && ! grep -q '^Task 2: merge' "$L"; then
   pass "a failing hook prints status=error with git's message and changes nothing"
 else fail "hook (rc=$rc out=$out err=$err status=$(git -C "$r" status --porcelain | tr '\n' '|'))"; fi
+if [ "$err" = "hook says no" ]; then pass "an error that is not an untracked collision prints exactly git's first line"
+else fail "hook first line (err=$err)"; fi
+
+# 5b. Untracked files the lane head would overwrite are left alone: the merge
+# is an error whose one stderr line is git's header followed by the colliding
+# paths, each in double quotes, so the BLOCKED record can name them.
+merge_fixture untracked
+git -C "$r" checkout -q -b lane1 "$B"
+mkdir -p "$r/d"; printf 'lane\n' > "$r/f"; printf 'lane\n' > "$r/d/g.txt"; printf 'lane\n' > "$r/s p.txt"
+git -C "$r" add f d/g.txt "s p.txt"; git -C "$r" commit -qm lane1; h1=$(git -C "$r" rev-parse HEAD)
+git -C "$r" checkout -q main
+mkdir -p "$r/d"; printf 'mine\n' > "$r/f"; printf 'mine\n' > "$r/d/g.txt"; printf 'mine\n' > "$r/s p.txt"
+before=$(cat "$L")
+merge 1 --head "$h1"
+hdr="error: The following untracked working tree files would be overwritten by merge:"
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$err" = "$hdr \"d/g.txt\" \"f\" \"s p.txt\"" ] && [ "$(main_sha)" = "$B" ] \
+  && [ "$(cat "$L")" = "$before" ] && [ "$(cat "$r/f" "$r/d/g.txt" "$r/s p.txt")" = $'mine\nmine\nmine' ] \
+  && [ "$(git -C "$r" status --porcelain | tr '\n' '|')" = '?? d/|?? f|?? "s p.txt"|' ]; then
+  pass "an untracked collision is an error whose line names the colliding paths"
+else fail "untracked collision (rc=$rc out=$out err=$err status=$(git -C "$r" status --porcelain | tr '\n' '|'))"; fi
 
 # 6. Refusals, each changing neither main nor the ledger.
 merge_fixture refuse
@@ -135,5 +155,48 @@ merge 1 --head "$h1"; refused "a modified tracked file is refused" 2 "status=dir
 git -C "$r" checkout -q -- docs/spec.md
 merge 5 --head "$h1"; refused "a task never started is refused" 4 "status=not-started task=5"
 merge 1 --head "$hx"; refused "a head that does not descend from the base is refused" 2 "status=not-descendant task=1"
+
+# 7. A merge pending in the checkout that changes no file shows only as
+# MERGE_HEAD: it is refused as dirty and kept, not aborted.
+merge_fixture pending
+h1=$(lane lane1 a.txt one)
+git -C "$r" checkout -q -b empty "$B"; git -C "$r" commit -q --allow-empty -m empty; git -C "$r" checkout -q main
+printf 'main\n' > "$r/m.txt"; git -C "$r" add m.txt; git -C "$r" commit -qm main
+git -C "$r" merge -q --no-commit --no-ff empty >/dev/null 2>&1
+mp=$(main_sha); before=$(cat "$L")
+if [ -z "$(git -C "$r" status --porcelain --untracked-files=no)" ] && git -C "$r" rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  merge 1 --head "$h1"
+  if [ "$rc" -eq 2 ] && [ "$out" = "status=dirty" ] && git -C "$r" rev-parse -q --verify MERGE_HEAD >/dev/null && [ "$(main_sha)" = "$mp" ] && [ "$(cat "$L")" = "$before" ]; then
+    pass "a pending merge in the checkout is refused"
+  else fail "pending merge (rc=$rc out=$out err=$err)"; fi
+else fail "pending merge fixture: status not clean or no MERGE_HEAD"; fi
+
+# 8. A conflict whose abort fails is an error with git's line, and records no
+# conflict, so the next call is not refused as dirty with no record of why.
+merge_fixture abortfail
+h1=$(lane lane1 same.txt one); h2=$(lane lane2 same.txt two)
+merge 1 --head "$h1"
+export HYPERPOWERS_TEST_WRITER_AT=merge-abort-fails
+merge 2 --head "$h2"
+unset HYPERPOWERS_TEST_WRITER_AT
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [[ $err == *"merge --abort failed"* ]] && ! grep -q '^Task 2: merge conflict' "$L"; then
+  pass "a failed abort after a conflict is an error"
+else fail "abort fails (rc=$rc out=$out err=$err)"; fi
+
+# 9. The plan read shared with plan_task answers as before: an unknown task
+# and a plan whose task graph does not parse are refused, changing nothing.
+merge_fixture unknown
+h1=$(lane lane1 a.txt one)
+before=$(cat "$L")
+merge 9 --head "$h1"
+if [ "$rc" -eq 2 ] && [ "$out" = "status=unknown-task task=9 tasks=5" ] && [ "$(main_sha)" = "$B" ] && [ "$(cat "$L")" = "$before" ]; then
+  pass "an unknown task answers as before"
+else fail "unknown task (rc=$rc out=$out err=$err)"; fi
+mkplan badplan $'# P\n\n### Task 1: A\n\n### Task 2x: B\n'; r=$MP_REPO
+bad7=$(git -C "$r" rev-parse HEAD:docs/plan.md | cut -c1-7); mb=$(main_sha)
+merge 1 --head "$mb"
+if [ "$rc" -eq 2 ] && [ "$out" = "status=invalid plan=$bad7" ] && [ "$(main_sha)" = "$mb" ]; then
+  pass "an unparsable plan answers as before"
+else fail "unparsable plan (rc=$rc out=$out err=$err)"; fi
 
 state_suite_status

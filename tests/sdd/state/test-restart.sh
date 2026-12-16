@@ -58,6 +58,14 @@ restart_fixture reg
 mkdir -p "$ws/reports"; printf 'worktree=/w/x\nbranch=worktree-agent-x\n' > "$ws/reports/task-1-report.md"
 printf 'Task 1: dispatch implementer report=%s\n' "$ws/reports/task-1-report.md" >> "$L"; before=$(cat "$L")
 restart 1; refused "a dispatch whose report file holds a registration is refused"
+# A later dispatch or implementer line with no lane does not hide an earlier one.
+restart_fixture regearlier
+mkdir -p "$ws/reports"; printf 'worktree=/w/x\nbranch=worktree-agent-x\n' > "$ws/reports/task-1-report.md"
+printf 'Task 1: dispatch implementer report=%s\n' "$ws/reports/task-1-report.md" "$ws/reports/task-1-report-2.md" >> "$L"; before=$(cat "$L")
+restart 1; refused "an earlier registered dispatch is refused"
+restart_fixture implearlier
+printf 'Task 1: implementer %s\n' 'a1 (model m, session s1, worktree /w/lane1, branch worktree-agent-a1)' 'a2 (model m, session s1)' >> "$L"; before=$(cat "$L")
+restart 1; refused "an earlier implementer line with a worktree is refused"
 
 # 3. A dispatch whose report file holds no registration did no work.
 restart_fixture unreg
@@ -69,6 +77,19 @@ if [ "$rc" -eq 0 ] && [ "$out" = "status=restarted task=1 base=$B" ]; then pass 
 # started again, not as a dispatch in flight.
 t=$(tline)
 if [ "${t##* }" = "newest=start" ]; then pass "a restart after a dispatch line reads as newest=start"; else fail "newest after restart ($t)"; fi
+
+# 3c. The report path runs to the end of the dispatch line, spaces and all;
+# a report file that is a symbolic link is not read, wherever it points.
+restart_fixture regspace
+mkdir -p "$ws/reports"; printf 'worktree=/w/x\nbranch=worktree-agent-x\n' > "$ws/reports/task 1 report.md"
+printf 'Task 1: dispatch implementer report=%s\n' "$ws/reports/task 1 report.md" "$ws/reports/task-1-report-2.md" >> "$L"; before=$(cat "$L")
+restart 1; refused "an earlier registered dispatch with a space in its report path is refused"
+restart_fixture regsymlink
+mkdir -p "$ws/reports"; printf 'worktree=/w/x\nbranch=worktree-agent-x\n' > "$TEST_ROOT/outside-report.md"
+ln -s "$TEST_ROOT/outside-report.md" "$ws/reports/task-1-report.md"
+printf 'Task 1: dispatch implementer report=%s\n' "$ws/reports/task-1-report.md" >> "$L"
+restart 1
+if [ "$rc" -eq 0 ] && [ "$out" = "status=restarted task=1 base=$B" ]; then pass "a symlinked report file is not read"; else fail "symlinked report (rc=$rc out=$out err=$err)"; fi
 
 # 4. A task never started is refused with exit 4.
 restart_fixture unstarted

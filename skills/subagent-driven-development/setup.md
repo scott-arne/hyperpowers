@@ -17,7 +17,7 @@ SKILL.md): run `scripts/sdd-state status PLAN_FILE` and continue that plan:
 this is a resume, never a takeover. Skip the worktree question and work
 where the earlier session worked: the newest session line's
 `on <branch> at <toplevel>` names the feature branch and its checkout. Work
-in that checkout, on that branch, and reuse that line's mode. The scan
+in that checkout, on that branch, and reuse that line's mode (for lanes, see the end of this file). The scan
 table and the `deps` lines below are already in the ledger: read them
 there rather than scanning and asking again.
 
@@ -160,6 +160,14 @@ Then decide the lane mode, whether two tasks may run at once
 - the plan's Global Constraints carry no line `SDD lanes: serial`.
 
 Otherwise record `lanes=1`: the run is serial.
+
+A resuming session does not decide again: it takes the lane mode from its
+newest `setup complete lanes=<n>` line, and runs `lanes=1` after a
+`lanes=1 fallback` line or on a harness that cannot run lanes (the first
+condition of the list above). It records the mode it runs as the last word
+of its own `setup complete` line: `lanes=1` in both of those cases. On such
+a harness it also appends `session <sid>: lanes=1 fallback harness` before
+its first dispatch.
 
 Setup's last action: append `session <sid>: setup complete lanes=<1|2>` to
 the ledger (a later session writes its own). The step table in SKILL.md

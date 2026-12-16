@@ -31,7 +31,7 @@ Subagent (general-purpose):
 
     ## Scope
 
-    Files you may touch: [exact paths]. If the fix genuinely requires
+    Files you may touch: [exact paths; in an integration round, replace the exact paths with the rule under `## In a Lane`]. If the fix genuinely requires
     another file, STOP and report BLOCKED with the reason — do not expand
     scope on your own.
     Never execute fixture or scenario scripts against a real checkout — run them in a scratch directory.
@@ -42,8 +42,9 @@ Subagent (general-purpose):
     [LANE_HEAD]; if it does not, report BLOCKED and change nothing. Work
     only in [LANE_WORKTREE]: your shell's directory resets between
     commands, so run each one there (`cd [LANE_WORKTREE] && ...`). Run
-    `git merge [FEATURE_BRANCH]`, resolve the conflicts within the scope
-    above, run the covering command(s), and commit the merge.
+    `git merge [FEATURE_BRANCH]`; your scope is the paths
+    `git diff --name-only --diff-filter=U` lists after that merge. Resolve
+    the conflicts within it, run the covering command(s), and commit the merge.
 
     ## Context
 

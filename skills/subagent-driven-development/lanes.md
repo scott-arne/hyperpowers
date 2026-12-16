@@ -16,9 +16,7 @@ Setup decides the mode once, under the conditions [setup.md](setup.md)
 lists, and writes it as the last word of its last ledger line:
 `session <sid>: setup complete lanes=2` or
 `session <sid>: setup complete lanes=1`. With `lanes=1` the run is serial
-and this file does not apply, except that a task whose newest line is a
-`BLOCKED` line (`newest=blocked`) is the breaker's hand-back in
-[fix-loop.md](fix-loop.md).
+and this file does not apply.
 
 A later `session <sid>: lanes=1 fallback <reason>` line (Failures, below)
 ends lane mode for new work. After a compaction, read the mode from these
@@ -99,12 +97,15 @@ second writer goes into the lane while it is newest. After a compaction or
 an interruption, reconcile it before you send anything new, with the
 in-flight rule in [task-loop.md](task-loop.md): when the report file holds
 the report that dispatch was asked for, resume at handling the report;
-otherwise compare `git rev-parse HEAD` in the lane's worktree (`status`'s
-`worktree=`, or the registration in the report file; after a fallback line
-`status` prints no `worktree=`, so read the worktree from the task's
-implementer line) with the lane head (`head=`, or the base before
-the first report), and dispatch again only when the interrupted agent
-cannot be recovered, naming any commits it left. A task that fell back
+otherwise compare `git rev-parse HEAD` in the lane's worktree with the lane
+head (`head=`, or, before the first report with a commit, the `base=` that
+`status` prints), and dispatch again only when the interrupted agent cannot
+be recovered, naming any commits it left.
+Read the worktree path from the task's newest implementer line, or from the
+registration in the report file before that line exists (a lane in flight at
+a fallback has only its `dispatch` line and its registration). `status`'s
+`worktree=` only says the lane has one: its value is encoded (a space as
+`%20`) and cannot be used as a path. A task that fell back
 before its implementer ran has a `restart` line, which `status` reads as
 `newest=start` (Failures, below).
 
@@ -161,18 +162,24 @@ head (add `--code-repo <dir>` in the split layout). Its answers:
   scoped re-review of its commits follows; then `merge` runs again. The
   round counts against the task's cap.
 - `status=error` (exit 2): git refused the merge for another reason, such
-  as a hook or signing, and printed its first stderr line; the feature head
-  is unchanged. Append `Task <N>: BLOCKED merge error: <that line>` and ask
-  for a ruling.
+  as a hook or signing, an untracked file the merge would overwrite, or a
+  failed `git merge --abort` after a conflict, and printed its first stderr
+  line (for the file, git's line naming it); the feature head is unchanged.
+  Append
+  `Task <N>: BLOCKED merge error: <that line>` and ask for a ruling.
 - `status=wrong-branch expected=<branch> actual=<branch|detached>`
   (exit 2): you ran it from a checkout that is not on the feature branch.
   Run it again from your session's checkout; when that checkout is itself
   off the feature branch, append `Task <N>: BLOCKED merge refused: <the line>`
   and ask for a ruling.
 - `status=dirty` (exit 2): your session's checkout has uncommitted changes
-  to tracked files. Never stash, reset or discard them: append
+  to tracked files, or a merge in progress, which `git status --short` may
+  not list: a merge is in progress when
+  `git rev-parse -q --verify MERGE_HEAD` succeeds. Never stash, reset, abort
+  or discard them: append
   `Task <N>: BLOCKED merge refused: uncommitted changes` with the
-  `git status --short` list, and ask for a ruling.
+  `git status --short` list, or `Task <N>: BLOCKED merge refused: merge in
+  progress`, and ask for a ruling.
 - `status=not-descendant task=N` (exit 2): `--head` does not descend from
   the task's base. Pass the `head=` that `status` prints for the task; when
   that head is refused too, the lane has a wrong base: report it BLOCKED for
@@ -216,9 +223,9 @@ on a Codex job, the widget goes alone and the job runs on.
 
 Append the answer as `Task <N>: answer <one line>`, and give the task a
 fresh implementer with the answer (`dispatch implementer`): in its lane's
-worktree when its implementer line names one, otherwise a new isolated
-dispatch from the task's base with a new report file, as The lane's
-worktree says. A `question` line with no `answer` after it is asked again
+worktree when the task's newest implementer line names one, otherwise a
+new isolated dispatch from the task's base with a new report file, as The
+lane's worktree says. A `question` line with no `answer` after it is asked again
 after a compaction, recomposed from the report file it names.
 
 A ruling is not an answer. A task BLOCKED at the spent cap (the breaker
@@ -237,7 +244,10 @@ own.
   implementer, before the lane has commits: the Agent call returns an error
   and the implementer never runs. Append
   `session <sid>: lanes=1 fallback <reason>` and start no new lane. The
-  other lane, if any, finishes its pipeline in its worktree and merges.
+  other lane, if any, finishes its pipeline in its worktree and merges. A
+  lane still in flight when the run falls back has only its `dispatch` line
+  and its registration, and recovery finds it from those, as Dispatch lines
+  says.
   Then run `scripts/sdd-state restart PLAN_FILE N` for the failed task:
   `status=restarted task=N base=<sha>` gives it the feature head as its
   base, and it runs serially on the feature branch from step 1 of

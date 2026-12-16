@@ -82,7 +82,9 @@ harness cannot message a live subagent either, dispatch a fresh implementer
 with the brief path, the report-file path, and the findings; the report file
 is the persistent memory either way.
 
-**In lane mode** (`lanes=2`), every round's dispatch, the takeover's
+**In lane mode** (`lanes=2`), this paragraph does not cover an
+integration round, which the integration paragraph below defines. Every
+round's dispatch, the takeover's
 included, is a later dispatch of the lane, made as [lanes.md](lanes.md)
 says (its `dispatch fix` line first, the description `Task <N> fix`), with
 the "The lane's worktree" paragraph of
@@ -202,8 +204,11 @@ When the re-review leaves no finding open, go to the per-task Codex gate in [rev
 the others: it takes the next round number under the shared cap (at the
 spent cap, the breaker below), on the model that round number gives above.
 Compose its dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md)
-with its lane block, the conflict as its one finding and the conflicted
-paths as its scope, after the line
+with its lane block, the conflict as its one finding and, as its scope, the
+rule in that block: the paths `git diff --name-only --diff-filter=U` lists
+in the lane's worktree after the round merges the current feature head. The
+fixer's merge makes those paths known, so you do not compute them.
+Send it after the line
 `Task <N>: dispatch integration report=<report file>`. Its `fix round` line
 carries `head=<sha>`, and its scoped re-review packages the lane head
 `merge` refused (FIX_BASE) to that new head. Tell the re-reviewer that the

@@ -101,35 +101,11 @@ In lanes-11 (`sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`) the control
 
 Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-ups), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11)
 
-# 2026-12-15: Serial BLOCKED-at-cap now routes through lanes.md
+# 2026-12-15: sdd-common INT lock test flake
 
-In a `lanes=1` run, a `Task <N>: BLOCKED at cap` line now reads `newest=blocked` in `sdd-state status`, and SKILL.md's step table sends that to `lanes.md`, which sends it on to the breaker in `fix-loop.md`. The run ends at the same step, but serial recovery now reads a lane file it never needed. A `lanes=1` branch in the table row would remove the detour.
-
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (final review M3)
-
-# 2026-12-15: sdd-state merge edge cases
-
-Four small gaps in `sdd-state merge`, none reachable without an unusual state: the conflict path records the conflict without checking `git merge --abort`'s exit status (a failed abort leaves the next `merge` refused as `dirty`); the dirty check ignores untracked files (a colliding one gets `status=error` with git's line); a clean pending merge the human partner left in the controller's checkout is not refused, and the error path's abort discards it; and `cmd_merge` repeats `plan_task`'s plan read.
-
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 2 review and Codex gate minors)
-
-# 2026-12-15: sdd-state restart and test gaps
-
-`sdd-state restart`'s has-work check reads only the task's newest implementer and dispatch lines, so an earlier registered dispatch is not consulted. `registered_worktree`'s symlink refusal has no test of its own (the traversal case is tested). The sdd-common INT lock test flakes under host load and passes alone.
+The sdd-common INT lock test flakes under host load and passes alone.
 
 Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 1 and 3 review minors)
-
-# 2026-12-15: Lane text loose ends
-
-Smaller gaps in the lanes skill text: recovery runs `git rev-parse` on the percent-encoded `worktree=` value from `status` (a path with a space breaks); setup.md has no rule for a resuming session's `lanes=` decision after a fallback or on another harness; `[LANE_HEAD]`'s fill rule names only `start`'s base, not a restart's, and is undefined after a report with no commit; the integration round's scope ("the conflicted paths") names no source; and the general lane fix text in fix-loop.md is not scoped against the integration round.
-
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 5 to 7 review minors)
-
-# 2026-12-15: Lanes late-review minors
-
-Two gaps in `skills/subagent-driven-development/lanes.md` found after the final fix wave. A lane still in flight when the run falls back to serial has only its registration in the ledger, so recovery finds it from the `dispatch` line alone (it still works, but the text does not say so). The answer paragraph says "when its implementer line names one" where every other rule reads the task's newest implementer line; the fix changes the phrase and its contract-test pin together.
-
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (final review scoped re-review)
 
 # 2026-12-15: Lanes campaign predates the final fixes
 
@@ -142,3 +118,9 @@ Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hy
 An Agent call with `isolation: "worktree"` creates the lane's worktree in the session's repository, not in the code repository that `sdd-state --code-repo` names. When the plan lives in hyperpowers and the code in the `evals/` clone, a lane's implementer would work in a hyperpowers worktree. The lanes round two evals plan therefore ran with `lanes=1`. `skills/subagent-driven-development/lanes.md` and setup.md say nothing about this split layout; Setup should choose `lanes=1` there, or lanes need a worktree created in the code repository.
 
 Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md), docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md (Setup; removed at finish, in git history)
+
+# 2026-12-16: Lanes round two review leftovers
+
+Small gaps the lanes round two core reviews left. In `sdd-state merge`: the unparsable-plan refusal test does not assert the ledger is unchanged; the failed-abort test does not assert git's stderr line; `merge_error_line` expands only git's English "would be overwritten by" header (other locales print git's first line, as before); a colliding path that holds a double quote prints raw inside the quotes. `start_info` still computes and documents fields 8 and 9, which no caller reads since `restart` scans the ledger itself. In a `lanes=2` run that fell back to `lanes=1`, a `BLOCKED` task still routes through lanes.md before the breaker. A session that resumes after a `lanes=1 fallback` line records `lanes=1`, so after a compaction its own lines say lanes=1 and lanes.md's "this file does not apply" can read as covering a lane the earlier session left in flight; the step table still sends `newest=dispatch` to lanes.md.
+
+Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md), docs/hyperpowers/plans/2026-12-15-lanes-round-two-core.md (task reviews, final review and fix wave; removed at finish, in git history)

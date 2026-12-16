@@ -31,7 +31,7 @@ Subagent (general-purpose):
 
     ## Scope
 
-    Files you may touch: [exact paths]. If the fix genuinely requires
+    Files you may touch: [exact paths; in an integration round, replace the exact paths with the rule under `## In a Lane`]. If the fix genuinely requires
     another file, STOP and report BLOCKED with the reason — do not expand
     scope on your own.
     Never execute fixture or scenario scripts against a real checkout — run them in a scratch directory.

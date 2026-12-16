@@ -1040,6 +1040,7 @@ assert_contains "$SDD_SETUP" "after a \`lanes=1 fallback\` line" "a resuming ses
 assert_contains "$SDD_FIX_LOOP" "git diff --name-only --diff-filter=U" "the integration round scope is the unmerged paths"
 assert_contains "$SDD_FIX_LOOP" "does not cover an integration round" "the lane fix text is scoped against the integration round"
 assert_contains "$FIXP" "git diff --name-only --diff-filter=U" "the integration fixer scope is the unmerged paths"
+assert_contains "$FIXP" "in an integration round, replace the exact paths with the rule under \`## In a Lane\`" "an integration round fills the Scope slot with the runtime rule"
 assert_contains "$IMPL" "[LANE_WORKTREE] is the worktree in the task's newest implementer line" "the lane worktree comes from the implementer line"
 assert_contains "$IMPL" "[WORKTREE_SETUP] is the setup command the plan's Global Constraints name, or \`none: skip this step\` when they name none" "a plan without worktree setup fills none"
 assert_before "$IMPL" "[WORKTREE_SETUP] is the setup command" "Subagent (general-purpose):" "the lane fill rules sit in the template's header notes"

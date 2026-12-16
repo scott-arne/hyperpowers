@@ -204,9 +204,10 @@ When the re-review leaves no finding open, go to the per-task Codex gate in [rev
 the others: it takes the next round number under the shared cap (at the
 spent cap, the breaker below), on the model that round number gives above.
 Compose its dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md)
-with its lane block, the conflict as its one finding and, as its scope, the paths
-`git diff --name-only --diff-filter=U` lists in the lane's worktree after
-the round merges the current feature head. Send it after the line
+with its lane block, the conflict as its one finding and, as its scope, the
+rule in that block: the paths `git diff --name-only --diff-filter=U` lists
+in the lane's worktree after the round merges the current feature head. The
+fixer's merge makes those paths known, so you do not compute them. Send it after the line
 `Task <N>: dispatch integration report=<report file>`. Its `fix round` line
 carries `head=<sha>`, and its scoped re-review packages the lane head
 `merge` refused (FIX_BASE) to that new head. Tell the re-reviewer that the

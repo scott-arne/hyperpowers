@@ -31,8 +31,10 @@ Subagent (general-purpose):
     1. If `git branch --show-current` prints [FEATURE_BRANCH], or
        `git status --short` prints anything, you are not in a new worktree:
        report BLOCKED and change nothing.
-    2. Run `git reset --hard [LANE_HEAD]`, then `git rev-parse HEAD`, which
-       must print [LANE_HEAD].
+    2. Run `git reset --keep [LANE_HEAD]` as a command of its own, then
+       `git rev-parse HEAD`, which must print [LANE_HEAD]. Not `--hard`:
+       on this clean worktree the two do the same, and permission rules
+       commonly stop `--hard` for your human partner's approval.
     3. Run the worktree setup the plan's Global Constraints name:
        [WORKTREE_SETUP].
     4. Then write `worktree=<path>` and `branch=<name>` as the first two

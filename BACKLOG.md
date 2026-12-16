@@ -107,12 +107,6 @@ Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-
 
 Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 1 and 3 review minors)
 
-# 2026-12-15: Lane text loose ends
-
-Smaller gaps in the lanes skill text: recovery runs `git rev-parse` on the percent-encoded `worktree=` value from `status` (a path with a space breaks); setup.md has no rule for a resuming session's `lanes=` decision after a fallback or on another harness; `[LANE_HEAD]`'s fill rule names only `start`'s base, not a restart's, and is undefined after a report with no commit; the integration round's scope ("the conflicted paths") names no source; and the general lane fix text in fix-loop.md is not scoped against the integration round.
-
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 5 to 7 review minors)
-
 # 2026-12-15: Lanes campaign predates the final fixes
 
 The lanes campaign ran at arm pin 8dd56e9e. The final review and the Codex final gate then changed `sdd-state merge` (a recorded head the feature branch no longer holds is merged again), `sdd-state restart` (refused off the feature branch) and the lanes skill text. The offline tests cover each change, but no live session ran the released text. The next lanes campaign (see "No live run of the lanes question relay or a later lane dispatch") runs at the release tag.

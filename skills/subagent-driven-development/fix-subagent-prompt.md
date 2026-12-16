@@ -42,8 +42,9 @@ Subagent (general-purpose):
     [LANE_HEAD]; if it does not, report BLOCKED and change nothing. Work
     only in [LANE_WORKTREE]: your shell's directory resets between
     commands, so run each one there (`cd [LANE_WORKTREE] && ...`). Run
-    `git merge [FEATURE_BRANCH]`, resolve the conflicts within the scope
-    above, run the covering command(s), and commit the merge.
+    `git merge [FEATURE_BRANCH]`; your scope is the paths
+    `git diff --name-only --diff-filter=U` lists after that merge. Resolve
+    the conflicts within it, run the covering command(s), and commit the merge.
 
     ## Context
 

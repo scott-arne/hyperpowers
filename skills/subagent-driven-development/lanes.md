@@ -98,8 +98,9 @@ an interruption, reconcile it before you send anything new, with the
 in-flight rule in [task-loop.md](task-loop.md): when the report file holds
 the report that dispatch was asked for, resume at handling the report;
 otherwise compare `git rev-parse HEAD` in the lane's worktree with the lane
-head (`head=`, or the base before the first report), and dispatch again only
-when the interrupted agent cannot be recovered, naming any commits it left.
+head (`head=`, or, before the first report with a commit, the `base=` that
+`status` prints), and dispatch again only when the interrupted agent cannot
+be recovered, naming any commits it left.
 Read the worktree path from the task's newest implementer line, or from the
 registration in the report file before that line exists (a lane in flight at
 a fallback has only its `dispatch` line and its registration). `status`'s
@@ -161,9 +162,10 @@ head (add `--code-repo <dir>` in the split layout). Its answers:
   scoped re-review of its commits follows; then `merge` runs again. The
   round counts against the task's cap.
 - `status=error` (exit 2): git refused the merge for another reason, such
-  as a hook or signing, or an untracked file the merge would overwrite, and
-  printed its first stderr line (for the file, git's line naming it); the
-  feature head is unchanged. Append
+  as a hook or signing, an untracked file the merge would overwrite, or a
+  failed `git merge --abort` after a conflict, and printed its first stderr
+  line (for the file, git's line naming it); the feature head is unchanged.
+  Append
   `Task <N>: BLOCKED merge error: <that line>` and ask for a ruling.
 - `status=wrong-branch expected=<branch> actual=<branch|detached>`
   (exit 2): you ran it from a checkout that is not on the feature branch.
@@ -172,7 +174,9 @@ head (add `--code-repo <dir>` in the split layout). Its answers:
   and ask for a ruling.
 - `status=dirty` (exit 2): your session's checkout has uncommitted changes
   to tracked files, or a merge in progress, which `git status --short` may
-  not list. Never stash, reset, abort or discard them: append
+  not list: a merge is in progress when
+  `git rev-parse -q --verify MERGE_HEAD` succeeds. Never stash, reset, abort
+  or discard them: append
   `Task <N>: BLOCKED merge refused: uncommitted changes` with the
   `git status --short` list, or `Task <N>: BLOCKED merge refused: merge in
   progress`, and ask for a ruling.

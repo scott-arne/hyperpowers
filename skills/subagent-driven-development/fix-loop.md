@@ -206,7 +206,7 @@ spent cap, the breaker below), on the model that round number gives above.
 Compose its dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md)
 with its lane block, the conflict as its one finding and, as its scope, the paths
 `git diff --name-only --diff-filter=U` lists in the lane's worktree after
-the round merges the current feature head, after the line
+the round merges the current feature head. Send it after the line
 `Task <N>: dispatch integration report=<report file>`. Its `fix round` line
 carries `head=<sha>`, and its scoped re-review packages the lane head
 `merge` refused (FIX_BASE) to that new head. Tell the re-reviewer that the

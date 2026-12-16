@@ -109,7 +109,7 @@ Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hy
 
 # 2026-12-15: sdd-state restart and test gaps
 
-`sdd-state restart`'s has-work check reads only the task's newest implementer and dispatch lines, so an earlier registered dispatch is not consulted. `registered_worktree`'s symlink refusal has no test of its own (the traversal case is tested). The sdd-common INT lock test flakes under host load and passes alone.
+The sdd-common INT lock test flakes under host load and passes alone.
 
 Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 1 and 3 review minors)
 

@@ -370,7 +370,9 @@ plan_task() {
 #               mode, or empty
 #   9 dispatched the report file the newest dispatch line names, whatever the
 #               implementer lines, or empty
-# Fields 7 to 9 are what restart reads to tell whether the task did work.
+# Restart reads fields 4 and 7 to tell whether the task did work, and scans
+# every implementer and dispatch line itself rather than reading 8 and 9,
+# which hold only the newest of each.
 start_info() {
   printf '%s\n' "$1" | awk -v n="$2" '
     function is(r, w) { return r == w || index(r, w " ") == 1 }
@@ -529,7 +531,7 @@ integration_branch_check() {
 # and so is a code repository off the integration branch, whose HEAD is no
 # base for the serial run.
 cmd_restart() {
-  local plan="" n="" code="" out rc recs info wt ledger base
+  local plan="" n="" code="" out rc recs info line work ledger base
   while [ $# -gt 0 ]; do
     case "$1" in
       --code-repo) [ $# -ge 2 ] || usage; code=$2; shift 2 ;;
@@ -550,9 +552,20 @@ cmd_restart() {
   recs=$(hp_ledger_records "$ledger") || { hp_unlock; echo "status=error"; return 2; }
   info=$(start_info "$recs" "$n")
   if [ -z "$info" ]; then hp_unlock; echo "status=not-started task=$n"; return 4; fi
-  wt=$(info_field "$info" 8)
-  [ -n "$wt" ] || wt=$(registered_worktree "$(info_field "$info" 9)")
-  if [ -n "$(info_field "$info" 7)" ] || [ -n "$(info_field "$info" 4)" ] || [ -n "$wt" ]; then
+  # Every implementer and dispatch line counts, not only the newest: a later
+  # dispatch whose report never registered does not undo an earlier lane. A
+  # ledger line holds no newline, so each line is one record; the report path
+  # is the rest of the dispatch line, as start_info reads it.
+  work=""
+  while IFS= read -r line; do
+    case "$line" in "Task $n: "*) ;; *) continue ;; esac
+    line=${line#"Task $n: "}
+    case "$line" in
+      "implementer "*", worktree "?*) work=1; break ;;
+      "dispatch report="?*|"dispatch "*" report="?*) [ -z "$(registered_worktree "${line#* report=}")" ] || { work=1; break; } ;;
+    esac
+  done <<< "$recs"
+  if [ -n "$(info_field "$info" 7)" ] || [ -n "$(info_field "$info" 4)" ] || [ -n "$work" ]; then
     hp_unlock; echo "status=has-work task=$n"; return 2
   fi
   base=$(git -C "$code" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || { hp_unlock; echo "sdd-state: the code repository has no commit: $code" >&2; echo "status=error"; return 2; }

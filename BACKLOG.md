@@ -107,7 +107,7 @@ In a `lanes=1` run, a `Task <N>: BLOCKED at cap` line now reads `newest=blocked`
 
 Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (final review M3)
 
-# 2026-12-15: sdd-state restart and test gaps
+# 2026-12-15: sdd-common INT lock test flake
 
 The sdd-common INT lock test flakes under host load and passes alone.
 

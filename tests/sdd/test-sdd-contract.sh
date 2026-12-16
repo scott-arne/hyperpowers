@@ -1025,6 +1025,10 @@ assert_not_contains "$SDD_TASK_LOOP" "- Tasks commit on the feature branch" "the
 assert_contains "$IMPL" "lane dispatches only" "the implementer's lane block is marked lane dispatches only"
 assert_contains "$IMPL" "git reset --keep [LANE_HEAD]\` as a command of its own" "a lane implementer resets its new worktree to the lane head, alone"
 assert_not_contains "$IMPL" "git reset --hard [LANE_HEAD]" "the lane reset avoids --hard, which ask rules stop for approval"
+for template in "$IMPL" "$FIXP"; do
+  assert_contains "$template" "copy the changed file into the plan workspace, take the change out, run the test, then copy the file back. Not \`git checkout --\`, \`git restore\` or \`git stash\`" \
+    "$(basename "$template") takes a change out for a RED check by copy, not by a git restore"
+done
 assert_contains "$IMPL" "\`git rev-parse HEAD\`, which must print [LANE_HEAD]" "a lane implementer confirms the reset"
 assert_contains "$IMPL" "write \`worktree=<path>\` and \`branch=<name>\` as the first two lines of your report file before any edit" "a lane implementer registers its worktree before any edit"
 assert_contains "$IMPL" "[WORKTREE_SETUP]" "a lane implementer runs the plan's worktree setup"

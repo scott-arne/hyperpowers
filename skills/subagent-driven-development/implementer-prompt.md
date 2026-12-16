@@ -111,6 +111,13 @@ Subagent (general-purpose):
     will do instead]. Run the focused covering command while iterating and
     include its final output in your report.
 
+    To show a test failing without your change (a RED check after the
+    fact), copy the changed file into the plan workspace, take the change
+    out, run the test, then copy the file back. Not `git checkout --`,
+    `git restore` or `git stash`: permission rules commonly stop them for
+    your human partner's approval, and they can take more than your change
+    with them.
+
     ## Shell Rules
 
     - Print no separator lines such as `echo ====`: zsh expands a word that

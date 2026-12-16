@@ -561,6 +561,23 @@ cmd_restart() {
   echo "status=restarted task=$n base=$base"
 }
 
+# <git stderr>: the one line a failed merge prints, which is git's first line.
+# When that line is the untracked-overwrite header, git names the colliding
+# files on the tab-indented lines after it; they are appended to the header,
+# each in double quotes so a path with spaces stays one readable item, so the
+# controller's BLOCKED record can say which files collided.
+merge_error_line() {
+  local msg=${1%%$'\n'*} rest=$1 line
+  case "$msg" in
+    *"untracked working tree files would be overwritten by "*)
+      while [ "${rest#*$'\n'}" != "$rest" ]; do
+        rest=${rest#*$'\n'}; line=${rest%%$'\n'*}
+        case "$line" in $'\t'*) msg+=" \"${line#$'\t'}\"" ;; *) break ;; esac
+      done ;;
+  esac
+  printf '%s\n' "$msg"
+}
+
 # Integrates an approved lane's head into the integration branch, checked out
 # in the code repository, and records it. Every refusal comes before git
 # changes anything, and both failure paths leave the feature head where it
@@ -643,7 +660,7 @@ cmd_merge() {
     new=$(git -C "$code" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)
     [ "$new" = "$feature" ] || echo "sdd-state: the feature head moved from $feature to ${new:-nothing} during a failed merge" >&2
     hp_unlock
-    printf '%s\n' "${out%%$'\n'*}" >&2
+    merge_error_line "$out" >&2
     echo "status=error"; return 2
   fi
   # Test seam: HYPERPOWERS_TEST_WRITER_AT=merge-after-update stops between the

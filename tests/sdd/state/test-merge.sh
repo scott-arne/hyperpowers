@@ -115,6 +115,26 @@ if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [[ $err == *"hook says no"*
   && [ ! -e "$r/.git/MERGE_HEAD" ] && ! grep -q '^Task 2: merge' "$L"; then
   pass "a failing hook prints status=error with git's message and changes nothing"
 else fail "hook (rc=$rc out=$out err=$err status=$(git -C "$r" status --porcelain | tr '\n' '|'))"; fi
+if [ "$err" = "hook says no" ]; then pass "an error that is not an untracked collision prints exactly git's first line"
+else fail "hook first line (err=$err)"; fi
+
+# 5b. Untracked files the lane head would overwrite are left alone: the merge
+# is an error whose one stderr line is git's header followed by the colliding
+# paths, each in double quotes, so the BLOCKED record can name them.
+merge_fixture untracked
+git -C "$r" checkout -q -b lane1 "$B"
+mkdir -p "$r/d"; printf 'lane\n' > "$r/f"; printf 'lane\n' > "$r/d/g.txt"; printf 'lane\n' > "$r/s p.txt"
+git -C "$r" add f d/g.txt "s p.txt"; git -C "$r" commit -qm lane1; h1=$(git -C "$r" rev-parse HEAD)
+git -C "$r" checkout -q main
+mkdir -p "$r/d"; printf 'mine\n' > "$r/f"; printf 'mine\n' > "$r/d/g.txt"; printf 'mine\n' > "$r/s p.txt"
+before=$(cat "$L")
+merge 1 --head "$h1"
+hdr="error: The following untracked working tree files would be overwritten by merge:"
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$err" = "$hdr \"d/g.txt\" \"f\" \"s p.txt\"" ] && [ "$(main_sha)" = "$B" ] \
+  && [ "$(cat "$L")" = "$before" ] && [ "$(cat "$r/f" "$r/d/g.txt" "$r/s p.txt")" = $'mine\nmine\nmine' ] \
+  && [ "$(git -C "$r" status --porcelain | tr '\n' '|')" = '?? d/|?? f|?? "s p.txt"|' ]; then
+  pass "an untracked collision is an error whose line names the colliding paths"
+else fail "untracked collision (rc=$rc out=$out err=$err status=$(git -C "$r" status --porcelain | tr '\n' '|'))"; fi
 
 # 6. Refusals, each changing neither main nor the ledger.
 merge_fixture refuse

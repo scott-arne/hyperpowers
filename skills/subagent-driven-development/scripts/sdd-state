@@ -563,8 +563,9 @@ cmd_restart() {
 
 # Integrates an approved lane's head into the integration branch, checked out
 # in the code repository, and records it. Every refusal comes before git
-# changes anything, and both failure paths leave the worktree clean and the
-# feature head where it was, so the controller can retry or hand back.
+# changes anything, and both failure paths leave the feature head where it
+# was and the worktree clean (unless `git merge --abort` itself fails), so the
+# controller can retry or hand back.
 cmd_merge() {
   local plan="" n="" head="" code="" out rc title ledger recs info base feature mode new abort
   while [ $# -gt 0 ]; do

@@ -5,9 +5,10 @@ Use this template when dispatching an implementer subagent.
 In a lane dispatch ([lanes.md](lanes.md)), fill the lane placeholders
 this way: [FEATURE_BRANCH] is the branch of the ledger's newest session
 line (`on <branch>`); [LANE_HEAD] is the task's `head=` in
-`sdd-state status`, or, before the task's first report, the `base=` that
-`sdd-state start` printed for it, never the feature branch's current
-head; [LANE_WORKTREE] is the worktree in the task's newest implementer
+`sdd-state status`, or, before the task's first report with a commit, the
+`base=` that `status` prints for it (a restart's base after a restart),
+never the feature branch's current head; a report with no commit leaves
+it as it was; [LANE_WORKTREE] is the worktree in the task's newest implementer
 line; [WORKTREE_SETUP] is the setup command the plan's Global
 Constraints name, or `none: skip this step` when they name none.
 

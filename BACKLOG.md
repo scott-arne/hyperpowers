@@ -136,3 +136,9 @@ Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hy
 The lanes campaign ran at arm pin 8dd56e9e. The final review and the Codex final gate then changed `sdd-state merge` (a recorded head the feature branch no longer holds is merged again), `sdd-state restart` (refused off the feature branch) and the lanes skill text. The offline tests cover each change, but no live session ran the released text. The next lanes campaign (see "No live run of the lanes question relay or a later lane dispatch") runs at the release tag.
 
 Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Codex final gate round 1, tests-and-evidence medium)
+
+# 2026-12-16: Lanes cannot run when the plan and the code live in different repositories
+
+An Agent call with `isolation: "worktree"` creates the lane's worktree in the session's repository, not in the code repository that `sdd-state --code-repo` names. When the plan lives in hyperpowers and the code in the `evals/` clone, a lane's implementer would work in a hyperpowers worktree. The lanes round two evals plan therefore ran with `lanes=1`. `skills/subagent-driven-development/lanes.md` and setup.md say nothing about this split layout; Setup should choose `lanes=1` there, or lanes need a worktree created in the code repository.
+
+Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md), docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md (Setup; removed at finish, in git history)

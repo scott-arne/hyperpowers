@@ -101,12 +101,6 @@ In lanes-11 (`sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`) the control
 
 Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-ups), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11)
 
-# 2026-12-15: Serial BLOCKED-at-cap now routes through lanes.md
-
-In a `lanes=1` run, a `Task <N>: BLOCKED at cap` line now reads `newest=blocked` in `sdd-state status`, and SKILL.md's step table sends that to `lanes.md`, which sends it on to the breaker in `fix-loop.md`. The run ends at the same step, but serial recovery now reads a lane file it never needed. A `lanes=1` branch in the table row would remove the detour.
-
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (final review M3)
-
 # 2026-12-15: sdd-common INT lock test flake
 
 The sdd-common INT lock test flakes under host load and passes alone.
@@ -118,12 +112,6 @@ Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hy
 Smaller gaps in the lanes skill text: recovery runs `git rev-parse` on the percent-encoded `worktree=` value from `status` (a path with a space breaks); setup.md has no rule for a resuming session's `lanes=` decision after a fallback or on another harness; `[LANE_HEAD]`'s fill rule names only `start`'s base, not a restart's, and is undefined after a report with no commit; the integration round's scope ("the conflicted paths") names no source; and the general lane fix text in fix-loop.md is not scoped against the integration round.
 
 Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 5 to 7 review minors)
-
-# 2026-12-15: Lanes late-review minors
-
-Two gaps in `skills/subagent-driven-development/lanes.md` found after the final fix wave. A lane still in flight when the run falls back to serial has only its registration in the ledger, so recovery finds it from the `dispatch` line alone (it still works, but the text does not say so). The answer paragraph says "when its implementer line names one" where every other rule reads the task's newest implementer line; the fix changes the phrase and its contract-test pin together.
-
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (final review scoped re-review)
 
 # 2026-12-15: Lanes campaign predates the final fixes
 

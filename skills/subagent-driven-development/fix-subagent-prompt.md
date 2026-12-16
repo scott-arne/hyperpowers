@@ -59,6 +59,13 @@ Subagent (general-purpose):
     the output in your report. the controller re-runs your covering
     command; a report that doesn't match its output is a failed task.
 
+    To show a test failing without your change (a RED check after the
+    fact), copy the changed file into the plan workspace, take the change
+    out, run the test, then copy the file back. Not `git checkout --`,
+    `git restore` or `git stash`: permission rules commonly stop them for
+    your human partner's approval, and they can take more than your change
+    with them.
+
     ## Shell Rules
 
     - Print no separator lines such as `echo ====`: zsh expands a word that

@@ -207,7 +207,8 @@ Compose its dispatch from [fix-subagent-prompt.md](fix-subagent-prompt.md)
 with its lane block, the conflict as its one finding and, as its scope, the
 rule in that block: the paths `git diff --name-only --diff-filter=U` lists
 in the lane's worktree after the round merges the current feature head. The
-fixer's merge makes those paths known, so you do not compute them. Send it after the line
+fixer's merge makes those paths known, so you do not compute them.
+Send it after the line
 `Task <N>: dispatch integration report=<report file>`. Its `fix round` line
 carries `head=<sha>`, and its scoped re-review packages the lane head
 `merge` refused (FIX_BASE) to that new head. Tell the re-reviewer that the

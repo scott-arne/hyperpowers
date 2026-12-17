@@ -46,7 +46,9 @@ function findChrome() {
 
 // The runner always reports, with an `error` when measurement throws (a
 // missing script, for one), so a host page without a result means Chrome did
-// not render rather than that the code under test failed.
+// not render rather than that the code under test failed. It also reports
+// what the page's own global `round2` returns after injection, so a test can
+// see whether in-page.js replaced a page function of the same name.
 function runner(scope) {
   return `
 (function () {
@@ -56,7 +58,9 @@ function runner(scope) {
   function run() {
     document.fonts.ready.then(function () {
       try {
-        report({ viewport: [innerWidth, innerHeight], result: uiMeasure.measure({ scope: ${JSON.stringify(scope)} }) });
+        var pageRound2 = typeof round2 === 'function' ? String(round2()) : null;
+        report({ viewport: [innerWidth, innerHeight], pageRound2: pageRound2,
+          result: uiMeasure.measure({ scope: ${JSON.stringify(scope)} }) });
       } catch (e) {
         report({ error: String((e && e.stack) || e) });
       }
@@ -110,15 +114,16 @@ function main() {
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-measure-in-page-'));
   const cache = new Map();
-  function measure(fixture, width, scope = null) {
+  function renderChecked(fixture, width, scope = null) {
     const key = `${fixture}|${width}|${scope}`;
     if (!cache.has(key)) cache.set(key, render(chrome, dir, fixture, width, scope));
     const { out, stderr } = cache.get(key);
     assert(out, `${fixture} did not render (${stderr})`);
     assert(!out.error, `measurement threw: ${out.error}`);
     assert.strictEqual(out.viewport[0], width, `${fixture} rendered ${out.viewport[0]} px wide, not ${width}`);
-    return out.result.checks;
+    return out;
   }
+  const measure = (fixture, width, scope = null) => renderChecked(fixture, width, scope).result.checks;
   const findings = (checks, name) => checks[name].findings;
   const names = (f, selector) => f.selectors.includes(selector);
   // The element or a descendant addressed through it.
@@ -235,6 +240,30 @@ function main() {
       const entry = measure('overflow-clean.html', 390)['page-overflow'];
       assert.strictEqual(entry.status, 'measured');
       assert.strictEqual(entry.findings.length, 0, `page-overflow findings: ${show(entry.findings)}`);
+    });
+
+    check('page-overflow: an in-scope element is found past a farther out-of-scope one', () => {
+      const list = findings(measure('overflow-scoped.html', 390, '#inside'), 'page-overflow');
+      assert.strictEqual(list.length, 1, `page-overflow findings: ${show(list)}`);
+      assert.strictEqual(list[0].selectors[0], '#wide-in');
+    });
+
+    check('page-overflow: a scope holding neither wide element is quiet', () => {
+      const list = findings(measure('overflow-scoped.html', 390, '#neither'), 'page-overflow');
+      assert.strictEqual(list.length, 0, `page-overflow findings: ${show(list)}`);
+    });
+
+    check('page-overflow: unscoped names the furthest element', () => {
+      const list = findings(measure('overflow-scoped.html', 390), 'page-overflow');
+      assert.strictEqual(list.length, 1, `page-overflow findings: ${show(list)}`);
+      assert.strictEqual(list[0].selectors[0], '#wide-out');
+    });
+
+    check('page globals with helper names neither break injection nor change', () => {
+      const out = renderChecked('globals.html', 900);
+      const list = findings(out.result.checks, 'truncation');
+      assert(list.some(f => names(f, '#lab-bad')), `no truncation finding names #lab-bad: ${show(list)}`);
+      assert.strictEqual(out.pageRound2, 'page', `the page's round2() returned ${out.pageRound2}`);
     });
 
     check('selectors: twin buttons get distinct selectors', () => {

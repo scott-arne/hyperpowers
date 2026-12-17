@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>overflow-scoped</title>
+<style>
+  body { margin: 8px; font: 14px/1.3 sans-serif; }
+  .wide { height: 40px; background: #ddd; }
+</style>
+</head>
+<body>
+  <!-- Planted: an in-scope panel 40 px wider than a 390 px viewport. -->
+  <section id="inside">
+    <div class="wide" id="wide-in" style="width: 430px;">Inside</div>
+  </section>
+  <!-- An out-of-scope panel reaching farther right, which must not hide the one above. -->
+  <section id="outside">
+    <div class="wide" id="wide-out" style="width: 500px;">Outside</div>
+  </section>
+  <!-- A scope holding neither wide panel. -->
+  <section id="neither">
+    <p>Short text that fits.</p>
+  </section>
+</body>
+</html>

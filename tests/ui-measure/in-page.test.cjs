@@ -349,7 +349,9 @@ function main() {
     for (const [id, what] of [
       ['#pseudo-hero', "an ancestor's ::before background image"],
       ['#quiet-hero', 'a pointer-events: none image'],
-      ['#partial', 'an image under only part of the line']
+      ['#partial', 'an image under only part of the line'],
+      ['#scrim-hero', "an ancestor's ::before translucent color scrim"],
+      ['#layer-card', "a pointer-events: none sibling's ::before color layer"]
     ]) {
       check(`contrast: text over ${what} needs review`, () => {
         const list = findings(measure('contrast-underlay.html', 900), 'contrast').filter(f => names(f, id));

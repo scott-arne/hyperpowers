@@ -584,11 +584,15 @@
   /*
    * Every image-like layer on the page and the box it may paint in: replaced
    * content, an <svg> holding an <image>, a background image or gradient, and
-   * a ::before or ::after that draws one. `element` is set for the elements
-   * themselves, so a text's own ancestors can be left out (their background
-   * images are the ancestor walk's to see); pseudo-element layers, which name
-   * their `host`, are kept even on ancestors, as a hero's ::before is one.
-   * Collected once per measure(), not once per text element.
+   * a ::before or ::after that draws one or a background color. A
+   * pseudo-element's color counts because neither the ancestor walk nor hit
+   * testing ever sees a pseudo-element, so a scrim drawn by one would leave
+   * the text measured against the page; real elements' colors are left to
+   * those two. `element` is set for the elements themselves, so a text's own
+   * ancestors can be left out (their background images are the ancestor
+   * walk's to see); pseudo-element layers, which name their `host`, are kept
+   * even on ancestors, as a hero's ::before is one. Collected once per
+   * measure(), not once per text element.
    */
   function imagePaint() {
     const layers = [];
@@ -598,12 +602,17 @@
       const cs = getComputedStyle(node);
       const image = REPLACED.has(node.tagName) || cs.backgroundImage !== 'none' ||
         (node.localName === 'svg' && node.querySelector('image') !== null);
-      if (image && isVisible(node)) layers.push({ element: node, box: node.getBoundingClientRect(), pseudo: '' });
+      if (image && isVisible(node)) {
+        layers.push({ element: node, box: node.getBoundingClientRect(), pseudo: '', kind: 'an image' });
+      }
       if (!node.getClientRects().length) continue;
       for (const pseudo of ['::before', '::after']) {
         const pcs = getComputedStyle(node, pseudo);
-        if (pcs.backgroundImage === 'none' || !rendersPseudo(pcs)) continue;
-        layers.push({ host: node, box: pseudoBox(node, pcs), pseudo });
+        if (!rendersPseudo(pcs)) continue;
+        // An unparsable color (oklch, color()) may be opaque, so it counts.
+        const color = parseColor(pcs.backgroundColor);
+        const kind = pcs.backgroundImage !== 'none' ? 'an image' : !color || color.a > 0 ? 'a color layer' : '';
+        if (kind) layers.push({ host: node, box: pseudoBox(node, pcs), pseudo, kind });
       }
     }
     return layers;
@@ -630,11 +639,11 @@
   }
 
   /*
-   * The reason `el`'s text needs review when any image layer's box meets its
-   * text, or ''. Geometry only, so it also sees what hit testing cannot:
+   * The reason `el`'s text needs review when any layer from imagePaint meets
+   * its text, or ''. Geometry only, so it also sees what hit testing cannot:
    * content with pointer-events: none, pseudo-element layers, and an image
    * under part of the text away from the sampled center. Paint order is not
-   * judged, and an image drawn over the text counts too, which can only turn
+   * judged, and a layer drawn over the text counts too, which can only turn
    * a measured result into review.
    */
   function imageUnderlay(el, layers) {
@@ -644,7 +653,7 @@
     for (const layer of layers) {
       if (layer.element && ancestors.has(layer.element)) continue;
       if (!rects.some(r => overlaps(r, layer.box))) continue;
-      return `text over an image in ${selectorFor(layer.element || layer.host)}${layer.pseudo}`;
+      return `text over ${layer.kind} in ${selectorFor(layer.element || layer.host)}${layer.pseudo}`;
     }
     return '';
   }
@@ -683,17 +692,17 @@
   /*
    * The ancestor walk cannot see a positioned overlay that is not an
    * ancestor, such as an opaque <div> placed under the text, and would then
-   * measure against the page. Image layers are found by imageUnderlay; this
-   * catches plain color ones. It hit tests the center of each of the
-   * element's boxes and looks at what is stacked below the element and above
-   * the resolved background node. Anything there that is not an ancestor and
+   * measure against the page. Image layers and pseudo-element color layers
+   * are found by imageUnderlay; this catches elements' plain color ones. It
+   * hit tests the center of each of the element's boxes and looks at what is
+   * stacked below the element and above the resolved background node. Anything there that is not an ancestor and
    * paints (replaced content, a background color or image) means the
    * background is not known. When the element itself is not in the hit list
    * (it has pointer-events: none), every painting non-ancestor at the point
    * counts, since its order relative to the text is unknown. Still not seen:
-   * a color layer (element or pseudo-element) that covers only part of the
-   * text away from each box center, has pointer-events: none, or sits in a
-   * box hitPoint cannot bring into view. This may scroll the page;
+   * an element's color layer that covers only part of the text away from
+   * each box center, has pointer-events: none, or sits in a box hitPoint
+   * cannot bring into view. This may scroll the page;
    * checkContrast restores the position.
    */
   function foreignUnderlay(el, bgNode) {

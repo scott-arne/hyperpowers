@@ -23,6 +23,19 @@
   .partial { position: relative; display: inline-block; margin-bottom: 12px; }
   .partial img { position: absolute; top: 0; right: 0; width: 25%; height: 100%; }
   .partial p { position: relative; margin: 0; white-space: nowrap; color: #fff; }
+  /*
+    Color layers drawn by pseudo-elements. Neither is an element that hit
+    testing returns, so a check that misses them measures against the white
+    page: black text over the scrim would pass at 21:1, white text over the
+    dark layer would fail at 1:1.
+  */
+  .scrim-hero { position: relative; padding: 24px; margin-bottom: 12px; }
+  .scrim-hero::before { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, .6); }
+  .scrim-hero h2 { position: relative; margin: 0; color: #000; }
+  .layer-card { position: relative; padding: 24px; margin-bottom: 12px; }
+  .layer-card .layer { position: absolute; inset: 0; pointer-events: none; }
+  .layer-card .layer::before { content: ''; position: absolute; inset: 0; background: #222; }
+  .layer-card p { position: relative; margin: 0; color: #fff; }
   .icon-button { border: 0; padding: 8px 12px; background: #222; color: #fff; font: inherit; }
   .icon-button img { width: 16px; height: 16px; vertical-align: middle; }
 </style>
@@ -39,6 +52,13 @@
   <div class="partial">
     <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23224'/%3E%3C/svg%3E">
     <p id="partial">A wide line of text whose right quarter lies over an image</p>
+  </div>
+  <!-- An ancestor's ::before scrim, a translucent color with no image. -->
+  <div class="scrim-hero"><h2 id="scrim-hero">Black text over a dark scrim</h2></div>
+  <!-- A pointer-events: none sibling whose ::before is a solid dark color. -->
+  <div class="layer-card">
+    <div class="layer"></div>
+    <p id="layer-card">White text over a sibling's color layer</p>
   </div>
   <!--
     Control: an icon beside a button label is image paint inside the button,

@@ -1,7 +1,10 @@
 // The ui-measure command line: it parses the arguments, drives the browser
 // through each width and writes the screenshots and findings. The checks
 // themselves run inside the page, from in-page.js.
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, rmdirSync, rmSync,
+  unlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +41,11 @@ function parseStep(text) {
   const m = /^(hover|click|focus|wait|key):(.+)$/s.exec(text);
   if (!m || (m[1] === 'wait' && !/^\d+$/.test(m[2]))) {
     throw new UsageError(`--step ${text} is not hover:<selector>, click:<selector>, focus:<selector>, wait:<ms> or key:<key>`);
+  }
+  // Every step is bounded like the selector steps, so a mistyped wait cannot
+  // hold the run for minutes.
+  if (m[1] === 'wait' && Number(m[2]) > STEP_TIMEOUT_MS) {
+    throw new UsageError(`--step ${text} waits longer than the ${STEP_TIMEOUT_MS} ms step limit`);
   }
   return { kind: m[1], arg: m[1] === 'wait' ? Number(m[2]) : m[2], text };
 }
@@ -102,10 +110,20 @@ async function measureWidth(browser, opts, width, staging) {
   const at = `at width ${width}`;
   try {
     await attempt(`navigation to ${opts.url} failed ${at}`, async () => {
-      await page.goto(opts.url, { waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS });
+      // goto resolves for an HTTP error page too; measuring that would report
+      // on the wrong page. A file:// URL has no response and passes.
+      const response = await page.goto(opts.url, { waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS });
+      if (response && response.status() >= 400) throw new Error(`HTTP ${response.status()} ${response.statusText()}`.trim());
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
     });
     for (const step of opts.steps) await attempt(`step ${step.text} failed ${at}`, () => runStep(page, step));
+    // A scope that matches nothing filters every element out and would read
+    // as a clean page. Checked after the steps, which may create it.
+    if (opts.scope) {
+      const found = await attempt(`--scope ${opts.scope} is not usable ${at}`,
+        () => page.evaluate((scope) => document.querySelector(scope) !== null, opts.scope));
+      if (!found) throw new RunError(`--scope ${opts.scope} matches no element ${at}; nothing was written`);
+    }
     const { checks } = await attempt(`measuring failed ${at}`, async () => {
       await page.addScriptTag({ path: IN_PAGE });
       return page.evaluate((scope) => globalThis.uiMeasure.measure({ scope }), opts.scope);
@@ -136,6 +154,29 @@ function merge(perWidth) {
   return checks;
 }
 
+// Publishes without replacing anything: a hard link fails if the target
+// exists, and so does an exclusive copy on a filesystem without hard links.
+// If any name fails, the names this run already published are removed again.
+function publish(staging, out, names) {
+  const published = [];
+  try {
+    for (const name of names) {
+      const from = join(staging, name);
+      const to = join(out, name);
+      try {
+        linkSync(from, to);
+      } catch (err) {
+        if (err.code === 'EEXIST') throw err;
+        copyFileSync(from, to, constants.COPYFILE_EXCL);
+      }
+      published.push(to);
+    }
+  } catch (err) {
+    for (const file of published) rmSync(file, { force: true });
+    throw new RunError(`publishing into ${out} failed, so nothing was written: ${err.message}`);
+  }
+}
+
 function summarize(checks, widths) {
   const lines = [];
   for (const name of CHECKS) {
@@ -150,6 +191,8 @@ function summarize(checks, widths) {
 
 // Everything is written to a staging directory first and moved into place
 // only after every width succeeds, so a failed run leaves no partial state.
+// A reservation file held from before measuring through publication keeps two
+// runs of the same state in one directory from mixing or replacing files.
 async function measureAll(browser, opts, names) {
   let out;
   let created = false;
@@ -164,24 +207,38 @@ async function measureAll(browser, opts, names) {
   } catch (err) {
     throw new RunError(`cannot create the output directory ${opts.out}: ${err.message}`);
   }
+  const lock = join(out, `.lock-${opts.state}`);
   const staging = join(out, `.staging-${opts.state}-${process.pid}`);
+  let locked = false;
   let done = false;
   try {
+    try {
+      closeSync(openSync(lock, 'wx'));
+      locked = true;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw new RunError(`cannot reserve state ${opts.state} in ${out}: ${err.message}`);
+      throw new RunError(`state ${opts.state} is being measured by another run in ${out}; if none is, remove ${lock}`);
+    }
+    // A run that finished between the first check and the reservation has
+    // published by now.
+    const taken = names.map((n) => join(out, n)).filter((f) => existsSync(f));
+    if (taken.length) throw new RunError(`${taken.join(', ')} already exists; choose another --state or --out`);
     mkdirSync(staging);
     const perWidth = [];
     for (const width of opts.widths) perWidth.push({ width, checks: await measureWidth(browser, opts, width, staging) });
     const checks = merge(perWidth);
     const json = `findings-${opts.state}.json`;
     writeFileSync(join(staging, json), `${JSON.stringify({ url: opts.url, state: opts.state, widths: opts.widths, checks }, null, 2)}\n`);
-    const taken = names.map((n) => join(out, n)).filter((f) => existsSync(f));
-    if (taken.length) throw new RunError(`${taken.join(', ')} appeared while measuring; nothing was written`);
-    for (const name of names) renameSync(join(staging, name), join(out, name));
+    publish(staging, out, names);
     done = true;
     for (const line of summarize(checks, opts.widths)) console.log(line);
     console.log(`out=${out}`);
     return CHECKS.some((name) => checks[name].findings.some((f) => f.severity === 'fail')) ? 1 : 0;
   } finally {
     rmSync(staging, { recursive: true, force: true });
+    if (locked) {
+      try { unlinkSync(lock); } catch { /* already gone */ }
+    }
     if (!done && created) {
       try { rmdirSync(out); } catch { /* not empty: something else lives there */ }
     }

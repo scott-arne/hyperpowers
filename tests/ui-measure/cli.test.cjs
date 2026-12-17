@@ -8,8 +8,9 @@
  * for one), which the command reports as exit 3.
  */
 
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 
@@ -46,6 +47,23 @@ function run(args, { env = baseEnv(), entry = UI_MEASURE } = {}) {
   const r = spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8', env, timeout: 30000 });
   return { code: r.status, out: r.stdout || '', err: r.stderr || '', ms: Date.now() - started };
 }
+// The concurrent and local-server tests need the event loop free while the
+// command runs, which spawnSync would block.
+function runAsync(args, { env = baseEnv() } = {}) {
+  return new Promise((done) => {
+    const started = Date.now();
+    const child = spawn(process.execPath, [UI_MEASURE, ...args], { env });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    const timer = setTimeout(() => child.kill('SIGKILL'), 30000);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      done({ code, out, err, ms: Date.now() - started });
+    });
+  });
+}
 const show = (r) => JSON.stringify({ code: r.code, out: r.out.slice(0, 600), err: r.err.slice(0, 600), ms: r.ms });
 const isEmpty = (dir) => fs.readdirSync(dir).length === 0;
 const readJson = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
@@ -58,6 +76,7 @@ for (const [label, args, mention] of [
   ['--state a/b', [fixture('alignment.html'), '--state', 'a/b'], '--state'],
   ['--step drag:#x', [fixture('alignment.html'), '--step', 'drag:#x'], 'drag:#x'],
   ['an unknown flag', [fixture('alignment.html'), '--bogus'], '--bogus'],
+  ['--step wait:6000', [fixture('alignment.html'), '--step', 'wait:6000'], '5000'],
 ]) {
   const r = run(args);
   report(`usage errors exit 2: ${label}`, r.code === 2 && r.err.includes(mention), show(r));
@@ -119,7 +138,8 @@ if (probe.code === 3) {
         && json.url === fixture('alignment.html') && json.state === 'default'
         && JSON.stringify(json.widths) === '[900]'
         && new RegExp(`^alignment width=900 fail=${fails} needs-review=0$`, 'm').test(r.out)
-        && r.out.trimEnd().endsWith(`out=${out}`), show(r));
+        && r.out.trimEnd().endsWith(`out=${out}`)
+        && JSON.stringify(fs.readdirSync(out).sort()) === '["default-900.png","findings-default.json"]', show(r));
   }
 
   {
@@ -145,11 +165,48 @@ if (probe.code === 3) {
   }
 
   {
+    // The menu is hidden until the click handler on #toggle opens it, so the
+    // finding appears only if the step ran before measuring.
+    const hits = (out, state) => {
+      const json = readJson(path.join(out, `findings-${state}.json`));
+      return json ? json.checks.clipping.findings.some((f) => f.selectors.includes('#menu-clipped')) : null;
+    };
+    const closedOut = tmp();
+    const closed = measure([fixture('menu-toggle.html'), '--state', 'closed', '--widths', '900', '--out', closedOut]);
+    const openOut = tmp();
+    const open = measure([fixture('menu-toggle.html'), '--state', 'menu', '--step', 'click:#toggle', '--widths', '900', '--out', openOut]);
+    report('steps stage a state',
+      closed.code === 0 && hits(closedOut, 'closed') === false
+        && open.code === 1 && hits(openOut, 'menu') === true && fs.existsSync(path.join(openOut, 'menu-900.png')),
+      `${show(closed)} ${show(open)}`);
+  }
+
+  {
     const out = tmp();
-    const r = measure([fixture('clipping.html'), '--state', 'menu', '--step', 'click:#toggle', '--widths', '900', '--out', out]);
-    const json = readJson(path.join(out, 'findings-menu.json'));
-    const hit = json && json.checks.clipping.findings.some((f) => f.selectors.includes('#menu-clipped'));
-    report('steps stage a state', fs.existsSync(path.join(out, 'menu-900.png')) && !!hit, show(r));
+    const r = measure([fixture('alignment.html'), '--widths', '900', '--scope', '#nope', '--out', out]);
+    report('a scope matching nothing exits 2 and leaves nothing',
+      r.code === 2 && isEmpty(out) && r.err.includes('#nope'), show(r));
+  }
+
+  {
+    const out = tmp();
+    const r = measure([fixture('overflow-clean.html'), '--widths', '390', '--scope', '#banner', '--out', out]);
+    report('a scope that matches measures', r.code === 0 && fs.existsSync(path.join(out, 'findings-default.json')), show(r));
+  }
+
+  {
+    // Another run holds the state: nothing in the directory may change.
+    const out = tmp();
+    const lock = path.join(out, '.lock-busy');
+    const other = path.join(out, 'findings-other.json');
+    fs.writeFileSync(lock, '');
+    fs.writeFileSync(other, '{"kept": true}\n');
+    const r = measure([fixture('overflow-clean.html'), '--widths', '390', '--state', 'busy', '--out', out]);
+    report('a reserved state exits 2 and touches nothing',
+      r.code === 2 && r.err.includes('being measured by another run')
+        && JSON.stringify(fs.readdirSync(out).sort()) === JSON.stringify(['.lock-busy', 'findings-other.json'])
+        && fs.readFileSync(other, 'utf8') === '{"kept": true}\n',
+      `${show(r)} ${JSON.stringify(fs.readdirSync(out))}`);
   }
 
   {
@@ -174,5 +231,64 @@ if (probe.code === 3) {
   }
 }
 
-for (const d of temps) fs.rmSync(d, { recursive: true, force: true });
-process.exit(failed ? 1 : 0);
+async function asyncTests() {
+  {
+    const server = http.createServer((req, res) => {
+      const ok = req.url === '/ok';
+      res.writeHead(ok ? 200 : 404, { 'content-type': 'text/html' });
+      res.end(`<!doctype html><title>${ok ? 'ok' : 'missing'}</title><p>${ok ? 'Fine.' : 'Not found.'}</p>`);
+    });
+    await new Promise((up) => server.listen(0, '127.0.0.1', up));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const okOut = tmp();
+    const ok = await runAsync([`${base}/ok`, '--widths', '390', '--out', okOut], { env: pwEnv });
+    report('an HTTP 200 page measures', ok.code === 0 && fs.existsSync(path.join(okOut, 'findings-default.json')), show(ok));
+    const out = tmp();
+    const r = await runAsync([`${base}/missing`, '--widths', '390', '--out', out], { env: pwEnv });
+    report('an HTTP 404 exits 2 and leaves nothing', r.code === 2 && isEmpty(out) && r.err.includes('404'), show(r));
+    server.close();
+  }
+
+  {
+    // A file that appears after the reservation's re-check, while a wait step
+    // holds the run, makes publishing fail; the PNG already published is
+    // removed again and the planted file is left as it was. The staging
+    // directory appears only after the re-check, which makes this ordered.
+    const out = tmp();
+    const planted = path.join(out, 'findings-late.json');
+    const running = runAsync([fixture('overflow-clean.html'), '--widths', '390', '--state', 'late', '--step', 'wait:4000', '--out', out], { env: pwEnv });
+    let staged = false;
+    for (let i = 0; i < 200 && !staged; i += 1) {
+      staged = fs.readdirSync(out).some((n) => n.startsWith('.staging-late-'));
+      if (!staged) await new Promise((t) => setTimeout(t, 50));
+    }
+    if (staged) fs.writeFileSync(planted, 'planted\n');
+    const r = await running;
+    report('a publish failure removes what it published',
+      staged && r.code === 2 && r.err.includes('publishing')
+        && JSON.stringify(fs.readdirSync(out)) === '["findings-late.json"]' && fs.readFileSync(planted, 'utf8') === 'planted\n',
+      `${show(r)} ${JSON.stringify({ staged, files: fs.readdirSync(out) })}`);
+  }
+
+  {
+    // Two runs of one state into one directory, with different pages: one
+    // publishes and the other exits 2, whichever order they reach the
+    // reservation in, and the files are all the winner's.
+    const out = tmp();
+    const urls = [fixture('overflow-clean.html'), fixture('alignment.html')];
+    const results = await Promise.all(urls.map((url) => runAsync([url, '--widths', '390,900', '--state', 'race', '--out', out], { env: pwEnv })));
+    const winners = results.map((r, i) => ({ r, i })).filter(({ r }) => r.code === 0 || r.code === 1);
+    const losers = results.filter((r) => r.code === 2);
+    const json = readJson(path.join(out, 'findings-race.json'));
+    report('concurrent runs of one state leave one run\'s files',
+      winners.length === 1 && losers.length === 1 && json && json.url === urls[winners[0].i]
+        && JSON.stringify(fs.readdirSync(out).sort()) === '["findings-race.json","race-390.png","race-900.png"]',
+      `${results.map(show).join(' ')} ${JSON.stringify(fs.readdirSync(out))}`);
+  }
+}
+
+(async () => {
+  if (probe.code !== 3) await asyncTests();
+  for (const d of temps) fs.rmSync(d, { recursive: true, force: true });
+  process.exit(failed ? 1 : 0);
+})();

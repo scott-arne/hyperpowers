@@ -13,33 +13,35 @@
     overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
   }
   .clip-path-hidden { clip-path: inset(50%); }
+  .leak { color: #ccc; }
 </style>
 </head>
 <body>
   <!--
-    Each row holds one visible input beside a hidden input 4 px low and a
-    hidden label truncated with room. Were the hidden ones measured, each row
-    would give an alignment and a truncation finding.
+    Each row holds one visible input beside a hidden input 4 px low, a
+    hidden label truncated with room, and hidden low-contrast text holding a
+    leaked value. Were the hidden ones measured, each row would give an
+    alignment, a truncation, a contrast and a leaked-values finding.
   -->
   <div class="row" id="row-sr">
-    <input><input class="sr-only" style="margin-top: 4px;"><span class="lab sr-only">A rather long label text</span>
+    <input><input class="sr-only" style="margin-top: 4px;"><span class="lab sr-only">A rather long label text</span><span class="leak sr-only">Owner: null</span>
   </div>
   <div class="row" id="row-none">
-    <input><input style="display: none; margin-top: 4px;"><span class="lab" style="display: none;">A rather long label text</span>
+    <input><input style="display: none; margin-top: 4px;"><span class="lab" style="display: none;">A rather long label text</span><span class="leak" style="display: none;">Owner: null</span>
   </div>
   <div class="row" id="row-visibility">
-    <input><input style="visibility: hidden; margin-top: 4px;"><span class="lab" style="visibility: hidden;">A rather long label text</span>
+    <input><input style="visibility: hidden; margin-top: 4px;"><span class="lab" style="visibility: hidden;">A rather long label text</span><span class="leak" style="visibility: hidden;">Owner: null</span>
   </div>
   <div class="row" id="row-opacity">
-    <input><input style="opacity: 0; margin-top: 4px;"><span class="lab" style="opacity: 0;">A rather long label text</span>
+    <input><input style="opacity: 0; margin-top: 4px;"><span class="lab" style="opacity: 0;">A rather long label text</span><span class="leak" style="opacity: 0;">Owner: null</span>
   </div>
   <div class="row" id="row-clip-path">
-    <input><input class="clip-path-hidden" style="margin-top: 4px;"><span class="lab clip-path-hidden">A rather long label text</span>
+    <input><input class="clip-path-hidden" style="margin-top: 4px;"><span class="lab clip-path-hidden">A rather long label text</span><span class="leak clip-path-hidden">Owner: null</span>
   </div>
   <!-- A whole misaligned row inside an .sr-only container, which also overflows it. -->
   <div class="sr-only">
     <div class="row" id="row-in-sr">
-      <input><input style="margin-top: 4px;"><span class="lab">A rather long label text</span>
+      <input><input style="margin-top: 4px;"><span class="lab">A rather long label text</span><span class="leak">Owner: null</span>
     </div>
   </div>
 </body>

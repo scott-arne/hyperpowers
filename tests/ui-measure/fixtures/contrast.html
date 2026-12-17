@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>contrast</title>
+<style>
+  body { margin: 16px; font: 16px/1.4 sans-serif; color: #111; background: #fff; }
+  p { margin: 0 0 12px; }
+  .box { padding: 8px; margin-bottom: 12px; }
+  .pictured {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23336'/%3E%3C/svg%3E");
+  }
+</style>
+</head>
+<body>
+  <!-- Planted: 16 px body text at 3:1 on white, below the 4.5:1 it needs. -->
+  <p id="low" style="color: #959595; font-size: 16px;">Low contrast body text</p>
+  <!-- Controls: 3.2:1 is enough for large text, by size or by size and weight. -->
+  <p id="large-ok" style="color: #8f8f8f; font-size: 24px;">Large text at 3.2 to 1</p>
+  <p id="bold-ok" style="color: #8f8f8f; font-size: 19px; font-weight: 700;">Bold text at 3.2 to 1</p>
+  <!-- Text over an image: what lies under each glyph is unknown, so it needs review. -->
+  <div class="box pictured"><span id="on-image" style="color: #fff;">Text over an image</span></div>
+  <!-- White text in a transparent span: the background resolves to the dark ancestor, not the white page. -->
+  <div class="box" style="background: #222;"><span id="on-dark" style="color: #fff;">White text on a dark panel</span></div>
+</body>
+</html>

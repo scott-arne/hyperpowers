@@ -1,7 +1,7 @@
 /**
  * Render checks for ui-measure's in-page measurement code.
  *
- * Each fixture page holds one planted layout defect beside a clean control.
+ * Each fixture page holds planted defects beside clean controls.
  * The test inlines `in-page.js` and a small runner into a temporary copy of
  * the page and renders it in headless Chrome inside an iframe of the given
  * width and 900 px high, because Chrome will not size a headless window below
@@ -24,7 +24,7 @@ const REPO_ROOT = path.join(__dirname, '../..');
 const IN_PAGE = path.join(REPO_ROOT, 'skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js');
 const FIXTURES = path.join(__dirname, 'fixtures');
 
-const LAYOUT_CHECKS = ['alignment', 'truncation', 'clipping', 'page-overflow'];
+const CHECKS = ['alignment', 'truncation', 'clipping', 'page-overflow', 'contrast', 'leaked-values'];
 
 function findChrome() {
   const candidates = [
@@ -149,7 +149,7 @@ function main() {
     }
     cache.set('overflow-clean.html|390|null', first);
 
-    console.log('in-page: layout checks on planted defects and clean controls');
+    console.log('in-page: checks on planted defects and clean controls');
 
     check('alignment: a 4 px low input is found', () => {
       const list = findings(measure('alignment.html', 900), 'alignment');
@@ -248,7 +248,7 @@ function main() {
 
     check('hidden content is quiet', () => {
       const checks = measure('hidden.html', 900);
-      const list = LAYOUT_CHECKS.flatMap(name => findings(checks, name));
+      const list = CHECKS.flatMap(name => findings(checks, name));
       assert.strictEqual(list.length, 0, `findings: ${show(list)}`);
     });
 
@@ -305,11 +305,57 @@ function main() {
       assert(list.some(f => names(f, '#lab-late')), `no truncation finding names #lab-late: ${show(list)}`);
     });
 
-    check('contrast and leaked-values are not measured yet', () => {
-      const checks = measure('alignment.html', 900);
-      for (const name of ['contrast', 'leaked-values']) {
-        assert.deepStrictEqual(checks[name], { status: 'not-measured', reason: 'not implemented', findings: [] });
+    check('contrast: 3:1 body text fails', () => {
+      const list = findings(measure('contrast.html', 900), 'contrast');
+      const hit = list.find(f => names(f, '#low'));
+      assert(hit, `no finding names #low: ${show(list)}`);
+      assert.strictEqual(hit.severity, 'fail');
+      assert(Math.abs(hit.values.ratio - 3.0) <= 0.05, `ratio ${hit.values.ratio}, expected about 3.0`);
+    });
+
+    for (const [id, what] of [['#large-ok', 'large text at 3.2:1'], ['#bold-ok', 'bold 19 px text at 3.2:1']]) {
+      check(`contrast: ${what} passes`, () => {
+        const list = findings(measure('contrast.html', 900), 'contrast').filter(f => namesWithin(f, id));
+        assert.strictEqual(list.length, 0, `contrast findings: ${show(list)}`);
+      });
+    }
+
+    check('contrast: text over an image needs review', () => {
+      const list = findings(measure('contrast.html', 900), 'contrast').filter(f => names(f, '#on-image'));
+      assert.strictEqual(list.length, 1, `contrast findings: ${show(list)}`);
+      assert.strictEqual(list[0].severity, 'needs-review');
+    });
+
+    check('contrast: transparent parent resolves to the dark ancestor', () => {
+      const list = findings(measure('contrast.html', 900), 'contrast').filter(f => namesWithin(f, '#on-dark'));
+      assert.strictEqual(list.length, 0, `contrast findings: ${show(list)}`);
+    });
+
+    check('contrast: image-only page has one needs-review and no fail', () => {
+      const list = findings(measure('contrast-image-only.html', 900), 'contrast');
+      assert.strictEqual(list.length, 1, `contrast findings: ${show(list)}`);
+      assert.strictEqual(list[0].severity, 'needs-review');
+    });
+
+    check('leaked-values: planted values fail', () => {
+      const list = findings(measure('leaked.html', 900), 'leaked-values');
+      for (const id of ['#obj', '#hash', '#null-val', '#undef']) {
+        const hit = list.find(f => names(f, id));
+        assert(hit, `no finding names ${id}: ${show(list)}`);
+        assert.strictEqual(hit.severity, 'fail');
       }
+    });
+
+    check('leaked-values: prose null and a short hex run are quiet', () => {
+      const list = findings(measure('leaked.html', 900), 'leaked-values')
+        .filter(f => namesWithin(f, '#prose') || namesWithin(f, '#short-hex'));
+      assert.strictEqual(list.length, 0, `leaked-values findings: ${show(list)}`);
+    });
+
+    check('every check reports', () => {
+      const checks = measure('alignment.html', 900);
+      assert.deepStrictEqual(Object.keys(checks).sort(), [...CHECKS].sort());
+      for (const name of CHECKS) assert.strictEqual(checks[name].status, 'measured', `${name}: ${checks[name].status}`);
     });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

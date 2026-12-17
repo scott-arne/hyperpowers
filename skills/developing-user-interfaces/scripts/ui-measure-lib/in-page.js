@@ -479,12 +479,152 @@
     }];
   }
 
-  function measured(findings) {
-    return { status: 'measured', reason: '', findings };
+  // Computed colors in sRGB serialize as rgb()/rgba(), comma- or
+  // space-separated; anything else (oklch, color()) returns null.
+  function parseColor(value) {
+    const m = /^rgba?\(([^)]*)\)$/.exec(value.trim());
+    if (!m) return null;
+    const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(parseFloat);
+    if (parts.length < 3 || parts.some(Number.isNaN)) return null;
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
   }
 
-  function notMeasured(reason) {
-    return { status: 'not-measured', reason, findings: [] };
+  function composite(top, below) {
+    const mix = k => top[k] * top.a + below[k] * (1 - top.a);
+    return { r: mix('r'), g: mix('g'), b: mix('b'), a: 1 };
+  }
+
+  function luminance(c) {
+    const lin = v => {
+      const s = v / 255;
+      return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+  }
+
+  function contrastRatio(a, b) {
+    const la = luminance(a);
+    const lb = luminance(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+
+  function cssColor(c) {
+    return `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`;
+  }
+
+  /*
+   * The opaque color behind `el`'s text, or { review } naming why it cannot
+   * be known. It walks the DOM ancestors, compositing semi-transparent
+   * backgrounds over the next one below, down to the first opaque one or the
+   * white page. An image, gradient, filter or opacity below 1 on the way
+   * changes what lies under the glyphs in ways one color cannot represent.
+   * Positioned content painted behind the text by something other than an
+   * ancestor is not seen.
+   */
+  function resolvedBackground(el) {
+    const layers = [];
+    for (let node = el; node; node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      if (cs.backgroundImage !== 'none') return { review: 'text over a background image or gradient' };
+      if (cs.filter !== 'none') return { review: 'text under a filter' };
+      if (parseFloat(cs.opacity) < 1) return { review: 'text under opacity below 1' };
+      const bg = parseColor(cs.backgroundColor);
+      if (!bg) return { review: `unresolvable background color ${cs.backgroundColor}` };
+      if (bg.a > 0) layers.push(bg);
+      if (bg.a >= 1) break;
+    }
+    let color = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = layers.length - 1; i >= 0; i--) color = composite(layers[i], color);
+    return { color };
+  }
+
+  /*
+   * Contrast of each element's own text against its resolved background:
+   * 4.5:1, or 3:1 for large text (at least 24 px, or 18.66 px at weight 700
+   * or more, the CSS sizes of 18 pt and bold 14 pt). Text whose background
+   * cannot be resolved is listed as needs-review, never passed or failed.
+   */
+  function checkContrast(elements) {
+    const findings = [];
+    for (const el of elements) {
+      if (!hasOwnText(el)) continue;
+      const cs = getComputedStyle(el);
+      const selector = selectorFor(el);
+      const bg = resolvedBackground(el);
+      // -webkit-text-fill-color is what paints the glyphs; it computes to
+      // `color` unless set.
+      const fill = cs.getPropertyValue('-webkit-text-fill-color') || cs.color;
+      const fg = parseColor(fill);
+      const review = bg.review || (fg ? '' : `unresolvable text color ${fill}`);
+      if (review) {
+        findings.push({
+          check: 'contrast',
+          severity: 'needs-review',
+          selectors: [selector],
+          values: { reason: review },
+          message: `${selector}: contrast not measured (${review}); check the capture`
+        });
+        continue;
+      }
+      const size = parseFloat(cs.fontSize);
+      const weight = parseInt(cs.fontWeight, 10) || 400;
+      const large = size >= 24 || (size >= 18.66 && weight >= 700);
+      const required = large ? 3 : 4.5;
+      const text = composite(fg, bg.color);
+      const ratio = contrastRatio(text, bg.color);
+      if (ratio >= required) continue;
+      findings.push({
+        check: 'contrast',
+        severity: 'fail',
+        selectors: [selector],
+        values: { ratio: round2(ratio), required, color: cssColor(text), background: cssColor(bg.color),
+          fontSize: size, fontWeight: weight },
+        message: `${selector} has contrast ${round2(ratio)}:1, below the ${required}:1 its ` +
+          `${size}px weight-${weight} text needs (${cssColor(text)} on ${cssColor(bg.color)})`
+      });
+    }
+    return findings;
+  }
+
+  const LEAKED_TOKEN = /^(?:undefined|NaN|null)$|[:=]\s*(?:undefined|NaN|null)$/;
+  const HEX_RUN = /[0-9a-fA-F]{32,}/;
+
+  /*
+   * What a template prints for a value it was never meant to show: an
+   * object's default string, a bare missing value (alone, or after a label's
+   * `:` or `=`), or a hash or id of 32 or more hexadecimal characters.
+   */
+  function leakedKind(text) {
+    if (text.includes('[object Object]')) return 'object';
+    if (LEAKED_TOKEN.test(text)) return 'missing value';
+    if (HEX_RUN.test(text)) return 'hexadecimal run';
+    return null;
+  }
+
+  function checkLeakedValues(elements) {
+    const findings = [];
+    for (const el of elements) {
+      for (const child of el.childNodes) {
+        if (child.nodeType !== Node.TEXT_NODE) continue;
+        const text = child.textContent.trim();
+        const kind = text && leakedKind(text);
+        if (!kind) continue;
+        const selector = selectorFor(el);
+        const shown = text.length > 80 ? text.slice(0, 77) + '...' : text;
+        findings.push({
+          check: 'leaked-values',
+          severity: 'fail',
+          selectors: [selector],
+          values: { kind, text: shown },
+          message: `${selector} shows a leaked ${kind}: "${shown}"`
+        });
+      }
+    }
+    return findings;
+  }
+
+  function measured(findings) {
+    return { status: 'measured', reason: '', findings };
   }
 
   function measure(options) {
@@ -499,8 +639,8 @@
         truncation: measured(checkTruncation(scoped)),
         clipping: measured(checkClipping(scoped)),
         'page-overflow': measured(checkPageOverflow(scoped, scope)),
-        contrast: notMeasured('not implemented'),
-        'leaked-values': notMeasured('not implemented')
+        contrast: measured(checkContrast(scoped)),
+        'leaked-values': measured(checkLeakedValues(scoped))
       }
     };
   }

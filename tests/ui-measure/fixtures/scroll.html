@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>scroll</title>
+<style>
+  body { margin: 16px; font: 14px/1.3 sans-serif; }
+  #panel { width: 300px; height: 300px; overflow: auto; border: 1px solid #888; }
+  .item { height: 28px; }
+</style>
+</head>
+<body>
+  <!-- Control: a long list in a scrolling panel is reachable, not clipped. -->
+  <div id="panel"></div>
+  <script>
+    const panel = document.getElementById('panel');
+    for (let i = 1; i <= 50; i++) {
+      const item = document.createElement('div');
+      item.className = 'item';
+      item.textContent = 'Item ' + i;
+      panel.appendChild(item);
+    }
+  </script>
+</body>
+</html>

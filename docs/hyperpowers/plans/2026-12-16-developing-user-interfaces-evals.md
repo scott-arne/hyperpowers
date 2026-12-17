@@ -138,6 +138,8 @@ Expected: FAIL, the CLI does not exist.
 
 Chrome runs once per width with `--headless=new --disable-gpu --no-first-run --hide-scrollbars --user-data-dir=<temp> --window-size=<w>,900 --virtual-time-budget=3000 --dump-dom`, on a temp copy of the page with the in-page script appended before `</body>`. The script runs on `load` plus a 300 ms timeout, performs the check's actions, and writes its JSON into `<pre id="ui-fixture-result">`. A missing `<pre>` throws `ChromeUnavailable`.
 
+Correction (2026-12-16): `--window-size=<w>,900` does not give a `<w>`x900 viewport in Chrome 159 headless (390 renders 500 px wide, and every width loses 87 px of height). The check renders the page copy in a `<w>`x900 iframe inside a wrapper page, reads the result from `--dump-dom`, and exits 127 when the in-page script reports any other viewport. The fixture widths in Global Constraints are unchanged.
+
 - [ ] **Step 4: Run the tests and the repository checks**
 
 Run (unsandboxed): `bun test test/ui-fixture.test.ts && bun run check`

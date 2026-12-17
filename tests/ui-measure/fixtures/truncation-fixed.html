@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>truncation inside fixed-width flex and grid items</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  .cards { display: flex; gap: 16px; width: 900px; margin-bottom: 24px; }
+  .grid { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 16px;
+    width: 900px; margin-bottom: 24px; }
+  .card { border: 1px solid #ccc; padding: 8px; }
+  .card h3 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fixed { width: 200px; }
+</style>
+</head>
+<body>
+  <!-- Every row below has free room, but each card's width is set by the
+       author, so its ellipsis is by design and no card could have grown.
+       The basis card needs min-width: 0, or its automatic minimum (the
+       title's min-content width) would widen it to fit the title. -->
+  <div class="cards">
+    <div class="card fixed"><h3 id="title-width">A card title far too long for its fixed width</h3></div>
+  </div>
+  <div class="cards">
+    <div class="card" style="flex: none; flex-basis: 200px; min-width: 0;"><h3 id="title-basis">A card title far too long for its set basis</h3></div>
+  </div>
+  <div class="cards">
+    <div class="card" style="max-width: 200px;"><h3 id="title-max">A card title far too long for its maximum width</h3></div>
+  </div>
+  <div class="grid">
+    <div class="card fixed"><h3 id="title-grid">A card title far too long for its fixed width</h3></div><span>x</span>
+  </div>
+  <!-- Planted: a card under a max-width it has not reached is still
+       content-sized, so its cut title in a row with room is reported. -->
+  <div class="cards">
+    <div class="card" style="max-width: 600px;"><h3 id="title-grow" style="width: 120px;">A card title far too long for its own width</h3></div>
+  </div>
+</body>
+</html>

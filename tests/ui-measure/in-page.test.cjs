@@ -229,6 +229,21 @@ function main() {
       assert.strictEqual(list.length, 0, `truncation findings: ${show(list)}`);
     });
 
+    for (const [id, what] of [['#title-width', 'an explicit width'], ['#title-basis', 'flex: none and a set basis'],
+      ['#title-max', 'a max-width it has reached'], ['#title-grid', 'an explicit width in an auto grid track']]) {
+      check(`truncation: ellipsis in a card with ${what} is quiet`, () => {
+        const list = findings(measure('truncation-fixed.html', 1440), 'truncation').filter(f => names(f, id));
+        assert.strictEqual(list.length, 0, `truncation findings: ${show(list)}`);
+      });
+    }
+
+    check('truncation: cut title in a card under a max-width it has not reached is found', () => {
+      const list = findings(measure('truncation-fixed.html', 1440), 'truncation');
+      const hit = list.find(f => f.selectors[0] === '#title-grow');
+      assert(hit, `no truncation finding names #title-grow: ${show(list)}`);
+      assert(hit.values.container, `finding does not name a container: ${show([hit])}`);
+    });
+
     check('truncation: label truncated with room', () => {
       const list = findings(measure('truncation.html', 900), 'truncation');
       assert(list.some(f => names(f, '#lab-bad')), `no finding names #lab-bad: ${show(list)}`);

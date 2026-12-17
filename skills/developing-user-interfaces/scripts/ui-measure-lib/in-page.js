@@ -557,20 +557,75 @@
     return false;
   }
 
+  const CONTENT_SIZES = ['auto', 'content', 'fit-content', 'max-content', 'min-content'];
+
   /*
-   * Whether `item`, holding cut text, could itself have grown: a flex item of
-   * a row-direction container with free room on that main axis (`room`, the
-   * free width roomInParent finds beside it), or a grid item in a growing
-   * column track. A column-direction container's main axis is vertical, where
-   * free room gives the text no width.
+   * Whether `item` already sits at its max-width, so it cannot widen however
+   * much room is around it. Computed width and max-width measure the same box
+   * (both follow box-sizing). A max-width that is neither pixels nor a
+   * percentage (calc(), a keyword) is not resolved here and counts as
+   * reached, which errs toward no finding.
+   */
+  function atMaxWidth(item, ics) {
+    if (ics.maxWidth === 'none') return false;
+    let max = NaN;
+    if (ics.maxWidth.endsWith('px')) {
+      max = parseFloat(ics.maxWidth);
+    } else if (ics.maxWidth.endsWith('%')) {
+      const ccs = getComputedStyle(item.parentElement);
+      const content = item.parentElement.clientWidth - parseFloat(ccs.paddingLeft) - parseFloat(ccs.paddingRight);
+      max = (content * parseFloat(ics.maxWidth)) / 100;
+    }
+    return Number.isNaN(max) || parseFloat(ics.width) >= max - 0.5;
+  }
+
+  /*
+   * Whether `item`'s width comes from its content rather than from the
+   * author: its `width` (and, for a flex item, `flex-basis`) is auto or a
+   * content keyword, and no max-width already holds it. An author-set width
+   * makes cut text inside it a design choice, not a box that failed to grow.
+   * getComputedStyle resolves width to pixels and so cannot tell
+   * `width: 200px` from an auto width that came out at 200 px; the computed
+   * style map keeps the keyword, as growableTracks relies on for the grid
+   * template. Measuring the item's max-content width instead would mean
+   * restyling the page under measurement. Without a style map nothing counts
+   * as content-sized, so the walk stops and no finding is made.
+   */
+  function contentSized(item, ics, flex) {
+    let map;
+    try {
+      map = item.computedStyleMap();
+    } catch (e) {
+      return false;
+    }
+    if (!CONTENT_SIZES.includes(String(map.get('width')))) return false;
+    if (flex && !CONTENT_SIZES.includes(String(map.get('flex-basis')))) return false;
+    return !atMaxWidth(item, ics);
+  }
+
+  /*
+   * Whether `item`, holding cut text, could itself have grown. A flex item of
+   * a row-direction container qualifies when there is free room on that main
+   * axis (`room`, the free width roomInParent finds beside it) and the item
+   * can take it: it has a positive flex-grow below its max-width, or it is
+   * content-sized (see contentSized), as a shrink-to-fit .field wrapper is.
+   * A grid item qualifies when it is content-sized in a growing column
+   * track. A column-direction container's main axis is vertical, where free
+   * room gives the text no width.
    */
   function canGrow(item, room) {
     const container = item.parentElement;
     const ics = getComputedStyle(item);
     if (!container || isPositioned(ics) || ics.display === 'contents') return false;
     const ccs = getComputedStyle(container);
-    if (/^(inline-)?flex$/.test(ccs.display)) return ccs.flexDirection.startsWith('row') && room >= 1;
-    if (/^(inline-)?grid$/.test(ccs.display)) return inGrowableTrack(item, container, ccs);
+    if (/^(inline-)?flex$/.test(ccs.display)) {
+      if (!ccs.flexDirection.startsWith('row') || room < 1) return false;
+      if (parseFloat(ics.flexGrow) > 0) return !atMaxWidth(item, ics);
+      return contentSized(item, ics, true);
+    }
+    if (/^(inline-)?grid$/.test(ccs.display)) {
+      return contentSized(item, ics, false) && inGrowableTrack(item, container, ccs);
+    }
     return false;
   }
 

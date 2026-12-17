@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>alignment across form fields</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  /* Form markup as it is usually written: each label and control in a .field
+     wrapper, the wrappers and the submit button in one flex row. */
+  .form-row { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+  .field { display: flex; align-items: center; gap: 8px; }
+  .field label { font-size: 14px; }
+  .field input, .form-row button { width: 120px; height: 40px; margin: 0; box-sizing: border-box; }
+  #low-btn { position: relative; top: 3px; }
+  .kinds { display: flex; align-items: flex-start; gap: 16px; }
+  .kinds .note { display: block; height: 30px; margin-top: 3px; }
+  .kinds input { display: block; width: 120px; height: 30px; margin: 0; box-sizing: border-box; }
+</style>
+</head>
+<body>
+  <!-- Planted: the button sits 3 px below the inputs, which are in .field wrappers. -->
+  <form class="form-row" id="form-low">
+    <div class="field"><label for="low-a">Min</label><input id="low-a"></div>
+    <div class="field"><label for="low-b">Max</label><input id="low-b"></div>
+    <button type="button" id="low-btn">Search</button>
+  </form>
+  <!-- Control: the same row, aligned, labels beside their inputs. -->
+  <form class="form-row" id="form-good">
+    <div class="field"><label for="good-a">Min</label><input id="good-a"></div>
+    <div class="field"><label for="good-b">Max</label><input id="good-b"></div>
+    <button type="button" id="good-btn">Search</button>
+  </form>
+  <!-- Control: text and a control in different wrappers of a flex row, 3 px apart.
+       Different kinds, so they are not paired. -->
+  <div class="kinds" id="kinds">
+    <div><span class="note" id="kind-note">Note</span></div>
+    <div><input id="kind-input"></div>
+  </div>
+</body>
+</html>

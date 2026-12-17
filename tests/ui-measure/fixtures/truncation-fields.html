@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>truncation inside form fields</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  .row { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+  .grid { display: grid; gap: 16px; align-items: center; margin-bottom: 24px; }
+  /* A shrink-to-fit wrapper: exactly as wide as its cut label and input, so
+     the room is in the row around it, not in the wrapper. */
+  .field { display: flex; align-items: center; gap: 8px; }
+  .field label { width: 48px; overflow: hidden; white-space: nowrap; font-size: 14px; }
+  .field input { width: 120px; margin: 0; box-sizing: border-box; }
+</style>
+</head>
+<body>
+  <!-- Planted: the label is cut while the flex row around its .field has room. -->
+  <div class="row" id="row-room" style="width: 600px;">
+    <div class="field"><label id="lab-room">Minimum weight</label><input></div>
+  </div>
+  <!-- Control: the same field in a row it fills exactly (48 + 8 + 120). -->
+  <div class="row" id="row-full" style="width: 176px;">
+    <div class="field"><label id="lab-full">Minimum weight</label><input></div>
+  </div>
+  <!-- Planted: the same field in an auto track of a grid with room. -->
+  <div class="grid" id="grid-auto" style="width: 600px; grid-template-columns: auto auto; justify-content: start;">
+    <div class="field"><label id="lab-grid-auto">Minimum weight</label><input></div><span>x</span>
+  </div>
+  <!-- Control: the same field in a fixed-width track; the track cannot grow. -->
+  <div class="grid" id="grid-fixed" style="width: 600px; grid-template-columns: 176px 176px;">
+    <div class="field"><label id="lab-grid-fixed">Minimum weight</label><input></div><span>x</span>
+  </div>
+</body>
+</html>

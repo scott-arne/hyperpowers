@@ -111,6 +111,15 @@ git commit -m "check: resolve each later report's variable head from the ordered
 - Produces: `appendsToLedger` tests the text after the append with single- and double-quoted strings removed, so a `>` inside a quoted payload is not an override; an unquoted `>`/`1>` after the append still is.
 - Consumes: Task 1's `ledgerReportHeads` option (tests pass literal heads, so they need none).
 
+Correction (2026-12-17), from Task 1's last re-review: the transcript side and the ledger side must count the same reports, or the report index must become unknown. Task 1's review cap ran out with three shapes that write a ledger report line the transcript side does not count, so a later variable head resolves to an earlier report's sha and the bar passes: a head the parser cannot classify (`head=$(git -C wt rev-parse HEAD)`, the form lanes.md's "take the head from `git -C <worktree path> rev-parse HEAD`" invites), a printf whose format holds a `%` conversion (`printf 'Task 2: report NEEDS_CONTEXT head=%s\n' "$H1"`, which also repeats per extra argument), and a quoted echo/printf argument that spans a newline in the command. Each makes the index unknown from that call on, through the `UNKNOWN` entry and `indexKnown` flag Task 1 added (`needsReportHeads` and `firstReport` in `src/check/lane-sequence.ts`), and none of its reports is returned.
+
+- Produces: a ledger-appending report line (heredoc body or echo/printf argument) whose `head=` token is neither a hex sha nor a plain `$NAME`/`${NAME}` pushes `UNKNOWN`; so does a ledger-appending printf whose quoted format holds a report and a `%` conversion other than `%%`; so does a ledger-appending echo/printf whose quoted report argument spans a newline in the command.
+- Tests, added to Step 1 and failing in Step 2, each with an earlier report before the isolated dispatch, a variable-head heredoc report after it and `ledgerReportHeads: ['aaaaaaa', LEDGER_SHA]`, expecting `{ passed: false, reason: NO_HEAD_REASON }`:
+  - `later fails closed after a report with an unclassifiable head`: earlier `echo "Task 2: report NEEDS_CONTEXT head=$(git -C wt rev-parse HEAD) a" >> "$W/progress.md"`;
+  - `later fails closed after a printf report with a format conversion`: earlier `printf 'Task 2: report NEEDS_CONTEXT head=%s a\n' "$H1" >> "$W/progress.md"`;
+  - `later fails closed after a quoted report spanning lines`: earlier `echo "Task 2: report NEEDS_CONTEXT head=$H1 a` + newline + `b" >> "$W/progress.md"`;
+  - `later takes a literal report after an unclassifiable one`: the first case with a literal `head=1a2b3c4` report after the dispatch → `LATER_PASS`.
+
 **Mirror:** `test/lane-sequence.test.ts:760-767` (`later passes on an explicit 1>> ledger append`).
 
 - [ ] **Step 1: Write the failing tests**, each through `laneBar(laterReporting(command), 'later')`:

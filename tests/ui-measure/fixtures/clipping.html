@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>clipping</title>
+<style>
+  body { margin: 16px; font: 14px/1.3 sans-serif; }
+  .card { position: relative; width: 300px; height: 120px; border: 1px solid #888; margin-bottom: 24px; }
+  .clip { overflow: hidden; }
+  .menu { position: absolute; top: 60px; left: 10px; width: 200px; background: #eee; }
+  .menu div, #menu-below div { height: 30px; }
+  #menu-below { position: absolute; top: 850px; left: 400px; width: 150px; height: 200px; background: #eee; }
+</style>
+</head>
+<body>
+  <!-- Planted: an open menu cut off by its overflow-hidden card. -->
+  <div class="card clip" id="card-clip">
+    <button>Open</button>
+    <div class="menu" id="menu-clipped"><div>One</div><div>Two</div><div>Three</div><div>Four</div><div>Five</div></div>
+  </div>
+  <!-- Control: the same menu in a card that does not clip. -->
+  <div class="card" id="card-ok">
+    <button>Open</button>
+    <div class="menu" id="menu-ok"><div>One</div><div>Two</div><div>Three</div><div>Four</div><div>Five</div></div>
+  </div>
+  <!-- Planted: a text-overflow wrapper with overflow visible draws no ellipsis, so its inline child overflows and the card cuts it. -->
+  <div class="card clip" id="card-ell">
+    <div id="ell-wrap" style="white-space: nowrap; text-overflow: ellipsis;"><span id="ell-kid">A sentence long enough to run well past the right edge of its card</span></div>
+  </div>
+  <!-- Planted: a line clamp with overflow visible hides no lines, so its inline child runs past the bottom of the card. -->
+  <div class="card clip" id="card-clamp" style="height: 40px;">
+    <div id="clamp-wrap" style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;"><span id="clamp-kid">One line of text, then another, then a third and a fourth, so that the clamp would hide some of them were it active, which here it is not.</span></div>
+  </div>
+  <!-- Planted: a positioned menu running past the bottom of a 900 px viewport. -->
+  <div id="menu-below"><div>One</div><div>Two</div><div>Three</div></div>
+</body>
+</html>

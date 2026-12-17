@@ -1,0 +1,509 @@
+/*
+ * In-page measurement code for ui-measure.
+ *
+ * A plain browser script with no module syntax: the ui-measure command
+ * injects it into a Playwright page with page.addScriptTag, and the tests
+ * inline it into a fixture page. It assigns globalThis.uiMeasure.measure,
+ * which reads the rendered layout at the current viewport and returns one
+ * entry per check. The caller waits for `load` and `document.fonts.ready`
+ * first. Geometry is getBoundingClientRect, so it is relative to the
+ * viewport at the current scroll position (the top of the page).
+ *
+ * Everything lives inside one function scope and only uiMeasure is
+ * published: the script runs in the application's own global scope, where a
+ * top-level declaration would collide with a page `const` or `let` of the
+ * same name (a SyntaxError that stops injection) or silently replace a page
+ * function, changing the page under measurement. New checks belong inside
+ * it too, where they share isVisible, selectorFor and inScope.
+ */
+
+(function () {
+  function round2(n) {
+    return Math.round(n * 100) / 100;
+  }
+
+  function clipsOverflow(value) {
+    return value === 'hidden' || value === 'clip';
+  }
+
+  function scrollsOverflow(value) {
+    return value === 'auto' || value === 'scroll';
+  }
+
+  function isPositioned(cs) {
+    return cs.position === 'absolute' || cs.position === 'fixed';
+  }
+
+  function isInlineLevel(cs) {
+    return cs.display.startsWith('inline');
+  }
+
+  function lineClamp(cs) {
+    return parseInt(cs.getPropertyValue('-webkit-line-clamp'), 10) || 0;
+  }
+
+  // An ellipsis is drawn only where overflow-x clips, and a line clamp hides
+  // lines only where overflow-y does; otherwise the text overflows visibly and
+  // the declaration truncates nothing.
+  function truncatesX(cs) {
+    return cs.textOverflow !== 'clip' && clipsOverflow(cs.overflowX);
+  }
+
+  function truncatesY(cs) {
+    return lineClamp(cs) > 0 && clipsOverflow(cs.overflowY);
+  }
+
+  /*
+   * True when `clip`, `clip-path: inset()` or a 1 px overflow-clipping box
+   * leaves at most 1 px of the node showing. This is how visually hidden
+   * (.sr-only) content is written; other clip-path shapes are not parsed.
+   */
+  function clippedToSliver(node, cs) {
+    const r = node.getBoundingClientRect();
+    if (isPositioned(cs) && cs.clip.startsWith('rect(')) {
+      const parts = cs.clip.slice(5, -1).split(/[\s,]+/).filter(Boolean);
+      const at = (s, auto) => (s === 'auto' ? auto : parseFloat(s));
+      const top = at(parts[0], 0);
+      const right = at(parts[1], r.width);
+      const bottom = at(parts[2], r.height);
+      const left = at(parts[3], 0);
+      if (right - left <= 1 || bottom - top <= 1) return true;
+    }
+    const inset = /^inset\(([^)]*)\)/.exec(cs.clipPath);
+    if (inset) {
+      const [t, rt = t, b = t, l = rt] = inset[1].split(/\s+round\s+/)[0].trim().split(/\s+/);
+      const len = (s, ref) => (s.endsWith('%') ? (parseFloat(s) / 100) * ref : parseFloat(s));
+      if (r.width - len(l, r.width) - len(rt, r.width) <= 1) return true;
+      if (r.height - len(t, r.height) - len(b, r.height) <= 1) return true;
+    }
+    if (clipsOverflow(cs.overflowX) && r.width <= 1) return true;
+    if (clipsOverflow(cs.overflowY) && r.height <= 1) return true;
+    return false;
+  }
+
+  /*
+   * Visible: a non-zero box, computed visibility `visible`, and neither the
+   * element nor an ancestor has `display: none`, zero opacity, or a clip that
+   * leaves 1 px or less.
+   */
+  function isVisible(el) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    if (getComputedStyle(el).visibility !== 'visible') return false;
+    for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      if (cs.display === 'none' || parseFloat(cs.opacity) <= 0) return false;
+      if (clippedToSliver(node, cs)) return false;
+    }
+    return true;
+  }
+
+  function idIsUnique(id) {
+    return document.querySelectorAll('#' + CSS.escape(id)).length === 1;
+  }
+
+  function selectorStep(el) {
+    let step = el.localName;
+    for (const c of el.classList) step += '.' + CSS.escape(c);
+    let n = 1;
+    for (let sib = el.previousElementSibling; sib; sib = sib.previousElementSibling) {
+      if (sib.localName === el.localName) n++;
+    }
+    return `${step}:nth-of-type(${n})`;
+  }
+
+  /*
+   * `#id` when the id is unique in the document; otherwise the path of
+   * `tag.class:nth-of-type(n)` steps from the nearest ancestor with a unique
+   * id, or from `body`, so twin elements get distinct selectors.
+   */
+  function selectorFor(el) {
+    const steps = [];
+    for (let node = el; node; node = node.parentElement) {
+      if (node.id && idIsUnique(node.id)) {
+        steps.unshift('#' + CSS.escape(node.id));
+        break;
+      }
+      if (node === document.body || node === document.documentElement) {
+        steps.unshift(node.localName);
+        break;
+      }
+      steps.unshift(selectorStep(node));
+    }
+    return steps.join(' > ');
+  }
+
+  function inScope(el, scope) {
+    return !scope || el.closest(scope) !== null;
+  }
+
+  function formsContainingBlock(cs) {
+    return cs.transform !== 'none' || cs.perspective !== 'none' || cs.filter !== 'none' ||
+      /paint|layout|strict|content/.test(cs.contain) || /transform|perspective|filter/.test(cs.willChange);
+  }
+
+  /*
+   * The ancestors whose overflow can cut `el`: its containing-block chain.
+   * An overflow-hidden ancestor between an absolutely positioned element and
+   * its positioned containing block does not clip it, and nothing but a
+   * transformed ancestor clips a fixed element, so those are skipped. The root
+   * is left out (it is the viewport), and so is `body` when its overflow
+   * propagates to the viewport. `fixed` says whether the chain runs through a
+   * fixed element, which places `el` relative to the viewport.
+   */
+  function containingChain(el) {
+    const root = document.documentElement;
+    const bodyPropagates = getComputedStyle(root).overflowX === 'visible' &&
+      getComputedStyle(root).overflowY === 'visible';
+    let position = getComputedStyle(el).position;
+    let fixed = position === 'fixed';
+    const chain = [];
+    for (let node = el.parentElement; node && node !== root; node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      const holds = position === 'absolute' ? cs.position !== 'static' || formsContainingBlock(cs)
+        : position === 'fixed' ? formsContainingBlock(cs)
+          : true;
+      if (!holds) continue;
+      if (!(node === document.body && bodyPropagates) && cs.display !== 'inline' && cs.display !== 'contents') {
+        chain.push({ node, cs });
+      }
+      position = cs.position;
+      if (position === 'fixed') fixed = true;
+    }
+    return { chain, fixed };
+  }
+
+  function paddingBox(anc) {
+    const ar = anc.getBoundingClientRect();
+    const box = { left: ar.left + anc.clientLeft, top: ar.top + anc.clientTop };
+    box.right = box.left + anc.clientWidth;
+    box.bottom = box.top + anc.clientHeight;
+    return box;
+  }
+
+  // How far `rect` extends past the padding box of `anc` on the axes `anc`
+  // does not let overflow show, per `keep(overflowValue)`.
+  function overhang(rect, anc, cs, keep) {
+    return sidesPast(rect, paddingBox(anc), keep(cs.overflowX), keep(cs.overflowY));
+  }
+
+  function sidesPast(rect, box, horizontal, vertical) {
+    // Within 1 px counts as inside, so subpixel rounding is never reported.
+    const tol = 1;
+    const over = {};
+    if (horizontal) {
+      if (box.left - rect.left > tol) over.left = round2(box.left - rect.left);
+      if (rect.right - box.right > tol) over.right = round2(rect.right - box.right);
+    }
+    if (vertical) {
+      if (box.top - rect.top > tol) over.top = round2(box.top - rect.top);
+      if (rect.bottom - box.bottom > tol) over.bottom = round2(rect.bottom - box.bottom);
+    }
+    return Object.keys(over).length ? over : null;
+  }
+
+  /*
+   * The first chain ancestor that cuts `el`, walking outward, and the axes
+   * still open past the chain (to the viewport). An axis closes at the first
+   * ancestor that owns what overflows on it: a scroller, whose content is
+   * reached by scrolling it, or, for inline-level content, an ellipsis or
+   * line-clamp box that is active (see truncatesX), whose cut the truncation
+   * check judges. Ancestors past that point never see the content, so they
+   * cannot cut it; the owning box is itself measured as an element against
+   * them.
+   */
+  function cutBy(el, chain) {
+    const rect = el.getBoundingClientRect();
+    const inline = isInlineLevel(getComputedStyle(el));
+    let openX = true;
+    let openY = true;
+    for (const { node, cs } of chain) {
+      const ownsX = scrollsOverflow(cs.overflowX) || (inline && truncatesX(cs));
+      const ownsY = scrollsOverflow(cs.overflowY) || (inline && truncatesY(cs));
+      const over = sidesPast(rect, paddingBox(node),
+        openX && !ownsX && clipsOverflow(cs.overflowX), openY && !ownsY && clipsOverflow(cs.overflowY));
+      if (over) return { cut: { ancestor: node, over }, openX, openY };
+      if (ownsX) openX = false;
+      if (ownsY) openY = false;
+    }
+    return { cut: null, openX, openY };
+  }
+
+  function hasOwnText(el) {
+    for (const child of el.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE && child.textContent.trim()) return true;
+    }
+    return false;
+  }
+
+  /*
+   * Text laid out in `el`'s own lines: its text nodes, or those of inline-level
+   * descendants. An ellipsis box often holds its label in a child (a link in a
+   * table cell, a span in a component), and the box, not the child, is what
+   * cuts it.
+   */
+  function hasLineText(el) {
+    if (hasOwnText(el)) return true;
+    for (const child of el.children) {
+      const display = getComputedStyle(child).display;
+      if ((display.startsWith('inline') || display === 'contents') && hasLineText(child)) return true;
+    }
+    return false;
+  }
+
+  function onlyText(el) {
+    if (!el.firstChild) return false;
+    for (const child of el.childNodes) {
+      if (child.nodeType !== Node.TEXT_NODE && child.nodeType !== Node.COMMENT_NODE) return false;
+    }
+    return el.textContent.trim() !== '';
+  }
+
+  /*
+   * Alignment candidates are visible leaf boxes. Inline boxes inside running
+   * text are left out: words on consecutive lines overlap horizontally and
+   * would pair as a misaligned column.
+   */
+  function isAlignmentCandidate(el) {
+    const tag = el.localName;
+    const leaf = tag === 'input' ? el.type !== 'hidden'
+      : ['select', 'textarea', 'button', 'a', 'img', 'svg'].includes(tag) || onlyText(el);
+    if (!leaf) return false;
+    return !(getComputedStyle(el).display === 'inline' && el.parentElement && hasOwnText(el.parentElement));
+  }
+
+  function checkAlignment(elements) {
+    const groups = new Map();
+    for (const el of elements) {
+      if (!isAlignmentCandidate(el)) continue;
+      if (!groups.has(el.parentElement)) groups.set(el.parentElement, []);
+      groups.get(el.parentElement).push(el);
+    }
+    const findings = [];
+    for (const group of groups.values()) {
+      const rects = group.map(el => el.getBoundingClientRect());
+      for (let i = 0; i < group.length; i++) {
+        for (let j = i + 1; j < group.length; j++) {
+          const a = rects[i];
+          const b = rects[j];
+          const inRow = a.top < b.bottom && b.top < a.bottom;
+          const inColumn = a.left < b.right && b.left < a.right;
+          // Boxes overlapping on both axes are stacked, not side by side.
+          if (inRow === inColumn) continue;
+          const diffs = inRow
+            ? { top: b.top - a.top, bottom: b.bottom - a.bottom, center: (b.top + b.bottom - a.top - a.bottom) / 2 }
+            : { left: b.left - a.left, right: b.right - a.right, center: (b.left + b.right - a.left - a.right) / 2 };
+          const edge = Object.keys(diffs).reduce((x, y) => (Math.abs(diffs[y]) < Math.abs(diffs[x]) ? y : x));
+          const distance = Math.abs(diffs[edge]);
+          if (distance <= 1 || distance > 8) continue;
+          const direction = inRow ? (diffs[edge] > 0 ? 'lower' : 'higher') : (diffs[edge] > 0 ? 'right' : 'left');
+          const relation = inRow ? 'than' : 'of';
+          const selectors = [selectorFor(group[i]), selectorFor(group[j])];
+          findings.push({
+            check: 'alignment',
+            severity: 'fail',
+            selectors,
+            values: { axis: inRow ? 'row' : 'column', distance: round2(distance), direction, edge },
+            message: `${selectors[1]} is ${round2(distance)}px ${direction} ${relation} ${selectors[0]} ` +
+              `in a ${inRow ? 'row' : 'column'} (closest edge: ${edge})`
+          });
+        }
+      }
+    }
+    return findings;
+  }
+
+  // Free width in `el`'s parent: its content width minus the span of the
+  // in-flow children (and text) on the same line as `el`, margins included.
+  function roomInParent(el) {
+    const parent = el.parentElement;
+    const pcs = getComputedStyle(parent);
+    const content = parent.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
+    const line = el.getBoundingClientRect();
+    let left = Infinity;
+    let right = -Infinity;
+    for (const node of parent.childNodes) {
+      let box;
+      let marginLeft = 0;
+      let marginRight = 0;
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const cs = getComputedStyle(node);
+        if (cs.display === 'none' || isPositioned(cs)) continue;
+        box = node.getBoundingClientRect();
+        marginLeft = parseFloat(cs.marginLeft) || 0;
+        marginRight = parseFloat(cs.marginRight) || 0;
+      } else if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        box = range.getBoundingClientRect();
+      } else {
+        continue;
+      }
+      if (box.width === 0 && box.height === 0) continue;
+      if (box.top >= line.bottom || box.bottom <= line.top) continue;
+      left = Math.min(left, box.left - marginLeft);
+      right = Math.max(right, box.right + marginRight);
+    }
+    return content - (right - left);
+  }
+
+  /*
+   * How much wider `el` would need to be to show all its text, or 0 when
+   * nothing is cut. A line clamp hides whole lines; spreading them over the
+   * clamped lines gives the extra width.
+   */
+  function textOverflow(el, cs) {
+    if (clipsOverflow(cs.overflowX) && el.scrollWidth - el.clientWidth >= 1) {
+      return el.scrollWidth - el.clientWidth;
+    }
+    const clamp = lineClamp(cs);
+    if (truncatesY(cs) && el.scrollHeight - el.clientHeight >= 1) {
+      const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+      const hidden = Math.ceil((el.scrollHeight - el.clientHeight) / lineHeight);
+      return (el.clientWidth * hidden) / clamp;
+    }
+    return 0;
+  }
+
+  function checkTruncation(elements) {
+    const findings = [];
+    for (const el of elements) {
+      if (!hasLineText(el) || !el.parentElement) continue;
+      const overflow = textOverflow(el, getComputedStyle(el));
+      if (!overflow) continue;
+      const room = roomInParent(el);
+      if (room < overflow) continue;
+      const selector = selectorFor(el);
+      findings.push({
+        check: 'truncation',
+        severity: 'fail',
+        selectors: [selector],
+        values: { overflow: round2(overflow), room: round2(room) },
+        message: `${selector} cuts ${round2(overflow)}px of text while its parent has ${round2(room)}px free`
+      });
+    }
+    return findings;
+  }
+
+  /*
+   * Clipping: cut by an overflow-hidden or -clip ancestor, or past the
+   * viewport. Horizontally that holds for every element; vertically only for
+   * positioned elements or those inside a fixed one, since normal-flow content
+   * below the fold is reached by scrolling. On an axis where a scrolling
+   * ancestor holds the element, neither the clipping ancestors outside that
+   * scroller nor the viewport can cut it, since it is reached by scrolling;
+   * inline content cut by an ellipsis or line clamp is left to the truncation
+   * check the same way (see cutBy). Descendants of a reported element are not
+   * reported again.
+   */
+  function checkClipping(elements) {
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    const covered = new Set();
+    const findings = [];
+    for (const el of elements) {
+      if (covered.has(el.parentElement)) {
+        covered.add(el);
+        continue;
+      }
+      const { chain, fixed } = containingChain(el);
+      const { cut, openX, openY } = cutBy(el, chain);
+      const selector = selectorFor(el);
+      if (cut) {
+        const ancestor = selectorFor(cut.ancestor);
+        covered.add(el);
+        findings.push({
+          check: 'clipping',
+          severity: 'fail',
+          selectors: [selector, ancestor],
+          values: { by: 'ancestor', overflow: cut.over },
+          message: `${selector} is cut by ${ancestor} (${describeSides(cut.over)})`
+        });
+        continue;
+      }
+      const vertical = (isPositioned(getComputedStyle(el)) || fixed) && openY;
+      const over = sidesPast(el.getBoundingClientRect(), { left: 0, top: 0, right: vw, bottom: vh },
+        openX, vertical);
+      if (over) {
+        covered.add(el);
+        findings.push({
+          check: 'clipping',
+          severity: 'fail',
+          selectors: [selector],
+          values: { by: 'viewport', overflow: over, viewport: { width: vw, height: vh } },
+          message: `${selector} extends past the ${vw}x${vh} viewport (${describeSides(over)})`
+        });
+      }
+    }
+    return findings;
+  }
+
+  function describeSides(over) {
+    return Object.entries(over).map(([side, px]) => `${px}px past the ${side}`).join(', ');
+  }
+
+  /*
+   * Page overflow: a document wider than the viewport. The element named is
+   * the visible one reaching furthest right that no ancestor cuts or scrolls;
+   * on a tie the outermost, which comes first in document order. With a
+   * scope, only in-scope elements past the viewport's right edge are
+   * candidates, and no candidate means no finding: an out-of-scope element
+   * reaching farther must neither hide an overflowing in-scope one nor be
+   * reported against a scope that does not hold it.
+   */
+  function checkPageOverflow(elements, scope) {
+    const root = document.documentElement;
+    if (root.scrollWidth <= root.clientWidth) return [];
+    let widest = null;
+    let widestRight = -Infinity;
+    for (const el of elements) {
+      const { chain, fixed } = containingChain(el);
+      if (fixed) continue;
+      const rect = el.getBoundingClientRect();
+      if (scope && rect.right <= root.clientWidth) continue;
+      if (chain.some(({ node, cs }) => overhang(rect, node, cs, v => v !== 'visible'))) continue;
+      if (rect.right > widestRight) {
+        widest = el;
+        widestRight = rect.right;
+      }
+    }
+    if (scope && !widest) return [];
+    const selectors = widest ? [selectorFor(widest)] : [];
+    return [{
+      check: 'page-overflow',
+      severity: 'fail',
+      selectors,
+      values: { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, right: round2(widestRight) },
+      message: `the page is ${root.scrollWidth}px wide in a ${root.clientWidth}px viewport` +
+        (widest ? `; ${selectors[0]} reaches furthest, to ${round2(widestRight)}px` : '')
+    }];
+  }
+
+  function measured(findings) {
+    return { status: 'measured', reason: '', findings };
+  }
+
+  function notMeasured(reason) {
+    return { status: 'not-measured', reason, findings: [] };
+  }
+
+  function measure(options) {
+    const scope = (options && options.scope) || null;
+    // Parts of an inline SVG are measured as the svg element itself.
+    const visible = Array.from(document.body.querySelectorAll('*'))
+      .filter(el => !el.ownerSVGElement && isVisible(el));
+    const scoped = visible.filter(el => inScope(el, scope));
+    return {
+      checks: {
+        alignment: measured(checkAlignment(scoped)),
+        truncation: measured(checkTruncation(scoped)),
+        clipping: measured(checkClipping(scoped)),
+        'page-overflow': measured(checkPageOverflow(scoped, scope)),
+        contrast: notMeasured('not implemented'),
+        'leaked-values': notMeasured('not implemented')
+      }
+    };
+  }
+
+  globalThis.uiMeasure = { measure };
+})();

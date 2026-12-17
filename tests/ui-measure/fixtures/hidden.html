@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>hidden</title>
+<style>
+  body { margin: 16px; font: 14px/1.3 sans-serif; }
+  .row { display: flex; align-items: flex-start; gap: 8px; width: 700px; margin-bottom: 24px; }
+  .row input { flex: 0 0 160px; height: 30px; margin: 0; box-sizing: border-box; }
+  .lab { flex: 0 0 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .clip-path-hidden { clip-path: inset(50%); }
+</style>
+</head>
+<body>
+  <!--
+    Each row holds one visible input beside a hidden input 4 px low and a
+    hidden label truncated with room. Were the hidden ones measured, each row
+    would give an alignment and a truncation finding.
+  -->
+  <div class="row" id="row-sr">
+    <input><input class="sr-only" style="margin-top: 4px;"><span class="lab sr-only">A rather long label text</span>
+  </div>
+  <div class="row" id="row-none">
+    <input><input style="display: none; margin-top: 4px;"><span class="lab" style="display: none;">A rather long label text</span>
+  </div>
+  <div class="row" id="row-visibility">
+    <input><input style="visibility: hidden; margin-top: 4px;"><span class="lab" style="visibility: hidden;">A rather long label text</span>
+  </div>
+  <div class="row" id="row-opacity">
+    <input><input style="opacity: 0; margin-top: 4px;"><span class="lab" style="opacity: 0;">A rather long label text</span>
+  </div>
+  <div class="row" id="row-clip-path">
+    <input><input class="clip-path-hidden" style="margin-top: 4px;"><span class="lab clip-path-hidden">A rather long label text</span>
+  </div>
+  <!-- A whole misaligned row inside an .sr-only container, which also overflows it. -->
+  <div class="sr-only">
+    <div class="row" id="row-in-sr">
+      <input><input style="margin-top: 4px;"><span class="lab">A rather long label text</span>
+    </div>
+  </div>
+</body>
+</html>

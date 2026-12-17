@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>globals</title>
+<style>
+  body { margin: 16px; font: 14px/1.3 sans-serif; }
+  .lab { display: inline-block; width: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style>
+<!-- The page's own globals share names with in-page.js helpers: a lexical
+     binding that a top-level declaration would collide with, and a function
+     an injected declaration would overwrite. -->
+<script>const measure = 1; let isVisible = 2; function round2() { return 'page'; } window.pageMarker = round2();</script>
+</head>
+<body>
+  <!-- Planted: the label is cut although its parent has hundreds of pixels free. -->
+  <div id="row" style="width: 600px;">
+    <span class="lab" id="lab-bad">A rather long label text</span>
+  </div>
+</body>
+</html>

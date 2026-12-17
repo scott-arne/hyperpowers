@@ -1,0 +1,325 @@
+/**
+ * Render checks for ui-measure's in-page measurement code.
+ *
+ * Each fixture page holds one planted layout defect beside a clean control.
+ * The test inlines `in-page.js` and a small runner into a temporary copy of
+ * the page and renders it in headless Chrome inside an iframe of the given
+ * width and 900 px high, because Chrome will not size a headless window below
+ * 500 px. The runner posts its JSON to the host page, which writes it into
+ * `<pre id="ui-measure-result">` for the dumped DOM.
+ * The runner waits for `load` and `document.fonts.ready`, as the ui-measure
+ * command does, so a defect a page adds on load is measured.
+ *
+ * Needs a headless Chrome; prints SKIP when none is found or it cannot start
+ * (in a sandbox, for one).
+ */
+
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const assert = require('assert');
+
+const REPO_ROOT = path.join(__dirname, '../..');
+const IN_PAGE = path.join(REPO_ROOT, 'skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js');
+const FIXTURES = path.join(__dirname, 'fixtures');
+
+const LAYOUT_CHECKS = ['alignment', 'truncation', 'clipping', 'page-overflow'];
+
+function findChrome() {
+  const candidates = [
+    process.env.CHROME_BIN,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    'google-chrome',
+    'chromium',
+    'chromium-browser'
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (path.isAbsolute(c)) {
+      if (fs.existsSync(c)) return c;
+    } else if (spawnSync('sh', ['-c', `command -v "${c}"`]).status === 0) {
+      return c;
+    }
+  }
+  return null;
+}
+
+// The runner always reports, with an `error` when measurement throws (a
+// missing script, for one), so a host page without a result means Chrome did
+// not render rather than that the code under test failed. It also reports
+// what the page's own global `round2` returns after injection, so a test can
+// see whether in-page.js replaced a page function of the same name.
+function runner(scope) {
+  return `
+(function () {
+  function report(value) {
+    parent.postMessage(JSON.stringify(value), '*');
+  }
+  function run() {
+    document.fonts.ready.then(function () {
+      try {
+        var pageRound2 = typeof round2 === 'function' ? String(round2()) : null;
+        report({ viewport: [innerWidth, innerHeight], pageRound2: pageRound2,
+          result: uiMeasure.measure({ scope: ${JSON.stringify(scope)} }) });
+      } catch (e) {
+        report({ error: String((e && e.stack) || e) });
+      }
+    });
+  }
+  if (document.readyState === 'complete') run(); else window.addEventListener('load', run);
+})();
+`;
+}
+
+function unescapeText(s) {
+  return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+}
+
+function render(chrome, dir, fixture, width, scope) {
+  const inPage = fs.existsSync(IN_PAGE) ? fs.readFileSync(IN_PAGE, 'utf-8') : '';
+  assert(!inPage.includes('</script'), 'in-page.js contains </script, which cannot be inlined');
+  const html = fs.readFileSync(path.join(FIXTURES, fixture), 'utf-8');
+  assert(html.includes('</body>'), `${fixture} has no </body>`);
+  fs.writeFileSync(path.join(dir, fixture), html.replace('</body>',
+    () => `<script>${inPage}</script>\n<script>${runner(scope)}</script>\n</body>`));
+  const host = path.join(dir, `host-${fixture}`);
+  fs.writeFileSync(host, `<!doctype html>
+<html><body style="margin: 0;">
+<iframe src="${fixture}" width="${width}" height="900" style="display: block; border: 0;"></iframe>
+<script>
+  addEventListener('message', function (e) {
+    var pre = document.createElement('pre');
+    pre.id = 'ui-measure-result';
+    pre.textContent = e.data;
+    document.body.appendChild(pre);
+  });
+</script>
+</body></html>
+`);
+  const res = spawnSync(chrome, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars',
+    `--user-data-dir=${path.join(dir, 'chrome')}`,
+    `--window-size=${Math.max(width, 500) + 100},1000`, '--virtual-time-budget=5000',
+    '--dump-dom', `file://${host}`
+  ], { encoding: 'utf-8', timeout: 30000 });
+  const m = /<pre id="ui-measure-result">([^<]*)<\/pre>/.exec(res.stdout || '');
+  return { out: m ? JSON.parse(unescapeText(m[1])) : null, stderr: (res.stderr || '').slice(0, 200) };
+}
+
+function main() {
+  const chrome = findChrome();
+  if (!chrome) {
+    console.log('SKIP: no Chrome found');
+    return;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-measure-in-page-'));
+  const cache = new Map();
+  function renderChecked(fixture, width, scope = null) {
+    const key = `${fixture}|${width}|${scope}`;
+    if (!cache.has(key)) cache.set(key, render(chrome, dir, fixture, width, scope));
+    const { out, stderr } = cache.get(key);
+    assert(out, `${fixture} did not render (${stderr})`);
+    assert(!out.error, `measurement threw: ${out.error}`);
+    assert.strictEqual(out.viewport[0], width, `${fixture} rendered ${out.viewport[0]} px wide, not ${width}`);
+    return out;
+  }
+  const measure = (fixture, width, scope = null) => renderChecked(fixture, width, scope).result.checks;
+  const findings = (checks, name) => checks[name].findings;
+  const names = (f, selector) => f.selectors.includes(selector);
+  // The element or a descendant addressed through it.
+  const namesWithin = (f, id) => f.selectors.some(s => s === id || s.startsWith(id + ' '));
+  const show = list => JSON.stringify(list.map(f => [f.check, f.selectors]));
+
+  let failed = 0;
+  function check(name, fn) {
+    try {
+      fn();
+      console.log(`  PASS: ${name}`);
+    } catch (e) {
+      failed++;
+      console.log(`  FAIL: ${name}\n    ${e.message}`);
+    }
+  }
+
+  try {
+    const first = render(chrome, dir, 'overflow-clean.html', 390, null);
+    if (!first.out) {
+      console.log(`SKIP: Chrome cannot start or did not render (${first.stderr})`);
+      return;
+    }
+    cache.set('overflow-clean.html|390|null', first);
+
+    console.log('in-page: layout checks on planted defects and clean controls');
+
+    check('alignment: a 4 px low input is found', () => {
+      const list = findings(measure('alignment.html', 900), 'alignment');
+      const hit = list.find(f => f.severity === 'fail' && names(f, '#in-b'));
+      assert(hit, `no fail finding names #in-b: ${show(list)}`);
+      assert(Math.abs(hit.values.distance - 4) <= 0.5, `distance ${hit.values.distance}, expected about 4`);
+      assert(/ is [\d.]+px lower than #in-a in a row/.test(hit.message), `message: ${hit.message}`);
+    });
+
+    check('alignment: a 4 px shifted column input is found and worded', () => {
+      const list = findings(measure('alignment.html', 900), 'alignment');
+      const hit = list.find(f => f.severity === 'fail' && names(f, '#in-f'));
+      assert(hit, `no fail finding names #in-f: ${show(list)}`);
+      assert(/^#in-f is [\d.]+px right of #in-e in a column/.test(hit.message), `message: ${hit.message}`);
+    });
+
+    check('alignment: the clean row is quiet', () => {
+      const list = findings(measure('alignment.html', 900), 'alignment');
+      const clean = ['#in-c', '#in-d', '#btn-good'];
+      const hits = list.filter(f => f.selectors.some(s => clean.includes(s) || s.startsWith('#row-good')));
+      assert.strictEqual(hits.length, 0, `findings name a child of #row-good: ${show(hits)}`);
+    });
+
+    check('truncation: label truncated with room', () => {
+      const list = findings(measure('truncation.html', 900), 'truncation');
+      assert(list.some(f => names(f, '#lab-bad')), `no finding names #lab-bad: ${show(list)}`);
+    });
+
+    check('truncation: label truncated in a full parent is quiet', () => {
+      const list = findings(measure('truncation.html', 900), 'truncation');
+      assert(!list.some(f => names(f, '#lab-full')), `a finding names #lab-full: ${show(list)}`);
+    });
+
+    check('truncation: child-text label with room is truncation, not clipping', () => {
+      const checks = measure('truncation.html', 900);
+      const cut = findings(checks, 'truncation');
+      assert(cut.some(f => f.selectors[0] === '#kid-room'), `no truncation finding names #kid-room: ${show(cut)}`);
+      const clipped = findings(checks, 'clipping').filter(f => namesWithin(f, '#kid-room'));
+      assert.strictEqual(clipped.length, 0, `clipping findings: ${show(clipped)}`);
+    });
+
+    check('truncation: child-text label in a full parent is quiet', () => {
+      const checks = measure('truncation.html', 900);
+      const list = ['truncation', 'clipping'].flatMap(name => findings(checks, name))
+        .filter(f => namesWithin(f, '#kid-full'));
+      assert.strictEqual(list.length, 0, `findings: ${show(list)}`);
+    });
+
+    check('truncation: active line clamp with room is found', () => {
+      const list = findings(measure('truncation.html', 900), 'truncation');
+      assert(list.some(f => names(f, '#clamp-on')), `no truncation finding names #clamp-on: ${show(list)}`);
+    });
+
+    check('truncation: line clamp with overflow visible is quiet', () => {
+      const list = findings(measure('truncation.html', 900), 'truncation').filter(f => namesWithin(f, '#clamp-off'));
+      assert.strictEqual(list.length, 0, `truncation findings: ${show(list)}`);
+    });
+
+    check('clipping: menu cut by an overflow-hidden card', () => {
+      const list = findings(measure('clipping.html', 900), 'clipping');
+      assert(list.some(f => names(f, '#menu-clipped')), `no finding names #menu-clipped: ${show(list)}`);
+      assert(!list.some(f => names(f, '#menu-ok')), `a finding names #menu-ok: ${show(list)}`);
+    });
+
+    check('clipping: absolute menu past the viewport bottom', () => {
+      const list = findings(measure('clipping.html', 900), 'clipping');
+      assert(list.some(f => names(f, '#menu-below')), `no finding names #menu-below: ${show(list)}`);
+    });
+
+    // Each case wants exactly one finding: the inline child cut by the card.
+    for (const [card, kid, what] of [['#card-ell', '#ell-kid', 'ellipsis'], ['#card-clamp', '#clamp-kid', 'line clamp']]) {
+      check(`clipping: inline child under an inactive ${what} is cut by the card`, () => {
+        const checks = measure('clipping.html', 900);
+        const list = findings(checks, 'clipping').filter(f => namesWithin(f, card));
+        assert.strictEqual(list.length, 1, `clipping findings: ${show(list)}`);
+        assert.deepStrictEqual(list[0].selectors, [kid, card]);
+        const cut = findings(checks, 'truncation').filter(f => namesWithin(f, card));
+        assert.strictEqual(cut.length, 0, `truncation findings: ${show(cut)}`);
+      });
+    }
+
+    check('clipping: scrolling panel is quiet', () => {
+      const list = findings(measure('scroll.html', 900), 'clipping');
+      assert.strictEqual(list.length, 0, `clipping findings: ${show(list)}`);
+    });
+
+    check('clipping: scrolling list inside an overflow-hidden card is quiet', () => {
+      const list = findings(measure('scroll.html', 900), 'clipping').filter(f => namesWithin(f, '#card') || namesWithin(f, '#list'));
+      assert.strictEqual(list.length, 0, `clipping findings: ${show(list)}`);
+    });
+
+    check('clipping: long page below the fold is quiet', () => {
+      const list = findings(measure('tall.html', 900), 'clipping');
+      assert.strictEqual(list.length, 0, `clipping findings: ${show(list)}`);
+    });
+
+    check('hidden content is quiet', () => {
+      const checks = measure('hidden.html', 900);
+      const list = LAYOUT_CHECKS.flatMap(name => findings(checks, name));
+      assert.strictEqual(list.length, 0, `findings: ${show(list)}`);
+    });
+
+    check('page-overflow names the banner', () => {
+      const list = findings(measure('overflow.html', 390), 'page-overflow');
+      assert.strictEqual(list.length, 1, `page-overflow findings: ${show(list)}`);
+      assert.strictEqual(list[0].selectors[0], '#banner');
+    });
+
+    check('page-overflow: fitting page is quiet', () => {
+      const entry = measure('overflow-clean.html', 390)['page-overflow'];
+      assert.strictEqual(entry.status, 'measured');
+      assert.strictEqual(entry.findings.length, 0, `page-overflow findings: ${show(entry.findings)}`);
+    });
+
+    check('page-overflow: an in-scope element is found past a farther out-of-scope one', () => {
+      const list = findings(measure('overflow-scoped.html', 390, '#inside'), 'page-overflow');
+      assert.strictEqual(list.length, 1, `page-overflow findings: ${show(list)}`);
+      assert.strictEqual(list[0].selectors[0], '#wide-in');
+    });
+
+    check('page-overflow: a scope holding neither wide element is quiet', () => {
+      const list = findings(measure('overflow-scoped.html', 390, '#neither'), 'page-overflow');
+      assert.strictEqual(list.length, 0, `page-overflow findings: ${show(list)}`);
+    });
+
+    check('page-overflow: unscoped names the furthest element', () => {
+      const list = findings(measure('overflow-scoped.html', 390), 'page-overflow');
+      assert.strictEqual(list.length, 1, `page-overflow findings: ${show(list)}`);
+      assert.strictEqual(list[0].selectors[0], '#wide-out');
+    });
+
+    check('page globals with helper names neither break injection nor change', () => {
+      const out = renderChecked('globals.html', 900);
+      const list = findings(out.result.checks, 'truncation');
+      assert(list.some(f => names(f, '#lab-bad')), `no truncation finding names #lab-bad: ${show(list)}`);
+      assert.strictEqual(out.pageRound2, 'page', `the page's round2() returned ${out.pageRound2}`);
+    });
+
+    check('selectors: twin buttons get distinct selectors', () => {
+      const list = findings(measure('selectors.html', 900), 'truncation');
+      assert.strictEqual(list.length, 2, `truncation findings: ${show(list)}`);
+      assert.notStrictEqual(list[0].selectors[0], list[1].selectors[0]);
+    });
+
+    check('scope limits the search', () => {
+      const checks = measure('alignment.html', 900, '#row-good');
+      const list = Object.keys(checks).flatMap(name => findings(checks, name));
+      assert.strictEqual(list.length, 0, `findings: ${show(list)}`);
+    });
+
+    check('defect added on load is measured', () => {
+      const list = findings(measure('late.html', 900), 'truncation');
+      assert(list.some(f => names(f, '#lab-late')), `no truncation finding names #lab-late: ${show(list)}`);
+    });
+
+    check('contrast and leaked-values are not measured yet', () => {
+      const checks = measure('alignment.html', 900);
+      for (const name of ['contrast', 'leaked-values']) {
+        assert.deepStrictEqual(checks[name], { status: 'not-measured', reason: 'not implemented', findings: [] });
+      }
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  if (failed) {
+    console.log(`in-page: ${failed} check(s) failed`);
+    process.exit(1);
+  }
+  console.log('in-page: all checks passed');
+}
+
+main();

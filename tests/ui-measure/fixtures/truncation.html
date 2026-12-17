@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>truncation</title>
+<style>
+  body { margin: 16px; font: 14px/1.3 sans-serif; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; }
+  .lab { flex: 0 0 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .clamp { flex: 0 0 80px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .row input { flex: 0 0 152px; margin: 0; box-sizing: border-box; }
+</style>
+</head>
+<body>
+  <!-- Planted: the label is cut although its row has hundreds of pixels free. -->
+  <div class="row" id="row-room" style="width: 600px;">
+    <span class="lab" id="lab-bad">A rather long label text</span><input>
+  </div>
+  <!-- Control: the same label in a row its children fill exactly (80 + 8 + 152). -->
+  <div class="row" id="row-full" style="width: 240px;">
+    <span class="lab" id="lab-full">A rather long label text</span><input>
+  </div>
+  <!-- Planted: the same cut with room, the text in a child element of the ellipsis box. -->
+  <div class="row" id="row-kid-room" style="width: 600px;">
+    <span class="lab" id="kid-room"><span>A rather long label text</span></span><input>
+  </div>
+  <!-- Control: the child-text label in a full row, as in a truncating table cell holding a link. -->
+  <div class="row" id="row-kid-full" style="width: 240px;">
+    <span class="lab" id="kid-full"><a href="#">A rather long label text</a></span><input>
+  </div>
+  <!-- Planted: an active line clamp (overflow hidden) hides lines although its row has room. -->
+  <div class="row" id="row-clamp-on" style="width: 600px;">
+    <span class="clamp" id="clamp-on" style="overflow: hidden;">A rather long label text that wraps onto several lines</span><input>
+  </div>
+  <!-- Control: the same clamp with overflow visible hides nothing, so it is not truncation. -->
+  <div class="row" id="row-clamp-off" style="width: 600px;">
+    <span class="clamp" id="clamp-off">A rather long label text that wraps onto several lines</span><input>
+  </div>
+</body>
+</html>

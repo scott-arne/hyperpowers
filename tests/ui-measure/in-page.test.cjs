@@ -346,6 +346,25 @@ function main() {
       });
     }
 
+    for (const [id, what] of [
+      ['#pseudo-hero', "an ancestor's ::before background image"],
+      ['#quiet-hero', 'a pointer-events: none image'],
+      ['#partial', 'an image under only part of the line']
+    ]) {
+      check(`contrast: text over ${what} needs review`, () => {
+        const list = findings(measure('contrast-underlay.html', 900), 'contrast').filter(f => names(f, id));
+        assert.strictEqual(list.length, 1, `contrast findings: ${show(list)}`);
+        assert.strictEqual(list[0].severity, 'needs-review', `got ${JSON.stringify(list[0].values)}`);
+      });
+    }
+
+    check('contrast: a button label beside its icon is measured and passes', () => {
+      const checks = measure('contrast-underlay.html', 900);
+      assert.strictEqual(checks.contrast.status, 'measured');
+      const list = findings(checks, 'contrast').filter(f => namesWithin(f, '#icon-button'));
+      assert.strictEqual(list.length, 0, `contrast findings: ${show(list)}`);
+    });
+
     check('contrast: plain low-contrast text below the fold still fails', () => {
       const list = findings(measure('contrast-below-fold.html', 900), 'contrast').filter(f => names(f, '#low-below'));
       assert.strictEqual(list.length, 1, `contrast findings: ${show(list)}`);

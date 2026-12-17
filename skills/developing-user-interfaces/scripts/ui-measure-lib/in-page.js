@@ -550,6 +550,105 @@
     return !bg || bg.a > 0;
   }
 
+  function rendersPseudo(cs) {
+    return cs.content !== 'none' && cs.content !== 'normal' && cs.display !== 'none' &&
+      cs.visibility === 'visible' && parseFloat(cs.opacity) > 0;
+  }
+
+  /*
+   * A pseudo-element has no box of its own to read, so this stands in a box
+   * that holds it in the usual cases: the containing block for an absolutely
+   * positioned or fixed one (the nearest ancestor-or-host that forms it, else
+   * the root's box or the viewport), and the host's box otherwise. Negative
+   * insets, relative offsets or negative margins can still carry it outside.
+   * The stand-in is larger than the layer, so an icon a button draws with its
+   * own ::before puts the button's label under review.
+   */
+  function pseudoBox(host, cs) {
+    if (cs.position === 'absolute' || cs.position === 'fixed') {
+      for (let node = host; node && node !== document.documentElement; node = node.parentElement) {
+        const ncs = getComputedStyle(node);
+        if (formsContainingBlock(ncs) || (cs.position === 'absolute' && ncs.position !== 'static')) {
+          return node.getBoundingClientRect();
+        }
+      }
+      if (cs.position === 'fixed') {
+        const root = document.documentElement;
+        return { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight };
+      }
+      return document.documentElement.getBoundingClientRect();
+    }
+    return host.getBoundingClientRect();
+  }
+
+  /*
+   * Every image-like layer on the page and the box it may paint in: replaced
+   * content, an <svg> holding an <image>, a background image or gradient, and
+   * a ::before or ::after that draws one. `element` is set for the elements
+   * themselves, so a text's own ancestors can be left out (their background
+   * images are the ancestor walk's to see); pseudo-element layers, which name
+   * their `host`, are kept even on ancestors, as a hero's ::before is one.
+   * Collected once per measure(), not once per text element.
+   */
+  function imagePaint() {
+    const layers = [];
+    const all = [document.documentElement, document.body, ...document.body.querySelectorAll('*')];
+    for (const node of all) {
+      if (node.ownerSVGElement) continue;
+      const cs = getComputedStyle(node);
+      const image = REPLACED.has(node.tagName) || cs.backgroundImage !== 'none' ||
+        (node.localName === 'svg' && node.querySelector('image') !== null);
+      if (image && isVisible(node)) layers.push({ element: node, box: node.getBoundingClientRect(), pseudo: '' });
+      if (!node.getClientRects().length) continue;
+      for (const pseudo of ['::before', '::after']) {
+        const pcs = getComputedStyle(node, pseudo);
+        if (pcs.backgroundImage === 'none' || !rendersPseudo(pcs)) continue;
+        layers.push({ host: node, box: pseudoBox(node, pcs), pseudo });
+      }
+    }
+    return layers;
+  }
+
+  // The boxes of `el`'s own text, not its whole box, so an icon beside a
+  // label inside a button does not count as lying under the label.
+  function ownTextRects(el) {
+    const rects = [];
+    const range = document.createRange();
+    for (const child of el.childNodes) {
+      if (child.nodeType !== Node.TEXT_NODE || !child.textContent.trim()) continue;
+      range.selectNodeContents(child);
+      rects.push(...range.getClientRects());
+    }
+    return rects;
+  }
+
+  // Overlap of more than 1 px on both axes, so boxes that only touch, or
+  // meet within subpixel rounding, do not count.
+  function overlaps(a, b) {
+    return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  }
+
+  /*
+   * The reason `el`'s text needs review when any image layer's box meets its
+   * text, or ''. Geometry only, so it also sees what hit testing cannot:
+   * content with pointer-events: none, pseudo-element layers, and an image
+   * under part of the text away from the sampled center. Paint order is not
+   * judged, and an image drawn over the text counts too, which can only turn
+   * a measured result into review.
+   */
+  function imageUnderlay(el, layers) {
+    const ancestors = new Set();
+    for (let node = el; node; node = node.parentElement) ancestors.add(node);
+    const rects = ownTextRects(el);
+    for (const layer of layers) {
+      if (layer.element && ancestors.has(layer.element)) continue;
+      if (!rects.some(r => overlaps(r, layer.box))) continue;
+      return `text over an image in ${selectorFor(layer.element || layer.host)}${layer.pseudo}`;
+    }
+    return '';
+  }
+
   // `rect` clipped to the viewport, or null when none of it shows.
   function visiblePart(rect) {
     const left = Math.max(rect.left, 0);
@@ -582,18 +681,20 @@
   }
 
   /*
-   * The ancestor walk cannot see a positioned image or overlay that is not an
-   * ancestor, such as a hero built from an absolutely placed <img> sibling,
-   * and would then measure against the page and report a false fail. So hit
-   * test the center of each of the element's boxes and look at what is
-   * stacked below the element and above the resolved background node.
-   * Anything there that is not an ancestor and paints (replaced content, a
-   * background color or image) means the background is not known. When the
-   * element itself is not in the hit list (it has pointer-events: none),
-   * every painting non-ancestor at the point counts, since its order relative
-   * to the text is unknown. Content with pointer-events: none is not hit and
-   * not seen, and neither is a box hitPoint cannot bring into view. This may
-   * scroll the page; checkContrast restores the position.
+   * The ancestor walk cannot see a positioned overlay that is not an
+   * ancestor, such as an opaque <div> placed under the text, and would then
+   * measure against the page. Image layers are found by imageUnderlay; this
+   * catches plain color ones. It hit tests the center of each of the
+   * element's boxes and looks at what is stacked below the element and above
+   * the resolved background node. Anything there that is not an ancestor and
+   * paints (replaced content, a background color or image) means the
+   * background is not known. When the element itself is not in the hit list
+   * (it has pointer-events: none), every painting non-ancestor at the point
+   * counts, since its order relative to the text is unknown. Still not seen:
+   * a color layer (element or pseudo-element) that covers only part of the
+   * text away from each box center, has pointer-events: none, or sits in a
+   * box hitPoint cannot bring into view. This may scroll the page;
+   * checkContrast restores the position.
    */
   function foreignUnderlay(el, bgNode) {
     const ancestors = new Set();
@@ -637,15 +738,16 @@
   }
 
   function contrastFindings(elements, findings) {
-    for (const el of elements) {
-      if (!hasOwnText(el)) continue;
+    const texts = elements.filter(hasOwnText);
+    // Every box is read before hit testing scrolls the page, so text and
+    // image boxes are compared at one scroll position.
+    const layers = imagePaint();
+    const underImage = new Map(texts.map(el => [el, imageUnderlay(el, layers)]));
+    for (const el of texts) {
       const cs = getComputedStyle(el);
       const selector = selectorFor(el);
       const bg = resolvedBackground(el);
-      if (!bg.review) {
-        const under = foreignUnderlay(el, bg.node);
-        if (under) bg.review = under;
-      }
+      if (!bg.review) bg.review = underImage.get(el) || foreignUnderlay(el, bg.node);
       // -webkit-text-fill-color is what paints the glyphs; it computes to
       // `color` unless set.
       const fill = cs.getPropertyValue('-webkit-text-fill-color') || cs.color;

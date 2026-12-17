@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>contrast-underlay</title>
+<style>
+  body { margin: 16px; font: 16px/1.4 sans-serif; color: #111; background: #fff; }
+  p { margin: 0 0 12px; }
+  /*
+    Each case puts white text over a dark image with no ancestor background,
+    so a check that misses the image measures white on the white page and
+    fails it at 1:1.
+  */
+  .pseudo-hero { position: relative; padding: 24px; margin-bottom: 12px; }
+  .pseudo-hero::before {
+    content: ''; position: absolute; inset: 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23224'/%3E%3C/svg%3E");
+  }
+  .pseudo-hero h2 { position: relative; margin: 0; color: #fff; }
+  .quiet-hero { position: relative; padding: 24px; margin-bottom: 12px; }
+  .quiet-hero img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .quiet-hero h2 { position: relative; margin: 0; color: #fff; }
+  .partial { position: relative; display: inline-block; margin-bottom: 12px; }
+  .partial img { position: absolute; top: 0; right: 0; width: 25%; height: 100%; }
+  .partial p { position: relative; margin: 0; white-space: nowrap; color: #fff; }
+  .icon-button { border: 0; padding: 8px 12px; background: #222; color: #fff; font: inherit; }
+  .icon-button img { width: 16px; height: 16px; vertical-align: middle; }
+</style>
+</head>
+<body>
+  <!-- A hero whose image is the ancestor's absolutely positioned ::before. -->
+  <div class="pseudo-hero"><h2 id="pseudo-hero">Hero over a pseudo-element image</h2></div>
+  <!-- A decorative image that hit testing skips (pointer-events: none). -->
+  <div class="quiet-hero">
+    <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23224'/%3E%3C/svg%3E">
+    <h2 id="quiet-hero">Hero over an image hit testing skips</h2>
+  </div>
+  <!-- An image under the right quarter of a wide line, away from its center. -->
+  <div class="partial">
+    <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23224'/%3E%3C/svg%3E">
+    <p id="partial">A wide line of text whose right quarter lies over an image</p>
+  </div>
+  <!--
+    Control: an icon beside a button label is image paint inside the button,
+    but none of it lies under the label's glyphs, so the label is measured.
+  -->
+  <p><button id="icon-button" class="icon-button"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Ccircle cx='5' cy='5' r='5' fill='%23fc0'/%3E%3C/svg%3E"> Save</button></p>
+</body>
+</html>

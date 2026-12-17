@@ -42,6 +42,17 @@
     return parseInt(cs.getPropertyValue('-webkit-line-clamp'), 10) || 0;
   }
 
+  // An ellipsis is drawn only where overflow-x clips, and a line clamp hides
+  // lines only where overflow-y does; otherwise the text overflows visibly and
+  // the declaration truncates nothing.
+  function truncatesX(cs) {
+    return cs.textOverflow !== 'clip' && clipsOverflow(cs.overflowX);
+  }
+
+  function truncatesY(cs) {
+    return lineClamp(cs) > 0 && clipsOverflow(cs.overflowY);
+  }
+
   /*
    * True when `clip`, `clip-path: inset()` or a 1 px overflow-clipping box
    * leaves at most 1 px of the node showing. This is how visually hidden
@@ -196,9 +207,10 @@
    * still open past the chain (to the viewport). An axis closes at the first
    * ancestor that owns what overflows on it: a scroller, whose content is
    * reached by scrolling it, or, for inline-level content, an ellipsis or
-   * line-clamp box, whose cut the truncation check judges. Ancestors past that
-   * point never see the content, so they cannot cut it; the owning box is
-   * itself measured as an element against them.
+   * line-clamp box that is active (see truncatesX), whose cut the truncation
+   * check judges. Ancestors past that point never see the content, so they
+   * cannot cut it; the owning box is itself measured as an element against
+   * them.
    */
   function cutBy(el, chain) {
     const rect = el.getBoundingClientRect();
@@ -206,8 +218,8 @@
     let openX = true;
     let openY = true;
     for (const { node, cs } of chain) {
-      const ownsX = scrollsOverflow(cs.overflowX) || (inline && cs.textOverflow !== 'clip');
-      const ownsY = scrollsOverflow(cs.overflowY) || (inline && lineClamp(cs) > 0);
+      const ownsX = scrollsOverflow(cs.overflowX) || (inline && truncatesX(cs));
+      const ownsY = scrollsOverflow(cs.overflowY) || (inline && truncatesY(cs));
       const over = sidesPast(rect, paddingBox(node),
         openX && !ownsX && clipsOverflow(cs.overflowX), openY && !ownsY && clipsOverflow(cs.overflowY));
       if (over) return { cut: { ancestor: node, over }, openX, openY };
@@ -345,7 +357,7 @@
       return el.scrollWidth - el.clientWidth;
     }
     const clamp = lineClamp(cs);
-    if (clamp > 0 && el.scrollHeight - el.clientHeight >= 1) {
+    if (truncatesY(cs) && el.scrollHeight - el.clientHeight >= 1) {
       const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
       const hidden = Math.ceil((el.scrollHeight - el.clientHeight) / lineHeight);
       return (el.clientWidth * hidden) / clamp;

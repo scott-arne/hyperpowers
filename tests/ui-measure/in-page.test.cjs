@@ -198,6 +198,16 @@ function main() {
       assert.strictEqual(list.length, 0, `findings: ${show(list)}`);
     });
 
+    check('truncation: active line clamp with room is found', () => {
+      const list = findings(measure('truncation.html', 900), 'truncation');
+      assert(list.some(f => names(f, '#clamp-on')), `no truncation finding names #clamp-on: ${show(list)}`);
+    });
+
+    check('truncation: line clamp with overflow visible is quiet', () => {
+      const list = findings(measure('truncation.html', 900), 'truncation').filter(f => namesWithin(f, '#clamp-off'));
+      assert.strictEqual(list.length, 0, `truncation findings: ${show(list)}`);
+    });
+
     check('clipping: menu cut by an overflow-hidden card', () => {
       const list = findings(measure('clipping.html', 900), 'clipping');
       assert(list.some(f => names(f, '#menu-clipped')), `no finding names #menu-clipped: ${show(list)}`);
@@ -208,6 +218,18 @@ function main() {
       const list = findings(measure('clipping.html', 900), 'clipping');
       assert(list.some(f => names(f, '#menu-below')), `no finding names #menu-below: ${show(list)}`);
     });
+
+    // Each case wants exactly one finding: the inline child cut by the card.
+    for (const [card, kid, what] of [['#card-ell', '#ell-kid', 'ellipsis'], ['#card-clamp', '#clamp-kid', 'line clamp']]) {
+      check(`clipping: inline child under an inactive ${what} is cut by the card`, () => {
+        const checks = measure('clipping.html', 900);
+        const list = findings(checks, 'clipping').filter(f => namesWithin(f, card));
+        assert.strictEqual(list.length, 1, `clipping findings: ${show(list)}`);
+        assert.deepStrictEqual(list[0].selectors, [kid, card]);
+        const cut = findings(checks, 'truncation').filter(f => namesWithin(f, card));
+        assert.strictEqual(cut.length, 0, `truncation findings: ${show(cut)}`);
+      });
+    }
 
     check('clipping: scrolling panel is quiet', () => {
       const list = findings(measure('scroll.html', 900), 'clipping');

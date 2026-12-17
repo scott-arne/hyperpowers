@@ -23,6 +23,14 @@
     <button>Open</button>
     <div class="menu" id="menu-ok"><div>One</div><div>Two</div><div>Three</div><div>Four</div><div>Five</div></div>
   </div>
+  <!-- Planted: a text-overflow wrapper with overflow visible draws no ellipsis, so its inline child overflows and the card cuts it. -->
+  <div class="card clip" id="card-ell">
+    <div id="ell-wrap" style="white-space: nowrap; text-overflow: ellipsis;"><span id="ell-kid">A sentence long enough to run well past the right edge of its card</span></div>
+  </div>
+  <!-- Planted: a line clamp with overflow visible hides no lines, so its inline child runs past the bottom of the card. -->
+  <div class="card clip" id="card-clamp" style="height: 40px;">
+    <div id="clamp-wrap" style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;"><span id="clamp-kid">One line of text, then another, then a third and a fourth, so that the clamp would hide some of them were it active, which here it is not.</span></div>
+  </div>
   <!-- Planted: a positioned menu running past the bottom of a 900 px viewport. -->
   <div id="menu-below"><div>One</div><div>Two</div><div>Three</div></div>
 </body>

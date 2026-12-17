@@ -18,7 +18,7 @@
 - The new campaign directory is `evidence/2026-12-16-lanes-cleanup/`.
 - `bun test`, `bun run check` and the Python tests run unsandboxed (the sandbox breaks Bun's temp handling and git writes in worktrees).
 - No dollar figures in any committed file; run `scripts/dollar-scan` (evals) before each commit that adds prose.
-- `bun run check` may fail only in the five `test/replay-post-checks.test.ts` cases that race git background maintenance (evals BACKLOG `# 2026-12-16: replay cloneWorkspace tests race git background maintenance`); rerun that file alone, and treat any other failure as real.
+- `bun run check` may fail only in `test/replay-post-checks.test.ts` cloneWorkspace and alternates cases that race git background maintenance (evals BACKLOG `# 2026-12-16: replay cloneWorkspace tests race git background maintenance`), each failing with a `.git/objects/maintenance.lock` ENOENT or a `.git/objects` EEXIST; the failing subset varies run to run (Correction (2026-12-17): runs during this plan failed two to six such cases, one outside the five the setup baseline named). Rerun that file alone, report the failing names, and treat any other failure as real.
 - Each task removes the evals `BACKLOG.md` entries it closes, by their `# 2026-12-16: ...` headings, in its own commit.
 - **Merge-expected files:** `BACKLOG.md`
 

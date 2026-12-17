@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+// A dynamic import is the one form that loads whether Node reads this file as
+// CommonJS or as ESM, so the script works copied out of this repository.
+// exitCode, not process.exit, lets piped stdout drain before Node exits.
+import('./ui-measure-lib/cli.mjs')
+  .then(({ main }) => main(process.argv.slice(2)))
+  .then((code) => { process.exitCode = code; }, (err) => {
+    console.error(`ui-measure: ${err && err.stack ? err.stack : err}`);
+    process.exitCode = 2;
+  });

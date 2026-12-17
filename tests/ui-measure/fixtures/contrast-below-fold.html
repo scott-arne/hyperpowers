@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>contrast-below-fold</title>
+<style>
+  /* Smooth scrolling would make a plain scrollTo animate instead of jump. */
+  html { scroll-behavior: smooth; }
+  body { margin: 16px; font: 16px/1.4 sans-serif; color: #111; background: #fff; }
+  p { margin: 0 0 12px; }
+  .spacer { height: 1200px; }
+  .hero { position: relative; padding: 24px; margin-bottom: 12px; }
+  .hero img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .hero h2 { position: relative; margin: 0; color: #fff; }
+  .wide { width: 2000px; }
+  .wide .hero { margin-left: 1400px; width: 400px; }
+</style>
+</head>
+<body>
+  <!-- Pushes everything after it below the 900 px viewport. -->
+  <div class="spacer"></div>
+  <!--
+    White text over a positioned <img> sibling below the fold. Its ancestors
+    have no background, so missing the image means a white-on-white fail.
+  -->
+  <div class="hero">
+    <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23224'/%3E%3C/svg%3E">
+    <h2 id="hero-below">Hero below the fold</h2>
+  </div>
+  <!-- Planted: plain 3:1 text below the fold, with nothing painted under it, still fails. -->
+  <p id="low-below" style="color: #959595;">Low contrast text below the fold</p>
+  <!-- The same hero, below the fold and right of the viewport. -->
+  <div class="wide">
+    <div class="hero">
+      <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23224'/%3E%3C/svg%3E">
+      <h2 id="hero-right">Hero right of the viewport</h2>
+    </div>
+  </div>
+</body>
+</html>

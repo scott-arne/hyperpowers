@@ -7,7 +7,9 @@
  * which reads the rendered layout at the current viewport and returns one
  * entry per check. The caller waits for `load` and `document.fonts.ready`
  * first. Geometry is getBoundingClientRect, so it is relative to the
- * viewport at the current scroll position (the top of the page).
+ * viewport at the current scroll position (the top of the page). The
+ * contrast check scrolls to hit-test text outside the viewport and restores
+ * the position before measure() returns.
  *
  * Everything lives inside one function scope and only uiMeasure is
  * published: the script runs in the application's own global scope, where a
@@ -548,34 +550,62 @@
     return !bg || bg.a > 0;
   }
 
+  // `rect` clipped to the viewport, or null when none of it shows.
+  function visiblePart(rect) {
+    const left = Math.max(rect.left, 0);
+    const right = Math.min(rect.right, document.documentElement.clientWidth);
+    const top = Math.max(rect.top, 0);
+    const bottom = Math.min(rect.bottom, document.documentElement.clientHeight);
+    return right > left && bottom > top ? { x: (left + right) / 2, y: (top + bottom) / 2 } : null;
+  }
+
+  /*
+   * A point inside box `i` of `el` that elementsFromPoint can reach. A box
+   * outside the viewport (below the fold, or right of it on a wide page) is
+   * scrolled to the middle of the viewport first, since hit testing sees only
+   * the viewport. The scroll is instant, so `scroll-behavior: smooth` cannot
+   * turn it into an animation, and the box is read again afterwards because
+   * the page may not scroll as far as asked (its end, scroll snapping).
+   * Returns null when the box still does not show, as for a fixed element
+   * placed off screen or a page that hides its overflow on that axis.
+   */
+  function hitPoint(el, i) {
+    const rect = el.getClientRects()[i];
+    const point = visiblePart(rect);
+    if (point) return point;
+    window.scrollTo({
+      left: window.scrollX + (rect.left + rect.right) / 2 - document.documentElement.clientWidth / 2,
+      top: window.scrollY + (rect.top + rect.bottom) / 2 - document.documentElement.clientHeight / 2,
+      behavior: 'instant'
+    });
+    return visiblePart(el.getClientRects()[i]);
+  }
+
   /*
    * The ancestor walk cannot see a positioned image or overlay that is not an
    * ancestor, such as a hero built from an absolutely placed <img> sibling,
    * and would then measure against the page and report a false fail. So hit
-   * test the center of each of the element's boxes, within the viewport, and
-   * look at what is stacked below the element and above the resolved
-   * background node. Anything there that is not an ancestor and paints
-   * (replaced content, a background color or image) means the background is
-   * not known. When the element itself is not in the hit list (it has
-   * pointer-events: none), every painting non-ancestor at the point counts,
-   * since its order relative to the text is unknown. Content with
-   * pointer-events: none, or outside the viewport, is not hit and not seen.
+   * test the center of each of the element's boxes and look at what is
+   * stacked below the element and above the resolved background node.
+   * Anything there that is not an ancestor and paints (replaced content, a
+   * background color or image) means the background is not known. When the
+   * element itself is not in the hit list (it has pointer-events: none),
+   * every painting non-ancestor at the point counts, since its order relative
+   * to the text is unknown. Content with pointer-events: none is not hit and
+   * not seen, and neither is a box hitPoint cannot bring into view. This may
+   * scroll the page; checkContrast restores the position.
    */
   function foreignUnderlay(el, bgNode) {
     const ancestors = new Set();
     for (let node = el; node; node = node.parentElement) ancestors.add(node);
-    const vw = document.documentElement.clientWidth;
-    const vh = document.documentElement.clientHeight;
-    for (const rect of el.getClientRects()) {
-      const left = Math.max(rect.left, 0);
-      const right = Math.min(rect.right, vw);
-      const top = Math.max(rect.top, 0);
-      const bottom = Math.min(rect.bottom, vh);
-      if (right <= left || bottom <= top) continue;
-      const stack = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2);
+    const count = el.getClientRects().length;
+    for (let i = 0; i < count; i++) {
+      const point = hitPoint(el, i);
+      if (!point) continue;
+      const stack = document.elementsFromPoint(point.x, point.y);
       const start = stack.indexOf(el) + 1;
-      for (let i = start; i < stack.length && stack[i] !== bgNode; i++) {
-        const node = stack[i];
+      for (let j = start; j < stack.length && stack[j] !== bgNode; j++) {
+        const node = stack[j];
         if (ancestors.has(node) || !paints(node)) continue;
         return `text over ${selectorFor(node.ownerSVGElement || node)}, painted below it`;
       }
@@ -588,9 +618,25 @@
    * 4.5:1, or 3:1 for large text (at least 24 px, or 18.66 px at weight 700
    * or more, the CSS sizes of 18 pt and bold 14 pt). Text whose background
    * cannot be resolved is listed as needs-review, never passed or failed.
+   * Hit testing scrolls the page to reach text outside the viewport, so the
+   * scroll position is put back however the loop ends. measure() runs this
+   * after the checks that read viewport-relative geometry. Scrolling is
+   * synchronous, but the page's own scroll listeners and intersection
+   * observers may still run afterwards, once measure() has returned.
    */
   function checkContrast(elements) {
     const findings = [];
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    try {
+      contrastFindings(elements, findings);
+    } finally {
+      window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+    }
+    return findings;
+  }
+
+  function contrastFindings(elements, findings) {
     for (const el of elements) {
       if (!hasOwnText(el)) continue;
       const cs = getComputedStyle(el);
@@ -632,7 +678,6 @@
           `${size}px weight-${weight} text needs (${cssColor(text)} on ${cssColor(bg.color)})`
       });
     }
-    return findings;
   }
 
   const LEAKED_TOKEN = /^(?:undefined|NaN|null)$|[:=]\s*(?:undefined|NaN|null)$/;
@@ -682,16 +727,16 @@
     const visible = Array.from(document.body.querySelectorAll('*'))
       .filter(el => !el.ownerSVGElement && isVisible(el));
     const scoped = visible.filter(el => inScope(el, scope));
-    return {
-      checks: {
-        alignment: measured(checkAlignment(scoped)),
-        truncation: measured(checkTruncation(scoped)),
-        clipping: measured(checkClipping(scoped)),
-        'page-overflow': measured(checkPageOverflow(scoped, scope)),
-        contrast: measured(checkContrast(scoped)),
-        'leaked-values': measured(checkLeakedValues(scoped))
-      }
+    const checks = {
+      alignment: measured(checkAlignment(scoped)),
+      truncation: measured(checkTruncation(scoped)),
+      clipping: measured(checkClipping(scoped)),
+      'page-overflow': measured(checkPageOverflow(scoped, scope))
     };
+    // Last among the geometry checks: it scrolls the page while it runs.
+    checks.contrast = measured(checkContrast(scoped));
+    checks['leaked-values'] = measured(checkLeakedValues(scoped));
+    return { checks };
   }
 
   globalThis.uiMeasure = { measure };

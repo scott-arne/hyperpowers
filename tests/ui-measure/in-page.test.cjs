@@ -48,7 +48,9 @@ function findChrome() {
 // missing script, for one), so a host page without a result means Chrome did
 // not render rather than that the code under test failed. It also reports
 // what the page's own global `round2` returns after injection, so a test can
-// see whether in-page.js replaced a page function of the same name.
+// see whether in-page.js replaced a page function of the same name, and the
+// page's scroll offsets before and after measurement, so a test can see that
+// measurement leaves the page where it found it.
 function runner(scope) {
   return `
 (function () {
@@ -59,8 +61,10 @@ function runner(scope) {
     document.fonts.ready.then(function () {
       try {
         var pageRound2 = typeof round2 === 'function' ? String(round2()) : null;
-        report({ viewport: [innerWidth, innerHeight], pageRound2: pageRound2,
-          result: uiMeasure.measure({ scope: ${JSON.stringify(scope)} }) });
+        var scrollBefore = [scrollX, scrollY];
+        var result = uiMeasure.measure({ scope: ${JSON.stringify(scope)} });
+        report({ viewport: [innerWidth, innerHeight], pageRound2: pageRound2, result: result,
+          scrollBefore: scrollBefore, scrollAfter: [scrollX, scrollY] });
       } catch (e) {
         report({ error: String((e && e.stack) || e) });
       }
@@ -333,6 +337,26 @@ function main() {
         assert.strictEqual(list[0].severity, 'needs-review', `got ${JSON.stringify(list[0].values)}`);
       });
     }
+
+    for (const [id, what] of [['#hero-below', 'below the fold'], ['#hero-right', 'below and right of the viewport']]) {
+      check(`contrast: text over a positioned sibling image ${what} needs review`, () => {
+        const list = findings(measure('contrast-below-fold.html', 900), 'contrast').filter(f => names(f, id));
+        assert.strictEqual(list.length, 1, `contrast findings: ${show(list)}`);
+        assert.strictEqual(list[0].severity, 'needs-review', `got ${JSON.stringify(list[0].values)}`);
+      });
+    }
+
+    check('contrast: plain low-contrast text below the fold still fails', () => {
+      const list = findings(measure('contrast-below-fold.html', 900), 'contrast').filter(f => names(f, '#low-below'));
+      assert.strictEqual(list.length, 1, `contrast findings: ${show(list)}`);
+      assert.strictEqual(list[0].severity, 'fail', `got ${JSON.stringify(list[0].values)}`);
+      assert(Math.abs(list[0].values.ratio - 3.0) <= 0.05, `ratio ${list[0].values.ratio}, expected about 3.0`);
+    });
+
+    check('measurement leaves the scroll position where it was', () => {
+      const out = renderChecked('contrast-below-fold.html', 900);
+      assert.deepStrictEqual(out.scrollAfter, out.scrollBefore);
+    });
 
     check('contrast: transparent parent resolves to the dark ancestor', () => {
       const list = findings(measure('contrast.html', 900), 'contrast').filter(f => namesWithin(f, '#on-dark'));

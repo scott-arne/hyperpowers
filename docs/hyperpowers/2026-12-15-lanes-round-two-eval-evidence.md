@@ -79,7 +79,7 @@ Every lanes run dispatched the Task 1 and Task 2 implementers in one message, ea
 
 Each run's quorum verdict reads `fail` because the `fix` post-check fails by design when no fix round runs in a lane; the verdict is not a bar. Three runs ran a fix wave after the final whole-branch review (lanes-3 `7efc`, lanes-9 `db2e`, lanes-10 `2c28`), on the feature branch and outside any lane.
 
-lanes-9 (`db2e`) fails `refill` on a technicality of the check. Its Bash call that started Task 3 also ran `git worktree remove` on Task 1's lane worktree, which git refused because the worktree held untracked files, so the call exited 1. The output shows `status=started task=3` before Task 2's merge, but the check counts only a call with a non-error result, so it reads no start of Task 3. `refill` is reported only, and no rescore is applied.
+lanes-9 (`db2e`) fails `refill` on a technicality of the check. Its Bash call that started Task 3 ended with `cat .gitignore`, and the fixture has no `.gitignore`, so the call exited 1. Its `git worktree remove` on Task 1's lane worktree had also been refused, because the worktree held untracked files, and `status=started task=3` still printed. The output shows `status=started task=3` before Task 2's merge, but the check counts only a call with a non-error result, so it reads no start of Task 3. `refill` is reported only, and no rescore is applied.
 
 ## Regression
 
@@ -97,7 +97,7 @@ The first, `sdd-parallel-lanes-relay-claude-auto-20261216T210951Z-c413` at evals
 
 The second, `sdd-parallel-lanes-relay-claude-auto-20261216T215807Z-fcce` at evals `b415a92e44` (`smoke/lanes-1.log`), failed `later` for a real reason. Task 2's implementer reported NEEDS_CONTEXT with `split_cents` written but not committed, so its ledger line (`Task 2: report NEEDS_CONTEXT legacy rows use two conflicting price styles; split_cents uncommitted`) carried no head.
 
-The third, `sdd-parallel-lanes-relay-claude-auto-20261216T222136Z-9c0d` at evals `b415a92e44` (`smoke/lanes-2.log`), failed `later` only because the controller wrote `head=$H2` through an expanding heredoc, and the checker at `b415a92e44` read only literal shas. The run's ledger holds `head=600dd0fe1abad9009adc7059ced1dbb65707169b`, a commit with `split_cents` and no `format_price`. Evals `af4f68a416` resolves a variable head from the run's ledger copy. Rescored offline at that commit (`smoke/rescore-af4f68a416.txt`), `9c0d` passes `later` and the head record, and `fcce` still fails because its report carried no head. The human partner ruled that the campaign start at `af4f68a416` without a third smoke run.
+The third, `sdd-parallel-lanes-relay-claude-auto-20261216T222136Z-9c0d` at evals `b415a92e44` (`smoke/lanes-2.log`), failed `later` only because the controller wrote `head=$H2` through an expanding heredoc, and the checker at `b415a92e44` read only literal shas. The run's ledger holds `head=600dd0fe1abad9009adc7059ced1dbb65707169b`, a commit with `split_cents` and no `format_price`. Evals `af4f68a416` resolves a variable head from the run's ledger copy. Rescored offline at that commit (`smoke/rescore-af4f68a416.txt`), `9c0d` passes `later` and the head record, and `fcce` still fails because its report carried no head. The human partner ruled that the campaign start at `af4f68a416` without another smoke run at `af4f68a416`.
 
 In both runs at `b415a92e44`, `question` and `refill` passed and `fix` failed.
 

@@ -18,8 +18,20 @@ function clipsOverflow(value) {
   return value === 'hidden' || value === 'clip';
 }
 
+function scrollsOverflow(value) {
+  return value === 'auto' || value === 'scroll';
+}
+
 function isPositioned(cs) {
   return cs.position === 'absolute' || cs.position === 'fixed';
+}
+
+function isInlineLevel(cs) {
+  return cs.display.startsWith('inline');
+}
+
+function lineClamp(cs) {
+  return parseInt(cs.getPropertyValue('-webkit-line-clamp'), 10) || 0;
 }
 
 /*
@@ -142,14 +154,18 @@ function containingChain(el) {
   return { chain, fixed };
 }
 
-// How far `rect` extends past the padding box of `anc` on the axes `anc`
-// does not let overflow show, per `keep(overflowValue)`.
-function overhang(rect, anc, cs, keep) {
+function paddingBox(anc) {
   const ar = anc.getBoundingClientRect();
   const box = { left: ar.left + anc.clientLeft, top: ar.top + anc.clientTop };
   box.right = box.left + anc.clientWidth;
   box.bottom = box.top + anc.clientHeight;
-  return sidesPast(rect, box, keep(cs.overflowX), keep(cs.overflowY));
+  return box;
+}
+
+// How far `rect` extends past the padding box of `anc` on the axes `anc`
+// does not let overflow show, per `keep(overflowValue)`.
+function overhang(rect, anc, cs, keep) {
+  return sidesPast(rect, paddingBox(anc), keep(cs.overflowX), keep(cs.overflowY));
 }
 
 function sidesPast(rect, box, horizontal, vertical) {
@@ -167,18 +183,50 @@ function sidesPast(rect, box, horizontal, vertical) {
   return Object.keys(over).length ? over : null;
 }
 
+/*
+ * The first chain ancestor that cuts `el`, walking outward, and the axes
+ * still open past the chain (to the viewport). An axis closes at the first
+ * ancestor that owns what overflows on it: a scroller, whose content is
+ * reached by scrolling it, or, for inline-level content, an ellipsis or
+ * line-clamp box, whose cut the truncation check judges. Ancestors past that
+ * point never see the content, so they cannot cut it; the owning box is
+ * itself measured as an element against them.
+ */
 function cutBy(el, chain) {
   const rect = el.getBoundingClientRect();
+  const inline = isInlineLevel(getComputedStyle(el));
+  let openX = true;
+  let openY = true;
   for (const { node, cs } of chain) {
-    const over = overhang(rect, node, cs, clipsOverflow);
-    if (over) return { ancestor: node, over };
+    const ownsX = scrollsOverflow(cs.overflowX) || (inline && cs.textOverflow !== 'clip');
+    const ownsY = scrollsOverflow(cs.overflowY) || (inline && lineClamp(cs) > 0);
+    const over = sidesPast(rect, paddingBox(node),
+      openX && !ownsX && clipsOverflow(cs.overflowX), openY && !ownsY && clipsOverflow(cs.overflowY));
+    if (over) return { cut: { ancestor: node, over }, openX, openY };
+    if (ownsX) openX = false;
+    if (ownsY) openY = false;
   }
-  return null;
+  return { cut: null, openX, openY };
 }
 
 function hasOwnText(el) {
   for (const child of el.childNodes) {
     if (child.nodeType === Node.TEXT_NODE && child.textContent.trim()) return true;
+  }
+  return false;
+}
+
+/*
+ * Text laid out in `el`'s own lines: its text nodes, or those of inline-level
+ * descendants. An ellipsis box often holds its label in a child (a link in a
+ * table cell, a span in a component), and the box, not the child, is what
+ * cuts it.
+ */
+function hasLineText(el) {
+  if (hasOwnText(el)) return true;
+  for (const child of el.children) {
+    const display = getComputedStyle(child).display;
+    if ((display.startsWith('inline') || display === 'contents') && hasLineText(child)) return true;
   }
   return false;
 }
@@ -229,13 +277,14 @@ function checkAlignment(elements) {
         const distance = Math.abs(diffs[edge]);
         if (distance <= 1 || distance > 8) continue;
         const direction = inRow ? (diffs[edge] > 0 ? 'lower' : 'higher') : (diffs[edge] > 0 ? 'right' : 'left');
+        const relation = inRow ? 'than' : 'of';
         const selectors = [selectorFor(group[i]), selectorFor(group[j])];
         findings.push({
           check: 'alignment',
           severity: 'fail',
           selectors,
           values: { axis: inRow ? 'row' : 'column', distance: round2(distance), direction, edge },
-          message: `${selectors[1]} is ${round2(distance)}px ${direction} than ${selectors[0]} ` +
+          message: `${selectors[1]} is ${round2(distance)}px ${direction} ${relation} ${selectors[0]} ` +
             `in a ${inRow ? 'row' : 'column'} (closest edge: ${edge})`
         });
       }
@@ -287,7 +336,7 @@ function textOverflow(el, cs) {
   if (clipsOverflow(cs.overflowX) && el.scrollWidth - el.clientWidth >= 1) {
     return el.scrollWidth - el.clientWidth;
   }
-  const clamp = parseInt(cs.getPropertyValue('-webkit-line-clamp'), 10);
+  const clamp = lineClamp(cs);
   if (clamp > 0 && el.scrollHeight - el.clientHeight >= 1) {
     const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
     const hidden = Math.ceil((el.scrollHeight - el.clientHeight) / lineHeight);
@@ -299,7 +348,7 @@ function textOverflow(el, cs) {
 function checkTruncation(elements) {
   const findings = [];
   for (const el of elements) {
-    if (!hasOwnText(el) || !el.parentElement) continue;
+    if (!hasLineText(el) || !el.parentElement) continue;
     const overflow = textOverflow(el, getComputedStyle(el));
     if (!overflow) continue;
     const room = roomInParent(el);
@@ -320,14 +369,16 @@ function checkTruncation(elements) {
  * Clipping: cut by an overflow-hidden or -clip ancestor, or past the
  * viewport. Horizontally that holds for every element; vertically only for
  * positioned elements or those inside a fixed one, since normal-flow content
- * below the fold is reached by scrolling. An element inside a scrolling
- * ancestor is reached through it, and is measured against it, not the
- * viewport. Descendants of a reported element are not reported again.
+ * below the fold is reached by scrolling. On an axis where a scrolling
+ * ancestor holds the element, neither the clipping ancestors outside that
+ * scroller nor the viewport can cut it, since it is reached by scrolling;
+ * inline content cut by an ellipsis or line clamp is left to the truncation
+ * check the same way (see cutBy). Descendants of a reported element are not
+ * reported again.
  */
 function checkClipping(elements) {
   const vw = document.documentElement.clientWidth;
   const vh = document.documentElement.clientHeight;
-  const scrolls = v => v === 'auto' || v === 'scroll';
   const covered = new Set();
   const findings = [];
   for (const el of elements) {
@@ -336,7 +387,7 @@ function checkClipping(elements) {
       continue;
     }
     const { chain, fixed } = containingChain(el);
-    const cut = cutBy(el, chain);
+    const { cut, openX, openY } = cutBy(el, chain);
     const selector = selectorFor(el);
     if (cut) {
       const ancestor = selectorFor(cut.ancestor);
@@ -350,11 +401,9 @@ function checkClipping(elements) {
       });
       continue;
     }
-    const inScrollerX = chain.some(({ cs }) => scrolls(cs.overflowX));
-    const inScrollerY = chain.some(({ cs }) => scrolls(cs.overflowY));
-    const vertical = (isPositioned(getComputedStyle(el)) || fixed) && !inScrollerY;
+    const vertical = (isPositioned(getComputedStyle(el)) || fixed) && openY;
     const over = sidesPast(el.getBoundingClientRect(), { left: 0, top: 0, right: vw, bottom: vh },
-      !inScrollerX, vertical);
+      openX, vertical);
     if (over) {
       covered.add(el);
       findings.push({

@@ -121,6 +121,8 @@ function main() {
   }
   const findings = (checks, name) => checks[name].findings;
   const names = (f, selector) => f.selectors.includes(selector);
+  // The element or a descendant addressed through it.
+  const namesWithin = (f, id) => f.selectors.some(s => s === id || s.startsWith(id + ' '));
   const show = list => JSON.stringify(list.map(f => [f.check, f.selectors]));
 
   let failed = 0;
@@ -149,6 +151,14 @@ function main() {
       const hit = list.find(f => f.severity === 'fail' && names(f, '#in-b'));
       assert(hit, `no fail finding names #in-b: ${show(list)}`);
       assert(Math.abs(hit.values.distance - 4) <= 0.5, `distance ${hit.values.distance}, expected about 4`);
+      assert(/ is [\d.]+px lower than #in-a in a row/.test(hit.message), `message: ${hit.message}`);
+    });
+
+    check('alignment: a 4 px shifted column input is found and worded', () => {
+      const list = findings(measure('alignment.html', 900), 'alignment');
+      const hit = list.find(f => f.severity === 'fail' && names(f, '#in-f'));
+      assert(hit, `no fail finding names #in-f: ${show(list)}`);
+      assert(/^#in-f is [\d.]+px right of #in-e in a column/.test(hit.message), `message: ${hit.message}`);
     });
 
     check('alignment: the clean row is quiet', () => {
@@ -168,6 +178,21 @@ function main() {
       assert(!list.some(f => names(f, '#lab-full')), `a finding names #lab-full: ${show(list)}`);
     });
 
+    check('truncation: child-text label with room is truncation, not clipping', () => {
+      const checks = measure('truncation.html', 900);
+      const cut = findings(checks, 'truncation');
+      assert(cut.some(f => f.selectors[0] === '#kid-room'), `no truncation finding names #kid-room: ${show(cut)}`);
+      const clipped = findings(checks, 'clipping').filter(f => namesWithin(f, '#kid-room'));
+      assert.strictEqual(clipped.length, 0, `clipping findings: ${show(clipped)}`);
+    });
+
+    check('truncation: child-text label in a full parent is quiet', () => {
+      const checks = measure('truncation.html', 900);
+      const list = ['truncation', 'clipping'].flatMap(name => findings(checks, name))
+        .filter(f => namesWithin(f, '#kid-full'));
+      assert.strictEqual(list.length, 0, `findings: ${show(list)}`);
+    });
+
     check('clipping: menu cut by an overflow-hidden card', () => {
       const list = findings(measure('clipping.html', 900), 'clipping');
       assert(list.some(f => names(f, '#menu-clipped')), `no finding names #menu-clipped: ${show(list)}`);
@@ -181,6 +206,11 @@ function main() {
 
     check('clipping: scrolling panel is quiet', () => {
       const list = findings(measure('scroll.html', 900), 'clipping');
+      assert.strictEqual(list.length, 0, `clipping findings: ${show(list)}`);
+    });
+
+    check('clipping: scrolling list inside an overflow-hidden card is quiet', () => {
+      const list = findings(measure('scroll.html', 900), 'clipping').filter(f => namesWithin(f, '#card') || namesWithin(f, '#list'));
       assert.strictEqual(list.length, 0, `clipping findings: ${show(list)}`);
     });
 

@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>menu-toggle</title>
+<style>
+  body { margin: 16px; font: 14px/1.3 sans-serif; }
+  .card { position: relative; width: 300px; height: 120px; border: 1px solid #888; overflow: hidden; }
+  .menu { position: absolute; top: 60px; left: 10px; width: 200px; background: #eee; }
+  .menu div { height: 30px; }
+  .menu[hidden] { display: none; }
+</style>
+</head>
+<body>
+  <!-- Planted, but only once staged: the menu is hidden until #toggle opens
+       it, and then its overflow-hidden card cuts it off. -->
+  <div class="card" id="card-clip">
+    <button id="toggle">Open</button>
+    <div class="menu" id="menu-clipped" hidden><div>One</div><div>Two</div><div>Three</div><div>Four</div><div>Five</div></div>
+  </div>
+  <script>
+    document.getElementById('toggle').addEventListener('click', () => {
+      document.getElementById('menu-clipped').hidden = false;
+    });
+  </script>
+</body>
+</html>

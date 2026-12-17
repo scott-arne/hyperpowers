@@ -22,6 +22,7 @@ skills/*	tests/docs/test-docs-skills.sh
 skills/brainstorming/*.md	tests/codex-review-gate/test-gate-contract.sh tests/sdd/test-compaction-reread.sh tests/sdd/test-sdd-contract.sh tests/communication/test-communication-contract.sh
 skills/brainstorming/scripts/*	tests/brainstorm-server/package.json tests/brainstorm-server/windows-lifecycle.test.sh tests/communication/test-show-forge.sh
 skills/communication/*	tests/communication/test-communication-contract.sh tests/communication/test-render-screen.sh tests/communication/test-show-diff.sh tests/communication/test-show-file.sh tests/communication/test-show-forge.sh
+skills/developing-user-interfaces/scripts/*	tests/ui-measure/test-ui-measure.sh
 skills/executing-plans/*	tests/sdd/test-sdd-contract.sh
 skills/finishing-a-development-branch/*	tests/sdd/test-sdd-contract.sh tests/sdd/test-compaction-reread.sh tests/communication/test-communication-contract.sh tests/claude-code/test-worktree-path-policy.sh tests/hooks/test-sdd-dispatch-guard.sh tests/claude-code/test-plan-removal.sh
 skills/finishing-a-development-branch/scripts/wait-exit	tests/claude-code/test-wait-exit.sh
@@ -57,6 +58,7 @@ tests/quick-map.tsv	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-
 tests/run-quick/*	tests/run-quick/test-run-quick-list.sh tests/run-quick/test-run-quick-run.sh tests/run-quick/test-quick-map.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/antigravity/*	tests/antigravity/test-antigravity-tools.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/brainstorm-server/*	tests/brainstorm-server/package.json tests/brainstorm-server/windows-lifecycle.test.sh tests/hooks/test-no-heredocs-in-hooks.sh
+tests/ui-measure/*	tests/ui-measure/test-ui-measure.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/claude-code/*	tests/shell-lint/test-lint-shell.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/claude-code/test-sdd-dir-path.sh	tests/claude-code/test-sdd-dir-path.sh tests/hooks/test-no-heredocs-in-hooks.sh
 tests/claude-code/test-codex-review-dir-path.sh	tests/claude-code/test-codex-review-dir-path.sh tests/hooks/test-no-heredocs-in-hooks.sh

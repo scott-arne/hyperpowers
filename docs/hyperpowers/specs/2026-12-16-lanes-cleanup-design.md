@@ -4,7 +4,10 @@ Date: 2026-12-16. Source: the lanes entries dated 2026-12-16 in BACKLOG.md
 and the lanes entries dated 2026-12-16 in evals BACKLOG.md.
 
 Status: design approved in chat on 2026-12-16 (five clarifying answers,
-three sections).
+three sections). Codex spec review round 1 raised 5 blocking findings,
+all resolved in this revision; round 2, the last, confirmed them and raised
+1 new blocking finding (the tag fallback could pick a commit without the
+release changes), fixed after it without a confirming Codex pass.
 
 ## Problem
 
@@ -38,8 +41,11 @@ left these gaps:
    with an offline test or a contract-test pin.
 3. Keep every campaign launcher under the 2-hour limit, and make a launcher
    that is killed anyway leave a stopped verdict.
-4. Measure 5f548d26 and this round's changes in one campaign, and release
-   6.27.2 only if every release bar passes.
+4. Show in one campaign that 5f548d26 and this round's changes do no harm
+   to the lanes and regression sessions, and release 6.27.2 only if every
+   release bar passes. The campaign does not exercise the split-layout
+   condition or the fallback and BLOCKED routing; offline tests and
+   contract pins cover those.
 
 ## Out of scope
 
@@ -76,7 +82,8 @@ left these gaps:
   gaps open.
 - **Four sessions per launcher, and quorum handles SIGTERM.** Chosen: a
   campaign launcher runs at most four sessions (at most about 95 minutes at
-  round two's longest session, 23.3 minutes), and quorum treats SIGTERM like SIGINT.
+  round two's longest session, 23.3 minutes), quorum treats SIGTERM like
+  SIGINT, and the launcher forwards SIGTERM to the quorum run in progress.
   Rejected: sizing alone, which leaves an overrunning launcher's run with
   no verdict; and the SIGTERM verdict alone, which turns each overrun into
   a clean void that still costs a replacement run.
@@ -84,7 +91,10 @@ left these gaps:
   evals), a core plan with its own final review and Codex final gate, then
   a live plan for the smoke runs, the campaign, the evidence note and the
   release. The campaign measures merged, reviewed code, so a review fix
-  never forces a re-measure. Rejected: two plans with the campaign as the
+  never forces a re-measure. The evals and live plans carry
+  `SDD lanes: serial` in their Global Constraints, because they run under
+  the installed 6.27.1 plugin, which lacks §1's split-layout condition and
+  could record `lanes=2` for a plan whose code lives in evals. Rejected: two plans with the campaign as the
   core plan's last stage, where the core final review would run after the
   campaign and any fix it asked for would make the measured commit differ
   from the release.
@@ -118,6 +128,12 @@ repository. `tests/sdd/test-sdd-contract.sh` pins both lines.
 - The state test for the unparsable-plan merge refusal asserts the ledger
   is byte-identical after the refusal. The failed-abort test asserts the
   stderr line that carries git's abort error.
+- New state tests in `tests/sdd/state/`, each failing before its change:
+  a merge that collides with an untracked file, run with `LANG` and
+  `LC_ALL` set to a non-English locale the host has (skipped, with a
+  printed reason, when the host has none), still prints the colliding path
+  in the error line; a colliding path holding `"` and `\` prints them
+  escaped; `start_info` output has exactly seven tab-separated fields.
 
 **Routing after a fallback** (skill text):
 
@@ -129,7 +145,8 @@ repository. `tests/sdd/test-sdd-contract.sh` pins both lines.
   splits. A BLOCKED task with a `dispatch` line reads `lanes.md`. Any other
   BLOCKED task reads `fix-loop.md`, whose breaker handles it, which covers
   a serial task in a run that fell back to `lanes=1`.
-- Contract-test pins cover the new text. SKILL.md stays within the 20,000
+- `tests/sdd/test-sdd-contract.sh` pins the `lanes.md` exception and both
+  halves of the split step-table row. SKILL.md stays within the 20,000
   characters Claude Code re-attaches after a compaction.
 
 A changed skill or script that a page under `docs/site/` lists in its
@@ -172,27 +189,42 @@ refreshed at release (§3).
 **quorum on SIGTERM.** `src/cli/index.ts` handles SIGTERM as it handles
 SIGINT: it forwards the signal to the Gauntlet child and writes the stopped
 verdict through `src/runner/stopped.ts`. The stopped verdict's message names
-the signal it received. A test beside the existing SIGINT test covers it.
+the signal it received. A test beside the existing SIGINT test sends
+SIGTERM to a quorum run with a stub Gauntlet child and asserts the child
+received the signal and the run directory holds a stopped `verdict.json`
+whose message names SIGTERM.
 
 **Campaign tooling.** Round two's `evidence/2026-12-15-lanes-round-two/`
 stays as it ran. The new directory `evidence/2026-12-16-lanes-cleanup/`
 starts from copies of its `launch.sh`, `tally.py`, `test_launch.py` and
 `test_tally.py`, with these changes:
 
-- `read_evals` keeps git's stderr out of the cleanliness string.
-- `launch.sh` refuses a session count above 4 before it launches anything.
+- `read_evals` keeps git's stderr out of the cleanliness string. A
+  `test_launch.py` case with a git that prints a warning on stderr and a
+  clean status reads the tree as clean.
+- `launch.sh` refuses a session count above 4 before it launches anything:
+  a `test_launch.py` case with count 5 exits non-zero and starts no
+  quorum.
+- `launch.sh` traps SIGTERM and SIGINT, sends SIGTERM to the quorum run in
+  progress, waits for it, and exits 143. This covers a stop that reaches
+  only the launcher; a stop sent to the whole process group reaches quorum
+  directly. A `test_launch.py` case runs the launcher with a stub quorum
+  that records the signal it receives, sends SIGTERM to the launcher alone,
+  and asserts the stub received SIGTERM, the launcher exited 143, and no
+  later session started.
 - `test_tally.py` covers a log with `post-evals-pin:` and no `evals-pin:`
   line (voided), and a cut detail that ends in an unrecognised fragment
   (dropped).
-- `tally.py` reports a `red-git` reading: the count of subagent Bash calls
-  that run `git restore` (other than `git restore --staged`), `git stash`,
-  or `git checkout` with a `--` path separator, and a second count of RED
-  checks done by copying a file into the plan workspace and back: subagent
-  `cp` calls with one path under `.cache/hyperpowers/` and the other
-  outside it. Both are
-  reported only. Tests pin both counts on transcript fragments, including
-  the git stash and restore text in the system prompt, which must not
-  count.
+- `tally.py` reports two readings per arm, both counted in subagent Bash
+  tool calls, both reported only:
+  - `red-git`: calls that run `git restore` (other than
+    `git restore --staged`), `git stash`, or `git checkout` with a `--`
+    path separator.
+  - `red-copy`: `cp` calls with one path under `.cache/hyperpowers/` and
+    the other outside it, the shape 5f548d26 asks for. A RED check by copy
+    makes two such calls, out and back; the count is of calls, not checks.
+  Tests pin both counts on transcript fragments, including the git stash
+  and restore text in the system prompt, which must not count.
 
 **The four-session rule** goes into `evidence/README.md` as one line with
 its reason: Claude Code stops a background task after 2 hours, and round
@@ -232,9 +264,10 @@ partner before any campaign run starts.
 | regression | `list` | at least 9 of 10 |
 | regression | `inprogress` | at least 7 of 10 |
 | both | `red-git` | reported only |
+| both | `red-copy` | reported only |
 
 A release bar that misses holds the release and goes to the human partner.
-If `red-git` reads above 0, the evidence note reports it against the
+Only `red-git` can raise a decision. If it reads above 0, the evidence note reports it against the
 pre-change baseline (0 calls in 2226 Bash calls over round two's 20 runs),
 and the human partner decides whether 5f548d26 ships.
 
@@ -243,29 +276,43 @@ and the human partner decides whether 5f548d26 ships.
 - Runs are copied into `evals/evidence/2026-12-16-lanes-cleanup/` by
   evals/evidence/README.md steps 1 to 6.
 - The note is `docs/hyperpowers/2026-12-16-lanes-cleanup-eval-evidence.md`:
-  the bars, the failing runs by bar, `red-git` with its baseline, and what
+  the bars, the failing runs by bar, `red-git` with its baseline,
+  `red-copy`, and what
   the campaign does not reach (the fallback and BLOCKED routing of §1, and
   a fix round inside a lane).
 - BACKLOG.md and evals BACKLOG.md drop the entries this round closes.
 
 **Release 6.27.2.**
 
-- Before tagging, main is compared with the arm pin. If main gained commits
-  outside `docs/`, the tag goes on the measured commit and those commits
-  wait for the next round, as 6.27.1 did.
-- `vrzn bump patch -y`, `bash tests/docs/docs-check.sh --refresh`, then
-  `bash tests/docs/docs-check.sh --release` passes; the release commit and
-  tag `v6.27.2`.
+- The live plan's branch starts at the arm pin, not at main's tip, so
+  commits that land on main during the campaign never enter it.
+- The release steps, on that branch: the evidence note and BACKLOG edits,
+  `vrzn bump patch -y`, `bash tests/docs/docs-check.sh --refresh`, a
+  passing `bash tests/docs/docs-check.sh --release`, the release commit,
+  and the finish's plan-removal commit.
+- Release-only files: files under `docs/hyperpowers/`, `BACKLOG.md`,
+  `CHANGELOG.md`, the six manifests `vrzn.toml` lists, and the
+  `source-digest:` lines under `docs/site/`.
+- The tag target is the branch's plan-removal commit. Before tagging, at
+  that commit: `git diff --name-only <arm pin> <target>` lists only
+  release-only files, the `docs/site/` diff touches only `source-digest:`
+  lines, the manifests read 6.27.2, and `docs-check --release` passes. A
+  failed check goes to the human partner, and nothing is tagged.
+- The lightweight tag `v6.27.2` goes on the target, then the branch merges
+  into `main`. The merge commit may carry other sessions' commits; the tag
+  does not.
 - `.worktrees/plugin-install` moves to the tag, and the human partner runs
   `/reload-plugins`.
 - Nothing is pushed.
 
 ### Assumptions
 
-- Assumption: Claude Code sends SIGTERM to quorum when it stops a
-  background task, and quorum has time to write its verdict before any
-  later SIGKILL, validate via a test that sends SIGTERM to a quorum run
-  with a stub Gauntlet child and finds the stopped `verdict.json`.
+- Assumption: when Claude Code stops a background task, quorum has time
+  to write its stopped verdict before any later SIGKILL. Round two's
+  stopped launcher shows quorum received SIGTERM (exit 143). Validate via
+  the quorum and launcher SIGTERM tests in §2; a SIGKILL that comes too
+  soon is out of reach of any test here, and the four-session rule keeps
+  launchers from reaching the limit.
 
 Checked: round two's lanes sessions took 15.7 to 19.0 minutes and its
 regression sessions 15.8 to 23.3 minutes (each run's `verdict.json`), so

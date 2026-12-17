@@ -38,8 +38,10 @@ report('nodeTooOld 26.15.0', nodeTooOld('26.15.0') === false);
   link(join(repo, 'node_modules'));
   const deep = join(repo, 'a', 'b');
   mkdirSync(deep, { recursive: true });
-  const r = await resolvePlaywright({ cwd: deep, env: { UI_MEASURE_CACHE: tmp() } });
-  report('project found by walking up', r.source === 'project' && r.browsersPath === null && !!r.chromium, JSON.stringify(r));
+  const pcache = tmp();
+  process.env.UI_MEASURE_CACHE_EXPECT = pcache;
+  const r = await resolvePlaywright({ cwd: deep, env: { UI_MEASURE_CACHE: pcache } });
+  report('project found by walking up', r.source === 'project' && r.browsersPath === join(process.env.UI_MEASURE_CACHE_EXPECT, 'browsers') && !!r.chromium, JSON.stringify(r));
 }
 
 {
@@ -106,6 +108,48 @@ JS
   env.UI_MEASURE_CACHE = cache;
   const { code, out } = await capture(() => install({ env }));
   report('install reports a failing npm', code === 2 && out.includes('boom'), JSON.stringify({ code, out }));
+}
+
+{
+  const repo = tmp();
+  mkdirSync(join(repo, '.git'));
+  link(join(repo, 'node_modules'));
+  const cache = tmp();
+  const env = { UI_MEASURE_CACHE: cache };
+  const r = await resolvePlaywright({ cwd: repo, env });
+  // A stub chromium makes every attempt fail, so the message shows the order.
+  const stub = { ...r, chromium: { launch: async (o) => { throw new Error(o.channel ? 'no chrome' : 'no bundled'); } } };
+  let msg = '';
+  try { await launchBrowser(stub, env); } catch (e) { msg = e.message; }
+  const a = msg.indexOf("the package's own browsers");
+  const b = msg.indexOf(`browsers in ${join(cache, 'browsers')}`);
+  const c = msg.indexOf('channel chrome');
+  report('project hit tries own, cache browsers, then chrome', r.source === 'project' && a >= 0 && b > a && c > b, msg);
+}
+
+{
+  const proj = tmp();
+  mkdirSync(join(proj, '.git'));
+  mkdirSync(join(proj, 'node_modules', 'playwright-core'), { recursive: true });
+  const r1 = await resolvePlaywright({ cwd: proj, env: { UI_MEASURE_CACHE: tmp() } });
+  let ok1 = false;
+  try { ok1 = typeof r1.error === 'string' && r1.error.includes(join(proj, 'node_modules', 'playwright-core')); } catch { /* stays false */ }
+  report('broken project package gives an error, not a throw', ok1, JSON.stringify(r1));
+  const cache = tmp();
+  link(join(cache, 'node_modules'));
+  const r2 = await resolvePlaywright({ cwd: proj, env: { UI_MEASURE_CACHE: cache } });
+  report('broken project package falls through to the cache', r2.source === 'cache', JSON.stringify(r2));
+}
+
+{
+  const cacheFile = join(tmp(), 'occupied');
+  writeFileSync(cacheFile, 'x');
+  const { dir, env } = stubEnv(`if [ "$1" = "--version" ]; then echo 10.0.0; exit 0; fi\necho called > "$STUB_DIR/npm.log"\nexit 0`);
+  env.STUB_DIR = dir;
+  env.UI_MEASURE_CACHE = cacheFile;
+  let code; let out = '';
+  try { ({ code, out } = await capture(() => install({ env }))); } catch (e) { out = `threw ${e.message}`; }
+  report('install reports a cache that cannot be created', code === 2 && out.includes(cacheFile) && !existsSync(join(dir, 'npm.log')), JSON.stringify({ code, out }));
 }
 
 if (existsSync(DEV_PKG) && existsSync('/Applications/Google Chrome.app')) {

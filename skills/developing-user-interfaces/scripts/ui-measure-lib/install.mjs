@@ -27,12 +27,17 @@ export async function install({ env }) {
     return 3;
   }
   const dir = cacheDir(env);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'package.json'), `${JSON.stringify({
-    name: 'ui-measure-cache',
-    private: true,
-    dependencies: { 'playwright-core': PLAYWRIGHT_CORE_VERSION },
-  }, null, 2)}\n`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), `${JSON.stringify({
+      name: 'ui-measure-cache',
+      private: true,
+      dependencies: { 'playwright-core': PLAYWRIGHT_CORE_VERSION },
+    }, null, 2)}\n`);
+  } catch (err) {
+    console.error(`ui-measure --install could not prepare the cache ${dir}: ${err.message}`);
+    return 2;
+  }
   const failure =
     run('npm install', 'npm', ['install', '--no-audit', '--no-fund'], { cwd: dir, env }) ??
     run('playwright install chromium', 'node',

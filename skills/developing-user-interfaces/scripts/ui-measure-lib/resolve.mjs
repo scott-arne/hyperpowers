@@ -17,8 +17,9 @@ export function cacheDir(env) {
   return env.UI_MEASURE_CACHE || join(homedir(), '.cache', 'hyperpowers', 'ui-measure');
 }
 
-function packageIn(dir) {
-  return PACKAGES.find((name) => existsSync(join(dir, 'node_modules', name))) ?? null;
+// Every package name present under dir/node_modules, in search order.
+function packagesIn(dir) {
+  return PACKAGES.filter((name) => existsSync(join(dir, 'node_modules', name)));
 }
 
 // The git root is the stop point so a package in an unrelated parent
@@ -26,20 +27,25 @@ function packageIn(dir) {
 function walkUp(cwd) {
   let dir = resolve(cwd);
   for (;;) {
-    const name = packageIn(dir);
-    if (name) return { dir, name };
+    if (packagesIn(dir).length) return dir;
     if (existsSync(join(dir, '.git')) || dirname(dir) === dir) return null;
     dir = dirname(dir);
   }
 }
 
-function load(dir, name) {
-  return createRequire(join(dir, 'noop.js'))(name);
-}
-
-function found(dir, name, source, browsersPath) {
-  const { chromium } = load(dir, name);
-  return { chromium, source, browsersPath, dir, name };
+// A directory can exist without being loadable (an interrupted install), so
+// each candidate is loaded here and a failure is recorded, not thrown.
+function tryLoad(dir, source, browsersPath, problems) {
+  for (const name of packagesIn(dir)) {
+    try {
+      const { chromium } = createRequire(join(dir, 'noop.js'))(name);
+      if (!chromium) throw new Error('the package exports no chromium');
+      return { chromium, source, browsersPath, dir, name };
+    } catch (err) {
+      problems.push(`${join(dir, 'node_modules', name)} is unusable (${String(err.message).split('\n')[0]})`);
+    }
+  }
+  return null;
 }
 
 /**
@@ -47,21 +53,25 @@ function found(dir, name, source, browsersPath) {
  * replaces both with one directory so tests can force a result.
  */
 export async function resolvePlaywright({ project, cwd, env }) {
+  const problems = [];
   const root = env.UI_MEASURE_RESOLVE_ROOT;
   if (root) {
-    const name = packageIn(root);
-    if (!name) return { error: `no playwright-core or playwright in ${join(root, 'node_modules')}` };
-    return found(root, name, 'root', join(root, 'browsers'));
+    const hit = tryLoad(root, 'root', join(root, 'browsers'), problems);
+    if (hit) return hit;
+    return { error: problems.length ? problems.join('; ') : `no playwright-core or playwright in ${join(root, 'node_modules')}` };
   }
-  const hit = project
-    ? (() => { const dir = resolve(cwd, project); const name = packageIn(dir); return name && { dir, name }; })()
-    : walkUp(cwd);
-  if (hit) return found(hit.dir, hit.name, 'project', null);
   const cache = cacheDir(env);
-  const name = packageIn(cache);
-  if (name) return found(cache, name, 'cache', join(cache, 'browsers'));
+  const cacheBrowsers = join(cache, 'browsers');
+  const projectDir = project ? resolve(cwd, project) : walkUp(cwd);
+  if (projectDir) {
+    const hit = tryLoad(projectDir, 'project', cacheBrowsers, problems);
+    if (hit) return hit;
+  }
+  const hit = tryLoad(cache, 'cache', cacheBrowsers, problems);
+  if (hit) return hit;
   const where = project ? resolve(cwd, project) : `${resolve(cwd)} and its parents up to the git root`;
-  return { error: `playwright-core not found in ${where} or in ${join(cache, 'node_modules')}` };
+  const base = `playwright-core not found in ${where} or in ${join(cache, 'node_modules')}`;
+  return { error: problems.length ? `${base}; ${problems.join('; ')}` : base };
 }
 
 // Playwright reads PLAYWRIGHT_BROWSERS_PATH once, when the package loads, so

@@ -83,35 +83,17 @@ The lanes recovery after a compaction (both lanes rebuilt from `sdd-state status
 
 Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), Out of scope
 
-# 2026-12-15: Lanes end check counts a kept session workspace as a lane worktree
-
-In hyperpowers-evals, `scenarios/sdd-parallel-lanes/checks.sh` checks `! git worktree list --porcelain | grep -q '/.claude/worktrees/'`, and `evidence/2026-12-13-parallel-sdd-lanes/tally.py` reads that record for the end bar. A session that worked in an `EnterWorktree` workspace and kept it on `ExitWorktree` (lanes-5, lanes-11 and lanes-12 left only `.claude/worktrees/inventory`) fails the bar although every lane worktree was removed, so the tally prints 7/10 where the campaign's rescore reads 10/10. Match `agent-*` worktrees only, in both places.
-
-Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (the end bar), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11)
-
-# 2026-12-15: No live run of the lanes question relay or a later lane dispatch
-
-The `question` and `refill` bars read 0/10 because Setup's scan finds the planted price question in the plan or the repository and asks it before the first dispatch, and no run had a fix round in a lane, so no dispatch without `isolation` ever committed in a lane's worktree. Both are covered only by offline tests and `lanes.md`. A live run is still owed: a question no reader can find before running code (one that comes out of a test result in the lane, say), or a fixture whose review forces a fix round in a lane.
-
-Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (questions and refill), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11 decision 8 correction)
-
 # 2026-12-15: A lanes controller used EnterWorktree to visit a lane
 
-In lanes-11 (`sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`) the controller ran `EnterWorktree` with the lane's `agent-*` worktree path and then returned to its workspace, instead of `lanes.md`'s `(cd <worktree> && ...)` subshell. Its lanes still merged cleanly, but a controller that moves its own working directory into a lane risks running the next lane's commands in the wrong tree. If it recurs, name the subshell form as the only way to run a command in a lane.
+In lanes-11 (`sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`) the controller ran `EnterWorktree` with the lane's `agent-*` worktree path and then returned to its workspace, instead of `lanes.md`'s `(cd <worktree> && ...)` subshell. Its lanes still merged cleanly, but a controller that moves its own working directory into a lane risks running the next lane's commands in the wrong tree. If it recurs, name the subshell form as the only way to run a command in a lane. The lanes round two campaign (10 runs at arm pin 60c31536) did not repeat it: 0 of 10 controllers entered a lane worktree, and no transcript holds an `EnterWorktree` call of any kind.
 
-Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-ups), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11)
+Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-ups), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11); docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (EnterWorktree)
 
 # 2026-12-15: sdd-common INT lock test flake
 
 The sdd-common INT lock test flakes under host load and passes alone.
 
 Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 1 and 3 review minors)
-
-# 2026-12-15: Lanes campaign predates the final fixes
-
-The lanes campaign ran at arm pin 8dd56e9e. The final review and the Codex final gate then changed `sdd-state merge` (a recorded head the feature branch no longer holds is merged again), `sdd-state restart` (refused off the feature branch) and the lanes skill text. The offline tests cover each change, but no live session ran the released text. The next lanes campaign (see "No live run of the lanes question relay or a later lane dispatch") runs at the release tag.
-
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Codex final gate round 1, tests-and-evidence medium)
 
 # 2026-12-16: Lanes cannot run when the plan and the code live in different repositories
 
@@ -124,3 +106,21 @@ Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyper
 Small gaps the lanes round two core reviews left. In `sdd-state merge`: the unparsable-plan refusal test does not assert the ledger is unchanged; the failed-abort test does not assert git's stderr line; `merge_error_line` expands only git's English "would be overwritten by" header (other locales print git's first line, as before); a colliding path that holds a double quote prints raw inside the quotes. `start_info` still computes and documents fields 8 and 9, which no caller reads since `restart` scans the ledger itself. In a `lanes=2` run that fell back to `lanes=1`, a `BLOCKED` task still routes through lanes.md before the breaker. A session that resumes after a `lanes=1 fallback` line records `lanes=1`, so after a compaction its own lines say lanes=1 and lanes.md's "this file does not apply" can read as covering a lane the earlier session left in flight; the step table still sends `newest=dispatch` to lanes.md.
 
 Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md), docs/hyperpowers/plans/2026-12-15-lanes-round-two-core.md (task reviews, final review and fix wave; removed at finish, in git history)
+
+# 2026-12-16: No live fix round inside a lane
+
+The lanes round two campaign read `fix` 0/10: no review sent work back into a lane, so a review-driven `Task <N> fix` dispatched without `isolation` into a lane's worktree has never run live. The later dispatch that campaign measured follows an answered question. A live run needs a fixture whose review reliably blocks a lane's task; the design rejected a planted defect for the relay campaign because Setup's scan exists to catch one and the defect varies by implementer.
+
+Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md), docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (not measured), docs/hyperpowers/plans/2026-12-15-lanes-round-two-live.md (Task 3; removed at finish, in git history)
+
+# 2026-12-16: Lanes later check misses some report shapes
+
+In hyperpowers-evals at `af4f68a416`, `check-lane-sequence --bar later` resolves a shell-variable head (`head=$H2`) from the run's ledger copy. Three Minor gaps from its review, none reached in the lanes round two campaign: a run with two Task 2 NEEDS_CONTEXT reports naming different heads resolves no variable head; a variable head followed directly by punctuation (`head=$H2,`) does not match; the ledger lookup searches the whole run home instead of the ledger the transcript call wrote. The scenario's head record (the sha holds `split_cents` and not `format_price`) guards against a wrong sha.
+
+Source: docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (not measured), docs/hyperpowers/plans/2026-12-15-lanes-round-two-live.md (checker correction, Task 3; removed at finish, in git history)
+
+# 2026-12-16: Campaign launchers outlast the 2-hour background limit
+
+The lanes round two plan ran five sessions per launcher as one background shell. Regression sessions took about 20 to 25 minutes each, so the controller's 2-hour limit on a background task stopped launcher regression-1 during its fifth run (exit 143, quorum terminated by SIGTERM). The run was void and needed a replacement, and its copy has no `verdict.json`, short of the stopped-run shape `evals/evidence/README.md` step 4 describes. A campaign plan should keep each launcher under the limit (fewer sessions per launcher), or the launcher should write a stopped verdict when it is killed.
+
+Source: docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (voids), docs/hyperpowers/plans/2026-12-15-lanes-round-two-live.md (Task 2; removed at finish, in git history)

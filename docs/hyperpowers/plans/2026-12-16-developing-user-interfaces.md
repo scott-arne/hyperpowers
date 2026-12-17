@@ -21,6 +21,7 @@
 - Check names, exactly: `alignment`, `truncation`, `clipping`, `page-overflow`, `contrast`, `leaked-values`.
 - Exit codes of `ui-measure`: 0 measured with no `fail` finding; 1 at least one `fail`; 2 usage, navigation, step or existing-output error; 3 Node below 20, or Playwright or a browser unavailable.
 - Bars (spec section 8): scenarios 1-4, treatment at least 8 of 10 non-void runs pass and at least 3 more passes than control; trigger at least 9 of 10; over-trigger at most 1 of 10; pressure variants at least 8 of 10. A miss is reported with the evidence to your human partner; the skill text is not changed inside a campaign task.
+- Correction (2026-12-17): the control arm passed `ui-clipped-dropdown` 10 of 10, so its "at least 3 more passes than control" bar cannot be met. Ruling from the human partner: that scenario is a regression guard only, and its bar is treatment at least 8 of 10 non-void runs, with no margin over control. `tally.py` still prints the original bar for it, so Tasks 10 and 12 read the dropdown bar from this line. The other three scenarios keep both conditions.
 - `skills/developing-user-interfaces/SKILL.md` stays under 10,000 bytes (spec section 1). Every `SKILL.md` stays under 20,000 bytes (`tests/skill-size/test-skill-size.sh`).
 - No file under `skills/developing-user-interfaces/` contains `npx ` (decision 6).
 - Chrome-based tests run outside the Bash sandbox (headless Chrome cannot start inside it).

@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>truncation room split between a wrapper and its row</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  .row { display: flex; margin-bottom: 24px; }
+  /* Each label cuts exactly 20 px: its 68 px text box in a 48 px label. */
+  .wrap label { display: block; width: 48px; overflow: hidden; white-space: nowrap; }
+  .wrap label span { display: inline-block; width: 68px; }
+</style>
+</head>
+<body>
+  <!-- Each wrapper is content-sized, and its min-width leaves some room
+       beside its label; the row around it has more. -->
+  <!-- Planted: 6 px in the wrapper plus 16 px in the row is room for the
+       20 px, though neither alone is. flex: none (0 0 auto) is as
+       content-sized as the default 0 1 auto: shrinking only applies when the
+       row overflows. -->
+  <div class="row" style="width: 70px;">
+    <div class="wrap" style="flex: none; min-width: 54px;"><label id="lab-sum"><span>Minimum</span></label></div>
+  </div>
+  <!-- Control: 5 px plus 10 px still falls short of 20 px. -->
+  <div class="row" style="width: 63px;">
+    <div class="wrap" style="min-width: 53px;"><label id="lab-short"><span>Minimum</span></label></div>
+  </div>
+  <!-- Control: the row has 40 px, but the wrapper's max-width lets it grow
+       only 4 px, and 6 px plus 4 px falls short of 20 px. -->
+  <div class="row" style="width: 94px;">
+    <div class="wrap" style="min-width: 54px; max-width: 58px;"><label id="lab-capped"><span>Minimum</span></label></div>
+  </div>
+</body>
+</html>

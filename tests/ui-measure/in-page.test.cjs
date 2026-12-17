@@ -244,6 +244,21 @@ function main() {
       assert(hit.values.container, `finding does not name a container: ${show([hit])}`);
     });
 
+    check('truncation: room in a wrapper and in its row that only together cover the cut is found', () => {
+      const list = findings(measure('truncation-combined.html', 900), 'truncation');
+      const hit = list.find(f => f.selectors[0] === '#lab-sum');
+      assert(hit, `no truncation finding names #lab-sum: ${show(list)}`);
+      assert(hit.values.room >= hit.values.overflow, `room ${hit.values.room} < overflow ${hit.values.overflow}`);
+    });
+
+    for (const [id, what] of [['#lab-short', 'falls short together'],
+      ['#lab-capped', 'falls short once the wrapper\'s max-width caps its growth']]) {
+      check(`truncation: room in a wrapper and its row that ${what} is quiet`, () => {
+        const list = findings(measure('truncation-combined.html', 900), 'truncation').filter(f => names(f, id));
+        assert.strictEqual(list.length, 0, `truncation findings: ${show(list)}`);
+      });
+    }
+
     check('truncation: label truncated with room', () => {
       const list = findings(measure('truncation.html', 900), 'truncation');
       assert(list.some(f => names(f, '#lab-bad')), `no finding names #lab-bad: ${show(list)}`);

@@ -560,14 +560,13 @@
   const CONTENT_SIZES = ['auto', 'content', 'fit-content', 'max-content', 'min-content'];
 
   /*
-   * Whether `item` already sits at its max-width, so it cannot widen however
-   * much room is around it. Computed width and max-width measure the same box
-   * (both follow box-sizing). A max-width that is neither pixels nor a
-   * percentage (calc(), a keyword) is not resolved here and counts as
-   * reached, which errs toward no finding.
+   * How much wider `item` may get before its max-width stops it. Computed
+   * width and max-width measure the same box (both follow box-sizing). A
+   * max-width that is neither pixels nor a percentage (calc(), a keyword) is
+   * not resolved here and leaves no headroom, which errs toward no finding.
    */
-  function atMaxWidth(item, ics) {
-    if (ics.maxWidth === 'none') return false;
+  function widthHeadroom(item, ics) {
+    if (ics.maxWidth === 'none') return Infinity;
     let max = NaN;
     if (ics.maxWidth.endsWith('px')) {
       max = parseFloat(ics.maxWidth);
@@ -576,7 +575,13 @@
       const content = item.parentElement.clientWidth - parseFloat(ccs.paddingLeft) - parseFloat(ccs.paddingRight);
       max = (content * parseFloat(ics.maxWidth)) / 100;
     }
-    return Number.isNaN(max) || parseFloat(ics.width) >= max - 0.5;
+    return Number.isNaN(max) ? 0 : Math.max(0, max - parseFloat(ics.width));
+  }
+
+  // Whether `item` already sits at its max-width, so it cannot widen however
+  // much room is around it.
+  function atMaxWidth(item, ics) {
+    return widthHeadroom(item, ics) < 0.5;
   }
 
   /*
@@ -632,9 +637,12 @@
   /*
    * Truncation with room: cut text whose parent has at least the overflow
    * free. When the parent is too tight but could itself have grown (see
-   * canGrow), as a shrink-to-fit .field wrapper in a flex row can, the room
-   * test moves to the parent's container, and so on outward while each step
-   * qualifies. The finding names the box whose free room was enough.
+   * canGrow), as a shrink-to-fit .field wrapper in a flex row can, the free
+   * room of the parent's container counts too, and so on outward while each
+   * step qualifies. The rooms add up, since the text can use what is free in
+   * its parent and the parent can widen into what is free around it; each
+   * step adds no more than its box's max-width lets it widen. The reported
+   * room is that total, and the finding names the outermost box it reached.
    */
   function checkTruncation(elements) {
     const findings = [];
@@ -647,7 +655,7 @@
       while (room < overflow && holder.parentElement) {
         const outer = roomInParent(holder);
         if (!canGrow(holder, outer)) break;
-        room = outer;
+        room += Math.max(0, Math.min(outer, widthHeadroom(holder, getComputedStyle(holder))));
         holder = holder.parentElement;
       }
       if (room < overflow) continue;

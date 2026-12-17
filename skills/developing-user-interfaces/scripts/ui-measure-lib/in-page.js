@@ -518,12 +518,12 @@
    * backgrounds over the next one below, down to the first opaque one or the
    * white page. An image, gradient, filter or opacity below 1 on the way
    * changes what lies under the glyphs in ways one color cannot represent.
-   * Positioned content painted behind the text by something other than an
-   * ancestor is not seen.
+   * `node` is the opaque ancestor reached, or null for the page.
    */
   function resolvedBackground(el) {
     const layers = [];
-    for (let node = el; node; node = node.parentElement) {
+    let node = el;
+    for (; node; node = node.parentElement) {
       const cs = getComputedStyle(node);
       if (cs.backgroundImage !== 'none') return { review: 'text over a background image or gradient' };
       if (cs.filter !== 'none') return { review: 'text under a filter' };
@@ -535,7 +535,52 @@
     }
     let color = { r: 255, g: 255, b: 255, a: 1 };
     for (let i = layers.length - 1; i >= 0; i--) color = composite(layers[i], color);
-    return { color };
+    return { color, node };
+  }
+
+  const REPLACED = new Set(['IMG', 'VIDEO', 'CANVAS', 'PICTURE', 'IFRAME', 'OBJECT', 'EMBED']);
+
+  function paints(node) {
+    if (REPLACED.has(node.tagName) || node instanceof SVGElement) return true;
+    const cs = getComputedStyle(node);
+    if (cs.backgroundImage !== 'none') return true;
+    const bg = parseColor(cs.backgroundColor);
+    return !bg || bg.a > 0;
+  }
+
+  /*
+   * The ancestor walk cannot see a positioned image or overlay that is not an
+   * ancestor, such as a hero built from an absolutely placed <img> sibling,
+   * and would then measure against the page and report a false fail. So hit
+   * test the center of each of the element's boxes, within the viewport, and
+   * look at what is stacked below the element and above the resolved
+   * background node. Anything there that is not an ancestor and paints
+   * (replaced content, a background color or image) means the background is
+   * not known. When the element itself is not in the hit list (it has
+   * pointer-events: none), every painting non-ancestor at the point counts,
+   * since its order relative to the text is unknown. Content with
+   * pointer-events: none, or outside the viewport, is not hit and not seen.
+   */
+  function foreignUnderlay(el, bgNode) {
+    const ancestors = new Set();
+    for (let node = el; node; node = node.parentElement) ancestors.add(node);
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    for (const rect of el.getClientRects()) {
+      const left = Math.max(rect.left, 0);
+      const right = Math.min(rect.right, vw);
+      const top = Math.max(rect.top, 0);
+      const bottom = Math.min(rect.bottom, vh);
+      if (right <= left || bottom <= top) continue;
+      const stack = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2);
+      const start = stack.indexOf(el) + 1;
+      for (let i = start; i < stack.length && stack[i] !== bgNode; i++) {
+        const node = stack[i];
+        if (ancestors.has(node) || !paints(node)) continue;
+        return `text over ${selectorFor(node.ownerSVGElement || node)}, painted below it`;
+      }
+    }
+    return '';
   }
 
   /*
@@ -551,6 +596,10 @@
       const cs = getComputedStyle(el);
       const selector = selectorFor(el);
       const bg = resolvedBackground(el);
+      if (!bg.review) {
+        const under = foreignUnderlay(el, bg.node);
+        if (under) bg.review = under;
+      }
       // -webkit-text-fill-color is what paints the glyphs; it computes to
       // `color` unless set.
       const fill = cs.getPropertyValue('-webkit-text-fill-color') || cs.color;

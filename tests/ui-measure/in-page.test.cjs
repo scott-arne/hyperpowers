@@ -326,6 +326,14 @@ function main() {
       assert.strictEqual(list[0].severity, 'needs-review');
     });
 
+    for (const [id, what] of [['#hero', 'positioned sibling image'], ['#over-overlay', 'positioned opaque overlay']]) {
+      check(`contrast: text over a ${what} needs review`, () => {
+        const list = findings(measure('contrast.html', 900), 'contrast').filter(f => names(f, id));
+        assert.strictEqual(list.length, 1, `contrast findings: ${show(list)}`);
+        assert.strictEqual(list[0].severity, 'needs-review', `got ${JSON.stringify(list[0].values)}`);
+      });
+    }
+
     check('contrast: transparent parent resolves to the dark ancestor', () => {
       const list = findings(measure('contrast.html', 900), 'contrast').filter(f => namesWithin(f, '#on-dark'));
       assert.strictEqual(list.length, 0, `contrast findings: ${show(list)}`);

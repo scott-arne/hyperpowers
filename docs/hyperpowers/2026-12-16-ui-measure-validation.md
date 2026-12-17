@@ -19,7 +19,7 @@ The filter fixture exited 1, but only for the 390 width (fields and the Search b
 The task stopped as BLOCKED. The human partner ruled to widen the rules (the brief's correction of 2026-12-17). Commit 99727e8a changed three rules in `skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js`, with tests in `tests/ui-measure/in-page.test.cjs`:
 
 - Alignment also pairs two candidates of the same kind (control with control, text with text, image with image) whose nearest common ancestor is a flex or grid container.
-- Truncation moves the room test up from the parent to the parent's container while the holder is a flex item in a row or a grid item in a growable track, and stops at the first container with enough room or the first holder that could not grow.
+- Truncation moves the room test up from the parent to the parent's container while the holder could have grown (a content-sized flex item in a row, a flex item with flex-grow above 0 below its max-width, or a content-sized grid item in a growable track), adding each level's free room up to the holder's max-width, and stops at the first total that covers the overflow or the first holder that could not grow. Commits 25eaf222 and ed75f48a refined this after the run below; every recorded result was re-run and is unchanged.
 - Clipping measures the element's content box, or for a text-only element its text, so overflow that holds only padding, border or background no longer counts.
 
 ## Second run (99727e8a)

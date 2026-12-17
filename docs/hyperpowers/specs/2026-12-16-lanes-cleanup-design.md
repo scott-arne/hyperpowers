@@ -7,7 +7,9 @@ Status: design approved in chat on 2026-12-16 (five clarifying answers,
 three sections). Codex spec review round 1 raised 5 blocking findings,
 all resolved in this revision; round 2, the last, confirmed them and raised
 1 new blocking finding (the tag fallback could pick a commit without the
-release changes), fixed after it without a confirming Codex pass.
+release changes), fixed after it without a confirming Codex pass. Amended during planning
+on 2026-12-16 after the Codex plan review: the `later` lookup (Decisions),
+the tag-after-merge order, and the Python test command.
 
 ## Problem
 
@@ -98,6 +100,16 @@ left these gaps:
   core plan's last stage, where the core final review would run after the
   campaign and any fix it asked for would make the measured commit differ
   from the release.
+- **The later lookup reads the run's ledgers, not the call's path.**
+  Chosen (amended 2026-12-16, during planning): resolve a variable head
+  from the run's SDD ledgers when they agree on the ordered list of
+  Task 2 report heads. Rejected: following the `progress.md` path the
+  transcript call wrote, the design first approved. All ten round-two
+  lanes runs wrote the report through a variable path (`"$W/progress.md"`),
+  and Finish deletes the live ledger, so that path can be neither read
+  from the transcript nor opened afterwards. The scenario's head record
+  (the sha holds `split_cents` and not `format_price`) still guards
+  against a wrong sha.
 - **The round-two campaign tooling stays as it ran.** Chosen: the new
   campaign directory starts from copies of round two's `launch.sh`,
   `tally.py` and their tests, and the launcher and tally fixes land in the
@@ -160,9 +172,10 @@ refreshed at release (§3).
 **The `later` check** (`src/check/lane-sequence.ts`,
 `src/cli/check-lane-sequence.ts`):
 
-- A variable head (`head=$H2`) resolves against the ledger the same
-  transcript call wrote, the `progress.md` path in that call's append,
-  instead of a search of the whole run home.
+- A variable head (`head=$H2`) resolves from the run's SDD ledgers (the
+  receipt copies and live ledgers), only when they agree on the ordered
+  list of Task 2 report heads; a ledger with no Task 2 NEEDS_CONTEXT line
+  (another plan's) is ignored (Decisions, amended 2026-12-16).
 - With two Task 2 NEEDS_CONTEXT reports that name different heads, each
   variable head is matched to its own report, in ledger order.
 - A variable name ends at the first character that cannot belong to a
@@ -298,9 +311,10 @@ and the human partner decides whether 5f548d26 ships.
   release-only files, the `docs/site/` diff touches only `source-digest:`
   lines, the manifests read 6.27.2, and `docs-check --release` passes. A
   failed check goes to the human partner, and nothing is tagged.
-- The lightweight tag `v6.27.2` goes on the target, then the branch merges
-  into `main`. The merge commit may carry other sessions' commits; the tag
-  does not.
+- The live plan's Finish merges the branch into `main`; then the
+  lightweight tag `v6.27.2` goes on the target, the branch commit, after
+  the checks above pass at it. The merge commit may carry other sessions'
+  commits; the tag never goes on it.
 - `.worktrees/plugin-install` moves to the tag, and the human partner runs
   `/reload-plugins`.
 - Nothing is pushed.
@@ -326,5 +340,6 @@ spare.
   offline suite unsandboxed as a tracked job (after `npm ci` in
   `tests/brainstorm-server` in a new worktree).
 - Evals: `bun run check` unsandboxed, `bun run quorum check`, and
-  `python3 -m pytest` over the new campaign directory's tests.
+  `python3 -m unittest test_launch test_tally` in the new campaign
+  directory (the tests are `unittest` cases).
 - Live: the smoke runs and the campaign in §3.

@@ -97,6 +97,18 @@ function loadWithBrowsersPath(resolved) {
   }
 }
 
+// The cache's browsers are installed by the cache's pinned playwright-core, and
+// a package finds browsers by its own revision, so a project hit loads that
+// pinned package here instead of reusing the project's.
+function loadCachePackage(resolved, env) {
+  if (resolved.source !== 'project') return loadWithBrowsersPath(resolved);
+  const dir = env.UI_MEASURE_RESOLVE_ROOT || cacheDir(env);
+  if (!existsSync(join(dir, 'node_modules', 'playwright-core'))) {
+    throw new Error(`the cache has no loadable playwright-core in ${join(dir, 'node_modules')}`);
+  }
+  return loadWithBrowsersPath({ dir, name: 'playwright-core', browsersPath: resolved.browsersPath });
+}
+
 /**
  * Launches a headless browser: the package's own browsers, then the cache's
  * `browsers/`, then an installed Google Chrome. Rejects naming each attempt.
@@ -109,7 +121,7 @@ export async function launchBrowser(resolved, env) {
   if (resolved.browsersPath) {
     attempts.push([
       `browsers in ${resolved.browsersPath}`,
-      () => loadWithBrowsersPath(resolved).launch({ headless: true }),
+      () => loadCachePackage(resolved, env).launch({ headless: true }),
     ]);
   }
   attempts.push(['the installed Google Chrome (channel chrome)',

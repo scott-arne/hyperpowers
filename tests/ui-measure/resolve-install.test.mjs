@@ -127,6 +127,58 @@ JS
   report('project hit tries own, cache browsers, then chrome', r.source === 'project' && a >= 0 && b > a && c > b, msg);
 }
 
+// A stub playwright-core whose launch records who ran and the browsers path
+// seen when the package loaded (Playwright reads it once, at load).
+function stubPackage(dir, tag) {
+  const pkg = join(dir, 'node_modules', 'playwright-core');
+  mkdirSync(pkg, { recursive: true });
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: 'playwright-core', version: '0.0.0', main: 'index.js' }));
+  writeFileSync(join(pkg, 'index.js'), `const seen = process.env.PLAYWRIGHT_BROWSERS_PATH || '';
+exports.chromium = { launch: async (o) => {
+  require('node:fs').appendFileSync(process.env.STUB_LOG, '${tag}:' + (o.channel || 'default') + ':' + seen + '\\n');
+  throw new Error('${tag} stub refuses');
+} };
+`);
+}
+
+{
+  const proj = tmp();
+  mkdirSync(join(proj, '.git'));
+  stubPackage(proj, 'project');
+  const cache = tmp();
+  stubPackage(cache, 'cache');
+  const log = join(tmp(), 'log');
+  process.env.STUB_LOG = log;
+  const env = { UI_MEASURE_CACHE: cache };
+  const r = await resolvePlaywright({ cwd: proj, env });
+  let msg = '';
+  try { await launchBrowser(r, env); } catch (e) { msg = e.message; }
+  const seq = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
+  const want = ['project:default:', `cache:default:${join(cache, 'browsers')}`, 'project:chrome:'];
+  report('project hit loads the cache playwright-core for cached browsers',
+    r.source === 'project' && JSON.stringify(seq) === JSON.stringify(want), JSON.stringify(seq));
+  const a = msg.indexOf("the package's own browsers");
+  const b = msg.indexOf(`browsers in ${join(cache, 'browsers')}`);
+  const c = msg.indexOf('channel chrome');
+  report('project hit failure names all three attempts', a >= 0 && b > a && c > b, msg);
+}
+
+{
+  const proj = tmp();
+  mkdirSync(join(proj, '.git'));
+  stubPackage(proj, 'project');
+  const cache = tmp();
+  const log = join(tmp(), 'log');
+  process.env.STUB_LOG = log;
+  const env = { UI_MEASURE_CACHE: cache };
+  const r = await resolvePlaywright({ cwd: proj, env });
+  let msg = '';
+  try { await launchBrowser(r, env); } catch (e) { msg = e.message; }
+  const seq = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
+  report('cache without playwright-core says so and goes on to chrome',
+    msg.includes('the cache has no loadable playwright-core') && JSON.stringify(seq) === JSON.stringify(['project:default:', 'project:chrome:']), JSON.stringify({ msg, seq }));
+}
+
 {
   const proj = tmp();
   mkdirSync(join(proj, '.git'));

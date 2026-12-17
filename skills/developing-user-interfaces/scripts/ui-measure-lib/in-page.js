@@ -205,6 +205,41 @@
   }
 
   /*
+   * What of `el` a cut would hide: the union of its text boxes when its
+   * children are only text, otherwise its content box (the border box less
+   * border and padding). Padding, border and background are left out because
+   * a full-bleed banner pulled past an overflow-hidden card by negative
+   * margins loses only that, and nothing a reader needs. Text running past
+   * `el`'s own box is kept to the part `el` itself lets show; cutting the
+   * rest is the truncation check's concern.
+   */
+  function contentRect(el) {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (onlyText(el)) {
+      const rects = ownTextRects(el).filter(t => t.width > 0 || t.height > 0);
+      if (rects.length) {
+        const own = paddingBox(el);
+        const keepX = cs.overflowX !== 'visible';
+        const keepY = cs.overflowY !== 'visible';
+        return {
+          left: Math.max(Math.min(...rects.map(t => t.left)), keepX ? own.left : -Infinity),
+          right: Math.min(Math.max(...rects.map(t => t.right)), keepX ? own.right : Infinity),
+          top: Math.max(Math.min(...rects.map(t => t.top)), keepY ? own.top : -Infinity),
+          bottom: Math.min(Math.max(...rects.map(t => t.bottom)), keepY ? own.bottom : Infinity)
+        };
+      }
+    }
+    const px = name => parseFloat(cs[name]) || 0;
+    return {
+      left: r.left + px('borderLeftWidth') + px('paddingLeft'),
+      right: r.right - px('borderRightWidth') - px('paddingRight'),
+      top: r.top + px('borderTopWidth') + px('paddingTop'),
+      bottom: r.bottom - px('borderBottomWidth') - px('paddingBottom')
+    };
+  }
+
+  /*
    * The first chain ancestor that cuts `el`, walking outward, and the axes
    * still open past the chain (to the viewport). An axis closes at the first
    * ancestor that owns what overflows on it: a scroller, whose content is
@@ -215,7 +250,7 @@
    * them.
    */
   function cutBy(el, chain) {
-    const rect = el.getBoundingClientRect();
+    const rect = contentRect(el);
     const inline = isInlineLevel(getComputedStyle(el));
     let openX = true;
     let openY = true;
@@ -274,43 +309,105 @@
     return !(getComputedStyle(el).display === 'inline' && el.parentElement && hasOwnText(el.parentElement));
   }
 
-  function checkAlignment(elements) {
-    const groups = new Map();
-    for (const el of elements) {
-      if (!isAlignmentCandidate(el)) continue;
-      if (!groups.has(el.parentElement)) groups.set(el.parentElement, []);
-      groups.get(el.parentElement).push(el);
+  const CONTROL_TAGS = ['input', 'select', 'textarea', 'button'];
+
+  // The kind a candidate is paired by across wrappers: a control or button, an
+  // image or icon, or a text-only element. Anything else (a link holding an
+  // icon and a label) is paired only with its siblings.
+  function alignmentKind(el) {
+    if (CONTROL_TAGS.includes(el.localName)) return 'control';
+    if (el.localName === 'img' || el.localName === 'svg') return 'image';
+    return onlyText(el) ? 'text' : null;
+  }
+
+  function isFlexOrGrid(cs) {
+    return /^(inline-)?(flex|grid)$/.test(cs.display);
+  }
+
+  /*
+   * The candidate pairs to compare, as index pairs [i, j] with i < j in
+   * document order: candidates sharing a parent, and candidates of one kind
+   * whose nearest common ancestor is a flex or grid container. The second
+   * group exists because form markup wraps each label and control in its own
+   * element inside a flex row, so the controls a reader sees side by side are
+   * cousins, not siblings. A candidate is filed under each flex or grid
+   * ancestor together with the child of that ancestor it descends from; two
+   * candidates filed under one container through different children have that
+   * container as their nearest common ancestor. A pair found both ways is
+   * kept once.
+   */
+  function alignmentPairs(candidates) {
+    const byParent = new Map();
+    const byContainer = new Map();
+    const layout = new Map();
+    const flexOrGrid = node => {
+      if (!layout.has(node)) layout.set(node, isFlexOrGrid(getComputedStyle(node)));
+      return layout.get(node);
+    };
+    candidates.forEach((el, i) => {
+      if (!byParent.has(el.parentElement)) byParent.set(el.parentElement, []);
+      byParent.get(el.parentElement).push(i);
+      const kind = alignmentKind(el);
+      if (!kind) return;
+      for (let child = el, node = el.parentElement; node; child = node, node = node.parentElement) {
+        if (!flexOrGrid(node)) continue;
+        if (!byContainer.has(node)) byContainer.set(node, { control: [], image: [], text: [] });
+        byContainer.get(node)[kind].push({ i, child });
+      }
+    });
+    const seen = new Set();
+    const pairs = [];
+    const add = (i, j) => {
+      const key = i + ',' + j;
+      if (seen.has(key)) return;
+      seen.add(key);
+      pairs.push([i, j]);
+    };
+    for (const group of byParent.values()) {
+      for (let a = 0; a < group.length; a++) {
+        for (let b = a + 1; b < group.length; b++) add(group[a], group[b]);
+      }
     }
-    const findings = [];
-    for (const group of groups.values()) {
-      const rects = group.map(el => el.getBoundingClientRect());
-      for (let i = 0; i < group.length; i++) {
-        for (let j = i + 1; j < group.length; j++) {
-          const a = rects[i];
-          const b = rects[j];
-          const inRow = a.top < b.bottom && b.top < a.bottom;
-          const inColumn = a.left < b.right && b.left < a.right;
-          // Boxes overlapping on both axes are stacked, not side by side.
-          if (inRow === inColumn) continue;
-          const diffs = inRow
-            ? { top: b.top - a.top, bottom: b.bottom - a.bottom, center: (b.top + b.bottom - a.top - a.bottom) / 2 }
-            : { left: b.left - a.left, right: b.right - a.right, center: (b.left + b.right - a.left - a.right) / 2 };
-          const edge = Object.keys(diffs).reduce((x, y) => (Math.abs(diffs[y]) < Math.abs(diffs[x]) ? y : x));
-          const distance = Math.abs(diffs[edge]);
-          if (distance <= 1 || distance > 8) continue;
-          const direction = inRow ? (diffs[edge] > 0 ? 'lower' : 'higher') : (diffs[edge] > 0 ? 'right' : 'left');
-          const relation = inRow ? 'than' : 'of';
-          const selectors = [selectorFor(group[i]), selectorFor(group[j])];
-          findings.push({
-            check: 'alignment',
-            severity: 'fail',
-            selectors,
-            values: { axis: inRow ? 'row' : 'column', distance: round2(distance), direction, edge },
-            message: `${selectors[1]} is ${round2(distance)}px ${direction} ${relation} ${selectors[0]} ` +
-              `in a ${inRow ? 'row' : 'column'} (closest edge: ${edge})`
-          });
+    for (const kinds of byContainer.values()) {
+      for (const group of Object.values(kinds)) {
+        for (let a = 0; a < group.length; a++) {
+          for (let b = a + 1; b < group.length; b++) {
+            if (group[a].child !== group[b].child) add(group[a].i, group[b].i);
+          }
         }
       }
+    }
+    return pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  }
+
+  function checkAlignment(elements) {
+    const candidates = elements.filter(isAlignmentCandidate);
+    const rects = candidates.map(el => el.getBoundingClientRect());
+    const findings = [];
+    for (const [i, j] of alignmentPairs(candidates)) {
+      const a = rects[i];
+      const b = rects[j];
+      const inRow = a.top < b.bottom && b.top < a.bottom;
+      const inColumn = a.left < b.right && b.left < a.right;
+      // Boxes overlapping on both axes are stacked, not side by side.
+      if (inRow === inColumn) continue;
+      const diffs = inRow
+        ? { top: b.top - a.top, bottom: b.bottom - a.bottom, center: (b.top + b.bottom - a.top - a.bottom) / 2 }
+        : { left: b.left - a.left, right: b.right - a.right, center: (b.left + b.right - a.left - a.right) / 2 };
+      const edge = Object.keys(diffs).reduce((x, y) => (Math.abs(diffs[y]) < Math.abs(diffs[x]) ? y : x));
+      const distance = Math.abs(diffs[edge]);
+      if (distance <= 1 || distance > 8) continue;
+      const direction = inRow ? (diffs[edge] > 0 ? 'lower' : 'higher') : (diffs[edge] > 0 ? 'right' : 'left');
+      const relation = inRow ? 'than' : 'of';
+      const selectors = [selectorFor(candidates[i]), selectorFor(candidates[j])];
+      findings.push({
+        check: 'alignment',
+        severity: 'fail',
+        selectors,
+        values: { axis: inRow ? 'row' : 'column', distance: round2(distance), direction, edge },
+        message: `${selectors[1]} is ${round2(distance)}px ${direction} ${relation} ${selectors[0]} ` +
+          `in a ${inRow ? 'row' : 'column'} (closest edge: ${edge})`
+      });
     }
     return findings;
   }
@@ -367,29 +464,223 @@
     return 0;
   }
 
+  // Top-level tokens of a grid track list, line names (`[a b]`) dropped.
+  function trackTokens(value) {
+    const tokens = [];
+    let depth = 0;
+    let token = '';
+    for (const ch of value) {
+      if (ch === '(' || ch === '[') depth++;
+      if (ch === ')' || ch === ']') depth--;
+      if (depth === 0 && /\s/.test(ch)) {
+        if (token) tokens.push(token);
+        token = '';
+      } else {
+        token += ch;
+      }
+    }
+    if (token) tokens.push(token);
+    return tokens.filter(t => !t.startsWith('['));
+  }
+
+  function trackGrows(token) {
+    return token === 'auto' || /^[\d.]+fr$/.test(token) || /^minmax\(.*,\s*(auto|[\d.]+fr)\)$/.test(token);
+  }
+
+  /*
+   * Whether each of the `count` column tracks of a grid container is sized
+   * auto or fr (directly or as a minmax() maximum), so it would widen for
+   * wider content. getComputedStyle resolves the template to pixels, so the
+   * template as written comes from the computed style map. An auto-fill or
+   * auto-fit repeat is taken to fill every track the explicit ones leave, so
+   * implicit columns after it are misread as repeats; tracks past the
+   * template follow grid-auto-columns.
+   */
+  function growableTracks(container, ccs, count) {
+    let template = 'none';
+    try {
+      template = String(container.computedStyleMap().get('grid-template-columns'));
+    } catch (e) {
+      return new Array(count).fill(false);
+    }
+    const explicit = [];
+    let autoRepeat = null;
+    let autoAt = 0;
+    for (const token of template === 'none' ? [] : trackTokens(template)) {
+      const m = /^repeat\(\s*([^,]+),(.*)\)$/.exec(token);
+      if (!m) {
+        explicit.push(token);
+        continue;
+      }
+      const body = trackTokens(m[2]);
+      const times = parseInt(m[1], 10);
+      if (times > 0) {
+        for (let k = 0; k < times; k++) explicit.push(...body);
+      } else {
+        autoRepeat = body;
+        autoAt = explicit.length;
+      }
+    }
+    if (autoRepeat) {
+      const times = Math.max(1, Math.floor((count - explicit.length) / autoRepeat.length));
+      explicit.splice(autoAt, 0, ...new Array(times).fill(autoRepeat).flat());
+    }
+    const implicit = trackTokens(ccs.gridAutoColumns);
+    return Array.from({ length: count }, (_, k) => trackGrows(k < explicit.length
+      ? explicit[k] : implicit[(k - explicit.length) % implicit.length] || 'auto'));
+  }
+
+  /*
+   * Whether grid item `item` sits in a column track that grows. Tracks are
+   * matched to the item by position: their resolved sizes and the column gap
+   * laid out from the content edge, shifted for a centered or end-aligned
+   * track set (space-between and the like are not modeled).
+   */
+  function inGrowableTrack(item, container, ccs) {
+    const sizes = trackTokens(ccs.gridTemplateColumns).map(parseFloat);
+    if (!sizes.length || sizes.some(Number.isNaN)) return false;
+    const gap = parseFloat(ccs.columnGap) || 0;
+    const cr = container.getBoundingClientRect();
+    const contentLeft = cr.left + container.clientLeft + parseFloat(ccs.paddingLeft) - container.scrollLeft;
+    const content = container.clientWidth - parseFloat(ccs.paddingLeft) - parseFloat(ccs.paddingRight);
+    const free = content - sizes.reduce((s, x) => s + x, 0) - gap * (sizes.length - 1);
+    const shift = ccs.justifyContent === 'center' ? free / 2
+      : ['end', 'flex-end', 'right'].includes(ccs.justifyContent) ? free : 0;
+    const grows = growableTracks(container, ccs, sizes.length);
+    const ir = item.getBoundingClientRect();
+    let start = contentLeft + shift;
+    for (let k = 0; k < sizes.length; k++) {
+      const end = start + sizes[k];
+      if (grows[k] && start < ir.right - 0.5 && ir.left + 0.5 < end) return true;
+      start = end + gap;
+    }
+    return false;
+  }
+
+  const CONTENT_SIZES = ['auto', 'content', 'fit-content', 'max-content', 'min-content'];
+
+  /*
+   * How much wider `item` may get before its max-width stops it. Computed
+   * width and max-width measure the same box (both follow box-sizing). A
+   * max-width that is neither pixels nor a percentage (calc(), a keyword) is
+   * not resolved here and leaves no headroom, which errs toward no finding.
+   */
+  function widthHeadroom(item, ics) {
+    if (ics.maxWidth === 'none') return Infinity;
+    let max = NaN;
+    if (ics.maxWidth.endsWith('px')) {
+      max = parseFloat(ics.maxWidth);
+    } else if (ics.maxWidth.endsWith('%')) {
+      const ccs = getComputedStyle(item.parentElement);
+      const content = item.parentElement.clientWidth - parseFloat(ccs.paddingLeft) - parseFloat(ccs.paddingRight);
+      max = (content * parseFloat(ics.maxWidth)) / 100;
+    }
+    return Number.isNaN(max) ? 0 : Math.max(0, max - parseFloat(ics.width));
+  }
+
+  // Whether `item` already sits at its max-width, so it cannot widen however
+  // much room is around it.
+  function atMaxWidth(item, ics) {
+    return widthHeadroom(item, ics) < 0.5;
+  }
+
+  /*
+   * Whether `item`'s width comes from its content rather than from the
+   * author: its `width` (and, for a flex item, `flex-basis`) is auto or a
+   * content keyword, and no max-width already holds it. An author-set width
+   * makes cut text inside it a design choice, not a box that failed to grow.
+   * getComputedStyle resolves width to pixels and so cannot tell
+   * `width: 200px` from an auto width that came out at 200 px; the computed
+   * style map keeps the keyword, as growableTracks relies on for the grid
+   * template. Measuring the item's max-content width instead would mean
+   * restyling the page under measurement. Without a style map nothing counts
+   * as content-sized, so the walk stops and no finding is made.
+   */
+  function contentSized(item, ics, flex) {
+    let map;
+    try {
+      map = item.computedStyleMap();
+    } catch (e) {
+      return false;
+    }
+    if (!CONTENT_SIZES.includes(String(map.get('width')))) return false;
+    if (flex && !CONTENT_SIZES.includes(String(map.get('flex-basis')))) return false;
+    return !atMaxWidth(item, ics);
+  }
+
+  /*
+   * Whether `item`, holding cut text, could itself have grown. A flex item of
+   * a row-direction container qualifies when there is free room on that main
+   * axis (`room`, the free width roomInParent finds beside it) and the item
+   * can take it: it has a positive flex-grow below its max-width, or it is
+   * content-sized (see contentSized), as a shrink-to-fit .field wrapper is.
+   * A grid item qualifies when it is content-sized in a growing column
+   * track. A column-direction container's main axis is vertical, where free
+   * room gives the text no width.
+   */
+  function canGrow(item, room) {
+    const container = item.parentElement;
+    const ics = getComputedStyle(item);
+    if (!container || isPositioned(ics) || ics.display === 'contents') return false;
+    const ccs = getComputedStyle(container);
+    if (/^(inline-)?flex$/.test(ccs.display)) {
+      if (!ccs.flexDirection.startsWith('row') || room < 1) return false;
+      if (parseFloat(ics.flexGrow) > 0) return !atMaxWidth(item, ics);
+      return contentSized(item, ics, true);
+    }
+    if (/^(inline-)?grid$/.test(ccs.display)) {
+      return contentSized(item, ics, false) && inGrowableTrack(item, container, ccs);
+    }
+    return false;
+  }
+
+  /*
+   * Truncation with room: cut text whose parent has at least the overflow
+   * free. When the parent is too tight but could itself have grown (see
+   * canGrow), as a shrink-to-fit .field wrapper in a flex row can, the free
+   * room of the parent's container counts too, and so on outward while each
+   * step qualifies. The rooms add up, since the text can use what is free in
+   * its parent and the parent can widen into what is free around it; each
+   * step adds no more than its box's max-width lets it widen. The reported
+   * room is that total, and the finding names the outermost box it reached.
+   */
   function checkTruncation(elements) {
     const findings = [];
     for (const el of elements) {
       if (!hasLineText(el) || !el.parentElement) continue;
       const overflow = textOverflow(el, getComputedStyle(el));
       if (!overflow) continue;
-      const room = roomInParent(el);
+      let holder = el.parentElement;
+      let room = roomInParent(el);
+      while (room < overflow && holder.parentElement) {
+        const outer = roomInParent(holder);
+        if (!canGrow(holder, outer)) break;
+        room += Math.max(0, Math.min(outer, widthHeadroom(holder, getComputedStyle(holder))));
+        holder = holder.parentElement;
+      }
       if (room < overflow) continue;
       const selector = selectorFor(el);
+      const values = { overflow: round2(overflow), room: round2(room) };
+      let where = 'its parent';
+      if (holder !== el.parentElement) {
+        values.container = selectorFor(holder);
+        where = values.container;
+      }
       findings.push({
         check: 'truncation',
         severity: 'fail',
         selectors: [selector],
-        values: { overflow: round2(overflow), room: round2(room) },
-        message: `${selector} cuts ${round2(overflow)}px of text while its parent has ${round2(room)}px free`
+        values,
+        message: `${selector} cuts ${round2(overflow)}px of text while ${where} has ${round2(room)}px free`
       });
     }
     return findings;
   }
 
   /*
-   * Clipping: cut by an overflow-hidden or -clip ancestor, or past the
-   * viewport. Horizontally that holds for every element; vertically only for
+   * Clipping: an element's content (see contentRect) cut by an
+   * overflow-hidden or -clip ancestor, or past the viewport. The distances
+   * reported are how far the content extends past. Horizontally that holds for every element; vertically only for
    * positioned elements or those inside a fixed one, since normal-flow content
    * below the fold is reached by scrolling. On an axis where a scrolling
    * ancestor holds the element, neither the clipping ancestors outside that
@@ -424,7 +715,7 @@
         continue;
       }
       const vertical = (isPositioned(getComputedStyle(el)) || fixed) && openY;
-      const over = sidesPast(el.getBoundingClientRect(), { left: 0, top: 0, right: vw, bottom: vh },
+      const over = sidesPast(contentRect(el), { left: 0, top: 0, right: vw, bottom: vh },
         openX, vertical);
       if (over) {
         covered.add(el);

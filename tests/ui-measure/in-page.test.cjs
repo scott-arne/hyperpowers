@@ -177,6 +177,88 @@ function main() {
       assert.strictEqual(hits.length, 0, `findings name a child of #row-good: ${show(hits)}`);
     });
 
+    check('alignment: a pair found by its parent and its flex container is reported once', () => {
+      const list = findings(measure('alignment.html', 900), 'alignment')
+        .filter(f => names(f, '#in-a') && names(f, '#in-b'));
+      assert.strictEqual(list.length, 1, `findings naming #in-a and #in-b: ${show(list)}`);
+    });
+
+    check('alignment: a button 3 px below inputs in .field wrappers is found', () => {
+      const list = findings(measure('alignment-fields.html', 900), 'alignment');
+      const hit = list.find(f => names(f, '#low-btn') && (names(f, '#low-a') || names(f, '#low-b')));
+      assert(hit, `no finding names #low-btn and an input: ${show(list)}`);
+      assert.strictEqual(hit.severity, 'fail');
+      assert(Math.abs(hit.values.distance - 3) <= 0.5, `distance ${hit.values.distance}, expected about 3`);
+      assert(/^#low-btn is [\d.]+px lower than #low-[ab] in a row/.test(hit.message), `message: ${hit.message}`);
+      const others = list.filter(f => namesWithin(f, '#form-low') || f.selectors.some(s => s.startsWith('#low-')))
+        .filter(f => !names(f, '#low-btn'));
+      assert.strictEqual(others.length, 0, `findings in the row not naming the button: ${show(others)}`);
+    });
+
+    check('alignment: the aligned row of .field wrappers is quiet', () => {
+      const list = findings(measure('alignment-fields.html', 900), 'alignment')
+        .filter(f => f.selectors.some(s => s.startsWith('#good-') || s.startsWith('#form-good')));
+      assert.strictEqual(list.length, 0, `findings in #form-good: ${show(list)}`);
+    });
+
+    check('alignment: text and a control under one flex row are not paired', () => {
+      const list = findings(measure('alignment-fields.html', 900), 'alignment')
+        .filter(f => names(f, '#kind-note') || names(f, '#kind-input'));
+      assert.strictEqual(list.length, 0, `findings: ${show(list)}`);
+    });
+
+    check('truncation: label cut in a .field whose flex row has room is found', () => {
+      const list = findings(measure('truncation-fields.html', 900), 'truncation');
+      const hit = list.find(f => f.selectors[0] === '#lab-room');
+      assert(hit, `no truncation finding names #lab-room: ${show(list)}`);
+      assert(hit.values.room >= hit.values.overflow, `room ${hit.values.room} < overflow ${hit.values.overflow}`);
+    });
+
+    check('truncation: label cut in a .field whose flex row is full is quiet', () => {
+      const list = findings(measure('truncation-fields.html', 900), 'truncation').filter(f => names(f, '#lab-full'));
+      assert.strictEqual(list.length, 0, `truncation findings: ${show(list)}`);
+    });
+
+    check('truncation: label cut in a .field in an auto grid track with room is found', () => {
+      const list = findings(measure('truncation-fields.html', 900), 'truncation');
+      assert(list.some(f => names(f, '#lab-grid-auto')), `no truncation finding names #lab-grid-auto: ${show(list)}`);
+    });
+
+    check('truncation: label cut in a .field in a fixed grid track is quiet', () => {
+      const list = findings(measure('truncation-fields.html', 900), 'truncation').filter(f => names(f, '#lab-grid-fixed'));
+      assert.strictEqual(list.length, 0, `truncation findings: ${show(list)}`);
+    });
+
+    for (const [id, what] of [['#title-width', 'an explicit width'], ['#title-basis', 'flex: none and a set basis'],
+      ['#title-max', 'a max-width it has reached'], ['#title-grid', 'an explicit width in an auto grid track']]) {
+      check(`truncation: ellipsis in a card with ${what} is quiet`, () => {
+        const list = findings(measure('truncation-fixed.html', 1440), 'truncation').filter(f => names(f, id));
+        assert.strictEqual(list.length, 0, `truncation findings: ${show(list)}`);
+      });
+    }
+
+    check('truncation: cut title in a card under a max-width it has not reached is found', () => {
+      const list = findings(measure('truncation-fixed.html', 1440), 'truncation');
+      const hit = list.find(f => f.selectors[0] === '#title-grow');
+      assert(hit, `no truncation finding names #title-grow: ${show(list)}`);
+      assert(hit.values.container, `finding does not name a container: ${show([hit])}`);
+    });
+
+    check('truncation: room in a wrapper and in its row that only together cover the cut is found', () => {
+      const list = findings(measure('truncation-combined.html', 900), 'truncation');
+      const hit = list.find(f => f.selectors[0] === '#lab-sum');
+      assert(hit, `no truncation finding names #lab-sum: ${show(list)}`);
+      assert(hit.values.room >= hit.values.overflow, `room ${hit.values.room} < overflow ${hit.values.overflow}`);
+    });
+
+    for (const [id, what] of [['#lab-short', 'falls short together'],
+      ['#lab-capped', 'falls short once the wrapper\'s max-width caps its growth']]) {
+      check(`truncation: room in a wrapper and its row that ${what} is quiet`, () => {
+        const list = findings(measure('truncation-combined.html', 900), 'truncation').filter(f => names(f, id));
+        assert.strictEqual(list.length, 0, `truncation findings: ${show(list)}`);
+      });
+    }
+
     check('truncation: label truncated with room', () => {
       const list = findings(measure('truncation.html', 900), 'truncation');
       assert(list.some(f => names(f, '#lab-bad')), `no finding names #lab-bad: ${show(list)}`);
@@ -234,6 +316,21 @@ function main() {
         assert.strictEqual(cut.length, 0, `truncation findings: ${show(cut)}`);
       });
     }
+
+    for (const [card, what] of [['#card-bleed', 'text as its own children'], ['#card-bleed-kid', 'text in a child element']]) {
+      check(`clipping: a full-bleed banner cut only in its padding (${what}) is quiet`, () => {
+        const list = findings(measure('clipping-bleed.html', 900), 'clipping').filter(f => namesWithin(f, card));
+        assert.strictEqual(list.length, 0, `clipping findings: ${show(list)}`);
+      });
+    }
+
+    check('clipping: a full-bleed banner whose text passes the card is found', () => {
+      const list = findings(measure('clipping-bleed.html', 900), 'clipping').filter(f => namesWithin(f, '#card-bleed-cut'));
+      assert.strictEqual(list.length, 1, `clipping findings: ${show(list)}`);
+      assert.deepStrictEqual(list[0].selectors, ['#bleed-cut', '#card-bleed-cut']);
+      const left = list[0].values.overflow.left;
+      assert(Math.abs(left - 8) <= 1, `left overflow ${left}, expected about 8 (the text, not the 12 px border box)`);
+    });
 
     check('clipping: scrolling panel is quiet', () => {
       const list = findings(measure('scroll.html', 900), 'clipping');

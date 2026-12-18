@@ -157,7 +157,8 @@ Then decide the lane mode, whether two tasks may run at once
   keeps the run serial;
 - the `deps` lines you quoted show at least two tasks with no order between
   them;
-- the plan's Global Constraints carry no line `SDD lanes: serial`.
+- the plan's Global Constraints carry no line `SDD lanes: serial`;
+- the plan and the code share a repository: Setup passes no `--code-repo` (lanes.md, "When lanes run", says why).
 
 Otherwise record `lanes=1`: the run is serial.
 

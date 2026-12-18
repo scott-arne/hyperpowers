@@ -16,9 +16,9 @@ takes every task through the loop together:
    `blocked` depends on another task and leaves the batch.
 2. Write each task's brief with `task-brief` and hand the implementer all
    of them in ONE dispatch, with one report file for the batch.
-3. Write the implementer, report, review, fix round and Codex gate lines in
-   the ledger once for each batched task, so that after a compaction
-   `status` places every one of them at the same step.
+3. Write the implementer, dispatch, report, review, fix round and Codex
+   gate lines in the ledger for each batched task, so that after a
+   compaction `status` places every one of them at the same step.
 4. Review the combined diff once: one review package from BASE to the
    batch's head, one task reviewer handed every brief, and one Codex gate.
 5. Run `done` for each batched task with the shared commit range,

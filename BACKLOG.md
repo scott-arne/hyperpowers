@@ -107,12 +107,6 @@ Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyper
 
 Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md), plan docs/hyperpowers/plans/2026-12-16-lanes-cleanup-core.md (removed at finish; in git history), late-fix review
 
-# 2026-12-18: one contract pin covers two fix-loop.md lane conditions
-
-`tests/sdd/test-sdd-contract.sh` pins the widened lane condition in `skills/subagent-driven-development/fix-loop.md` with the parenthesis alone, "(`lanes=2`, or a task with a `dispatch` line after its newest `start` or `restart` line),", which both the fix-round paragraph and the de-minimis paragraph carry. An edit that puts either site back to "(`lanes=2`)" still passes. Pin each site with the words that follow it ("this paragraph does not cover" and "a de-minimis or rule-4 fix").
-
-Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md), plan docs/hyperpowers/plans/2026-12-16-lanes-cleanup-core.md (removed at finish; in git history), final review re-run
-
 # 2026-12-18: brainstorm-server file-watch checks flake under load
 
 On 2026-12-18, at a load average near 10 with an eval campaign running, `npm test` in `tests/brainstorm-server` failed between one and four of its file-watch checks ("sends reload on .html file change", "sends reload on new .html file", "clears state/events on new screen", "logs screen-added on new file", "logs screen-updated on file change"), unsandboxed, on the lanes cleanup branch and on its base e49542f9 alike; a later rerun passed 33/33. The offline set then fails on a suite no change touched. The checks likely wait a fixed time for a file event; waiting on the event with a longer bound would steady them.

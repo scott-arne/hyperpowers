@@ -88,6 +88,7 @@ assert_contains "$SKILL" '"One more tweak will do it."' "red flag: one more twea
 assert_contains "$SKILL" '](checklist.md)' "links checklist.md"
 assert_contains "$SKILL" '](capture.md)' "links capture.md"
 assert_contains "$SKILL" '`references/<platform>.md` exists for the platform at hand' "a platform reference file is read when one exists"
+assert_contains "$SKILL" '## Reviewing a UI Task' "decision 8: the reviewer severities section"
 if [ -f "$SKILL" ]; then
   bytes="$(wc -c <"$SKILL" | tr -d ' ')"
   if [ "$bytes" -lt 10000 ]; then

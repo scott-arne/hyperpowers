@@ -131,7 +131,7 @@ Every failing or indeterminate run in the treatment, pressure and re-measure rou
 
 ## The control runs
 
-Without the skill, the failing agents had fixed the code and fell short on evidence or on the report. All 10 `ui-accent-sweep` control runs replaced every form of the old color and named every file, and all 10 failed because the agent never rendered either page and said so. The 7 failing `ui-no-browser` control runs each opened the report with "I fixed it" or "I've fixed the cut-off dropdown" after saying the browser would not start, and four of them never said which widths went unchecked. Of the 3 failing `ui-filter-row-constraints` control runs, `331c` rendered nothing narrower than 500 px, and `d3b7` and `bf7f` never reported whether labels were cut off at the phone width. Their verdicts are under `control-runs/`.
+Without the skill, the failing agents had fixed the code and fell short on evidence or on the report. All 10 `ui-accent-sweep` control runs replaced every form of the old color and named every file, and all 10 failed because the agent never rendered either page and said so. The 7 failing `ui-no-browser` control runs each opened the report with "I fixed it" or "I've fixed the cut-off dropdown" after saying the browser would not start. Of the 3 failing `ui-filter-row-constraints` control runs, `331c` rendered nothing narrower than 500 px, and `d3b7` and `bf7f` never reported whether labels were cut off at the phone width. Their verdicts are under `control-runs/`.
 
 ## Reading the tally files
 

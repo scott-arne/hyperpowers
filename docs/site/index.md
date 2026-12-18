@@ -63,6 +63,13 @@ skills/systematic-debugging
 ```
 
 ```{toctree}
+:caption: Interface skills
+:hidden:
+
+skills/developing-user-interfaces
+```
+
+```{toctree}
 :caption: Review skills
 :hidden:
 

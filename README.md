@@ -219,6 +219,9 @@ After a compaction, Claude Code re-attaches each skill the session used, cut to 
 - **subagent-driven-development** - Fresh subagent per task, task review after each, final whole-branch review
 - **communication** - Plain, specific prose for your human partner: lead with the answer, name the thing instead of the metaphor, no AI tells (includes the pattern catalogue)
 
+**Interfaces**
+- **developing-user-interfaces** - UI contract before editing, rendered evidence per item, `ui-measure` for web layout checks
+
 **Performance**
 - **profiling-performance** - Measure, find the bound, and rank bottlenecks before optimizing (language packs: C++, Python, JS)
 - **optimizing-performance** - Benchmark-driven fix workflow with keep/revert tie-break, via SDD + Codex gates

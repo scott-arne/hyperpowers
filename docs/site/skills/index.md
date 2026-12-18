@@ -27,6 +27,12 @@ Skills trigger automatically: the agent matches your request against each skill'
 |---|---|---|
 | {doc}`systematic-debugging` | Finds the root cause before any fix, in four phases, and questions the design after three failed fixes. | You hit a bug, a test failure, or unexpected behavior. |
 
+## Interfaces
+
+| Skill | What it does | Triggers when |
+|---|---|---|
+| {doc}`developing-user-interfaces` | Writes a UI contract before editing, verifies every item on the rendered UI, and reports unchecked items as not checked. | You build, change or fix an interactive UI. |
+
 ## Review
 
 | Skill | What it does | Triggers when |

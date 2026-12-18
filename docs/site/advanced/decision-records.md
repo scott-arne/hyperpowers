@@ -1,6 +1,6 @@
 ---
 sources: skills/brainstorming/SKILL.md skills/brainstorming/after-the-design.md skills/finishing-a-development-branch skills/writing-plans/SKILL.md skills/subagent-driven-development/checkpoint.md docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md
-source-digest: beded4aacf0f
+source-digest: 94654a68423c
 ---
 # How decision records are made
 

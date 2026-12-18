@@ -148,3 +148,15 @@ Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md]
 `tests/sdd/test-sdd-contract.sh` pins the task reviewer's UI paragraph by tokens only, not its wording. `tally.py` in `evals/evidence/2026-12-16-developing-user-interfaces/` cannot regenerate the treatment and pressure tallies from the committed directory, because the re-measured scenarios' logs mix arm pins by index; the evidence note states this.
 
 Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review deferred-minor triage (Tasks 9 and 12)
+
+# 2026-12-17: ui-measure can exit 0 with a check not measured
+
+`ui-measure`'s exit code (`skills/developing-user-interfaces/scripts/ui-measure-lib/cli.mjs`, around line 241) counts only `fail` findings, so a run with a not-measured check exits 0, while spec §5 and SKILL.md say exit 0 means measured. The only remaining not-measured path is a page that overwrites `window.uiMeasure`, and stdout then prints `<check> width=<w> NOT measured: <reason>`. Closing it means a new exit code or a SKILL.md note that a NOT measured line overrides the exit code; either changes the contract.
+
+Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review re-run Minor 1 (after the Codex final-gate fix)
+
+# 2026-12-17: ui-measure large-group test time bound
+
+The 6000-item alignment test in `tests/ui-measure/cli.test.cjs` (around line 233) fails past 20000 ms; a one-width run took about 5.3 s. This host has had load-related test flakes, so widen the bound if it flakes under load.
+
+Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review re-run Minor 2

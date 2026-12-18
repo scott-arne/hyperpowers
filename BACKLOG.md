@@ -107,12 +107,6 @@ Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyper
 
 Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md), plan docs/hyperpowers/plans/2026-12-16-lanes-cleanup-core.md (removed at finish; in git history), late-fix review
 
-# 2026-12-18: brainstorm-server file-watch checks flake under load
-
-On 2026-12-18, at a load average near 10 with an eval campaign running, `npm test` in `tests/brainstorm-server` failed between one and four of its file-watch checks ("sends reload on .html file change", "sends reload on new .html file", "clears state/events on new screen", "logs screen-added on new file", "logs screen-updated on file change"), unsandboxed, on the lanes cleanup branch and on its base e49542f9 alike; a later rerun passed 33/33. The offline set then fails on a suite no change touched. The checks likely wait a fixed time for a file event; waiting on the event with a longer bound would steady them.
-
-Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md), plan docs/hyperpowers/plans/2026-12-16-lanes-cleanup-core.md (removed at finish; in git history), Final Review full suite
-
 # 2026-12-17: ui-measure fails clipping for elements off screen on purpose
 
 `ui-measure`'s clipping check (`skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js`, `checkClipping`) fails, at every width, an element placed wholly off screen on purpose: a skip link at `top: -40px`, a `left: -9999px` visually-hidden block, or a closed off-canvas drawer moved with `transform` but not hidden. SKILL.md has the agent check each fail against the capture, so the harm is a false fail to explain. A menu that opens wholly off screen is a real defect, so the exemption needs a rule (for example, exempt elements whose `:focus` or `:target` state brings them on screen).

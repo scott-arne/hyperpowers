@@ -35,6 +35,19 @@ async function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+// File events reach the server through fs.watch and a 100 ms debounce, and on
+// a loaded host that path has taken well over the half second the checks once
+// slept. Polling for the outcome keeps a slow event from reading as a missing
+// one; a check that expects no event still sleeps a fixed time.
+async function waitFor(condition, ms = 10000) {
+  const deadline = Date.now() + ms;
+  while (!condition()) {
+    if (Date.now() >= deadline) return false;
+    await sleep(50);
+  }
+  return true;
+}
+
 async function fetch(url) {
   return new Promise((resolve, reject) => {
     const headers = { Cookie: `brainstorm-key-${TEST_PORT}=${TOKEN}` };
@@ -70,7 +83,8 @@ async function waitForServer(server) {
     server.stderr.on('data', (data) => { stderr += data.toString(); });
     server.on('error', reject);
 
-    setTimeout(() => reject(new Error(`Server didn't start. stderr: ${stderr}`)), 5000);
+    // Startup has taken over 5 s on a loaded host.
+    setTimeout(() => reject(new Error(`Server didn't start. stderr: ${stderr}`)), 20000);
   });
 }
 
@@ -117,6 +131,15 @@ async function runTests() {
   const server = startServer();
   let stdoutAccum = '';
   server.stdout.on('data', (data) => { stdoutAccum += data.toString(); });
+  // True once the server has logged an event of this type for this file.
+  const logged = (type, file) => stdoutAccum.split('\n').some((line) => {
+    try {
+      const msg = JSON.parse(line);
+      return msg.type === type && msg.file === file;
+    } catch {
+      return false;
+    }
+  });
 
   let initialStdout = '';
   const { test, counts } = makeTestRunner();
@@ -431,16 +454,17 @@ async function runTests() {
       });
 
       fs.writeFileSync(path.join(CONTENT_DIR, 'watch-new.html'), '<h2>New</h2>');
-      await sleep(500);
 
-      assert(gotReload, 'Should send reload on new file');
+      assert(await waitFor(() => gotReload), 'Should send reload on new file');
       ws.close();
     });
 
     await test('sends reload on .html file change', async () => {
       const filePath = path.join(CONTENT_DIR, 'watch-change.html');
       fs.writeFileSync(filePath, '<h2>Original</h2>');
-      await sleep(500);
+      // Connect only after the first write is announced, so its reload cannot
+      // pass for the change's.
+      assert(await waitFor(() => logged('screen-added', filePath)), 'the original file should be announced first');
 
       const ws = new WebSocket(`ws://localhost:${TEST_PORT}/?key=${TOKEN}`);
       await new Promise(resolve => ws.on('open', resolve));
@@ -451,9 +475,8 @@ async function runTests() {
       });
 
       fs.writeFileSync(filePath, '<h2>Modified</h2>');
-      await sleep(500);
 
-      assert(gotReload, 'Should send reload on file change');
+      assert(await waitFor(() => gotReload), 'Should send reload on file change');
       ws.close();
     });
 
@@ -496,29 +519,26 @@ async function runTests() {
       assert(fs.existsSync(eventsFile));
 
       fs.writeFileSync(path.join(CONTENT_DIR, 'clear-events.html'), '<h2>New screen</h2>');
-      await sleep(500);
 
-      assert(!fs.existsSync(eventsFile), 'state/events should be cleared on new screen');
+      assert(await waitFor(() => !fs.existsSync(eventsFile)), 'state/events should be cleared on new screen');
     });
 
     await test('logs screen-added on new file', async () => {
       stdoutAccum = '';
       fs.writeFileSync(path.join(CONTENT_DIR, 'log-test.html'), '<h2>Log</h2>');
-      await sleep(500);
 
-      assert(stdoutAccum.includes('screen-added'), 'Should log screen-added');
+      assert(await waitFor(() => stdoutAccum.includes('screen-added')), 'Should log screen-added');
     });
 
     await test('logs screen-updated on file change', async () => {
       const filePath = path.join(CONTENT_DIR, 'log-update.html');
       fs.writeFileSync(filePath, '<h2>V1</h2>');
-      await sleep(500);
+      assert(await waitFor(() => logged('screen-added', filePath)), 'the first version should be announced first');
 
       stdoutAccum = '';
       fs.writeFileSync(filePath, '<h2>V2</h2>');
-      await sleep(500);
 
-      assert(stdoutAccum.includes('screen-updated'), 'Should log screen-updated');
+      assert(await waitFor(() => stdoutAccum.includes('screen-updated')), 'Should log screen-updated');
     });
 
     // ========== Helper.js Content ==========

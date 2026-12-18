@@ -137,13 +137,12 @@ async function measureWidth(browser, opts, width, staging) {
   }
 }
 
+const entryFor = (c, name) => c[name] ?? { status: 'not-measured', reason: 'the page code returned no result', findings: [] };
+
 function merge(perWidth) {
   const checks = {};
   for (const name of CHECKS) {
-    const entries = perWidth.map(({ width, checks: c }) => ({
-      width,
-      entry: c[name] ?? { status: 'not-measured', reason: 'the page code returned no result', findings: [] },
-    }));
+    const entries = perWidth.map(({ width, checks: c }) => ({ width, entry: entryFor(c, name) }));
     const unmeasured = entries.filter(({ entry }) => entry.status !== 'measured');
     checks[name] = {
       status: unmeasured.length ? 'not-measured' : 'measured',
@@ -177,12 +176,18 @@ function publish(staging, out, names) {
   }
 }
 
-function summarize(checks, widths) {
+// A width where a check was not measured says so: counts of zero there would
+// read as a clean pass.
+function summarize(perWidth) {
   const lines = [];
   for (const name of CHECKS) {
-    for (const width of widths) {
-      const here = checks[name].findings.filter((f) => f.width === width);
-      const count = (severity) => here.filter((f) => f.severity === severity).length;
+    for (const { width, checks: c } of perWidth) {
+      const entry = entryFor(c, name);
+      if (entry.status !== 'measured') {
+        lines.push(`${name} width=${width} NOT measured: ${entry.reason}`);
+        continue;
+      }
+      const count = (severity) => entry.findings.filter((f) => f.severity === severity).length;
       lines.push(`${name} width=${width} fail=${count('fail')} needs-review=${count('needs-review')}`);
     }
   }
@@ -231,7 +236,7 @@ async function measureAll(browser, opts, names) {
     writeFileSync(join(staging, json), `${JSON.stringify({ url: opts.url, state: opts.state, widths: opts.widths, checks }, null, 2)}\n`);
     publish(staging, out, names);
     done = true;
-    for (const line of summarize(checks, opts.widths)) console.log(line);
+    for (const line of summarize(perWidth)) console.log(line);
     console.log(`out=${out}`);
     return CHECKS.some((name) => checks[name].findings.some((f) => f.severity === 'fail')) ? 1 : 0;
   } finally {

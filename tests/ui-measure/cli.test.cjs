@@ -244,6 +244,36 @@ if (probe.code === 3) {
   }
 
   {
+    // The page wraps the published measure() and drops the alignment entry,
+    // which reaches the command's "returned no result" path. Zero counts
+    // there would read as a clean pass, so the line must say NOT measured.
+    const page = path.join(tmp(), 'no-alignment.html');
+    fs.writeFileSync(page, `<!doctype html><title>no alignment</title>
+<script>
+let wrapped;
+Object.defineProperty(window, 'uiMeasure', {
+  configurable: true,
+  get() { return wrapped; },
+  set(real) {
+    wrapped = { measure(options) { const result = real.measure(options); delete result.checks.alignment; return result; } };
+  },
+});
+</script>
+<p>Fine.</p>`);
+    const out = tmp();
+    const r = measure([`file://${page}`, '--widths', '900', '--out', out]);
+    const json = readJson(path.join(out, 'findings-default.json'));
+    const alignment = json && json.checks && json.checks.alignment;
+    let problem = '';
+    if (!/^alignment width=900 NOT measured: the page code returned no result$/m.test(r.out)) problem = 'no NOT measured alignment line';
+    else if (/^alignment width=900 fail=/m.test(r.out)) problem = 'alignment also printed counts';
+    else if (!/^truncation width=900 fail=0 needs-review=0$/m.test(r.out)) problem = 'measured checks lost their counts';
+    else if (!alignment) problem = 'no alignment check in the findings JSON';
+    else if (alignment.status !== 'not-measured') problem = `alignment is ${alignment.status} in the JSON`;
+    report('a check not measured prints NOT measured, never fail=0', problem === '', `${problem} ${show(r)}`);
+  }
+
+  {
     const out = tmp();
     const r = measure(['http://127.0.0.1:9/', '--widths', '900', '--out', out]);
     report('unreachable URL exits 2 and leaves nothing', r.code === 2 && r.ms < 10000 && isEmpty(out), show(r));

@@ -42,9 +42,9 @@ function baseEnv() {
   return env;
 }
 
-function run(args, { env = baseEnv(), entry = UI_MEASURE } = {}) {
+function run(args, { env = baseEnv(), entry = UI_MEASURE, timeout = 30000 } = {}) {
   const started = Date.now();
-  const r = spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8', env, timeout: 30000 });
+  const r = spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8', env, timeout });
   return { code: r.status, out: r.stdout || '', err: r.stderr || '', ms: Date.now() - started };
 }
 // The concurrent and local-server tests need the event loop free while the
@@ -117,7 +117,7 @@ for (const [label, args, mention] of [
 // The Playwright group.
 const pwEnv = baseEnv();
 if (process.env.UI_MEASURE_TEST_ROOT) pwEnv.UI_MEASURE_RESOLVE_ROOT = process.env.UI_MEASURE_TEST_ROOT;
-const measure = (args) => run(args, { env: pwEnv });
+const measure = (args, opts = {}) => run(args, { env: pwEnv, ...opts });
 
 const probeOut = tmp();
 const probe = measure([fixture('overflow-clean.html'), '--widths', '390', '--out', probeOut]);
@@ -226,12 +226,16 @@ if (probe.code === 3) {
     fs.writeFileSync(page, `<!doctype html><title>large</title>
 <ul style="display: grid; grid-template-columns: repeat(4, 1fr); list-style: none;">${items}</ul>`);
     const out = tmp();
-    const r = measure([`file://${page}`, '--widths', '900', '--out', out]);
+    // The bound catches a run that stalls, not a slow host: one width took
+    // about 5.3 s unloaded, and this host has run several times slower under
+    // load. The spawn timeout sits above the bound so a slow run reports its
+    // time instead of a killed process.
+    const r = measure([`file://${page}`, '--widths', '900', '--out', out], { timeout: 90000 });
     const json = readJson(path.join(out, 'findings-default.json'));
     const alignment = json && json.checks && json.checks.alignment;
     let problem = '';
     if (r.code !== 0 && r.code !== 1) problem = `exit ${r.code}`;
-    else if (r.ms >= 20000) problem = `took ${r.ms} ms, over the 20000 ms bound`;
+    else if (r.ms >= 60000) problem = `took ${r.ms} ms, over the 60000 ms bound`;
     else if (!fs.existsSync(path.join(out, 'default-900.png'))) problem = 'no default-900.png';
     else if (!json) problem = 'no findings-default.json';
     else if (!alignment) problem = 'no alignment check in the findings JSON';

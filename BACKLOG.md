@@ -89,12 +89,6 @@ In lanes-11 (`sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`) the control
 
 Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-ups), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11); docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (EnterWorktree), docs/hyperpowers/2026-12-16-lanes-cleanup-eval-evidence.md (EnterWorktree)
 
-# 2026-12-15: sdd-common INT lock test flake
-
-The sdd-common INT lock test flakes under host load and passes alone.
-
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 1 and 3 review minors)
-
 # 2026-12-16: No live fix round inside a lane
 
 The lanes round two campaign and the lanes cleanup campaign each read `fix` 0/10: no review sent work back into a lane, so a review-driven `Task <N> fix` dispatched without `isolation` into a lane's worktree has never run live. The later dispatch those campaigns measured follows an answered question. A live run needs a fixture whose review reliably blocks a lane's task; the design rejected a planted defect for the relay campaign because Setup's scan exists to catch one and the defect varies by implementer.

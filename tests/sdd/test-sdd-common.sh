@@ -186,8 +186,12 @@ mkdir -p "$lock_dir"; printf 'session=x\npid=%s\nhost=x\ntime=t\n' "$DEAD_B" > "
 HP_LOCK_DIR=$lock_dir; hp_unlock
 if [ -d "$lock_dir" ]; then pass "hp_unlock leaves a lock owned by another pid"; else fail "hp_unlock leaves a lock owned by another pid"; fi
 rm -rf "$lock_dir"
-# An interrupted holder releases the lock and stops.
-bash -c '. "$1"; hp_lock "$2"; kill -INT $$; echo continued > "$3"; sleep 1' _ "$LIB" "$lock_repo" "$TEST_ROOT/continued" 2>/dev/null
+# An interrupted holder releases the lock and stops. A suite started as a
+# background job (`&`) inherits SIGINT ignored, and bash cannot trap a signal
+# ignored at entry, so the holder is started through node, whose spawn resets
+# every signal to its default in the child.
+node -e 'const r = require("child_process").spawnSync(process.argv[1], process.argv.slice(2), { stdio: "inherit" }); process.exit(r.status === null ? 1 : r.status)' \
+    bash -c '. "$1"; hp_lock "$2"; kill -INT $$; echo continued > "$3"; sleep 1' _ "$LIB" "$lock_repo" "$TEST_ROOT/continued" 2>/dev/null
 if [ ! -d "$lock_dir" ] && [ ! -f "$TEST_ROOT/continued" ]; then pass "INT releases the lock and ends the holder"; else fail "INT releases the lock and ends the holder"; fi
 trap cleanup EXIT
 

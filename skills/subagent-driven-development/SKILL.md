@@ -74,8 +74,8 @@ Print `scripts/sdd-state status PLAN_FILE` and the ledger lines of your task and
 | the started task's newest line is its `start` or `report` line (`newest=start` or `newest=report`) | [task-loop.md](task-loop.md) |
 | its newest line is a `review` or Codex gate line approving it | [review-and-complete.md](review-and-complete.md) |
 | its newest line is a `fix round` line, or a `review` or Codex gate line with blocking findings | [fix-loop.md](fix-loop.md) |
-| a started task's newest line is `dispatch` (`newest=dispatch`), `question` or `answer`, or `blocked` when Setup recorded `lanes=2` | [lanes.md](lanes.md) |
-| its newest line is `blocked` (`newest=blocked`) when Setup recorded `lanes=1` | [fix-loop.md](fix-loop.md) |
+| a started task's newest line is `dispatch` (`newest=dispatch`), `question` or `answer`, or `blocked` when the task has a `dispatch` line after its newest `start` or `restart` line | [lanes.md](lanes.md) |
+| its newest line is `blocked` (`newest=blocked`) and the task has no `dispatch` line after its newest `start` or `restart` line | [fix-loop.md](fix-loop.md) |
 | its newest line is a `merged` line (`newest=merged`) | [review-and-complete.md](review-and-complete.md) |
 | its newest line is a `merge conflict` line (`newest=conflict`) or a `ruling` line | [fix-loop.md](fix-loop.md) |
 | every task is done (`final=ready`) | [final-and-finish.md](final-and-finish.md) |

@@ -164,11 +164,15 @@ Otherwise record `lanes=1`: the run is serial.
 
 A resuming session does not decide again: it takes the lane mode from its
 newest `setup complete lanes=<n>` line, and runs `lanes=1` after a
-`lanes=1 fallback` line or on a harness that cannot run lanes (the first
-condition of the list above). It records the mode it runs as the last word
-of its own `setup complete` line: `lanes=1` in both of those cases. On such
-a harness it also appends `session <sid>: lanes=1 fallback harness` before
-its first dispatch.
+`lanes=1 fallback` line, on a harness that cannot run lanes (the first
+condition of the list above), or when it passes `--code-repo` (the last
+condition), whatever an earlier session recorded. It records the mode it
+runs as the last word of its own `setup complete` line: `lanes=1` in each
+of those cases. Before its first dispatch it appends
+`session <sid>: lanes=1 fallback harness` on such a harness, and
+`session <sid>: lanes=1 fallback split-layout` when it passes
+`--code-repo` after a `lanes=2` line; a lane an earlier session started
+still finishes under lanes.md.
 
 Setup's last action: append `session <sid>: setup complete lanes=<1|2>` to
 the ledger (a later session writes its own). The step table in SKILL.md

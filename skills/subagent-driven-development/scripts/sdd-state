@@ -366,13 +366,6 @@ plan_task() {
 #               newest dispatch line names, or empty; its registration is
 #               the worktree record of a lane whose implementer never returned
 #   7 report    1 when the task has a report record, or empty
-#   8 implwt    the newest implementer line's worktree path whatever the lane
-#               mode, or empty
-#   9 dispatched the report file the newest dispatch line names, whatever the
-#               implementer lines, or empty
-# Restart reads fields 4 and 7 to tell whether the task did work, and scans
-# every implementer and dispatch line itself rather than reading 8 and 9,
-# which hold only the newest of each.
 start_info() {
   printf '%s\n' "$1" | awk -v n="$2" '
     function is(r, w) { return r == w || index(r, w " ") == 1 }
@@ -401,7 +394,7 @@ start_info() {
     is(r, "implementer") { impl = 1; wt = ""; j = index(r, ", worktree ")
       if (j) { s = substr(r, j + 11); b = 0; while ((i = index(substr(s, b + 1), ", branch ")) > 0) b += i
         if (b) wt = substr(s, 1, b - 1); else { sub(/\)[^)]*$/, "", s); wt = s } } }
-    END { if (base != "") print (rbase != "" ? rbase : base), tier, k, head, (lanes ? wt : ""), (impl ? "" : rep), (reported ? 1 : ""), wt, rep }'
+    END { if (base != "") print (rbase != "" ? rbase : base), tier, k, head, (lanes ? wt : ""), (impl ? "" : rep), (reported ? 1 : "") }'
 }
 info_field() { printf '%s\n' "$1" | cut -f "$2"; } # <start_info line> <field number>
 # <report file> -> the worktree path of the registration on its first line
@@ -578,14 +571,19 @@ cmd_restart() {
 # When that line is the untracked-overwrite header, git names the colliding
 # files on the tab-indented lines after it; they are appended to the header,
 # each in double quotes so a path with spaces stays one readable item, so the
-# controller's BLOCKED record can say which files collided.
+# controller's BLOCKED record can say which files collided. Git prints these
+# paths raw, so a backslash or double quote in one is escaped with a backslash
+# to keep each quoted item unambiguous.
 merge_error_line() {
   local msg=${1%%$'\n'*} rest=$1 line
   case "$msg" in
     *"untracked working tree files would be overwritten by "*)
       while [ "${rest#*$'\n'}" != "$rest" ]; do
         rest=${rest#*$'\n'}; line=${rest%%$'\n'*}
-        case "$line" in $'\t'*) msg+=" \"${line#$'\t'}\"" ;; *) break ;; esac
+        case "$line" in
+          $'\t'*) line=${line#$'\t'}; line=${line//\\/\\\\}; line=${line//\"/\\\"}; msg+=" \"$line\"" ;;
+          *) break ;;
+        esac
       done ;;
   esac
   printf '%s\n' "$msg"
@@ -650,9 +648,9 @@ cmd_merge() {
   # A feature head the lane descends from (the base, or a head an integration
   # round merged into the lane) fast-forwards; any other gets a merge commit.
   if git -C "$code" merge-base --is-ancestor "$feature" "$head" 2>/dev/null; then
-    mode=ff; out=$( { git -C "$code" merge -q --ff-only "$head" >/dev/null; } 2>&1 ); rc=$?
+    mode=ff; out=$( { LC_ALL=C git -C "$code" merge -q --ff-only "$head" >/dev/null; } 2>&1 ); rc=$?
   else
-    mode=merge; out=$( { git -C "$code" merge -q --no-ff -m "merge Task $n: $title" "$head" >/dev/null; } 2>&1 ); rc=$?
+    mode=merge; out=$( { LC_ALL=C git -C "$code" merge -q --no-ff -m "merge Task $n: $title" "$head" >/dev/null; } 2>&1 ); rc=$?
   fi
   if [ "$rc" -ne 0 ]; then
     if [ -n "$(git -C "$code" diff --name-only --diff-filter=U 2>/dev/null)" ]; then
@@ -662,14 +660,14 @@ cmd_merge() {
       # abort fail by passing git an option it does not know.
       abort=(--abort)
       case "${HYPERPOWERS_TEST_WRITER_AT:-}" in merge-abort-fails) abort=(--abort --no-such-option) ;; esac
-      out=$( { git -C "$code" merge "${abort[@]}" >/dev/null; } 2>&1 ) || {
+      out=$( { LC_ALL=C git -C "$code" merge "${abort[@]}" >/dev/null; } 2>&1 ) || {
         hp_unlock; echo "sdd-state: merge --abort failed: ${out%%$'\n'*}" >&2; echo "status=error"; return 2
       }
       hp_ledger_append "$ledger" "Task $n: merge conflict ${head:0:7} onto ${feature:0:7}" || { hp_unlock; echo "status=error"; return 2; }
       hp_unlock
       echo "status=conflict task=$n"; return 1
     fi
-    if git -C "$code" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then git -C "$code" merge --abort >/dev/null 2>&1; fi
+    if git -C "$code" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then LC_ALL=C git -C "$code" merge --abort >/dev/null 2>&1; fi
     new=$(git -C "$code" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)
     [ "$new" = "$feature" ] || echo "sdd-state: the feature head moved from $feature to ${new:-nothing} during a failed merge" >&2
     hp_unlock

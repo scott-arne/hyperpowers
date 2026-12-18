@@ -136,6 +136,50 @@ if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$err" = "$hdr \"d/g.txt\
   pass "an untracked collision is an error whose line names the colliding paths"
 else fail "untracked collision (rc=$rc out=$out err=$err status=$(git -C "$r" status --porcelain | tr '\n' '|'))"; fi
 
+# 5c. A path holding a double quote or a backslash is escaped inside its quotes,
+# so each quoted item stays one unambiguous path.
+merge_fixture untracked-escape
+git -C "$r" checkout -q -b lane1 "$B"
+printf 'lane\n' > "$r/q\"t.txt"; printf 'lane\n' > "$r/b\\s.txt"
+git -C "$r" add 'q"t.txt' 'b\s.txt'; git -C "$r" commit -qm lane1; h1=$(git -C "$r" rev-parse HEAD)
+git -C "$r" checkout -q main
+printf 'mine\n' > "$r/q\"t.txt"; printf 'mine\n' > "$r/b\\s.txt"
+before=$(cat "$L")
+merge 1 --head "$h1"
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$err" = "$hdr \"b\\\\s.txt\" \"q\\\"t.txt\"" ] && [ "$(main_sha)" = "$B" ] \
+  && [ "$(cat "$L")" = "$before" ]; then
+  pass "an untracked collision escapes quotes and backslashes in paths"
+else fail "untracked collision escaping (rc=$rc out=$out err=$err)"; fi
+
+# 5d. The collision line is the same under a non-English locale, because the
+# merge runs under LC_ALL=C.
+loc=""
+for cand in de_DE.UTF-8 fr_FR.UTF-8 es_ES.UTF-8; do
+  if locale -a 2>/dev/null | grep -qxF "$cand"; then loc=$cand; break; fi
+done
+if [ -z "$loc" ]; then
+  echo "  [SKIP] non-English locale: none of de_DE.UTF-8 fr_FR.UTF-8 es_ES.UTF-8 is installed"
+else
+  loc_msg=$(LANG=$loc LC_ALL=$loc git -C "$r" checkout no-such-branch 2>&1)
+  c_msg=$(LC_ALL=C git -C "$r" checkout no-such-branch 2>&1)
+  if [ "$loc_msg" = "$c_msg" ]; then
+    echo "  [SKIP] non-English locale: git prints the same message under $loc (no translation installed)"
+  else
+    merge_fixture untracked-locale
+    git -C "$r" checkout -q -b lane1 "$B"
+    mkdir -p "$r/d"; printf 'lane\n' > "$r/f"; printf 'lane\n' > "$r/d/g.txt"; printf 'lane\n' > "$r/s p.txt"
+    git -C "$r" add f d/g.txt "s p.txt"; git -C "$r" commit -qm lane1; h1=$(git -C "$r" rev-parse HEAD)
+    git -C "$r" checkout -q main
+    mkdir -p "$r/d"; printf 'mine\n' > "$r/f"; printf 'mine\n' > "$r/d/g.txt"; printf 'mine\n' > "$r/s p.txt"
+    export LANG=$loc LC_ALL=$loc
+    merge 1 --head "$h1"
+    unset LANG LC_ALL
+    if [ "$rc" -eq 2 ] && [ "$err" = "$hdr \"d/g.txt\" \"f\" \"s p.txt\"" ]; then
+      pass "an untracked collision under a non-English locale names the paths"
+    else fail "untracked collision under $loc (rc=$rc out=$out err=$err)"; fi
+  fi
+fi
+
 # 6. Refusals, each changing neither main nor the ledger.
 merge_fixture refuse
 h1=$(lane lane1 a.txt one)
@@ -179,7 +223,7 @@ merge 1 --head "$h1"
 export HYPERPOWERS_TEST_WRITER_AT=merge-abort-fails
 merge 2 --head "$h2"
 unset HYPERPOWERS_TEST_WRITER_AT
-if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [[ $err == *"merge --abort failed"* ]] && ! grep -q '^Task 2: merge conflict' "$L"; then
+if [ "$rc" -eq 2 ] && [ "$out" = "status=error" ] && [ "$err" = "sdd-state: merge --abort failed: error: unknown option \`no-such-option'" ] && ! grep -q '^Task 2: merge conflict' "$L"; then
   pass "a failed abort after a conflict is an error"
 else fail "abort fails (rc=$rc out=$out err=$err)"; fi
 
@@ -193,9 +237,11 @@ if [ "$rc" -eq 2 ] && [ "$out" = "status=unknown-task task=9 tasks=5" ] && [ "$(
   pass "an unknown task answers as before"
 else fail "unknown task (rc=$rc out=$out err=$err)"; fi
 mkplan badplan $'# P\n\n### Task 1: A\n\n### Task 2x: B\n'; r=$MP_REPO
+before=$(cat "$MP_WS/progress.md" 2>/dev/null)
 bad7=$(git -C "$r" rev-parse HEAD:docs/plan.md | cut -c1-7); mb=$(main_sha)
 merge 1 --head "$mb"
-if [ "$rc" -eq 2 ] && [ "$out" = "status=invalid plan=$bad7" ] && [ "$(main_sha)" = "$mb" ]; then
+if [ "$rc" -eq 2 ] && [ "$out" = "status=invalid plan=$bad7" ] && [ "$(main_sha)" = "$mb" ] \
+  && [ "$(cat "$MP_WS/progress.md" 2>/dev/null)" = "$before" ]; then
   pass "an unparsable plan answers as before"
 else fail "unparsable plan (rc=$rc out=$out err=$err)"; fi
 

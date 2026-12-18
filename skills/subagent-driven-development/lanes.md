@@ -16,7 +16,9 @@ Setup decides the mode once, under the conditions [setup.md](setup.md)
 lists, and writes it as the last word of its last ledger line:
 `session <sid>: setup complete lanes=2` or
 `session <sid>: setup complete lanes=1`. With `lanes=1` the run is serial
-and this file does not apply.
+and this file does not apply, except to a task with a `dispatch` line after its newest `start` or `restart` line: an earlier session started it as a lane, and it finishes under this file, which is why the step table sends `newest=dispatch` here.
+
+A plan whose code lives in another repository than the plan runs `lanes=1`: an Agent call with `isolation: "worktree"` makes its worktree in the session's repository, so a lane implementer would work in the plan's repository, not the code repository.
 
 A later `session <sid>: lanes=1 fallback <reason>` line (Failures, below)
 ends lane mode for new work. After a compaction, read the mode from these
@@ -92,6 +94,8 @@ removal after `done`.
 Before every dispatch of a lane's writer (the implementer, each fix round,
 an integration round, a fresh implementer after an answer), append
 `Task <N>: dispatch <implementer|fix|integration> report=<report file>`.
+A batch's dispatch appends that line once for each batched task, so every
+member routes as a lane.
 A newest `dispatch` line (`newest=dispatch`) is a dispatch in flight, and no
 second writer goes into the lane while it is newest. After a compaction or
 an interruption, reconcile it before you send anything new, with the

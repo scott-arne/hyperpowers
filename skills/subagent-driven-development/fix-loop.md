@@ -82,9 +82,10 @@ harness cannot message a live subagent either, dispatch a fresh implementer
 with the brief path, the report-file path, and the findings; the report file
 is the persistent memory either way.
 
-**In lane mode** (`lanes=2`), this paragraph does not cover an
-integration round, which the integration paragraph below defines. Every
-round's dispatch, the takeover's
+**In lane mode**
+(`lanes=2`, or a task with a `dispatch` line after its newest `start` or `restart` line),
+this paragraph does not cover an integration round, which the
+integration paragraph below defines. Every round's dispatch, the takeover's
 included, is a later dispatch of the lane, made as [lanes.md](lanes.md)
 says (its `dispatch fix` line first, the description `Task <N> fix`), with
 the "The lane's worktree" paragraph of
@@ -189,9 +190,10 @@ finding as one beyond the bounds), then the commit and the fix report in the tas
 report file, and the ledger line
 `Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7>`.
 
-**In lane mode** (`lanes=2`), a de-minimis or rule-4 fix, its covering
-command and its commit run in the lane's worktree ([lanes.md](lanes.md)),
-and its ledger line ends with `head=<sha>`, the head after the controller's
+**In lane mode**
+(`lanes=2`, or a task with a `dispatch` line after its newest `start` or `restart` line),
+a de-minimis or rule-4 fix, its covering command and its commit run in
+the lane's worktree ([lanes.md](lanes.md)), and its ledger line ends with `head=<sha>`, the head after the controller's
 commit in the lane's worktree: the de-minimis round line as the fix round
 line above, and the rule-4 line as
 `Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7> head=<sha>`.

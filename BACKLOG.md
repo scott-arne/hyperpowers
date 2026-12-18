@@ -95,32 +95,32 @@ The sdd-common INT lock test flakes under host load and passes alone.
 
 Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Tasks 1 and 3 review minors)
 
-# 2026-12-16: Lanes cannot run when the plan and the code live in different repositories
-
-An Agent call with `isolation: "worktree"` creates the lane's worktree in the session's repository, not in the code repository that `sdd-state --code-repo` names. When the plan lives in hyperpowers and the code in the `evals/` clone, a lane's implementer would work in a hyperpowers worktree. The lanes round two evals plan therefore ran with `lanes=1`. `skills/subagent-driven-development/lanes.md` and setup.md say nothing about this split layout; Setup should choose `lanes=1` there, or lanes need a worktree created in the code repository.
-
-Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md), docs/hyperpowers/plans/2026-12-15-lanes-round-two-evals.md (Setup; removed at finish, in git history)
-
-# 2026-12-16: Lanes round two review leftovers
-
-Small gaps the lanes round two core reviews left. In `sdd-state merge`: the unparsable-plan refusal test does not assert the ledger is unchanged; the failed-abort test does not assert git's stderr line; `merge_error_line` expands only git's English "would be overwritten by" header (other locales print git's first line, as before); a colliding path that holds a double quote prints raw inside the quotes. `start_info` still computes and documents fields 8 and 9, which no caller reads since `restart` scans the ledger itself. In a `lanes=2` run that fell back to `lanes=1`, a `BLOCKED` task still routes through lanes.md before the breaker. A session that resumes after a `lanes=1 fallback` line records `lanes=1`, so after a compaction its own lines say lanes=1 and lanes.md's "this file does not apply" can read as covering a lane the earlier session left in flight; the step table still sends `newest=dispatch` to lanes.md.
-
-Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md), docs/hyperpowers/plans/2026-12-15-lanes-round-two-core.md (task reviews, final review and fix wave; removed at finish, in git history)
-
 # 2026-12-16: No live fix round inside a lane
 
 The lanes round two campaign read `fix` 0/10: no review sent work back into a lane, so a review-driven `Task <N> fix` dispatched without `isolation` into a lane's worktree has never run live. The later dispatch that campaign measured follows an answered question. A live run needs a fixture whose review reliably blocks a lane's task; the design rejected a planted defect for the relay campaign because Setup's scan exists to catch one and the defect varies by implementer.
 
 Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md), docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (not measured), docs/hyperpowers/plans/2026-12-15-lanes-round-two-live.md (Task 3; removed at finish, in git history)
 
-# 2026-12-16: Lanes later check misses some report shapes
-
-In hyperpowers-evals at `af4f68a416`, `check-lane-sequence --bar later` resolves a shell-variable head (`head=$H2`) from the run's ledger copy. Three Minor gaps from its review, none reached in the lanes round two campaign: a run with two Task 2 NEEDS_CONTEXT reports naming different heads resolves no variable head; a variable head followed directly by punctuation (`head=$H2,`) does not match; the ledger lookup searches the whole run home instead of the ledger the transcript call wrote. The scenario's head record (the sha holds `split_cents` and not `format_price`) guards against a wrong sha.
-
-Source: docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (not measured), docs/hyperpowers/plans/2026-12-15-lanes-round-two-live.md (checker correction, Task 3; removed at finish, in git history)
-
 # 2026-12-16: Campaign launchers outlast the 2-hour background limit
 
 The lanes round two plan ran five sessions per launcher as one background shell. Regression sessions took about 20 to 25 minutes each, so the controller's 2-hour limit on a background task stopped launcher regression-1 during its fifth run (exit 143, quorum terminated by SIGTERM). The run was void and needed a replacement, and its copy has no `verdict.json`, short of the stopped-run shape `evals/evidence/README.md` step 4 describes. A campaign plan should keep each launcher under the limit (fewer sessions per launcher), or the launcher should write a stopped verdict when it is killed.
 
 Source: docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (voids), docs/hyperpowers/plans/2026-12-15-lanes-round-two-live.md (Task 2; removed at finish, in git history)
+
+# 2026-12-18: lanes.md batch dispatch sentence can read as the first dispatch only
+
+`skills/subagent-driven-development/lanes.md` "Dispatch lines and descriptions" says "A batch's dispatch appends that line once for each batched task". Read narrowly, "a batch's dispatch" is only the batch's first (implementer) dispatch; a later fix or integration round written for one member alone would leave the other members' newest line at the blocking review, and after a compaction the step table could send them to fix-loop.md. The sentence before it ("Before every dispatch of a lane's writer") makes the per-dispatch reading the natural one. "Each dispatch of a batch appends that line once for each batched task" removes the doubt; the contract pin that quotes the sentence changes with it.
+
+Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md), plan docs/hyperpowers/plans/2026-12-16-lanes-cleanup-core.md (removed at finish; in git history), late-fix review
+
+# 2026-12-18: one contract pin covers two fix-loop.md lane conditions
+
+`tests/sdd/test-sdd-contract.sh` pins the widened lane condition in `skills/subagent-driven-development/fix-loop.md` with the parenthesis alone, "(`lanes=2`, or a task with a `dispatch` line after its newest `start` or `restart` line),", which both the fix-round paragraph and the de-minimis paragraph carry. An edit that puts either site back to "(`lanes=2`)" still passes. Pin each site with the words that follow it ("this paragraph does not cover" and "a de-minimis or rule-4 fix").
+
+Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md), plan docs/hyperpowers/plans/2026-12-16-lanes-cleanup-core.md (removed at finish; in git history), final review re-run
+
+# 2026-12-18: brainstorm-server file-watch checks flake under load
+
+On 2026-12-18, at a load average near 10 with an eval campaign running, `npm test` in `tests/brainstorm-server` failed between one and four of its file-watch checks ("sends reload on .html file change", "sends reload on new .html file", "clears state/events on new screen", "logs screen-added on new file", "logs screen-updated on file change"), unsandboxed, on the lanes cleanup branch and on its base e49542f9 alike; a later rerun passed 33/33. The offline set then fails on a suite no change touched. The checks likely wait a fixed time for a file event; waiting on the event with a longer bound would steady them.
+
+Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md), plan docs/hyperpowers/plans/2026-12-16-lanes-cleanup-core.md (removed at finish; in git history), Final Review full suite

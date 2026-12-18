@@ -1,6 +1,6 @@
 ---
 name: developing-user-interfaces
-description: Use when building, changing, or fixing an interactive UI (web page or app, desktop window, notebook widget, terminal UI), and before claiming any UI change works.
+description: Use when building, changing, or fixing an interactive UI (web page or app, desktop window, notebook widget, terminal UI), including a quick color, theme or style edit, and before claiming any UI change works.
 ---
 
 # Developing User Interfaces
@@ -77,6 +77,8 @@ Every contract item gets one line:
 - **NOT checked**, with the reason (no capture path available, the state needs credentials you do not have, ui-measure NOT measured).
 
 Name the capture path you used. Items only your human partner's screenshot shows count as checked by them, and items it does not show are NOT checked. "Should be fixed now" is not a report.
+
+**While any item is NOT checked,** the report does not say the bug is fixed or the UI works, hedged or not. It says what changed in the code and that the result has not been seen. Wrong: "I fixed the header alignment." Right: "I changed the header's flex rule in layout.css; I have not seen the result rendered."
 
 **REQUIRED SUB-SKILL:** Use hyperpowers:communication for the completion report.
 

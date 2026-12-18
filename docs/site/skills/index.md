@@ -31,7 +31,7 @@ Skills trigger automatically: the agent matches your request against each skill'
 
 | Skill | What it does | Triggers when |
 |---|---|---|
-| {doc}`developing-user-interfaces` | Writes a UI contract before editing, verifies every item on the rendered UI, and reports unchecked items as not checked. | You build, change or fix an interactive UI. |
+| {doc}`developing-user-interfaces` | Writes a UI contract before editing, verifies every item on the rendered UI, and reports unchecked items as not checked. | You build, change or fix an interactive UI, including a quick color, theme or style edit. |
 
 ## Review
 

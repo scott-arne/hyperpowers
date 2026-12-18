@@ -90,6 +90,19 @@ Subagent (general-purpose):
     implementer grading their own work. Judge the code on its merits — a
     stated rationale never downgrades a finding's severity.
 
+    For a task with a `**UI contract:**`:
+
+    **REQUIRED SUB-SKILL:** Use hyperpowers:developing-user-interfaces
+
+    Follow the contract's Setup and re-capture the items you can, with the
+    skill's capture procedures. An item reported passed with no evidence,
+    or one you reproduced and cannot see, is Critical. An item left NOT
+    checked without a reason is Important, and so are items reported passed
+    in a contract with no Setup. An item you cannot reproduce from the Setup
+    (a missing service, credentials, data you cannot stage) you report NOT
+    checked yourself, with the reason; it is not a finding against the
+    implementer.
+
     ## Tests
 
     The implementer already ran the tests and reported results with TDD

@@ -222,6 +222,23 @@ cites the code as it stands when the plan is written; if earlier tasks have
 moved that range by the time it is read, re-locate it by the construct it
 names rather than imitating whatever now sits at those lines.
 
+A task that changes an interactive UI carries, after its Mirror line or
+where that line would sit, the skill line and a UI contract with all eight
+fields filled in for that task:
+
+```markdown
+**REQUIRED SUB-SKILL:** Use hyperpowers:developing-user-interfaces.
+**UI contract:**
+- Instances: ...
+- States: ...
+- Sizes: ...
+- Constraints: ...
+- Keep working: ...
+- Reference: ...
+- Setup: ...
+- Checks: ...
+```
+
 A correction paragraph added to a plan during execution that alters one of
 the spec's decisions names it by number and bold title, `Correction (<date>), decision <N> (<title>):`; a
 later reader of the spec finds the change by that name. Numbers hold because the list is append-only once execution starts (a checkpoint appends its decisions after the last item, never inserts one).
@@ -286,6 +303,8 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 **5.** **Review Focus:** For each input class or failure mode the spec implies, is there a task whose tests exercise it? The five uncovered ones most likely to bite a person go in the Review Focus section, and each line there gets its test added to the owning task. An empty section means you checked and found none, not that you skipped the check.
 
 **6.** **Proportion:** Compare the plan's length to the spec's. A plan several times longer than the spec it implements is a transcript of the program, not a plan. If code blocks are most of the document, replace bodies with signatures, test names and assertions, and check that each step is still unambiguous.
+
+**7.** **UI tasks:** every UI task has both the skill line and the UI contract, and each contract has all eight fields.
 
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 

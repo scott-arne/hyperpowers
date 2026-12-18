@@ -80,6 +80,10 @@ Subagent (general-purpose):
     5. Self-review (see below)
     6. Report back
 
+    A task with a `**UI contract:**` is verified and reported as
+    hyperpowers:developing-user-interfaces says, with the evidence for each
+    contract item in your report.
+
     Work from: [directory — a serial dispatch: the feature branch's checkout;
     a lane dispatch: `the new worktree you start in` for a new worktree,
     [LANE_WORKTREE] for the lane's worktree; never your own checkout in a

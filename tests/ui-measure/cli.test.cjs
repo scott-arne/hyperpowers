@@ -218,6 +218,25 @@ if (probe.code === 3) {
   }
 
   {
+    // Pairing every item of one large grid with every other once exhausted
+    // the page's memory and failed the whole run; past the group cap the
+    // alignment check is reported not measured and the rest still runs.
+    const page = path.join(tmp(), 'large-grid.html');
+    const items = Array.from({ length: 6100 }, (_, i) => `<li>Item ${i}</li>`).join('');
+    fs.writeFileSync(page, `<!doctype html><title>large</title>
+<ul style="display: grid; grid-template-columns: repeat(4, 1fr); list-style: none;">${items}</ul>`);
+    const out = tmp();
+    const r = measure([`file://${page}`, '--widths', '900', '--out', out]);
+    const json = readJson(path.join(out, 'findings-default.json'));
+    const alignment = json && json.checks.alignment;
+    report('a group past the alignment cap is not measured and the run completes',
+      (r.code === 0 || r.code === 1) && r.ms < 25000 && fs.existsSync(path.join(out, 'default-900.png'))
+        && alignment.status === 'not-measured' && alignment.reason.includes('6100')
+        && json.checks.truncation.status === 'measured',
+      `${show(r)} ${JSON.stringify(alignment)}`);
+  }
+
+  {
     const out = tmp();
     const r = measure(['http://127.0.0.1:9/', '--widths', '900', '--out', out]);
     report('unreachable URL exits 2 and leaves nothing', r.code === 2 && r.ms < 10000 && isEmpty(out), show(r));

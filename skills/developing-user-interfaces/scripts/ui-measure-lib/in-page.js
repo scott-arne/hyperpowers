@@ -325,6 +325,15 @@
   }
 
   /*
+   * The largest group alignmentPairs pairs in full. Pairing is quadratic in a
+   * group's size: a group of 2000 holds 2 million pairs and costs a few
+   * tenths of a second per width, while one of 6000 holds 18 million, which
+   * used to exhaust the page's memory and fail the whole run. A larger group
+   * leaves the check not measured, which the report must say, instead.
+   */
+  const ALIGNMENT_GROUP_CAP = 2000;
+
+  /*
    * The candidate pairs to compare, as index pairs [i, j] with i < j in
    * document order: candidates sharing a parent, and candidates of one kind
    * whose nearest common ancestor is a flex or grid container. The second
@@ -333,8 +342,11 @@
    * cousins, not siblings. A candidate is filed under each flex or grid
    * ancestor together with the child of that ancestor it descends from; two
    * candidates filed under one container through different children have that
-   * container as their nearest common ancestor. A pair found both ways is
-   * kept once.
+   * container as their nearest common ancestor, so no pair is found under two
+   * containers. A pair sharing a parent is left to the parent group. A
+   * container whose candidates all descend from one child yields no pair and
+   * is not counted against the cap. Returns `{ pairs }`, or `{ oversized }`
+   * with the size of the largest group past ALIGNMENT_GROUP_CAP.
    */
   function alignmentPairs(candidates) {
     const byParent = new Map();
@@ -355,36 +367,45 @@
         byContainer.get(node)[kind].push({ i, child });
       }
     });
-    const seen = new Set();
-    const pairs = [];
-    const add = (i, j) => {
-      const key = i + ',' + j;
-      if (seen.has(key)) return;
-      seen.add(key);
-      pairs.push([i, j]);
-    };
-    for (const group of byParent.values()) {
-      for (let a = 0; a < group.length; a++) {
-        for (let b = a + 1; b < group.length; b++) add(group[a], group[b]);
-      }
-    }
+    const containerGroups = [];
     for (const kinds of byContainer.values()) {
       for (const group of Object.values(kinds)) {
-        for (let a = 0; a < group.length; a++) {
-          for (let b = a + 1; b < group.length; b++) {
-            if (group[a].child !== group[b].child) add(group[a].i, group[b].i);
+        if (group.some(member => member.child !== group[0].child)) containerGroups.push(group);
+      }
+    }
+    let largest = 0;
+    for (const group of [...byParent.values(), ...containerGroups]) largest = Math.max(largest, group.length);
+    if (largest > ALIGNMENT_GROUP_CAP) return { oversized: largest };
+    const pairs = [];
+    for (const group of byParent.values()) {
+      for (let a = 0; a < group.length; a++) {
+        for (let b = a + 1; b < group.length; b++) pairs.push([group[a], group[b]]);
+      }
+    }
+    for (const group of containerGroups) {
+      for (let a = 0; a < group.length; a++) {
+        for (let b = a + 1; b < group.length; b++) {
+          const i = group[a].i;
+          const j = group[b].i;
+          if (group[a].child !== group[b].child && candidates[i].parentElement !== candidates[j].parentElement) {
+            pairs.push([i, j]);
           }
         }
       }
     }
-    return pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    return { pairs: pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]) };
   }
 
   function checkAlignment(elements) {
     const candidates = elements.filter(isAlignmentCandidate);
+    const { pairs, oversized } = alignmentPairs(candidates);
+    if (oversized) {
+      return notMeasured(`one group holds ${oversized} alignment candidates, more than the ${ALIGNMENT_GROUP_CAP} ` +
+        'that can be paired in reasonable time');
+    }
     const rects = candidates.map(el => el.getBoundingClientRect());
     const findings = [];
-    for (const [i, j] of alignmentPairs(candidates)) {
+    for (const [i, j] of pairs) {
       const a = rects[i];
       const b = rects[j];
       const inRow = a.top < b.bottom && b.top < a.bottom;
@@ -409,7 +430,7 @@
           `in a ${inRow ? 'row' : 'column'} (closest edge: ${edge})`
       });
     }
-    return findings;
+    return measured(findings);
   }
 
   // Free width in `el`'s parent: its content width minus the span of the
@@ -1123,6 +1144,10 @@
     return { status: 'measured', reason: '', findings };
   }
 
+  function notMeasured(reason) {
+    return { status: 'not-measured', reason, findings: [] };
+  }
+
   function measure(options) {
     const scope = (options && options.scope) || null;
     // Parts of an inline SVG are measured as the svg element itself.
@@ -1130,7 +1155,7 @@
       .filter(el => !el.ownerSVGElement && isVisible(el));
     const scoped = visible.filter(el => inScope(el, scope));
     const checks = {
-      alignment: measured(checkAlignment(scoped)),
+      alignment: checkAlignment(scoped),
       truncation: measured(checkTruncation(scoped)),
       clipping: measured(checkClipping(scoped)),
       'page-overflow': measured(checkPageOverflow(scoped, scope))

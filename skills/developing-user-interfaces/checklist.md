@@ -45,7 +45,7 @@ Activate every control the change touches.
 
 - Default, hover, focus, pressed, selected, disabled and read-only are each visibly distinct, with interactive states more prominent than rest. Stage each, then capture.
 - Every theme is checked. Capture each state in each theme.
-- Disabled text stays legible, and selection stays visible over custom colors and in every view. Measurement (`contrast`), or capture.
+- Disabled text stays legible, and selection stays visible over custom colors and in every view. Measurement (`contrast`) for the text; capture for the selection highlight.
 - Tooltips and overlays do not block the control beneath them. Operate the control with the overlay showing.
 
 ## Color and contrast

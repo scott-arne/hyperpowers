@@ -988,6 +988,8 @@ assert_contains "$SDD" '| its newest line is a `merge conflict` line (`newest=co
 assert_contains "$SDD" "Read the table once for each started task." "the step table is read once per started task"
 assert_not_contains "$SDD" "With two started tasks" "the step table is not read for exactly two started tasks only"
 assert_contains "$SDD" 'At most two lanes run at once in this session (a batch is one lane), and only when Setup recorded `lanes=2` ([lanes.md](lanes.md)); otherwise one implementer at a time. Never run a second controller session on the plan while this one is live.' "SKILL.md states the two-lane rule"
+assert_contains "$SDD" 'A task is in lane mode, wherever a step file says so, when Setup recorded `lanes=2` or the task has a `dispatch` line after its newest `start` or `restart` line' "lane mode covers a lane an earlier session started"
+assert_contains "$SDD" 'only `lanes=2` starts a new lane' "only lanes=2 starts new lanes"
 assert_not_contains "$SDD" "One implementer at a time in this session" "the one-implementer rule is replaced"
 assert_contains "$SDD" "[lanes.md](lanes.md)): with \`lanes=2\`" "the process list names lanes.md at step 2"
 assert_contains "$SDD" "each in its own worktree from its implementer to its merge (lanes.md, \"The lane's worktree\"), and each merges into the feature branch once approved; with \`lanes=1\`, dispatch the implementer on the feature branch." "step 2 sends only a serial run's implementer to the feature branch"

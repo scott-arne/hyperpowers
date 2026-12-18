@@ -172,3 +172,4 @@ These steps follow this plan's Finish, which removes this plan in a commit of it
 2. `git tag v6.27.2 <target>`.
 3. Outside the sandbox: `git -C .worktrees/plugin-install checkout v6.27.2`, then `git -C .worktrees/plugin-install status --short` prints nothing.
 4. Tell the human partner to run `/reload-plugins`. Nothing is pushed until they ask.
+5. Then 6.28.0 is cut from `main`, as the human partner ruled on 2026-12-18. `main` holds the developing-user-interfaces work (finished and pushed 2026-12-18, not yet released), which v6.27.2 leaves out. On `main` after the merge: `vrzn bump minor -y`, a `## 6.28.0` CHANGELOG section for that work, `bash tests/docs/docs-check.sh --refresh` and `--release`, the release commit, `git tag v6.28.0`, then the plugin-install checkout and reload as in steps 3 and 4. Until then the installed plugin does not have that skill.

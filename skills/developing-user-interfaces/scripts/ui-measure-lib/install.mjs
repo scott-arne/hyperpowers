@@ -40,7 +40,8 @@ export async function install({ env }) {
   }
   const failure =
     run('npm install', 'npm', ['install', '--no-audit', '--no-fund'], { cwd: dir, env }) ??
-    run('playwright install chromium', 'node',
+    // The Node checked above, not whichever node comes first on PATH.
+    run('playwright install chromium', process.execPath,
       ['node_modules/playwright-core/cli.js', 'install', 'chromium'],
       { cwd: dir, env: { ...env, PLAYWRIGHT_BROWSERS_PATH: join(dir, 'browsers') } });
   if (failure) {

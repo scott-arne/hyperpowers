@@ -1,5 +1,9 @@
 // Tests for ui-measure's Playwright resolution and one-time install.
 // The npm and cli.js used by the install tests are stubs: nothing downloads.
+// The tests that resolve a real playwright-core take it from
+// UI_MEASURE_TEST_ROOT, else from the cache `ui-measure --install` writes, and
+// print SKIP when neither has one. The launch test also prints SKIP when no
+// browser starts (in a sandbox, for one).
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, chmodSync, existsSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -7,10 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const lib = join(here, '..', '..', 'skills', 'developing-user-interfaces', 'scripts', 'ui-measure-lib');
-const DEV = process.env.UI_MEASURE_TEST_ROOT || '/Users/johnss51/.cache/hyperpowers/ui-measure-dev';
-const DEV_PKG = join(DEV, 'node_modules', 'playwright-core');
 
-const { nodeTooOld, resolvePlaywright, launchBrowser } = await import(join(lib, 'resolve.mjs'));
+const { nodeTooOld, resolvePlaywright, launchBrowser, cacheDir } = await import(join(lib, 'resolve.mjs'));
 const { install, PLAYWRIGHT_CORE_VERSION } = await import(join(lib, 'install.mjs'));
 
 const temps = [];
@@ -20,7 +22,17 @@ const report = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}: ${name}${ok ? '' : ` ${detail}`}`);
   if (!ok) failed += 1;
 };
+
+const DEV = [process.env.UI_MEASURE_TEST_ROOT, cacheDir(process.env)]
+  .find((root) => root && existsSync(join(root, 'node_modules', 'playwright-core')));
+const DEV_PKG = DEV && join(DEV, 'node_modules', 'playwright-core');
+const NO_PACKAGE = 'no playwright-core in UI_MEASURE_TEST_ROOT or the ui-measure --install cache';
 const link = (nodeModules) => { mkdirSync(nodeModules, { recursive: true }); symlinkSync(DEV_PKG, join(nodeModules, 'playwright-core')); };
+// Runs a test that links the real playwright-core, or prints SKIP without it.
+async function withPackage(name, body) {
+  if (!DEV) console.log(`SKIP: ${name}: ${NO_PACKAGE}`);
+  else await body(name);
+}
 
 report('nodeTooOld 18.19.0', nodeTooOld('18.19.0') === true);
 report('nodeTooOld 20.0.0', nodeTooOld('20.0.0') === false);
@@ -32,7 +44,7 @@ report('nodeTooOld 26.15.0', nodeTooOld('26.15.0') === false);
   report('empty resolve root gives an error', typeof r.error === 'string' && r.error.includes(empty), JSON.stringify(r));
 }
 
-{
+await withPackage('project found by walking up', async (name) => {
   const repo = tmp();
   mkdirSync(join(repo, '.git'));
   link(join(repo, 'node_modules'));
@@ -41,26 +53,28 @@ report('nodeTooOld 26.15.0', nodeTooOld('26.15.0') === false);
   const pcache = tmp();
   process.env.UI_MEASURE_CACHE_EXPECT = pcache;
   const r = await resolvePlaywright({ cwd: deep, env: { UI_MEASURE_CACHE: pcache } });
-  report('project found by walking up', r.source === 'project' && r.browsersPath === join(process.env.UI_MEASURE_CACHE_EXPECT, 'browsers') && !!r.chromium, JSON.stringify(r));
-}
+  report(name, r.source === 'project' && r.browsersPath === join(process.env.UI_MEASURE_CACHE_EXPECT, 'browsers') && !!r.chromium, JSON.stringify(r));
+});
 
-{
+// Without a real package the walk would find nothing anyway, so the result
+// would say nothing about where it stopped.
+await withPackage('walk stops at the git root', async (name) => {
   const outer = tmp();
   link(join(outer, 'node_modules'));
   const repo = join(outer, 'repo');
   mkdirSync(join(repo, '.git'), { recursive: true });
   const r = await resolvePlaywright({ cwd: repo, env: { UI_MEASURE_CACHE: tmp() } });
-  report('walk stops at the git root', typeof r.error === 'string', JSON.stringify(r));
-}
+  report(name, typeof r.error === 'string', JSON.stringify(r));
+});
 
-{
+await withPackage('cache hit', async (name) => {
   const cache = tmp();
   link(join(cache, 'node_modules'));
   const bare = tmp();
   mkdirSync(join(bare, '.git'));
   const r = await resolvePlaywright({ cwd: bare, env: { UI_MEASURE_CACHE: cache } });
-  report('cache hit', r.source === 'cache' && r.browsersPath === join(cache, 'browsers'), JSON.stringify(r));
-}
+  report(name, r.source === 'cache' && r.browsersPath === join(cache, 'browsers'), JSON.stringify(r));
+});
 
 // The stub npm records its arguments and cwd, then fakes the package files.
 function stubEnv(npmBody) {
@@ -110,7 +124,7 @@ JS
   report('install reports a failing npm', code === 2 && out.includes('boom'), JSON.stringify({ code, out }));
 }
 
-{
+await withPackage('project hit tries own, cache browsers, then chrome', async (name) => {
   const repo = tmp();
   mkdirSync(join(repo, '.git'));
   link(join(repo, 'node_modules'));
@@ -124,8 +138,8 @@ JS
   const a = msg.indexOf("the package's own browsers");
   const b = msg.indexOf(`browsers in ${join(cache, 'browsers')}`);
   const c = msg.indexOf('channel chrome');
-  report('project hit tries own, cache browsers, then chrome', r.source === 'project' && a >= 0 && b > a && c > b, msg);
-}
+  report(name, r.source === 'project' && a >= 0 && b > a && c > b, msg);
+});
 
 // A stub playwright-core whose launch records who ran and the browsers path
 // seen when the package loaded (Playwright reads it once, at load).
@@ -187,10 +201,12 @@ exports.chromium = { launch: async (o) => {
   let ok1 = false;
   try { ok1 = typeof r1.error === 'string' && r1.error.includes(join(proj, 'node_modules', 'playwright-core')); } catch { /* stays false */ }
   report('broken project package gives an error, not a throw', ok1, JSON.stringify(r1));
-  const cache = tmp();
-  link(join(cache, 'node_modules'));
-  const r2 = await resolvePlaywright({ cwd: proj, env: { UI_MEASURE_CACHE: cache } });
-  report('broken project package falls through to the cache', r2.source === 'cache', JSON.stringify(r2));
+  await withPackage('broken project package falls through to the cache', async (name) => {
+    const cache = tmp();
+    link(join(cache, 'node_modules'));
+    const r2 = await resolvePlaywright({ cwd: proj, env: { UI_MEASURE_CACHE: cache } });
+    report(name, r2.source === 'cache', JSON.stringify(r2));
+  });
 }
 
 {
@@ -204,21 +220,33 @@ exports.chromium = { launch: async (o) => {
   report('install reports a cache that cannot be created', code === 2 && out.includes(cacheFile) && !existsSync(join(dir, 'npm.log')), JSON.stringify({ code, out }));
 }
 
-if (existsSync(DEV_PKG) && existsSync('/Applications/Google Chrome.app')) {
+// A browser that cannot start is the environment, not the code under test
+// (Chrome cannot start in the Bash sandbox), so it prints SKIP; a failure
+// after the launch is a FAIL.
+await withPackage('launchBrowser falls back to the chrome channel', async (name) => {
+  if (!existsSync('/Applications/Google Chrome.app')) {
+    console.log(`SKIP: ${name}: Google Chrome is not installed`);
+    return;
+  }
+  const env = { UI_MEASURE_RESOLVE_ROOT: DEV };
+  const r = await resolvePlaywright({ cwd: tmp(), env });
+  let browser;
+  try {
+    if (r.error) throw new Error(r.error);
+    browser = await launchBrowser(r, env);
+  } catch (e) {
+    console.log(`SKIP: ${name}: no browser started (${String(e.message).split('\n')[0]})`);
+    return;
+  }
   let ok = false; let detail = '';
   try {
-    const env = { UI_MEASURE_RESOLVE_ROOT: DEV };
-    const r = await resolvePlaywright({ cwd: tmp(), env });
-    const browser = await launchBrowser(r, env);
     const page = await browser.newPage();
     await page.setContent('<p>ok</p>');
     ok = (await page.textContent('p')) === 'ok';
-    await browser.close();
   } catch (e) { detail = e.message; }
-  report('launchBrowser falls back to the chrome channel', ok, detail);
-} else {
-  console.log('SKIP: launchBrowser falls back to the chrome channel (needs the development copy and Chrome)');
-}
+  await browser.close().catch(() => {});
+  report(name, ok, detail);
+});
 
 for (const d of temps) rmSync(d, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

@@ -58,7 +58,7 @@ After two failed attempts at one defect, the skill tells the agent to stop varyi
 
 ## Skipping or overriding
 
-The skill has no skip option, and its Red Flags table treats "there's no browser here, so I'll skip looking" as a reason to use the next capture path. You can still decide what it measures: the contract lists the sizes and constraints, and your screenshots outrank its captures. You decide whether it installs Playwright.
+The skill has no skip option, and its Red Flags table treats "there's no browser here, so I'll skip looking" as a reason to use the next capture path. You can still name the sizes and constraints you want in the contract, and your screenshots outrank its captures. You decide whether it installs Playwright.
 
 ## Works with
 

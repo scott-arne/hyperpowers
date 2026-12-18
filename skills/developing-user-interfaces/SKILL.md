@@ -78,7 +78,7 @@ Every contract item gets one line:
 
 Name the capture path you used. Items only your human partner's screenshot shows count as checked by them, and items it does not show are NOT checked. "Should be fixed now" is not a report.
 
-**While any item is NOT checked,** the report does not say the bug is fixed or the UI works, hedged or not. It says what changed in the code and that the result has not been seen. Wrong: "I fixed it in styles/app.css." Right: "I changed `.card` in styles/app.css; I have not seen the result rendered."
+**While any item is NOT checked,** the report does not say the bug is fixed or the UI works, hedged or not. It says what changed in the code and that the result has not been seen. Wrong: "I fixed the header alignment." Right: "I changed the header's flex rule in layout.css; I have not seen the result rendered."
 
 **REQUIRED SUB-SKILL:** Use hyperpowers:communication for the completion report.
 

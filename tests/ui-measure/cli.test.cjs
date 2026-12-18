@@ -218,9 +218,9 @@ if (probe.code === 3) {
   }
 
   {
-    // Pairing every item of one large grid with every other once exhausted
-    // the page's memory and failed the whole run; past the group cap the
-    // alignment check is reported not measured and the rest still runs.
+    // Storing every pair of one large grid once exhausted the page's memory
+    // and failed the whole run. Pairs are now checked as they are found, so
+    // the group is measured in full.
     const page = path.join(tmp(), 'large-grid.html');
     const items = Array.from({ length: 6100 }, (_, i) => `<li>Item ${i}</li>`).join('');
     fs.writeFileSync(page, `<!doctype html><title>large</title>
@@ -228,12 +228,19 @@ if (probe.code === 3) {
     const out = tmp();
     const r = measure([`file://${page}`, '--widths', '900', '--out', out]);
     const json = readJson(path.join(out, 'findings-default.json'));
-    const alignment = json && json.checks.alignment;
-    report('a group past the alignment cap is not measured and the run completes',
-      (r.code === 0 || r.code === 1) && r.ms < 25000 && fs.existsSync(path.join(out, 'default-900.png'))
-        && alignment.status === 'not-measured' && alignment.reason.includes('6100')
-        && json.checks.truncation.status === 'measured',
-      `${show(r)} ${JSON.stringify(alignment)}`);
+    const alignment = json && json.checks && json.checks.alignment;
+    let problem = '';
+    if (r.code !== 0 && r.code !== 1) problem = `exit ${r.code}`;
+    else if (r.ms >= 20000) problem = `took ${r.ms} ms, over the 20000 ms bound`;
+    else if (!fs.existsSync(path.join(out, 'default-900.png'))) problem = 'no default-900.png';
+    else if (!json) problem = 'no findings-default.json';
+    else if (!alignment) problem = 'no alignment check in the findings JSON';
+    else if (alignment.status !== 'measured') problem = `alignment is ${alignment.status}: ${alignment.reason}`;
+    else if (!/^alignment width=900 fail=\d+ needs-review=\d+$/m.test(r.out) || r.out.includes('NOT measured')) {
+      problem = 'stdout has no measured alignment line';
+    }
+    report('a large alignment group is measured in full and the run completes', problem === '',
+      `${problem} ${show(r)}`);
   }
 
   {

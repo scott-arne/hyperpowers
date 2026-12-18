@@ -124,3 +124,27 @@ Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpo
 On 2026-12-18, at a load average near 10 with an eval campaign running, `npm test` in `tests/brainstorm-server` failed between one and four of its file-watch checks ("sends reload on .html file change", "sends reload on new .html file", "clears state/events on new screen", "logs screen-added on new file", "logs screen-updated on file change"), unsandboxed, on the lanes cleanup branch and on its base e49542f9 alike; a later rerun passed 33/33. The offline set then fails on a suite no change touched. The checks likely wait a fixed time for a file event; waiting on the event with a longer bound would steady them.
 
 Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md), plan docs/hyperpowers/plans/2026-12-16-lanes-cleanup-core.md (removed at finish; in git history), Final Review full suite
+
+# 2026-12-17: ui-measure fails clipping for elements off screen on purpose
+
+`ui-measure`'s clipping check (`skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js`, `checkClipping`) fails, at every width, an element placed wholly off screen on purpose: a skip link at `top: -40px`, a `left: -9999px` visually-hidden block, or a closed off-canvas drawer moved with `transform` but not hidden. SKILL.md has the agent check each fail against the capture, so the harm is a false fail to explain. A menu that opens wholly off screen is a real defect, so the exemption needs a rule (for example, exempt elements whose `:focus` or `:target` state brings them on screen).
+
+Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review M-2 (Task 1 deferred minor)
+
+# 2026-12-17: developing-user-interfaces red flag "The logs show this break in 11 projects."
+
+The spec pins this red flag in `skills/developing-user-interfaces/SKILL.md`. It reads oddly to an agent that has no logs. Every eval campaign met its bars with it in place, so the final reviewer recommended keeping it; a reword would need a re-measure under "Skill Changes Require Evaluation".
+
+Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review M-3 (Task 7 deferred minor)
+
+# 2026-12-17: ui-measure minors from the developing-user-interfaces review
+
+None changes a pass or fail on a supported page. Resolve and install (`ui-measure-lib/resolve.mjs`, `install.mjs`): no automated launch test from a cached Chromium (checked by hand in the final review), no test for install exit 3, `UI_MEASURE_CACHE_EXPECT` set only to be read, error text order, an unreachable `UI_MEASURE_RESOLVE_ROOT` fallback in `loadCachePackage`. In-page checks (`in-page.js`): `hasLineText` and `imagePaint` cost; text directly in `<body>` unchecked; no compositing, filter or opacity tests; plain-colour `pointer-events: none` overlays, page listeners added after `measure()` and the `pseudoBox` approximation (all documented in comments); own and non-absolute pseudo-elements over-reported as needs-review; wrapped-grid text pairs in alignment. CLI (`cli.mjs`): `-x` taken as the URL (still exit 2), `mkdirSync` leaves parent directories after a failed run, a SIGKILL leaves the `.lock-<state>` file (SKILL.md documents removing it). The validation note `docs/hyperpowers/2026-12-16-ui-measure-validation.md` cites scratch paths.
+
+Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review deferred-minor triage (Tasks 1-5)
+
+# 2026-12-17: developing-user-interfaces workflow and evidence minors
+
+`tests/sdd/test-sdd-contract.sh` pins the task reviewer's UI paragraph by tokens only, not its wording. `tally.py` in `evals/evidence/2026-12-16-developing-user-interfaces/` cannot regenerate the treatment and pressure tallies from the committed directory, because the re-measured scenarios' logs mix arm pins by index; the evidence note states this.
+
+Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review deferred-minor triage (Tasks 9 and 12)

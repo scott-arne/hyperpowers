@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# The developing-user-interfaces skill carries the strings its spec pins
+# (docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md,
+# sections 1 to 4): the description, the core principle, the eight UI-contract
+# fields writing-plans copies, the red-flag thoughts, the checklist groups in
+# order and the capture surfaces. Nothing in the skill may call npx, which
+# downloads without asking (decision 6).
+set -uo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+SKILL_DIR="$REPO_ROOT/skills/developing-user-interfaces"
+SKILL="$SKILL_DIR/SKILL.md"
+CHECKLIST="$SKILL_DIR/checklist.md"
+CAPTURE="$SKILL_DIR/capture.md"
+
+FAILURES=0
+pass() { echo "  [PASS] $1"; }
+fail() { echo "  [FAIL] $1"; FAILURES=$((FAILURES + 1)); }
+
+assert_contains() {
+  local file="$1" needle="$2" description="$3" haystack
+  if [ ! -f "$file" ]; then
+    fail "$description (missing file $file)"
+    return
+  fi
+  haystack="$(tr '\n\t' '  ' <"$file" | sed 's/  */ /g')"
+  if grep -Fq -- "$needle" < <(printf '%s\n' "$haystack"); then
+    pass "$description"
+  else
+    fail "$description"
+    echo "    expected to find: $needle"
+    echo "    in: $file"
+  fi
+}
+
+# assert_line FILE LINE DESCRIPTION: FILE has LINE as a whole line.
+assert_line() {
+  local file="$1" line="$2" description="$3"
+  if [ -f "$file" ] && grep -Fxq -- "$line" "$file"; then
+    pass "$description"
+  else
+    fail "$description"
+    echo "    expected the line: $line"
+    echo "    in: $file"
+  fi
+}
+
+echo "Stage 1: SKILL.md"
+front=""
+if [ -f "$SKILL" ]; then
+  front="$(awk 'NR == 1 && $0 == "---" { inside = 1; next } inside && $0 == "---" { exit } inside { print }' "$SKILL")"
+fi
+desc='description: Use when building, changing, or fixing an interactive UI (web page or app, desktop window, notebook widget, terminal UI), and before claiming any UI change works.'
+if grep -Fxq 'name: developing-user-interfaces' < <(printf '%s\n' "$front"); then
+  pass "front matter names the skill"
+else
+  fail "front matter names the skill"
+fi
+if grep -Fxq -- "$desc" < <(printf '%s\n' "$front"); then
+  pass "front matter has the spec's description"
+else
+  fail "front matter has the spec's description"
+fi
+assert_contains "$SKILL" '**REQUIRED SUB-SKILL:** Use hyperpowers:communication for the completion report.' "the communication line"
+assert_contains "$SKILL" 'hyperpowers:systematic-debugging' "two failed attempts hand over to systematic-debugging"
+assert_contains "$SKILL" 'frontend-design' "aesthetic direction is left to frontend-design"
+assert_contains "$SKILL" 'dataviz' "figures are left to dataviz"
+assert_contains "$SKILL" 'NOT checked' "an unchecked item is reported NOT checked"
+assert_contains "$SKILL" 'a UI change is done when the rendered UI shows it, in every place it was meant to reach, with everything that worked before still working.' "the core principle"
+for field in Instances States Sizes Constraints 'Keep working' Reference Setup Checks; do
+  assert_contains "$SKILL" "**$field:**" "contract field $field is a bold label"
+done
+# The fields are in the order writing-plans copies them.
+order_ok=1
+prev=0
+for field in Instances States Sizes Constraints 'Keep working' Reference Setup Checks; do
+  n="$(grep -nF -- "**$field:**" "$SKILL" 2>/dev/null | head -n 1 | cut -d: -f1)"
+  if [ -z "$n" ] || [ "$n" -le "$prev" ]; then order_ok=0; break; fi
+  prev="$n"
+done
+if [ "$order_ok" -eq 1 ]; then pass "contract fields are in order"; else fail "contract fields are in order"; fi
+assert_contains "$SKILL" '"The code is right, so it renders right."' "red flag: code is right"
+assert_contains "$SKILL" '"I fixed the one in the screenshot."' "red flag: the one in the screenshot"
+assert_contains "$SKILL" "\"This change can't affect that other fix.\"" "red flag: can't affect that other fix"
+assert_contains "$SKILL" "\"There's no browser here, so I'll skip looking.\"" "red flag: no browser"
+assert_contains "$SKILL" "\"The server restarted, so it's current.\"" "red flag: server restarted"
+assert_contains "$SKILL" '"One more tweak will do it."' "red flag: one more tweak"
+assert_contains "$SKILL" '](checklist.md)' "links checklist.md"
+assert_contains "$SKILL" '](capture.md)' "links capture.md"
+assert_contains "$SKILL" '`references/<platform>.md` exists for the platform at hand' "a platform reference file is read when one exists"
+if [ -f "$SKILL" ]; then
+  bytes="$(wc -c <"$SKILL" | tr -d ' ')"
+  if [ "$bytes" -lt 10000 ]; then
+    pass "SKILL.md is under 10,000 bytes ($bytes)"
+  else
+    fail "SKILL.md is under 10,000 bytes ($bytes)"
+  fi
+else
+  fail "SKILL.md is under 10,000 bytes (missing)"
+fi
+
+echo "Stage 2: checklist.md"
+groups=(
+  'Wiring'
+  'Alignment'
+  'Clipping and overflow'
+  'Truncation and wrapping'
+  'States'
+  'Color and contrast'
+  'Consistency'
+  'Sizing and responsive behavior'
+  'Feedback states'
+  'Text content'
+  'Keyboard minimum'
+)
+for g in "${groups[@]}"; do
+  assert_line "$CHECKLIST" "## $g" "checklist group heading: $g"
+done
+if [ -f "$CHECKLIST" ] && printf '%s\n' "${groups[@]}" | awk -v file="$CHECKLIST" '
+  BEGIN { while ((getline l < file) > 0) { n++; if (l ~ /^## /) { pos[substr(l, 4)] = n } } }
+  { if (!($0 in pos) || pos[$0] <= last) { bad = 1 } else { last = pos[$0] } }
+  END { exit bad }'; then
+  pass "checklist groups are in spec order"
+else
+  fail "checklist groups are in spec order"
+fi
+
+echo "Stage 3: capture.md"
+for s in 'Web' 'Desktop' 'Notebook widgets' 'Terminal UIs'; do
+  assert_line "$CAPTURE" "## $s" "capture section: $s"
+done
+assert_contains "$CAPTURE" 'ui-measure --install' "capture names the install command"
+assert_contains "$CAPTURE" 'your human partner' "capture keeps the human-partner voice"
+assert_contains "$CAPTURE" 'tmux capture-pane -p -e' "capture names the tmux capture"
+assert_contains "$CAPTURE" 'QT_QPA_PLATFORM=offscreen' "capture names the offscreen Qt platform"
+
+echo "Stage 4: no npx"
+if [ -d "$SKILL_DIR" ] && ! grep -rFq -- 'npx ' "$SKILL_DIR"; then
+  pass "no file under the skill contains npx"
+else
+  fail "no file under the skill contains npx"
+  [ -d "$SKILL_DIR" ] && grep -rnF -- 'npx ' "$SKILL_DIR" | sed 's/^/    /'
+fi
+
+echo
+if [ "$FAILURES" -eq 0 ]; then
+  echo "PASS: developing-user-interfaces contract"
+  exit 0
+fi
+echo "FAIL: $FAILURES developing-user-interfaces contract check(s)"
+exit 1

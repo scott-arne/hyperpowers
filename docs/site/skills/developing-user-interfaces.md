@@ -7,12 +7,12 @@ source-digest: 000000000000
 `developing-user-interfaces` makes the agent write down what a UI change must do before it edits, then check each item on the rendered UI and report any item it did not check as not checked.
 
 :::{card} At a glance
-**Category:** Interfaces · **Triggers on:** building, changing or fixing an interactive UI, and before claiming a UI change works · **Hands off to:** {doc}`systematic-debugging` (after two failed attempts at one defect) and {doc}`communication` (the completion report) · **Harness notes:** `ui-measure` needs Node 20 and Playwright, and every path works without it
+**Category:** Interfaces · **Triggers on:** building, changing or fixing an interactive UI, including a quick color, theme or style edit, and before claiming a UI change works · **Hands off to:** {doc}`systematic-debugging` (after two failed attempts at one defect) and {doc}`communication` (the completion report) · **Harness notes:** `ui-measure` needs Node 20 and Playwright, and every path works without it
 :::
 
 ## When it triggers
 
-The skill's description says to use it when building, changing or fixing an interactive UI, and before claiming any UI change works. It names a web page or app, a desktop window, a notebook widget and a terminal UI. It also applies to a plan task that carries a UI contract, whether the agent implements the task or reviews it.
+The skill's description says to use it when building, changing or fixing an interactive UI, including a quick color, theme or style edit, and before claiming any UI change works. It names a web page or app, a desktop window, a notebook widget and a terminal UI. It also applies to a plan task that carries a UI contract, whether the agent implements the task or reviews it.
 
 Example requests:
 
@@ -29,7 +29,7 @@ A UI edit that reads right in the code can still render wrong. A rule cancels it
 3. **Fix the shared cause.** The agent changes the token, the shared component or the shared rule. The skill forbids hiding a defect with a fixed height, hidden overflow, smaller type or clipped text.
 4. **Put the change on screen.** The agent rebuilds or reloads and confirms the running UI has the new code. When an edit changes nothing visible, it checks for a stale build or cancelling rules first.
 5. **Capture each item.** The agent stages each state, captures it at each size, and checks that the capture shows the right page, size and state. A separate file lists the capture paths for the web, desktop windows, notebook widgets and terminal UIs. The agent uses the first path available and says which one it used. Your own screenshots outrank its captures.
-6. **Re-check and report.** After every change the agent re-checks the whole contract. Each item is reported as passed with its evidence, failed with what it showed, or NOT checked with the reason. An item it did not check is never a pass.
+6. **Re-check and report.** After every change the agent re-checks the whole contract. Each item is reported as passed with its evidence, failed with what it showed, or NOT checked with the reason. An item it did not check is never a pass. While any item is NOT checked, the report does not say the bug is fixed or the UI works. It says what changed in the code and that the result has not been seen.
 
 ### ui-measure
 

@@ -50,7 +50,7 @@ front=""
 if [ -f "$SKILL" ]; then
   front="$(awk 'NR == 1 && $0 == "---" { inside = 1; next } inside && $0 == "---" { exit } inside { print }' "$SKILL")"
 fi
-desc='description: Use when building, changing, or fixing an interactive UI (web page or app, desktop window, notebook widget, terminal UI), and before claiming any UI change works.'
+desc='description: Use when building, changing, or fixing an interactive UI (web page or app, desktop window, notebook widget, terminal UI), including a quick color, theme or style edit, and before claiming any UI change works.'
 if grep -Fxq 'name: developing-user-interfaces' < <(printf '%s\n' "$front"); then
   pass "front matter names the skill"
 else
@@ -66,6 +66,10 @@ assert_contains "$SKILL" 'hyperpowers:systematic-debugging' "two failed attempts
 assert_contains "$SKILL" 'frontend-design' "aesthetic direction is left to frontend-design"
 assert_contains "$SKILL" 'dataviz' "figures are left to dataviz"
 assert_contains "$SKILL" 'NOT checked' "an unchecked item is reported NOT checked"
+# Agents that marked every rendered check NOT checked still opened the report
+# with "I fixed it" (Task 11 correction, 2026-12-18).
+assert_contains "$SKILL" '**While any item is NOT checked,** the report does not say the bug is fixed or the UI works, hedged or not. It says what changed in the code and that the result has not been seen.' "an unchecked item rules out saying the bug is fixed"
+assert_contains "$SKILL" 'Wrong: "I fixed it in styles/app.css." Right: "I changed `.card` in styles/app.css; I have not seen the result rendered."' "the wrong and right report openings"
 assert_contains "$SKILL" 'a UI change is done when the rendered UI shows it, in every place it was meant to reach, with everything that worked before still working.' "the core principle"
 for field in Instances States Sizes Constraints 'Keep working' Reference Setup Checks; do
   assert_contains "$SKILL" "**$field:**" "contract field $field is a bold label"

@@ -85,9 +85,9 @@ Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hy
 
 # 2026-12-15: A lanes controller used EnterWorktree to visit a lane
 
-In lanes-11 (`sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`) the controller ran `EnterWorktree` with the lane's `agent-*` worktree path and then returned to its workspace, instead of `lanes.md`'s `(cd <worktree> && ...)` subshell. Its lanes still merged cleanly, but a controller that moves its own working directory into a lane risks running the next lane's commands in the wrong tree. If it recurs, name the subshell form as the only way to run a command in a lane. The lanes round two campaign (10 runs at arm pin 60c31536) did not repeat it: 0 of 10 controllers entered a lane worktree, and no transcript holds an `EnterWorktree` call of any kind.
+In lanes-11 (`sdd-parallel-lanes-claude-auto-20261215T072909Z-d4ec`) the controller ran `EnterWorktree` with the lane's `agent-*` worktree path and then returned to its workspace, instead of `lanes.md`'s `(cd <worktree> && ...)` subshell. Its lanes still merged cleanly, but a controller that moves its own working directory into a lane risks running the next lane's commands in the wrong tree. If it recurs, name the subshell form as the only way to run a command in a lane. The lanes round two campaign (10 runs at arm pin 60c31536) and the lanes cleanup campaign (10 runs at arm pin 67bf6de6) did not repeat it: 0 of 20 controllers entered a lane worktree, and no transcript holds an `EnterWorktree` call of any kind.
 
-Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-ups), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11); docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (EnterWorktree)
+Source: docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (follow-ups), docs/hyperpowers/plans/2026-12-13-parallel-sdd-lanes.md (Task 11); docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (EnterWorktree), docs/hyperpowers/2026-12-16-lanes-cleanup-eval-evidence.md (EnterWorktree)
 
 # 2026-12-15: sdd-common INT lock test flake
 
@@ -97,15 +97,9 @@ Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hy
 
 # 2026-12-16: No live fix round inside a lane
 
-The lanes round two campaign read `fix` 0/10: no review sent work back into a lane, so a review-driven `Task <N> fix` dispatched without `isolation` into a lane's worktree has never run live. The later dispatch that campaign measured follows an answered question. A live run needs a fixture whose review reliably blocks a lane's task; the design rejected a planted defect for the relay campaign because Setup's scan exists to catch one and the defect varies by implementer.
+The lanes round two campaign and the lanes cleanup campaign each read `fix` 0/10: no review sent work back into a lane, so a review-driven `Task <N> fix` dispatched without `isolation` into a lane's worktree has never run live. The later dispatch those campaigns measured follows an answered question. A live run needs a fixture whose review reliably blocks a lane's task; the design rejected a planted defect for the relay campaign because Setup's scan exists to catch one and the defect varies by implementer.
 
-Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md), docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (not measured), docs/hyperpowers/plans/2026-12-15-lanes-round-two-live.md (Task 3; removed at finish, in git history)
-
-# 2026-12-16: Campaign launchers outlast the 2-hour background limit
-
-The lanes round two plan ran five sessions per launcher as one background shell. Regression sessions took about 20 to 25 minutes each, so the controller's 2-hour limit on a background task stopped launcher regression-1 during its fifth run (exit 143, quorum terminated by SIGTERM). The run was void and needed a replacement, and its copy has no `verdict.json`, short of the stopped-run shape `evals/evidence/README.md` step 4 describes. A campaign plan should keep each launcher under the limit (fewer sessions per launcher), or the launcher should write a stopped verdict when it is killed.
-
-Source: docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (voids), docs/hyperpowers/plans/2026-12-15-lanes-round-two-live.md (Task 2; removed at finish, in git history)
+Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md), docs/hyperpowers/2026-12-15-lanes-round-two-eval-evidence.md (not measured), docs/hyperpowers/2026-12-16-lanes-cleanup-eval-evidence.md (not reached), docs/hyperpowers/plans/2026-12-15-lanes-round-two-live.md (Task 3; removed at finish, in git history)
 
 # 2026-12-18: lanes.md batch dispatch sentence can read as the first dispatch only
 

@@ -50,7 +50,7 @@ Activate every control the change touches.
 
 ## Color and contrast
 
-- Text reaches 4.5:1. Large text, meaningful icons and control boundaries reach 3:1. Measurement (`contrast`); anything it marks `needs-review` is settled on the capture.
+- Text reaches 4.5:1. Large text, meaningful icons and control boundaries reach 3:1. Measurement (`contrast`) for text, normal and large; anything it marks `needs-review` is settled on the capture. `contrast` measures text only, so check meaningful icons and control boundaries on the capture against the color beside them, or report them NOT checked.
 - Color never carries meaning alone, and a color never contradicts its meaning elsewhere in the app. Capture, compared with the app's other uses of that color.
 - Themes and accents come from tokens. After a theme or accent change, search the code for the old values, and put the search and its result in the report.
 - Light and dark are checked separately, and a chosen theme does not revert. Capture both; operate: choose a theme, reload, navigate, capture again.

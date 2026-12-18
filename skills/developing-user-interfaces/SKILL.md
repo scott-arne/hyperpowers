@@ -54,7 +54,7 @@ Steps stage the state, in order: `hover:<selector>`, `click:<selector>`, `focus:
 
 - **Exit 0 or 1:** measured; 1 means at least one `fail`. Look at the capture for each `fail` before changing code: a layout the check does not model, such as a card grid wrapped to one column, can produce one. A `fail` the capture contradicts goes in the report with the capture path and the reason.
 - **`needs-review`** (text over an image, a pseudo-element layer): settle it by looking at the capture, or report it NOT checked.
-- **Exit 2:** a usage, navigation, step or scope error, or an output file that already exists. Fix the call, and give a new state a new `--state` rather than deleting earlier captures. A run killed partway can leave a `.lock-<state>` file; the error names it, and removing it clears the error.
+- **Exit 2:** a usage, navigation, step or scope error, or an output file that already exists. Fix the call, and give a new state a new `--state` rather than deleting earlier captures. A run killed partway can leave a `.lock-<state>` file, and the error names it. Remove it only after confirming no ui-measure run for that state and output directory is still running; otherwise wait, or use another `--state` or `--out`.
 - **Exit 3:** NOT measured (Node below 20, or Playwright or a browser unavailable). Ask your human partner whether to run `scripts/ui-measure --install`, which installs Playwright into `~/.cache/hyperpowers/ui-measure/`, and wait for the answer. Meanwhile use the next capture path in capture.md, and report the measured checks NOT checked until a run measures them.
 
 ## Red Flags

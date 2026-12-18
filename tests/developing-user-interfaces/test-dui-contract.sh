@@ -89,6 +89,10 @@ assert_contains "$SKILL" '](checklist.md)' "links checklist.md"
 assert_contains "$SKILL" '](capture.md)' "links capture.md"
 assert_contains "$SKILL" '`references/<platform>.md` exists for the platform at hand' "a platform reference file is read when one exists"
 assert_contains "$SKILL" '## Reviewing a UI Task' "decision 8: the reviewer severities section"
+assert_contains "$SKILL" 'An item reported passed with no evidence, or one you reproduced and cannot see: Critical.' "decision 8: a pass with no evidence is Critical"
+assert_contains "$SKILL" 'An item left NOT checked without a reason, or items reported passed in a contract with no Setup: Important.' "decision 8: NOT checked without a reason is Important"
+# Removing a live run's lock lets two runs publish the same filenames.
+assert_contains "$SKILL" 'Remove it only after confirming no ui-measure run for that state and output directory is still running' "a stale lock is removed only when no run is live"
 if [ -f "$SKILL" ]; then
   bytes="$(wc -c <"$SKILL" | tr -d ' ')"
   if [ "$bytes" -lt 10000 ]; then
@@ -125,6 +129,11 @@ if [ -f "$CHECKLIST" ] && printf '%s\n' "${groups[@]}" | awk -v file="$CHECKLIST
 else
   fail "checklist groups are in spec order"
 fi
+assert_contains "$CHECKLIST" 'Text reaches 4.5:1. Large text, meaningful icons and control boundaries reach 3:1.' "the spec's contrast requirement, verbatim"
+# ui-measure's contrast check reads only elements with their own text, so a
+# clean run says nothing about icons or control boundaries.
+assert_contains "$CHECKLIST" '`contrast` measures text only' "contrast measurement covers text only"
+assert_contains "$CHECKLIST" 'meaningful icons and control boundaries on the capture' "icons and control boundaries are checked on the capture"
 
 echo "Stage 3: capture.md"
 for s in 'Web' 'Desktop' 'Notebook widgets' 'Terminal UIs'; do

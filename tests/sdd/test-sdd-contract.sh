@@ -1238,5 +1238,16 @@ assert_contains "$FIN" "Otherwise the integration decision stays theirs: wait fo
 assert_contains "$FIN" "Before carrying out a standing choice, settle the late items as for the menu and say in the sentence that names the instruction that Step 1 removed the plan, when it did; a late item still undecided falls back to the menu, and a failing suite stops as it does before the menu." "standing choice settles late items and reports the plan removal first"
 assert_not_contains "$FIN" "or a failing suite, falls back to the menu" "a failing suite never falls back to the menu"
 
+# developing-user-interfaces: workflow lines (spec 2026-12-16, section 6, decisions 2 and 8).
+assert_contains "$WPLANS" "**REQUIRED SUB-SKILL:** Use hyperpowers:developing-user-interfaces." "UI tasks carry the UI skill line"
+assert_contains "$WPLANS" "**UI contract:**" "UI tasks carry a UI contract"
+for field in Instances States Sizes Constraints "Keep working" Reference Setup Checks; do
+  assert_contains "$WPLANS" "- $field:" "the UI contract template has the $field field"
+done
+assert_contains "$WPLANS" "every UI task has both" "plan self-review checks UI tasks"
+assert_contains "$IMPL" "hyperpowers:developing-user-interfaces" "implementer verifies UI contracts by the skill"
+assert_contains "$REVW" "**REQUIRED SUB-SKILL:** Use hyperpowers:developing-user-interfaces" "reviewer loads the UI skill for a UI contract"
+assert_contains "$REVW" "NOT checked" "reviewer reports unreproducible items as not checked"
+
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

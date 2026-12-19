@@ -18,6 +18,7 @@ const REPO_ROOT = path.join(__dirname, '../..');
 const SCRIPTS = path.join(REPO_ROOT, 'skills/developing-user-interfaces/scripts');
 const UI_MEASURE = path.join(SCRIPTS, 'ui-measure');
 const FIXTURES = path.join(__dirname, 'fixtures');
+const CHECK_NAMES = ['alignment', 'truncation', 'clipping', 'page-overflow', 'contrast', 'leaked-values'];
 
 const temps = [];
 const tmp = () => {
@@ -258,9 +259,9 @@ if (probe.code === 3) {
   }
 
   {
-    // The page wraps the published measure() and drops the alignment entry,
-    // which reaches the command's "returned no result" path. Zero counts
-    // there would read as a clean pass, so the line must say NOT measured.
+    // The page tries to wrap the published measure() and drop the alignment
+    // entry. The command runs the page code in a private scope, so the setter
+    // never sees it and all six checks are measured.
     const page = path.join(tmp(), 'no-alignment.html');
     fs.writeFileSync(page, `<!doctype html><title>no alignment</title>
 <script>
@@ -277,14 +278,76 @@ Object.defineProperty(window, 'uiMeasure', {
     const out = tmp();
     const r = measure([`file://${page}`, '--widths', '900', '--out', out]);
     const json = readJson(path.join(out, 'findings-default.json'));
-    const alignment = json && json.checks && json.checks.alignment;
     let problem = '';
-    if (!/^alignment width=900 NOT measured: the page code returned no result$/m.test(r.out)) problem = 'no NOT measured alignment line';
-    else if (/^alignment width=900 fail=/m.test(r.out)) problem = 'alignment also printed counts';
-    else if (!/^truncation width=900 fail=0 needs-review=0$/m.test(r.out)) problem = 'measured checks lost their counts';
-    else if (!alignment) problem = 'no alignment check in the findings JSON';
-    else if (alignment.status !== 'not-measured') problem = `alignment is ${alignment.status} in the JSON`;
-    report('a check not measured prints NOT measured, never fail=0', problem === '', `${problem} ${show(r)}`);
+    if (r.code !== 0) problem = `exit ${r.code}`;
+    else if (r.out.includes('NOT measured')) problem = 'stdout says NOT measured';
+    else if (!json) problem = 'no findings-default.json';
+    else {
+      const missing = CHECK_NAMES.filter((n) => !new RegExp(`^${n} width=900 fail=0 needs-review=0$`, 'm').test(r.out));
+      const unmeasured = CHECK_NAMES.filter((n) => !json.checks[n] || json.checks[n].status !== 'measured');
+      if (missing.length) problem = `no clean measured line for ${missing.join(', ')}`;
+      else if (unmeasured.length) problem = `not measured in the JSON: ${unmeasured.join(', ')}`;
+    }
+    report('a page setter on window.uiMeasure cannot intercept measuring', problem === '', `${problem} ${show(r)}`);
+  }
+
+  {
+    // The skip links come on screen under a forced focus and are probed away,
+    // including the :focus-visible one after a mouse click elsewhere and the
+    // one moved by #outer:focus-within. Each width is probed on its own page.
+    const out = tmp();
+    const r = measure([fixture('offscreen.html'), '--widths', '390,900', '--step', 'click:#menu-button', '--out', out]);
+    const json = readJson(path.join(out, 'findings-default.json'));
+    const expected = JSON.stringify(['#drawer', '#drawer-r', '#menu', '#notab']);
+    let problem = '';
+    if (r.code !== 1) problem = `exit ${r.code}`;
+    else if (!json) problem = 'no findings-default.json';
+    else if (!['default-390.png', 'default-900.png'].every((f) => fs.existsSync(path.join(out, f)))) problem = 'a PNG is missing';
+    else {
+      for (const width of [390, 900]) {
+        const got = JSON.stringify(json.checks.clipping.findings.filter((f) => f.width === width).map((f) => f.selectors[0]).sort());
+        if (got !== expected) problem += `width ${width} clipping is ${got}; `;
+      }
+      if (CHECK_NAMES.some((n) => json.checks[n].findings.some((f) => 'focusTarget' in f.values))) problem += 'a finding carries focusTarget';
+    }
+    report('off-screen page: only the menu, #notab and the two drawers fail clipping', problem === '', `${problem} ${show(r)}`);
+  }
+
+  {
+    // The focus step scrolls #far into view, leaving #above about 300 px over
+    // the viewport, closer than one viewport, so only the scroll-aware top
+    // bound keeps it quiet; #near-end sits inside the in-flow page's length.
+    const page = path.join(tmp(), 'scrolled.html');
+    fs.writeFileSync(page, `<!doctype html><title>scrolled</title>
+<style>
+  body { margin: 0; position: relative; }
+  #above { position: absolute; top: 100px; left: 0; }
+  #near-end { position: absolute; top: 2800px; left: 0; height: 40px; }
+</style>
+<div id="above">Above</div>
+<div style="height: 1300px"></div>
+<input id="far">
+<div style="height: 1680px"></div>
+<div id="near-end">Near the end</div>`);
+    const out = tmp();
+    const r = measure([`file://${page}`, '--widths', '900', '--step', 'focus:#far', '--out', out]);
+    const json = readJson(path.join(out, 'findings-default.json'));
+    const named = json ? json.checks.clipping.findings.filter((f) => f.selectors.some((s) => s === '#above' || s === '#near-end')) : [];
+    report('a scrolling focus step keeps content above and near the end quiet',
+      (r.code === 0 || r.code === 1) && !!json && named.length === 0, `${show(r)} ${JSON.stringify(named)}`);
+  }
+
+  {
+    // addScriptTag fails on a page whose policy blocks inline scripts;
+    // page.evaluate is not subject to it.
+    const page = path.join(tmp(), 'csp.html');
+    fs.writeFileSync(page, `<!doctype html><title>csp</title>
+<meta http-equiv="Content-Security-Policy" content="script-src 'none'">
+<p>Fine.</p>`);
+    const out = tmp();
+    const r = measure([`file://${page}`, '--widths', '900', '--out', out]);
+    const missing = CHECK_NAMES.filter((n) => !new RegExp(`^${n} width=900 fail=0 needs-review=0$`, 'm').test(r.out));
+    report('a CSP page that blocks inline scripts is measured', r.code === 0 && missing.length === 0, show(r));
   }
 
   {
@@ -358,6 +421,16 @@ async function asyncTests() {
 }
 
 (async () => {
+  const { validateChecks } = await import(path.join(SCRIPTS, 'ui-measure-lib', 'cli.mjs'));
+  const six = Object.fromEntries(CHECK_NAMES.map((n) => [n, { status: 'measured', reason: '', findings: [] }]));
+  report('validateChecks: six measured is null', validateChecks(six, 900) === null);
+  const { alignment, ...five } = six;
+  report('validateChecks: a missing check is named',
+    validateChecks(five, 900) === 'measuring failed at width 900: the page code returned no result for alignment');
+  report('validateChecks: a not-measured check is named',
+    validateChecks({ ...six, contrast: { status: 'not-measured', reason: 'x', findings: [] } }, 390)
+      === 'measuring failed at width 390: the page code returned no result for contrast');
+
   if (probe.code !== 3) await asyncTests();
   for (const d of temps) fs.rmSync(d, { recursive: true, force: true });
   process.exit(failed ? 1 : 0);

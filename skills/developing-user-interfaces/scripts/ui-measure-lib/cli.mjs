@@ -2,8 +2,8 @@
 // through each width and writes the screenshots and findings. The checks
 // themselves run inside the page, from in-page.js.
 import {
-  closeSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, rmdirSync, rmSync,
-  unlinkSync, writeFileSync,
+  closeSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmdirSync,
+  rmSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -12,7 +12,7 @@ import { install } from './install.mjs';
 import { launchBrowser, nodeTooOld, resolvePlaywright } from './resolve.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const IN_PAGE = join(HERE, 'in-page.js');
+const IN_PAGE_SOURCE = readFileSync(join(HERE, 'in-page.js'), 'utf8');
 const ENTRY = resolve(HERE, '..', 'ui-measure');
 const CHECKS = ['alignment', 'truncation', 'clipping', 'page-overflow', 'contrast', 'leaked-values'];
 const DEFAULT_WIDTHS = [390, 900, 1440];
@@ -103,6 +103,76 @@ function runStep(page, { kind, arg }) {
   return page.keyboard.press(arg);
 }
 
+// Runs one entry of the page code in a scope of its own: the script publishes
+// uiMeasure on the wrapper's globalThis parameter, not on the page's global,
+// so a page setter on window.uiMeasure cannot intercept it. page.evaluate is
+// also not subject to a policy that blocks inline scripts, as addScriptTag is.
+function inPage(page, entry, arg) {
+  return page.evaluate(
+    `((globalThis) => { ${IN_PAGE_SOURCE}\n; return globalThis.uiMeasure.${entry}(${JSON.stringify(arg)}); })({})`);
+}
+
+/**
+ * Returns the measuring error for the first of the six checks that the page
+ * code did not return as measured at a width, or null when all six are.
+ */
+export function validateChecks(checks, width) {
+  const missing = CHECKS.find((name) => checks?.[name]?.status !== 'measured');
+  return missing ? `measuring failed at width ${width}: the page code returned no result for ${missing}` : null;
+}
+
+// A wholly off-screen element with a focusable target may be a skip link or a
+// closed drawer that focusing the target brings on screen. The probe forces
+// the pseudo-classes real focus would set, through CDP so no focus handler
+// runs, on the target and focus-within on each ancestor (a rule such as
+// nav:focus-within .skip can sit outside the element), and drops each finding
+// whose element comes on screen. focusTarget is not part of the findings JSON.
+async function probeFocus(page, findings, width) {
+  if (!findings.some((f) => f.values.focusTarget)) return;
+  await attempt(`focus probe failed at width ${width}`, async () => {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send('DOM.enable');
+      await cdp.send('CSS.enable');
+      const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+      // CDP has no parent lookup for a node id, so the parents come from the
+      // tree read once here. A stack, not recursion, so a deep page cannot
+      // exhaust the call stack.
+      const parents = new Map();
+      const elements = new Set();
+      for (const stack = [root]; stack.length;) {
+        const node = stack.pop();
+        if (node.nodeType === 1) elements.add(node.nodeId);
+        for (const child of node.children ?? []) {
+          parents.set(child.nodeId, node.nodeId);
+          stack.push(child);
+        }
+      }
+      const kept = [];
+      for (const f of findings) {
+        const target = f.values.focusTarget;
+        if (target) {
+          const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: target });
+          if (!nodeId) throw new Error(`the focus target ${target} matches no element`);
+          const ancestors = [];
+          for (let id = parents.get(nodeId); elements.has(id); id = parents.get(id)) ancestors.push(id);
+          await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus', 'focus-visible', 'focus-within'] });
+          for (const id of ancestors) await cdp.send('CSS.forcePseudoState', { nodeId: id, forcedPseudoClasses: ['focus-within'] });
+          const [shown] = await inPage(page, 'onScreen', [f.selectors[0]]);
+          for (const id of [nodeId, ...ancestors]) await cdp.send('CSS.forcePseudoState', { nodeId: id, forcedPseudoClasses: [] });
+          if (shown === null) throw new Error(`${f.selectors[0]} matches no element`);
+          if (shown) continue;
+        }
+        delete f.values.focusTarget;
+        kept.push(f);
+      }
+      findings.splice(0, findings.length, ...kept);
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
+  });
+}
+
 // Each width gets a fresh page so the steps stage the state from the same
 // starting point every time.
 async function measureWidth(browser, opts, width, staging) {
@@ -124,33 +194,29 @@ async function measureWidth(browser, opts, width, staging) {
         () => page.evaluate((scope) => document.querySelector(scope) !== null, opts.scope));
       if (!found) throw new RunError(`--scope ${opts.scope} matches no element ${at}; nothing was written`);
     }
-    const { checks } = await attempt(`measuring failed ${at}`, async () => {
-      await page.addScriptTag({ path: IN_PAGE });
-      return page.evaluate((scope) => globalThis.uiMeasure.measure({ scope }), opts.scope);
-    });
-    // focusTarget is input for a focus probe that does not exist yet; it is
-    // not part of the findings JSON.
-    for (const f of checks.clipping?.findings ?? []) delete f.values.focusTarget;
+    const checks = await attempt(`measuring failed ${at}`,
+      async () => (await inPage(page, 'measure', { scope: opts.scope })).checks);
+    const problem = validateChecks(checks, width);
+    if (problem) throw new RunError(problem);
     // After measure(): the contrast check scrolls the page and restores it.
     await attempt(`the screenshot failed ${at}`,
       () => page.screenshot({ path: join(staging, `${opts.state}-${width}.png`), fullPage: true }));
+    // After the screenshot, so a forced focus style never reaches it.
+    await probeFocus(page, checks.clipping.findings, width);
     return checks;
   } finally {
     await page.close().catch(() => {});
   }
 }
 
-const entryFor = (c, name) => c[name] ?? { status: 'not-measured', reason: 'the page code returned no result', findings: [] };
-
+// validateChecks has passed every width, so each check is measured.
 function merge(perWidth) {
   const checks = {};
   for (const name of CHECKS) {
-    const entries = perWidth.map(({ width, checks: c }) => ({ width, entry: entryFor(c, name) }));
-    const unmeasured = entries.filter(({ entry }) => entry.status !== 'measured');
     checks[name] = {
-      status: unmeasured.length ? 'not-measured' : 'measured',
-      reason: unmeasured.map(({ width, entry }) => `width ${width}: ${entry.reason}`).join('; '),
-      findings: entries.flatMap(({ width, entry }) => entry.findings.map((f) => ({ ...f, width }))),
+      status: 'measured',
+      reason: '',
+      findings: perWidth.flatMap(({ width, checks: c }) => c[name].findings.map((f) => ({ ...f, width }))),
     };
   }
   return checks;
@@ -179,18 +245,11 @@ function publish(staging, out, names) {
   }
 }
 
-// A width where a check was not measured says so: counts of zero there would
-// read as a clean pass.
 function summarize(perWidth) {
   const lines = [];
   for (const name of CHECKS) {
     for (const { width, checks: c } of perWidth) {
-      const entry = entryFor(c, name);
-      if (entry.status !== 'measured') {
-        lines.push(`${name} width=${width} NOT measured: ${entry.reason}`);
-        continue;
-      }
-      const count = (severity) => entry.findings.filter((f) => f.severity === severity).length;
+      const count = (severity) => c[name].findings.filter((f) => f.severity === severity).length;
       lines.push(`${name} width=${width} fail=${count('fail')} needs-review=${count('needs-review')}`);
     }
   }

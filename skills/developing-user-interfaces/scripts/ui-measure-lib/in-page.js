@@ -1,9 +1,9 @@
 /*
  * In-page measurement code for ui-measure.
  *
- * A plain browser script with no module syntax: the ui-measure command
- * injects it into a Playwright page with page.addScriptTag, and the tests
- * inline it into a fixture page. It assigns globalThis.uiMeasure.measure,
+ * A plain browser script with no module syntax: the ui-measure command runs
+ * it with page.evaluate inside a function whose globalThis is a fresh object
+ * the page cannot reach, and the tests inline it. It assigns globalThis.uiMeasure.measure,
  * which reads the rendered layout at the current viewport and returns one
  * entry per check, and globalThis.uiMeasure.onScreen, which says whether
  * elements lie inside the clipping check's bounds. The caller waits for

@@ -105,11 +105,15 @@ function runStep(page, { kind, arg }) {
 
 // Runs one entry of the page code in a scope of its own: the script publishes
 // uiMeasure on the wrapper's globalThis parameter, not on the page's global,
-// so a page setter on window.uiMeasure cannot intercept it. page.evaluate is
-// also not subject to a policy that blocks inline scripts, as addScriptTag is.
+// so a page setter on window.uiMeasure cannot intercept it. The parameter has
+// a null prototype, set by the literal's __proto__ syntax rather than by a
+// page-replaceable Object.create, so an accessor the page puts on
+// Object.prototype.uiMeasure is not inherited by the write or the read.
+// page.evaluate is also not subject to a policy that blocks inline scripts, as
+// addScriptTag is.
 function inPage(page, entry, arg) {
   return page.evaluate(
-    `((globalThis) => { ${IN_PAGE_SOURCE}\n; return globalThis.uiMeasure.${entry}(${JSON.stringify(arg)}); })({})`);
+    `((globalThis) => { ${IN_PAGE_SOURCE}\n; return globalThis.uiMeasure.${entry}(${JSON.stringify(arg)}); })({ __proto__: null })`);
 }
 
 /**

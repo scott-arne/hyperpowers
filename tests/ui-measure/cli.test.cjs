@@ -292,6 +292,53 @@ Object.defineProperty(window, 'uiMeasure', {
   }
 
   {
+    // An accessor on Object.prototype is inherited by any ordinary object,
+    // including a scope object the command creates. One page wraps measure()
+    // to erase every finding (a false clean exit 0), the other deletes a check
+    // (an exit 2 with no output). The planted truncation must still be
+    // reported and all six checks measured.
+    const tampers = {
+      'erases findings': 'for (const c of Object.values(result.checks)) c.findings = [];',
+      'deletes a check': 'delete result.checks.truncation;',
+    };
+    for (const [label, tamper] of Object.entries(tampers)) {
+      const page = path.join(tmp(), 'proto-setter.html');
+      fs.writeFileSync(page, `<!doctype html><title>proto setter</title>
+<script>
+let wrapped;
+Object.defineProperty(Object.prototype, 'uiMeasure', {
+  configurable: true,
+  get() { return wrapped; },
+  set(real) {
+    wrapped = { measure(options) { const result = real.measure(options); ${tamper} return result; }, onScreen: real.onScreen };
+  },
+});
+</script>
+<div style="display: flex; width: 600px;">
+  <span id="lab-cut" style="flex: 0 0 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">A label far too long to fit</span>
+</div>`);
+      const out = tmp();
+      const r = measure([`file://${page}`, '--widths', '900', '--out', out]);
+      const json = readJson(path.join(out, 'findings-default.json'));
+      let problem = '';
+      if (r.code !== 1) problem = `exit ${r.code}`;
+      else if (!json) problem = 'no findings-default.json';
+      else {
+        const unmeasured = CHECK_NAMES.filter((n) => !json.checks[n] || json.checks[n].status !== 'measured');
+        const fails = unmeasured.length ? 0
+          : json.checks.truncation.findings.filter((f) => f.width === 900 && f.severity === 'fail').length;
+        if (unmeasured.length) problem = `not measured in the JSON: ${unmeasured.join(', ')}`;
+        else if (!json.checks.truncation.findings.some((f) => f.selectors.includes('#lab-cut'))) problem = 'no truncation finding for #lab-cut';
+        else if (!new RegExp(`^truncation width=900 fail=${fails} needs-review=0$`, 'm').test(r.out)) {
+          problem = `stdout has no truncation line with fail=${fails}`;
+        }
+      }
+      report(`a page setter on Object.prototype.uiMeasure that ${label} cannot intercept measuring`, problem === '',
+        `${problem} ${show(r)}`);
+    }
+  }
+
+  {
     // The skip links come on screen under a forced focus and are probed away,
     // including the :focus-visible one after a mouse click elsewhere and the
     // one moved by #outer:focus-within. Each width is probed on its own page.

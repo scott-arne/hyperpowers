@@ -8,7 +8,10 @@ Status: design approved in chat on 2026-12-19 (two choices and three
 sections). Codex spec review round 1 raised 7 blocking findings (6
 distinct), all resolved in this revision: the stale-lock race and empty
 lock window (§3), animation state and scope in the settle step (§1), the
-`inPage` bridge (§1), and the launch test's SKIP before release (Testing).
+`inPage` bridge (§1), and the launch test's SKIP before release (Testing). Round 2 (the gate's last) raised 2 new blocking findings, both fixed
+after it without a Codex re-review: the break lock is now held until the
+new lock exists (§3), and `flowEnd` is computed per selector while its
+animations are settled (§1).
 
 ## Problem
 
@@ -155,7 +158,13 @@ before reading that element's rect:
    `getComputedTiming().endTime` when `playbackRate` is positive or zero,
    and `0` when it is negative.
 
-It then reads the element's rect as today. Before moving to the next
+It then computes everything the reading uses while those animations are
+settled: `flowEnd` over the page's visible elements, the element's
+containing chain, the bounds, and the element's content rect. (Today
+`onScreen` computes `flowEnd` once before the loop; with `settle` it is
+computed per selector, so an animated ancestor that moves the element and
+lengthens the page is judged in one consistent state. Without `settle` the
+single computation stays.) Before moving to the next
 selector or returning, in a `finally`, it sets every kept animation's
 `currentTime` back to the recorded value and calls `play()` on it.
 Animations that are `finished`, `paused` or `idle`, that have a `null`
@@ -222,7 +231,7 @@ no longer applies to a static icon).
 ### 3. The stale lock (`cli.mjs`)
 
 `measureAll` reserves the state through an exported helper,
-`reserveState(lock, { pid, alive })`, where `alive(pid)` returns whether a
+`reserveState(lock, { pid, alive, onBroken })`, where `alive(pid)` returns whether a
 process exists (`process.kill(pid, 0)`: `ESRCH` is false, success and
 `EPERM` are true). A file is created holding content through
 `createHolding(path, content)`: write the content to
@@ -235,23 +244,32 @@ empty. The helper:
 1. Creates the lock holding `<pid>\n`. On success the state is reserved.
 2. On `EEXIST`, reads the lock. If its content is a positive integer `old`
    with `alive(old)` false, it tries to break the lock: it creates
-   `<lock>.break` holding `<pid>\n`; holding that, it reads the lock again
-   and removes it only if it still holds exactly `old`; then it removes
-   `<lock>.break` and goes back to step 1 once.
+   `<lock>.break` holding `<pid>\n`. Holding that, it reads the lock again;
+   if the lock still holds exactly `old`, it removes the lock, calls the
+   optional `onBroken()` hook (tests only), and creates the lock holding
+   `<pid>\n` with `createHolding`. It removes `<lock>.break` in a `finally`
+   either way. When that creation succeeds the state is reserved; when it
+   meets `EEXIST` (a run that reached step 1 in between holds the lock now),
+   that run's lock is left alone and the helper goes to step 3.
 3. Otherwise (the content is empty, unreadable or not a pid, the pid is
-   alive, `<lock>.break` already exists, or the second attempt meets
-   `EEXIST` again), it raises the existing `RunError`: "state <state> is
-   being measured by another run in <out>; if none is, remove <lock>". When
-   `<lock>.break` exists, the message names it too.
+   alive, the lock changed before it was re-read, `<lock>.break` already
+   exists, or the creation in step 2 met `EEXIST`), it raises the existing
+   `RunError`: "state <state> is being measured by another run in <out>; if
+   none is, remove <lock>". When `<lock>.break` exists, the message names it
+   too.
 
 Why this cannot remove a live lock: a run removes the lock only while it
-holds `<lock>.break`, and only when the lock still holds the dead pid it
-read. A run that took the lock over wrote its own pid before releasing
-`<lock>.break`, so a slower run that reads the lock again under the break
-lock sees the new pid and leaves it. A lock created by `createHolding` is
-never empty on a filesystem with hard links. A run killed while it holds
-`<lock>.break` leaves that file, and the next run reports the error naming
-both files. Errors other than those named keep today's handling
+holds `<lock>.break`, only when the lock still holds the dead pid it read,
+and it creates its own pid-bearing lock before releasing `<lock>.break`. A
+slower run that re-reads the lock under the break lock sees the new pid and
+leaves it. A run that creates the lock through step 1 in the moment
+between removal and creation wins it, and the breaking run fails without
+touching it. A lock created by `createHolding` is never empty on a
+filesystem with hard links. A run killed while it holds `<lock>.break`
+leaves that file (and, if killed between removal and creation, no primary
+lock, so the next run takes the state through step 1); a later run that
+meets a dead-pid lock beside the orphaned `<lock>.break` reports the error
+naming both files. Errors other than those named keep today's handling
 (`cannot reserve state ...`). `measureAll`'s `finally` removes the lock as
 today.
 
@@ -320,6 +338,11 @@ All in `tests/ui-measure/`, run by `test-ui-measure.sh`:
     positioned candidate just past the page end, with an in-flow sibling
     whose running 10 s keyframes animation would grow it past the
     candidate, reads `false`.
+  - `onScreen` with `settle` reads a settled ancestor consistently: an
+    absolutely positioned candidate inside an in-flow wrapper whose running
+    10 s keyframes animation grows the wrapper's height past the
+    candidate's position reads `true` (the settled wrapper lengthens the
+    page end), and reads `false` without `settle`.
 - CLI (`cli.test.cjs`), each through the real command at one width:
   - A skip link revealed by an inline `transition: top .4s !important`
     passes; so does one revealed by a more specific `!important` rule, a
@@ -340,7 +363,10 @@ All in `tests/ui-measure/`, run by `test-ui-measure.sh`:
     first rewrites the lock to hold a live pid (a faster run taking it
     over), `reserveState` raises the error and the lock still holds the
     live pid; with no interference it takes the lock and leaves it holding
-    its own pid.
+    its own pid; when `onBroken` creates a lock holding another live pid
+    (a run winning step 1 between removal and creation), `reserveState`
+    raises the error, the lock still holds that pid, and no `.break` file
+    is left.
 - Resolve and install (`resolve-install.test.mjs`): the launch test in §4.
 
 ### 8. Release

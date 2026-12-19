@@ -118,4 +118,3 @@ Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md]
 `tests/sdd/test-sdd-contract.sh` pins the task reviewer's UI paragraph by tokens only, not its wording. `tally.py` in `evals/evidence/2026-12-16-developing-user-interfaces/` cannot regenerate the treatment and pressure tallies from the committed directory, because the re-measured scenarios' logs mix arm pins by index; the evidence note states this.
 
 Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review deferred-minor triage (Tasks 9 and 12)
-

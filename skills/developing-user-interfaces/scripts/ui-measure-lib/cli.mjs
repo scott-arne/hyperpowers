@@ -131,7 +131,8 @@ export function validateChecks(checks, width) {
 // the pseudo-classes real focus would set, through CDP so no focus handler
 // runs, on the target and focus-within on each ancestor (a rule such as
 // nav:focus-within .skip can sit outside the element), and drops each finding
-// whose element comes on screen. focusTarget is not part of the findings JSON.
+// whose element comes on screen, with transitions turned off so the element is
+// read where focus leaves it. focusTarget is not part of the findings JSON.
 async function probeFocus(page, findings, width) {
   if (!findings.some((f) => f.values.focusTarget)) return;
   await attempt(`focus probe failed at width ${width}`, async () => {
@@ -139,6 +140,15 @@ async function probeFocus(page, findings, width) {
     try {
       await cdp.send('DOM.enable');
       await cdp.send('CSS.enable');
+      // A forced state starts the element's transition, and onScreen would
+      // read its first frame: a skip link sliding in still looks off screen.
+      // A stylesheet added through CDP turns transitions off without running
+      // page code; a content security policy does not block it, and it never
+      // enters document.styleSheets.
+      const { frameTree } = await cdp.send('Page.getFrameTree');
+      const { styleSheetId } = await cdp.send('CSS.createStyleSheet', { frameId: frameTree.frame.id });
+      await cdp.send('CSS.setStyleSheetText',
+        { styleSheetId, text: '*, *::before, *::after { transition: none !important; }' });
       const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
       // CDP has no parent lookup for a node id, so the parents come from the
       // tree read once here. A stack, not recursion, so a deep page cannot

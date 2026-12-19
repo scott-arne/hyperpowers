@@ -6,7 +6,7 @@
 <style>
   body { margin: 0; font: 14px/1.3 sans-serif; }
   #main { position: relative; height: 2400px; }
-  /* Everything parked above the top edge sits within 240 px of the left, so
+  /* Everything parked above the top edge sits within 340 px of the left, so
      at 390 and 900 only its vertical position decides. */
   .skip { position: absolute; top: -40px; left: 0; }
   .skip:focus { top: 0; }
@@ -18,6 +18,10 @@
   #outer:focus-within #outer-skip { top: 0; }
   #notab { position: absolute; top: -60px; left: 240px; }
   #notab:focus-within { top: 0; }
+  #skip-tf { position: absolute; top: 0; left: 280px; transform: translateY(-100%); transition: transform 0.3s; }
+  #skip-tf:focus { transform: translateY(0); }
+  #skip-top { position: absolute; top: -40px; left: 320px; transition: top .3s; }
+  #skip-top:focus { top: 0; }
   #vh { position: absolute; left: -9999px; }
   .drawer { position: fixed; top: 0; left: 0; width: 280px; height: 100vh; transform: translateX(-100%); background: #eee; }
   #drawer-r { left: auto; right: 0; transform: translateX(100%); }
@@ -35,6 +39,9 @@
     <span>Site</span>
     <div id="outer-skip"><a id="outer-skip-link" href="#main">Go</a></div>
   </nav>
+  <!-- Planted: skip links that slide in on focus, by transform and by top. -->
+  <a id="skip-tf" href="#main">Go</a>
+  <a id="skip-top" href="#main">Go</a>
   <!-- Planted: a box parked above the top whose only child takes no tab stop. -->
   <div id="notab"><span tabindex="-1">x</span></div>
   <!-- Planted: closed transform-only drawers, left and right, whose links still take focus. -->

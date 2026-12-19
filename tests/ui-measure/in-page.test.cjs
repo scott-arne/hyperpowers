@@ -520,20 +520,29 @@ function main() {
         assert(!list.some(f => namesWithin(f, id)), `${id}: ${show(list)}`);
     });
 
+    const OFF_SCREEN = 'it is wholly off screen; if it is hidden on purpose, hide it with inert, aria-hidden="true" or visibility:hidden';
+
     check('off-screen: skip links and focus-within boxes fail with a focusTarget', () => {
       const list = findings(measure('offscreen.html', 900), 'clipping');
-      const want = { '#skip': '#skip', '#skip-fv': '#skip-fv', '#skip-box': '#skip-box-link', '#outer-skip': '#outer-skip-link' };
+      const want = {
+        '#skip': '#skip', '#skip-fv': '#skip-fv', '#skip-box': '#skip-box-link', '#outer-skip': '#outer-skip-link',
+        '#skip-tf': '#skip-tf', '#skip-top': '#skip-top'
+      };
       for (const [id, target] of Object.entries(want)) {
         const hit = list.find(f => f.selectors[0] === id);
         assert(hit && hit.severity === 'fail', `${id}: ${show(list)}`);
         assert.strictEqual(hit.values.focusTarget, target);
-        assert(hit.message.endsWith('it is wholly off screen; if it is hidden on purpose, hide it with inert, aria-hidden="true" or visibility:hidden'), hit.message);
+        assert(hit.message.endsWith(OFF_SCREEN), hit.message);
       }
     });
 
     check('off-screen: drawers carry their link as focusTarget, the menu and #notab carry none', () => {
       const list = findings(measure('offscreen.html', 900), 'clipping');
       for (const id of ['#drawer', '#drawer-r']) assert.match(list.find(f => f.selectors[0] === id).values.focusTarget, /^#drawer(-r)? > a/);
+      for (const id of ['#drawer', '#drawer-r', '#menu']) {
+        const hit = list.find(f => f.selectors[0] === id);
+        assert(hit && hit.message.endsWith(OFF_SCREEN), `${id}: ${show(list)}`);
+      }
       for (const id of ['#menu', '#notab']) {
         const hit = list.find(f => f.selectors[0] === id);
         assert(hit && !('focusTarget' in hit.values), `${id}: ${show(list)}`);

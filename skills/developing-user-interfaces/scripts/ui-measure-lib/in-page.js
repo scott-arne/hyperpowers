@@ -830,7 +830,7 @@
       if (!over) continue;
       covered.add(el);
       const values = { by: 'viewport', overflow: over, viewport: { width: vw, height: vh } };
-      let message = `${selector} extends past the ${vw}x${vh} viewport (${describeSides(over)})`;
+      let message = `${selector} extends past ${describeBound(over, box, vw, vh)}`;
       const past = whollyPast(rect, box, openX, vertical);
       if (past) {
         if (el.closest('[inert], [aria-hidden="true"]')) continue;
@@ -846,6 +846,24 @@
 
   function describeSides(over) {
     return Object.entries(over).map(([side, px]) => `${px}px past the ${side}`).join(', ');
+  }
+
+  /*
+   * What a viewport-bound clipping finding crossed. Left and right are always
+   * the viewport's edges. Top and bottom are too when `box` is the viewport
+   * itself; otherwise they are the document's (see verticalBounds), and
+   * calling them the viewport's would send the reader to the wrong edge.
+   */
+  function describeBound(over, box, vw, vh) {
+    const viewport = `the ${vw}x${vh} viewport`;
+    if (box.top === 0 && box.bottom === vh) return `${viewport} (${describeSides(over)})`;
+    const pick = sides => Object.fromEntries(Object.entries(over).filter(([side]) => sides.includes(side)));
+    const y = pick(['top', 'bottom']);
+    const x = pick(['left', 'right']);
+    const parts = [];
+    if (Object.keys(y).length) parts.push(`the page (${describeSides(y)})`);
+    if (Object.keys(x).length) parts.push(`${viewport} (${describeSides(x)})`);
+    return parts.join(' and ');
   }
 
   /*

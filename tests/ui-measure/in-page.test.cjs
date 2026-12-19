@@ -549,6 +549,16 @@ function main() {
       }
     });
 
+    check('off-screen: a message names the page for a document bound and the viewport for a viewport bound', () => {
+      const list = findings(measure('offscreen.html', 900), 'clipping');
+      const skip = list.find(f => f.selectors[0] === '#skip');
+      assert(skip && /^#skip extends past the page \([\d.]+px past the top\); /.test(skip.message), show(list));
+      const drawer = list.find(f => f.selectors[0] === '#drawer');
+      assert(drawer && /^#drawer extends past the \d+x\d+ viewport \([\d.]+px past the left\); /.test(drawer.message), show(list));
+      const low = findings(measure('offscreen-noscroll.html', 900), 'clipping').find(f => f.selectors[0] === '#low');
+      assert(low && /^#low extends past the \d+x\d+ viewport \([\d.]+px past the bottom\)/.test(low.message), low && low.message);
+    });
+
     check('off-screen: onScreen reports the skip link off screen and an absent selector as null', () => {
       const out = renderChecked('offscreen.html', 900, null, ['#skip', '#main', '#nope']);
       assert.deepStrictEqual(out.onScreen, [false, true, null]);

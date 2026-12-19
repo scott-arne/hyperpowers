@@ -13,8 +13,8 @@
  * viewport and restores the position before measure() returns.
  *
  * Everything lives inside one function scope and only uiMeasure is
- * published: the script runs in the application's own global scope, where a
- * top-level declaration would collide with a page `const` or `let` of the
+ * published: the tests' inline copy runs in the application's own global
+ * scope, where a top-level declaration would collide with a page `const` or `let` of the
  * same name (a SyntaxError that stops injection) or silently replace a page
  * function, changing the page under measurement. New checks belong inside
  * it too, where they share isVisible, selectorFor and inScope.

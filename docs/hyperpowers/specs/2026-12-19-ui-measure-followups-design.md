@@ -5,7 +5,10 @@ off-screen and exit follow-ups" and "2026-12-17: ui-measure minors from the
 developing-user-interfaces review".
 
 Status: design approved in chat on 2026-12-19 (two choices and three
-sections).
+sections). Codex spec review round 1 raised 7 blocking findings (6
+distinct), all resolved in this revision: the stale-lock race and empty
+lock window (§3), animation state and scope in the settle step (§1), the
+`inPage` bridge (§1), and the launch test's SKIP before release (Testing).
 
 ## Problem
 
@@ -60,7 +63,10 @@ fine, or pass one that is not, and a few gaps in its tests:
 4. Contrast and leaked values cover text directly in `<body>`.
 5. Static pseudo-elements outside a grid container no longer put text under
    contrast review.
-6. A lock left by a dead run no longer blocks the next run.
+6. A lock that holds the pid of a run that no longer exists no longer
+   blocks the next run, and a run never leaves an empty lock on a
+   filesystem with hard links. An empty lock (from 6.28.0 or 6.28.1, or
+   from the no-hard-link fallback in §3) still needs the manual step.
 7. Release 6.28.2 with no skill text change and no eval campaign.
 
 ## Out of scope
@@ -89,7 +95,10 @@ fine, or pass one that is not, and a few gaps in its tests:
   them in the same call.** Chosen by the human partner. Codex, asked blind,
   proposed the same approach. It is deterministic, needs no waiting, and
   handles every case the stylesheet missed, because it acts on the
-  animations rather than on the cascade. Rejected: CDP's Animation domain,
+  animations rather than on the cascade. It settles only running
+  animations on the element and its ancestors, so the page's other
+  animations and every animation's state are left alone (Codex spec review
+  round 1). Rejected: CDP's Animation domain,
   whose start events arrive asynchronously and would need a wait that can
   flake under load; awaiting each animation's `finished` promise (Codex),
   which depends on the page's durations, stalls on long animations and lets
@@ -115,38 +124,63 @@ fine, or pass one that is not, and a few gaps in its tests:
   to put a scrim under text. Rejected: dropping every non-absolute
   pseudo-element, which would also drop relative and sticky ones that
   offsets can move under text, and leaving the layers as they are.
-- **A lock is stale only when it names a pid that no longer exists.** An
-  empty or unreadable lock (what 6.28.0 and 6.28.1 leave), a live pid and
-  an `EPERM` reply all keep today's error, so the takeover never removes
-  the lock of a run that may still be running. A reused pid reads as live
-  and falls back to the manual step SKILL.md already describes.
+- **A lock is stale only when it names a pid that no longer exists, and
+  it is broken only under a second lock.** An empty or unreadable lock
+  (what 6.28.0 and 6.28.1 leave), a live pid and an `EPERM` reply all keep
+  today's error, so the takeover never removes the lock of a run that may
+  still be running. A reused pid reads as live and falls back to the
+  manual step SKILL.md already describes. Breaking requires holding
+  `<lock>.break` and re-reading the dead pid under it, because a plain
+  rename-and-delete lets a slower run delete the lock a faster run has
+  just taken over (Codex spec review round 1). Rejected: that rename, and
+  locking with `flock`, which Node does not expose.
 
 ## Design
 
 ### 1. The focus probe (`cli.mjs`, `in-page.js`)
 
 `onScreen(selectors, options)` gains `options.settle`. When it is true,
-`onScreen` does this before reading any rect:
+`onScreen` does this for each selector, after finding its element and
+before reading that element's rect:
 
-1. It takes `document.getAnimations()` and keeps each animation whose
-   effect's `getComputedTiming().endTime` is finite, recording its
-   `currentTime` and whether its `playState` was `running`.
-2. It pauses each kept animation and sets its `currentTime` to that
-   `endTime`.
+1. It takes `document.getAnimations()` and keeps each animation that is
+   relevant and settleable. Relevant: its effect's `target` is the element
+   or one of its ancestors (`parentElement` chain up to `html`); an
+   animation on a pseudo-element counts by its host, and a shadow tree's
+   `:host` animation targets the host itself. Settleable: its `playState`
+   is `running`, its `currentTime` is not `null`, and the target time
+   below is finite.
+2. For each kept animation it records `currentTime`, pauses it, and sets
+   `currentTime` to the target time: the effect's
+   `getComputedTiming().endTime` when `playbackRate` is positive or zero,
+   and `0` when it is negative.
 
-It then reads the rects as today. Before it returns, in a `finally`, it sets
-every kept animation's `currentTime` back to the recorded value and calls
-`play()` on each one that was running. When the recorded `currentTime` is
-`null` (an animation still pending its first frame), the restore does not
-set the time and only calls `play()` if it was running. The seek, the reading and the
-restore run in one `page.evaluate` call, so the page never renders a
-seeked frame and no `transitionend` or `animationend` event is dispatched
-for the seek. Seeking to `endTime` reproduces the resting state for either
-fill mode: with `forwards` the end keyframe holds, and with `none` the
-focus rule's own value applies.
+It then reads the element's rect as today. Before moving to the next
+selector or returning, in a `finally`, it sets every kept animation's
+`currentTime` back to the recorded value and calls `play()` on it.
+Animations that are `finished`, `paused` or `idle`, that have a `null`
+time or an infinite end, or that target other elements are never touched,
+so their state is never changed. The seek, the reading and the restore run
+in one `page.evaluate` call, so the page never renders a seeked frame and
+no `transitionend` or `animationend` event is dispatched for the seek.
+Seeking to the end reproduces the resting state for either fill mode: with
+`forwards` the end keyframe holds, and with `none` the focus rule's own
+value applies.
+
+Only the element's own and its ancestors' animations are settled, because
+those are what can move its box; an unrelated finite animation elsewhere
+(content growing below it, which would lengthen the page end) stays at its
+current frame, as it is for `measure()`. An animation on an ancestor that
+is not part of the focus reveal (a page-load slide on `main`) is settled
+too, and the element is then judged where that animation leaves it.
 
 `document.getAnimations()` returns animations whose targets are in shadow
 trees (2026-12-19 probe: a `:host` transition was returned and seeked).
+
+`inPage(page, entry, ...args)` takes any number of arguments and passes
+each one through `JSON.stringify`, comma-separated, to the entry. The
+existing one-argument calls (`measure`, `onScreen` without options) build
+the same expression as today.
 
 `probeFocus` calls `onScreen([selector], { settle: true })`. It no longer
 calls `Page.getFrameTree`, `CSS.createStyleSheet` or `CSS.setStyleSheetText`,
@@ -187,23 +221,39 @@ no longer applies to a static icon).
 
 ### 3. The stale lock (`cli.mjs`)
 
-`measureAll` reserves the state in a helper:
+`measureAll` reserves the state through an exported helper,
+`reserveState(lock, { pid, alive })`, where `alive(pid)` returns whether a
+process exists (`process.kill(pid, 0)`: `ESRCH` is false, success and
+`EPERM` are true). A file is created holding content through
+`createHolding(path, content)`: write the content to
+`<path>.<own pid>.tmp`, `linkSync` it to `path` (which fails with `EEXIST`
+when `path` exists), and remove the temporary file. When `linkSync` fails
+with any other code (a filesystem without hard links), it falls back to
+`writeFileSync(path, content, { flag: 'wx' })`, whose file is briefly
+empty. The helper:
 
-1. Open the lock with `wx`. On success, write `<pid>\n` into it and close
-   it. The state is reserved.
-2. On `EEXIST`, read the lock. If its content is a positive integer pid and
-   `process.kill(pid, 0)` throws `ESRCH`, the lock is stale: rename it to
-   `.lock-<state>.stale-<own pid>`, delete that file, and go back to step 1
-   once. A rename that fails with `ENOENT` (another run took the lock over
-   first) also goes back to step 1 once.
-3. Otherwise, or when the second attempt also meets `EEXIST`, raise the
-   existing `RunError`: "state <state> is being measured by another run in
-   <out>; if none is, remove <lock>".
+1. Creates the lock holding `<pid>\n`. On success the state is reserved.
+2. On `EEXIST`, reads the lock. If its content is a positive integer `old`
+   with `alive(old)` false, it tries to break the lock: it creates
+   `<lock>.break` holding `<pid>\n`; holding that, it reads the lock again
+   and removes it only if it still holds exactly `old`; then it removes
+   `<lock>.break` and goes back to step 1 once.
+3. Otherwise (the content is empty, unreadable or not a pid, the pid is
+   alive, `<lock>.break` already exists, or the second attempt meets
+   `EEXIST` again), it raises the existing `RunError`: "state <state> is
+   being measured by another run in <out>; if none is, remove <lock>". When
+   `<lock>.break` exists, the message names it too.
 
-A lock created with `wx` is empty until its pid is written, so a run that
-reads it in that window sees an empty file and reports the existing error.
-Only one of two runs can win the rename of one stale lock. Errors other
-than those named keep today's handling (`cannot reserve state ...`).
+Why this cannot remove a live lock: a run removes the lock only while it
+holds `<lock>.break`, and only when the lock still holds the dead pid it
+read. A run that took the lock over wrote its own pid before releasing
+`<lock>.break`, so a slower run that reads the lock again under the break
+lock sees the new pid and leaves it. A lock created by `createHolding` is
+never empty on a filesystem with hard links. A run killed while it holds
+`<lock>.break` leaves that file, and the next run reports the error naming
+both files. Errors other than those named keep today's handling
+(`cannot reserve state ...`). `measureAll`'s `finally` removes the lock as
+today.
 
 ### 4. The cached-Chromium launch test (`tests/ui-measure/resolve-install.test.mjs`)
 
@@ -258,12 +308,18 @@ All in `tests/ui-measure/`, run by `test-ui-measure.sh`:
   - Text under `opacity: 0.5` and under `filter: blur(1px)` gets contrast
     needs-review with its reason; text on an `rgba` background over a
     colored parent gets the ratio of the composited color.
-  - `onScreen` with `settle` restores a running animation: the test's
-    runner (which today can call `onScreen` with a probe list) gains a
-    settle mode and reports a running 10 s transition's `playState` and
-    `currentTime` just before and just after the call, in the same task
-    (the timeline does not advance within a task, so both must be equal),
-    and a `transitionend` listener's count two animation frames later (0).
+  - `onScreen` with `settle` leaves animations as it found them: the
+    test's runner (which today can call `onScreen` with a probe list) gains
+    a settle mode. On the probed element it reports, just before and just
+    after the call in the same task (the timeline does not advance within
+    a task, so both must be equal), the `playState` and `currentTime` of a
+    running 10 s transition, a running 10 s keyframes animation, a paused
+    animation and a finished one; and, two animation frames later, the
+    counts of a `transitionend` and an `animationend` listener (both 0).
+  - `onScreen` with `settle` ignores an unrelated animation: an absolutely
+    positioned candidate just past the page end, with an in-flow sibling
+    whose running 10 s keyframes animation would grow it past the
+    candidate, reads `false`.
 - CLI (`cli.test.cjs`), each through the real command at one width:
   - A skip link revealed by an inline `transition: top .4s !important`
     passes; so does one revealed by a more specific `!important` rule, a
@@ -274,10 +330,17 @@ All in `tests/ui-measure/`, run by `test-ui-measure.sh`:
   - A skip link revealed only by `nav:focus-within .skip` passes.
   - The existing skip-link and drawer cases keep their 6.28.1 results.
   - A lock holding a pid that no longer exists is taken over: the run exits
-    0 or 1, writes its files and leaves no `.lock-<state>` or `.stale-`
-    file; a lock holding the test process's own pid, an empty lock and a
-    lock holding `garbage` each exit 2 with the existing message naming the
-    lock and leave it in place.
+    0 or 1, writes its files and leaves no `.lock-<state>`, `.break` or
+    `.tmp` file; a lock holding the test process's own pid, an empty lock
+    and a lock holding `garbage` each exit 2 with the existing message
+    naming the lock and leave it in place; a dead-pid lock beside an
+    existing `<lock>.break` exits 2 naming both and leaves both.
+  - `reserveState`, imported from `cli.mjs`, with an injected `alive`:
+    when the lock holds a dead pid and `alive`, on being asked about it,
+    first rewrites the lock to hold a live pid (a faster run taking it
+    over), `reserveState` raises the error and the lock still holds the
+    live pid; with no interference it takes the lock and leaves it holding
+    its own pid.
 - Resolve and install (`resolve-install.test.mjs`): the launch test in §4.
 
 ### 8. Release
@@ -294,7 +357,9 @@ Per task, `tests/run-quick.sh <base>..<head>`, which maps
 `tests/ui-measure/test-ui-measure.sh`. The Playwright group runs unsandboxed
 with `UI_MEASURE_TEST_ROOT=/Users/johnss51/.cache/hyperpowers/ui-measure-dev`;
 without it the group prints SKIP, which does not count as a pass. Before
-finish, the full offline suite (`bash tests/run-offline.sh`) as a tracked
+release, the cached-Chromium launch test in §4 must print PASS for both
+the `cache` and the `project` hit on this host; a SKIP there means the
+round is not validated. Before finish, the full offline suite (`bash tests/run-offline.sh`) as a tracked
 job, and a re-run of the 2026-12-18 probe page
 (`/Users/johnss51/.cache/hyperpowers/ui-offscreen-probe/page.html`) through
 the real command at 900x900, expecting exactly `#drawer`, `#drawer-r` and

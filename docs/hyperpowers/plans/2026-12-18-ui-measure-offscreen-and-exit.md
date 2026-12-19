@@ -86,7 +86,7 @@
 - `#badge`: `span`, absolute, `top:1500px; left:20px` inside the 2400 px wrapper.
 
 `offscreen-noscroll.html`: `html { overflow:hidden }`, a 2400 px in-flow block, and `#low` absolute at `top:1500px`.
-`offscreen-scrolled.html`: 3000 px of in-flow content, `#above` absolute at `top:100px`, `#near-end` absolute at `top:2800px; height:40px`, and a `load` listener registered before the runner that calls `scrollTo(0, 1200)`.
+`offscreen-scrolled.html`: 3000 px of in-flow content, `#above` absolute at `top:100px`, `#near-end` absolute at `top:2800px; height:40px`, and a `load` listener registered before the runner that calls `scrollTo(0, 300)`. Correction (2026-12-18, human partner): 300, not 1200, so `#above` sits about 200 px above the viewport, closer than one viewport, and only the scroll-aware top bound keeps it quiet.
 `offscreen-noflow.html`: no in-flow visible content; `#only` absolute at `top:1200px`.
 `offscreen-fullheight.html`: `html, body { height:100%; margin:0 }`, an in-flow `section` 2400 px tall, `#deep` absolute at `top:1800px` inside a relative wrapper in that section.
 
@@ -216,7 +216,7 @@ report('validateChecks: a not-measured check is named',
 Playwright group:
 - Rewrite the test `a check not measured prints NOT measured, never fail=0` as `a page setter on window.uiMeasure cannot intercept measuring`: the same setter page; expect exit 0, six `^<check> width=900 fail=0 needs-review=0$` lines, no `NOT measured` in stdout, every JSON check `status: 'measured'`.
 - `off-screen page: only the menu, #notab and the two drawers fail clipping`: `measure([fixture('offscreen.html'), '--widths', '390,900', '--step', 'click:#menu-button', '--out', out])`; expect exit 1; for each width, the clipping findings' first selectors sorted equal `['#drawer', '#drawer-r', '#menu', '#notab']` (the skip links, including the `:focus-visible` one after the click and the one moved by `#outer:focus-within`, are probed away); no finding in the JSON has `values.focusTarget`; the PNGs exist.
-- `a scrolling focus step keeps content above and near the end quiet`: write an inline page to a temp file: 3000 px in-flow, `#above` absolute `top:100px`, `#near-end` absolute `top:2800px; height:40px`, `<input id="far">` in flow at about 2000 px; run with `--widths 900 --step focus:#far`; expect no clipping finding naming `#above` or `#near-end`.
+- `a scrolling focus step keeps content above and near the end quiet`: write an inline page to a temp file: 3000 px in-flow, `#above` absolute `top:100px`, `#near-end` absolute `top:2800px; height:40px`, `<input id="far">` in flow at about 1300 px (correction 2026-12-18, human partner: not 2000, so the focus scroll leaves `#above` about 300 px above the viewport, closer than one viewport, and only the scroll-aware top bound keeps it quiet); run with `--widths 900 --step focus:#far`; expect no clipping finding naming `#above` or `#near-end`.
 - `a CSP page that blocks inline scripts is measured`: an inline page with `<meta http-equiv="Content-Security-Policy" content="script-src 'none'">` and `<p>Fine.</p>`; expect exit 0 and six measured lines.
 
 - [ ] **Step 2: Run and watch them fail**

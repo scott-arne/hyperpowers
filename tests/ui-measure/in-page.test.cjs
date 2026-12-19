@@ -50,8 +50,9 @@ function findChrome() {
 // what the page's own global `round2` returns after injection, so a test can
 // see whether in-page.js replaced a page function of the same name, and the
 // page's scroll offsets before and after measurement, so a test can see that
-// measurement leaves the page where it found it.
-function runner(scope) {
+// measurement leaves the page where it found it. With a non-empty `probe` (an
+// array of selectors) it also reports what uiMeasure.onScreen says of them.
+function runner(scope, probe) {
   return `
 (function () {
   function report(value) {
@@ -63,8 +64,11 @@ function runner(scope) {
         var pageRound2 = typeof round2 === 'function' ? String(round2()) : null;
         var scrollBefore = [scrollX, scrollY];
         var result = uiMeasure.measure({ scope: ${JSON.stringify(scope)} });
-        report({ viewport: [innerWidth, innerHeight], pageRound2: pageRound2, result: result,
-          scrollBefore: scrollBefore, scrollAfter: [scrollX, scrollY] });
+        var out = { viewport: [innerWidth, innerHeight], pageRound2: pageRound2, result: result,
+          scrollBefore: scrollBefore, scrollAfter: [scrollX, scrollY] };
+        var probe = ${JSON.stringify(probe)};
+        if (probe.length) out.onScreen = uiMeasure.onScreen(probe);
+        report(out);
       } catch (e) {
         report({ error: String((e && e.stack) || e) });
       }
@@ -79,13 +83,13 @@ function unescapeText(s) {
   return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 }
 
-function render(chrome, dir, fixture, width, scope) {
+function render(chrome, dir, fixture, width, scope, probe = []) {
   const inPage = fs.existsSync(IN_PAGE) ? fs.readFileSync(IN_PAGE, 'utf-8') : '';
   assert(!inPage.includes('</script'), 'in-page.js contains </script, which cannot be inlined');
   const html = fs.readFileSync(path.join(FIXTURES, fixture), 'utf-8');
   assert(html.includes('</body>'), `${fixture} has no </body>`);
   fs.writeFileSync(path.join(dir, fixture), html.replace('</body>',
-    () => `<script>${inPage}</script>\n<script>${runner(scope)}</script>\n</body>`));
+    () => `<script>${inPage}</script>\n<script>${runner(scope, probe)}</script>\n</body>`));
   const host = path.join(dir, `host-${fixture}`);
   fs.writeFileSync(host, `<!doctype html>
 <html><body style="margin: 0;">
@@ -118,9 +122,9 @@ function main() {
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-measure-in-page-'));
   const cache = new Map();
-  function renderChecked(fixture, width, scope = null) {
-    const key = `${fixture}|${width}|${scope}`;
-    if (!cache.has(key)) cache.set(key, render(chrome, dir, fixture, width, scope));
+  function renderChecked(fixture, width, scope = null, probe = []) {
+    const key = `${fixture}|${width}|${scope}|${JSON.stringify(probe)}`;
+    if (!cache.has(key)) cache.set(key, render(chrome, dir, fixture, width, scope, probe));
     const { out, stderr } = cache.get(key);
     assert(out, `${fixture} did not render (${stderr})`);
     assert(!out.error, `measurement threw: ${out.error}`);
@@ -151,7 +155,7 @@ function main() {
       console.log(`SKIP: Chrome cannot start or did not render (${first.stderr})`);
       return;
     }
-    cache.set('overflow-clean.html|390|null', first);
+    cache.set('overflow-clean.html|390|null|[]', first);
 
     console.log('in-page: checks on planted defects and clean controls');
 
@@ -506,6 +510,62 @@ function main() {
       const checks = measure('alignment.html', 900);
       assert.deepStrictEqual(Object.keys(checks).sort(), [...CHECKS].sort());
       for (const name of CHECKS) assert.strictEqual(checks[name].status, 'measured', `${name}: ${checks[name].status}`);
+    });
+
+    console.log('in-page: off-screen elements');
+
+    check('off-screen: hidden heading, badge, inert and aria-hidden drawers are quiet', () => {
+      const list = findings(measure('offscreen.html', 900), 'clipping');
+      for (const id of ['#vh', '#badge', '#drawer-inert', '#drawer-hidden'])
+        assert(!list.some(f => namesWithin(f, id)), `${id}: ${show(list)}`);
+    });
+
+    check('off-screen: skip links and focus-within boxes fail with a focusTarget', () => {
+      const list = findings(measure('offscreen.html', 900), 'clipping');
+      const want = { '#skip': '#skip', '#skip-fv': '#skip-fv', '#skip-box': '#skip-box-link', '#outer-skip': '#outer-skip-link' };
+      for (const [id, target] of Object.entries(want)) {
+        const hit = list.find(f => f.selectors[0] === id);
+        assert(hit && hit.severity === 'fail', `${id}: ${show(list)}`);
+        assert.strictEqual(hit.values.focusTarget, target);
+        assert(hit.message.endsWith('it is wholly off screen; if it is hidden on purpose, hide it with inert, aria-hidden="true" or visibility:hidden'), hit.message);
+      }
+    });
+
+    check('off-screen: drawers carry their link as focusTarget, the menu and #notab carry none', () => {
+      const list = findings(measure('offscreen.html', 900), 'clipping');
+      for (const id of ['#drawer', '#drawer-r']) assert.match(list.find(f => f.selectors[0] === id).values.focusTarget, /^#drawer(-r)? > a/);
+      for (const id of ['#menu', '#notab']) {
+        const hit = list.find(f => f.selectors[0] === id);
+        assert(hit && !('focusTarget' in hit.values), `${id}: ${show(list)}`);
+      }
+    });
+
+    check('off-screen: onScreen reports the skip link off screen and an absent selector as null', () => {
+      const out = renderChecked('offscreen.html', 900, null, ['#skip', '#main', '#nope']);
+      assert.deepStrictEqual(out.onScreen, [false, true, null]);
+    });
+
+    check('off-screen: a page that does not scroll still fails positioned content below the first screen', () => {
+      const list = findings(measure('offscreen-noscroll.html', 900), 'clipping');
+      assert(list.some(f => f.selectors[0] === '#low'), show(list));
+    });
+
+    check('off-screen: after a scroll, content above the viewport and near the end is quiet', () => {
+      const list = findings(measure('offscreen-scrolled.html', 900), 'clipping');
+      assert(!list.some(f => ['#above', '#near-end'].includes(f.selectors[0])), show(list));
+    });
+
+    check('off-screen: with no in-flow content the bound is the first screen', () => {
+      const list = findings(measure('offscreen-noflow.html', 900), 'clipping');
+      assert(list.some(f => f.selectors[0] === '#only'), show(list));
+    });
+
+    check('off-screen: a 100% body with taller in-flow content is quiet', () => {
+      assert.strictEqual(findings(measure('offscreen-fullheight.html', 900), 'clipping').length, 0);
+    });
+
+    check('off-screen: a scope holding only the badge is quiet', () => {
+      assert.strictEqual(findings(measure('offscreen.html', 900, '#badge'), 'clipping').length, 0);
     });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

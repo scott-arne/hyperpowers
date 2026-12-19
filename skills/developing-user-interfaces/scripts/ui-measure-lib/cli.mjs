@@ -128,6 +128,9 @@ async function measureWidth(browser, opts, width, staging) {
       await page.addScriptTag({ path: IN_PAGE });
       return page.evaluate((scope) => globalThis.uiMeasure.measure({ scope }), opts.scope);
     });
+    // focusTarget is input for a focus probe that does not exist yet; it is
+    // not part of the findings JSON.
+    for (const f of checks.clipping?.findings ?? []) delete f.values.focusTarget;
     // After measure(): the contrast check scrolls the page and restores it.
     await attempt(`the screenshot failed ${at}`,
       () => page.screenshot({ path: join(staging, `${opts.state}-${width}.png`), fullPage: true }));

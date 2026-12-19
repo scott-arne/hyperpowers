@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>offscreen</title>
+<style>
+  body { margin: 0; font: 14px/1.3 sans-serif; }
+  #main { position: relative; height: 2400px; }
+  /* Everything parked above the top edge sits within 240 px of the left, so
+     at 390 and 900 only its vertical position decides. */
+  .skip { position: absolute; top: -40px; left: 0; }
+  .skip:focus { top: 0; }
+  #skip-fv { position: absolute; top: -40px; left: 60px; }
+  #skip-fv:focus-visible { top: 0; }
+  #skip-box { position: absolute; top: -60px; left: 120px; }
+  #skip-box:focus-within { top: 0; }
+  #outer-skip { position: absolute; top: -60px; left: 180px; }
+  #outer:focus-within #outer-skip { top: 0; }
+  #notab { position: absolute; top: -60px; left: 240px; }
+  #notab:focus-within { top: 0; }
+  #vh { position: absolute; left: -9999px; }
+  .drawer { position: fixed; top: 0; left: 0; width: 280px; height: 100vh; transform: translateX(-100%); background: #eee; }
+  #drawer-r { left: auto; right: 0; transform: translateX(100%); }
+  #trigger { position: absolute; top: 100px; left: 0; }
+  #menu { position: absolute; top: 0; right: 100%; width: 160px; margin: 0; padding: 0; list-style: none; background: #eee; }
+  #badge { position: absolute; top: 1500px; left: 20px; }
+</style>
+</head>
+<body>
+  <!-- Planted: skip links and skip boxes parked above the top edge until focused. -->
+  <a class="skip" id="skip" href="#main">Skip</a>
+  <a id="skip-fv" href="#main">Skip</a>
+  <div id="skip-box"><a id="skip-box-link" href="#main">Go</a></div>
+  <nav id="outer">
+    <span>Site</span>
+    <div id="outer-skip"><a id="outer-skip-link" href="#main">Go</a></div>
+  </nav>
+  <!-- Planted: a box parked above the top whose only child takes no tab stop. -->
+  <div id="notab"><span tabindex="-1">x</span></div>
+  <!-- Planted: closed transform-only drawers, left and right, whose links still take focus. -->
+  <nav class="drawer" id="drawer"><a href="#main">Home</a></nav>
+  <nav class="drawer" id="drawer-r"><a href="#main">Home</a></nav>
+  <!-- Control: closed drawers hidden on purpose. -->
+  <nav class="drawer" id="drawer-inert" inert><a href="#main">Home</a></nav>
+  <div aria-hidden="true"><nav class="drawer" id="drawer-hidden"><a href="#main">Home</a></nav></div>
+  <main id="main">
+    <!-- Control: a visually hidden heading far past the left edge. -->
+    <h2 id="vh">Hidden heading</h2>
+    <p>Page content.</p>
+    <!-- Planted: a menu opened off the left edge, items not focusable. -->
+    <div id="trigger">
+      <button id="menu-button">Menu</button>
+      <ul id="menu"><li>One</li><li>Two</li><li>Three</li></ul>
+    </div>
+    <!-- Control: a positioned badge below the fold but inside the in-flow page. -->
+    <span id="badge">New</span>
+  </main>
+</body>
+</html>

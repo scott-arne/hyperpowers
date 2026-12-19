@@ -5,11 +5,12 @@
  * injects it into a Playwright page with page.addScriptTag, and the tests
  * inline it into a fixture page. It assigns globalThis.uiMeasure.measure,
  * which reads the rendered layout at the current viewport and returns one
- * entry per check. The caller waits for `load` and `document.fonts.ready`
- * first. Geometry is getBoundingClientRect, so it is relative to the
- * viewport at the current scroll position (the top of the page). The
- * contrast check scrolls to hit-test text outside the viewport and restores
- * the position before measure() returns.
+ * entry per check, and globalThis.uiMeasure.onScreen, which says whether
+ * elements lie inside the clipping check's bounds. The caller waits for
+ * `load` and `document.fonts.ready` first. Geometry is
+ * getBoundingClientRect, so it is relative to the viewport at the current
+ * scroll position. The contrast check scrolls to hit-test text outside the
+ * viewport and restores the position before measure() returns.
  *
  * Everything lives inside one function scope and only uiMeasure is
  * published: the script runs in the application's own global scope, where a
@@ -144,6 +145,11 @@
       /paint|layout|strict|content/.test(cs.contain) || /transform|perspective|filter/.test(cs.willChange);
   }
 
+  function bodyOverflowPropagates() {
+    const cs = getComputedStyle(document.documentElement);
+    return cs.overflowX === 'visible' && cs.overflowY === 'visible';
+  }
+
   /*
    * The ancestors whose overflow can cut `el`: its containing-block chain.
    * An overflow-hidden ancestor between an absolutely positioned element and
@@ -155,8 +161,7 @@
    */
   function containingChain(el) {
     const root = document.documentElement;
-    const bodyPropagates = getComputedStyle(root).overflowX === 'visible' &&
-      getComputedStyle(root).overflowY === 'visible';
+    const bodyPropagates = bodyOverflowPropagates();
     let position = getComputedStyle(el).position;
     let fixed = position === 'fixed';
     const chain = [];
@@ -187,6 +192,45 @@
   // does not let overflow show, per `keep(overflowValue)`.
   function overhang(rect, anc, cs, keep) {
     return sidesPast(rect, paddingBox(anc), keep(cs.overflowX), keep(cs.overflowY));
+  }
+
+  /*
+   * The vertical extent of the clipping bound, in viewport coordinates at the
+   * current scroll position. A fixed chain sits on the viewport, and so does
+   * everything on a page whose viewport does not scroll vertically. Otherwise
+   * the bound is the document, from its top to the end of the in-flow content
+   * (see flowEnd), and never shorter than the viewport: scrollHeight is not
+   * used because positioned content adds to it, so a dropdown running past
+   * the end of a short page would lengthen the bound and pass.
+   */
+  function verticalBounds(fixed, pageFlowEnd) {
+    const root = document.documentElement;
+    const viewportSource = bodyOverflowPropagates() ? document.body : root;
+    if (fixed || clipsOverflow(getComputedStyle(viewportSource).overflowY)) {
+      return { top: 0, bottom: root.clientHeight };
+    }
+    return { top: -window.scrollY, bottom: Math.max(root.clientHeight - window.scrollY, pageFlowEnd) };
+  }
+
+  /*
+   * The lowest bottom edge of the in-flow content among `visible`, which must
+   * be the page's whole visible list, never a scoped one: the page's length
+   * does not depend on what is being measured. -Infinity when nothing is in
+   * flow.
+   */
+  function flowEnd(visible) {
+    let end = -Infinity;
+    for (const el of visible) {
+      let inFlow = true;
+      for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
+        if (isPositioned(getComputedStyle(node))) {
+          inFlow = false;
+          break;
+        }
+      }
+      if (inFlow) end = Math.max(end, el.getBoundingClientRect().bottom);
+    }
+    return end;
   }
 
   function sidesPast(rect, box, horizontal, vertical) {
@@ -264,6 +308,41 @@
       if (ownsY) openY = false;
     }
     return { cut: null, openX, openY };
+  }
+
+  /*
+   * The edge `rect` lies wholly past, within sidesPast's 1 px tolerance, on
+   * the axes being checked, and the gap from that edge to the rect's nearest
+   * side; null when no checked edge has the whole rect beyond it. A rect
+   * past two edges (above and left) takes the larger gap, so an element
+   * parked far away on either axis is judged by that distance.
+   */
+  function whollyPast(rect, box, horizontal, vertical) {
+    const tol = 1;
+    const sides = [];
+    if (horizontal) {
+      if (rect.right - box.left <= tol) sides.push({ side: 'left', gap: Math.max(0, box.left - rect.right) });
+      if (box.right - rect.left <= tol) sides.push({ side: 'right', gap: Math.max(0, rect.left - box.right) });
+    }
+    if (vertical) {
+      if (rect.bottom - box.top <= tol) sides.push({ side: 'top', gap: Math.max(0, box.top - rect.bottom) });
+      if (box.bottom - rect.top <= tol) sides.push({ side: 'bottom', gap: Math.max(0, rect.top - box.bottom) });
+    }
+    return sides.reduce((far, s) => (!far || s.gap > far.gap ? s : far), null);
+  }
+
+  function isFocusable(el) {
+    return el.tabIndex >= 0 && !el.matches(':disabled') && el.closest('[inert]') === null;
+  }
+
+  // What keyboard focus would land on to bring `el` into view: `el` itself,
+  // or its first focusable descendant in document order.
+  function focusTargetOf(el) {
+    if (isFocusable(el)) return el;
+    for (const node of el.querySelectorAll('*')) {
+      if (isFocusable(node)) return node;
+    }
+    return null;
   }
 
   function hasOwnText(el) {
@@ -688,19 +767,31 @@
     return findings;
   }
 
+  const OFF_SCREEN = 'it is wholly off screen; if it is hidden on purpose, hide it with inert, ' +
+    'aria-hidden="true" or visibility:hidden';
+
   /*
    * Clipping: an element's content (see contentRect) cut by an
-   * overflow-hidden or -clip ancestor, or past the viewport. The distances
-   * reported are how far the content extends past. Horizontally that holds for every element; vertically only for
-   * positioned elements or those inside a fixed one, since normal-flow content
-   * below the fold is reached by scrolling. On an axis where a scrolling
-   * ancestor holds the element, neither the clipping ancestors outside that
-   * scroller nor the viewport can cut it, since it is reached by scrolling;
-   * inline content cut by an ellipsis or line clamp is left to the truncation
-   * check the same way (see cutBy). Descendants of a reported element are not
-   * reported again.
+   * overflow-hidden or -clip ancestor, or past the bound (see
+   * verticalBounds; horizontally the viewport). The distances reported are
+   * how far the content extends past. Horizontally that holds for every
+   * element; vertically only for positioned elements or those inside a fixed
+   * one, since normal-flow content below the fold is reached by scrolling. On
+   * an axis where a scrolling ancestor holds the element, neither the
+   * clipping ancestors outside that scroller nor the bound can cut it, since
+   * it is reached by scrolling; inline content cut by an ellipsis or line
+   * clamp is left to the truncation check the same way (see cutBy).
+   * Descendants of a reported element are not reported again.
+   *
+   * Content wholly past the bound is often hidden there on purpose: a skip
+   * link, a visually hidden heading, a closed drawer. It is passed when it is
+   * declared hidden (inert or aria-hidden) or parked at least a viewport
+   * away, as visually hidden text is. Otherwise it fails with a sentence
+   * saying how to declare it, and carries the selector of what keyboard
+   * focus would land on, so the caller can force focus styles on it and see
+   * whether it comes on screen. Its descendants are skipped either way.
    */
-  function checkClipping(elements) {
+  function checkClipping(elements, pageFlowEnd) {
     const vw = document.documentElement.clientWidth;
     const vh = document.documentElement.clientHeight;
     const covered = new Set();
@@ -726,18 +817,22 @@
         continue;
       }
       const vertical = (isPositioned(getComputedStyle(el)) || fixed) && openY;
-      const over = sidesPast(contentRect(el), { left: 0, top: 0, right: vw, bottom: vh },
-        openX, vertical);
-      if (over) {
-        covered.add(el);
-        findings.push({
-          check: 'clipping',
-          severity: 'fail',
-          selectors: [selector],
-          values: { by: 'viewport', overflow: over, viewport: { width: vw, height: vh } },
-          message: `${selector} extends past the ${vw}x${vh} viewport (${describeSides(over)})`
-        });
+      const rect = contentRect(el);
+      const box = { left: 0, right: vw, ...verticalBounds(fixed, pageFlowEnd) };
+      const over = sidesPast(rect, box, openX, vertical);
+      if (!over) continue;
+      covered.add(el);
+      const values = { by: 'viewport', overflow: over, viewport: { width: vw, height: vh } };
+      let message = `${selector} extends past the ${vw}x${vh} viewport (${describeSides(over)})`;
+      const past = whollyPast(rect, box, openX, vertical);
+      if (past) {
+        if (el.closest('[inert], [aria-hidden="true"]')) continue;
+        if (past.gap >= (past.side === 'left' || past.side === 'right' ? vw : vh)) continue;
+        message += '; ' + OFF_SCREEN;
+        const target = focusTargetOf(el);
+        if (target) values.focusTarget = selectorFor(target);
       }
+      findings.push({ check: 'clipping', severity: 'fail', selectors: [selector], values, message });
     }
     return findings;
   }
@@ -1134,16 +1229,21 @@
     return { status: 'measured', reason: '', findings };
   }
 
+  // Parts of an inline SVG are measured as the svg element itself.
+  function visibleElements() {
+    return Array.from(document.body.querySelectorAll('*'))
+      .filter(el => !el.ownerSVGElement && isVisible(el));
+  }
+
   function measure(options) {
     const scope = (options && options.scope) || null;
-    // Parts of an inline SVG are measured as the svg element itself.
-    const visible = Array.from(document.body.querySelectorAll('*'))
-      .filter(el => !el.ownerSVGElement && isVisible(el));
+    const visible = visibleElements();
     const scoped = visible.filter(el => inScope(el, scope));
+    const pageFlowEnd = flowEnd(visible);
     const checks = {
       alignment: checkAlignment(scoped),
       truncation: measured(checkTruncation(scoped)),
-      clipping: measured(checkClipping(scoped)),
+      clipping: measured(checkClipping(scoped, pageFlowEnd)),
       'page-overflow': measured(checkPageOverflow(scoped, scope))
     };
     // Last among the geometry checks: it scrolls the page while it runs.
@@ -1152,5 +1252,25 @@
     return { checks };
   }
 
-  globalThis.uiMeasure = { measure };
+  /*
+   * For each selector, whether the first element it matches lies inside the
+   * clipping check's bound as read now (true or false), or null when it
+   * matches nothing. Unlike checkClipping it ignores scrolling and clipping
+   * ancestors, so a caller can re-ask about a finding after changing the
+   * page's state. A selector querySelector rejects throws.
+   */
+  function onScreen(selectors) {
+    const pageFlowEnd = flowEnd(visibleElements());
+    const vw = document.documentElement.clientWidth;
+    return selectors.map(selector => {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      const { fixed } = containingChain(el);
+      const vertical = isPositioned(getComputedStyle(el)) || fixed;
+      const box = { left: 0, right: vw, ...verticalBounds(fixed, pageFlowEnd) };
+      return sidesPast(contentRect(el), box, true, vertical) === null;
+    });
+  }
+
+  globalThis.uiMeasure = { measure, onScreen };
 })();

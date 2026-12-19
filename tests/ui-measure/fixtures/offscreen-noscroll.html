@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>offscreen noscroll</title>
+<style>
+  html { overflow: hidden; }
+  body { margin: 0; font: 14px/1.3 sans-serif; }
+  #block { position: relative; height: 2400px; }
+  #low { position: absolute; top: 1500px; left: 20px; }
+</style>
+</head>
+<body>
+  <!-- Planted: the page does not scroll, so positioned content below the first screen is never seen. -->
+  <div id="block">
+    <p>Page content.</p>
+    <span id="low">Low</span>
+  </div>
+</body>
+</html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>offscreen scrolled</title>
+<style>
+  body { margin: 0; font: 14px/1.3 sans-serif; }
+  #page { position: relative; height: 3000px; }
+  #above { position: absolute; top: 100px; left: 20px; }
+  #near-end { position: absolute; top: 2800px; left: 20px; height: 40px; }
+</style>
+<script>
+  // Registered before the measuring runner, so the page is scrolled when it measures.
+  addEventListener('load', function () { scrollTo(0, 1200); });
+</script>
+</head>
+<body>
+  <!-- Control: after a scroll, positioned content above the viewport and near the end is reached by scrolling. -->
+  <div id="page">
+    <p>Page content.</p>
+    <span id="above">Above</span>
+    <span id="near-end">Near the end</span>
+  </div>
+</body>
+</html>

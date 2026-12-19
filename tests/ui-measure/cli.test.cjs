@@ -211,6 +211,16 @@ if (probe.code === 3) {
 
   {
     const out = tmp();
+    const r = measure([fixture('offscreen.html'), '--widths', '900', '--out', out]);
+    const json = readJson(path.join(out, 'findings-default.json'));
+    const clipping = json ? json.checks.clipping.findings : [];
+    report('off-screen findings are written without focusTarget',
+      r.code === 1 && clipping.length > 0 && !clipping.some((f) => 'focusTarget' in f.values),
+      `${show(r)} ${JSON.stringify(clipping.map((f) => f.values))}`);
+  }
+
+  {
+    const out = tmp();
     const r = measure([fixture('late.html'), '--widths', '900', '--out', out]);
     const json = readJson(path.join(out, 'findings-default.json'));
     const hit = json && json.checks.truncation.findings.some((f) => f.selectors.includes('#lab-late'));

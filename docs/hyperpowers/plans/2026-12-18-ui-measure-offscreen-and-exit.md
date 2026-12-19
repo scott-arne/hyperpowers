@@ -62,6 +62,7 @@
 - Modify: `skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js` (`checkClipping`, `measure`, new helpers, `uiMeasure` gains `onScreen`)
 - Create: `tests/ui-measure/fixtures/offscreen.html`, `offscreen-noscroll.html`, `offscreen-scrolled.html`, `offscreen-noflow.html`, `offscreen-fullheight.html`
 - Modify: `tests/ui-measure/in-page.test.cjs` (runner reports `onScreen`; new checks)
+- Modify: `skills/developing-user-interfaces/scripts/ui-measure-lib/cli.mjs` (`measureWidth` strips `focusTarget`), `tests/ui-measure/cli.test.cjs` (one test)
 
 **Interfaces:**
 - Produces: `uiMeasure.measure({ scope })` unchanged in shape; a clipping finding for a wholly off-screen element may carry `values.focusTarget: string` (a `selectorFor` selector). `uiMeasure.onScreen(selectors: string[]): (boolean|null)[]`, same length and order; `null` when the selector matches nothing; throws when `querySelector` rejects the selector. Task 2 relies on both.
@@ -154,14 +155,19 @@ Expected: the new `off-screen:` checks FAIL (the badge, heading and drawers are 
 
 - [ ] **Step 5: Implement in `in-page.js`**
 
-- `verticalBounds(fixed: boolean): { top: number, bottom: number }`: for a fixed chain or a viewport that does not scroll vertically, `{ top: 0, bottom: clientHeight }`; otherwise `{ top: -scrollY, bottom: Math.max(clientHeight - scrollY, flowEnd()) }`. The viewport scrolls vertically when the computed `overflow-y` of the root, or of `body` when it propagates (the same propagation test `containingChain` uses), is not `hidden` or `clip`.
-- `flowEnd(visible: Element[]): number`: the largest `getBoundingClientRect().bottom` over every element of `visible` (the full visible list `measure()` builds, never the scoped one; `onScreen` builds the same list) whose computed `position` is not `absolute`/`fixed` and that has no `absolute`/`fixed` ancestor; `-Infinity` when there is none. Compute it once per `measure()` call and once per `onScreen()` call.
-- In `checkClipping`, the viewport comparison uses the box `{ left: 0, right: clientWidth, ...verticalBounds(fixed) }`.
+- `verticalBounds(fixed: boolean, pageFlowEnd: number): { top: number, bottom: number }`: for a fixed chain or a viewport that does not scroll vertically, `{ top: 0, bottom: clientHeight }`; otherwise `{ top: -scrollY, bottom: Math.max(clientHeight - scrollY, pageFlowEnd) }`. The viewport scrolls vertically when the computed `overflow-y` of the root, or of `body` when it propagates (the same propagation test `containingChain` uses), is not `hidden` or `clip`.
+- `flowEnd(visible: Element[]): number`: the largest `getBoundingClientRect().bottom` over every element of `visible` (the full visible list `measure()` builds, never the scoped one; `onScreen` builds the same list) whose computed `position` is not `absolute`/`fixed` and that has no `absolute`/`fixed` ancestor; `-Infinity` when there is none. `measure()` computes `const pageFlowEnd = flowEnd(visible)` once from its unscoped `visible` list and calls `checkClipping(scoped, pageFlowEnd)`; `onScreen()` builds the same visible list and computes its own `pageFlowEnd` once per call.
+- `checkClipping(elements: Element[], pageFlowEnd: number)`: the viewport comparison uses the box `{ left: 0, right: clientWidth, ...verticalBounds(fixed, pageFlowEnd) }`.
 - `whollyPast(rect, box, horizontal, vertical): { side: string, gap: number } | null`: on an axis being checked, the side where at most the 1 px tolerance of the rect lies inside the edge (left: `rect.right - box.left <= 1`; right: `box.right - rect.left <= 1`; top: `rect.bottom - box.top <= 1`; bottom: `box.bottom - rect.top <= 1`), and the gap from that edge to the rect's nearest side (`max(0, box.left - rect.right)` for the left, and so on). A closed drawer whose right edge sits exactly at 0 is wholly past, with gap 0.
 - For a `by: viewport` finding that is wholly past: no finding when `el.closest('[inert], [aria-hidden="true"]')` is non-null, or when `gap >= clientWidth` (left/right) or `gap >= clientHeight` (top/bottom). Otherwise the message is the existing message followed by `; ` and the exact sentence from Global Constraints, and `values.focusTarget` is set when `focusTargetOf(el)` returns an element. The element joins `covered` in every case.
 - `focusTargetOf(el): Element | null`: `el` when focusable, else the first focusable descendant in document order. Focusable: `tabIndex >= 0`, not `disabled`, and `closest('[inert]')` is null.
 - `onScreen(selectors)`: per the Interfaces block; on screen means `sidesPast(contentRect(el), box, true, vertical)` is null, with `box` built as in `checkClipping` for that element (its own `containingChain(el).fixed`, and `vertical` true when the element or its chain is positioned).
 - Publish `globalThis.uiMeasure = { measure, onScreen }`.
+- In `cli.mjs` `measureWidth`, after `measure()` returns, delete `values.focusTarget` from every clipping finding, so the written JSON never carries it at this commit. Task 2 replaces this with the probe, which consumes the field and then removes it.
+
+- [ ] **Step 5a: Pin the stripping in the CLI suite**
+
+In `tests/ui-measure/cli.test.cjs`, Playwright group, add `off-screen findings are written without focusTarget`: `measure([fixture('offscreen.html'), '--widths', '900', '--out', out])`; expect exit 1 and no clipping finding in `findings-default.json` with a `focusTarget` key. Run it (unsandboxed, with `UI_MEASURE_TEST_ROOT`) and expect PASS.
 
 - [ ] **Step 6: Run the suite**
 
@@ -171,7 +177,7 @@ Expected: every check PASSES, no SKIP.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js tests/ui-measure/in-page.test.cjs tests/ui-measure/fixtures/offscreen*.html
+git add skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js skills/developing-user-interfaces/scripts/ui-measure-lib/cli.mjs tests/ui-measure/in-page.test.cjs tests/ui-measure/cli.test.cjs tests/ui-measure/fixtures/offscreen*.html
 git commit -m "fix(ui-measure): exempt intentionally off-screen elements from clipping"
 ```
 
@@ -221,6 +227,7 @@ Expected: the new tests FAIL (`validateChecks` is not exported; the setter page 
 - [ ] **Step 3: Implement in `cli.mjs`**
 
 - Read `in-page.js` once at module load into `IN_PAGE_SOURCE`. Add `inPage(page, entry: 'measure'|'onScreen', arg)` that calls `page.evaluate` with the string `((globalThis) => { ${IN_PAGE_SOURCE}\n; return globalThis.uiMeasure.${entry}(${JSON.stringify(arg)}); })({})`. Remove the `addScriptTag` call.
+- Remove Task 1's unconditional `focusTarget` stripping from `measureWidth`; `probeFocus` now consumes and removes the field.
 - In `measureWidth`, after `measure`, call `validateChecks(checks, width)` and throw `RunError` with its message when non-null. Then the screenshot, then `probeFocus(page, checks.clipping.findings)`, then return.
 - `probeFocus(page, findings): Promise<void>`: when no finding has `values.focusTarget`, return without opening CDP. Otherwise open `page.context().newCDPSession(page)`, `DOM.enable`, `CSS.enable`, `DOM.getDocument({ depth: -1 })`; for each finding with a `focusTarget`, resolve the target node with `DOM.querySelector` (a `nodeId` of 0 is an error), force `['focus', 'focus-visible', 'focus-within']` on it and `['focus-within']` on each ancestor up to `html` (walk with `DOM.describeNode` parents or resolve ancestors in-page as selectors; either is fine), call `inPage(page, 'onScreen', [finding.selectors[0]])`, treat `null` as an error, clear every forced state with `forcedPseudoClasses: []`, and remove the finding from the array when the result is `true`. Finally `delete f.values.focusTarget` on every remaining finding. Wrap the whole probe in `attempt(\`focus probe failed at width ${width}\`, ...)` so any error is a `RunError`. Detach the CDP session in a `finally`.
 - Remove `entryFor` and the `not-measured` branch of `summarize`; `merge` reads each check directly.
@@ -313,8 +320,8 @@ Expected: exit 1; `clipping width=900 fail=3 needs-review=0`; the JSON's clippin
 
 - [ ] **Step 3: Run the quick check over the branch**
 
-Run: `bash tests/run-quick.sh <branch base>..HEAD`
-Expected: exit 0 with no map doubt.
+Run: `bash tests/run-quick.sh` (no range: it compares the merge base with `main` to the working tree)
+Expected: exit 0 with no `run-quick: map doubt:` line.
 
 - [ ] **Step 4: Commit**
 

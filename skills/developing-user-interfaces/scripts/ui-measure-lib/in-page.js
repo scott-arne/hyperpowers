@@ -216,14 +216,20 @@
    * The lowest bottom edge of the in-flow content among `visible`, which must
    * be the page's whole visible list, never a scoped one: the page's length
    * does not depend on what is being measured. -Infinity when nothing is in
-   * flow.
+   * flow. Content inside a box below `body` that clips or scrolls its
+   * overflow is left out (the box itself counts): a tall inner scroller's
+   * content does not lengthen the page. `body`'s own overflow is not such a
+   * box, since it can propagate to the viewport.
    */
   function flowEnd(visible) {
+    const body = document.body;
     let end = -Infinity;
     for (const el of visible) {
       let inFlow = true;
       for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
-        if (isPositioned(getComputedStyle(node))) {
+        const cs = getComputedStyle(node);
+        if (isPositioned(cs) ||
+          (node !== el && node !== body && (cs.overflowX !== 'visible' || cs.overflowY !== 'visible'))) {
           inFlow = false;
           break;
         }
@@ -311,11 +317,12 @@
   }
 
   /*
-   * The edge `rect` lies wholly past, within sidesPast's 1 px tolerance, on
-   * the axes being checked, and the gap from that edge to the rect's nearest
-   * side; null when no checked edge has the whole rect beyond it. A rect
-   * past two edges (above and left) takes the larger gap, so an element
-   * parked far away on either axis is judged by that distance.
+   * The edges `rect` lies wholly past, within sidesPast's 1 px tolerance, on
+   * the axes being checked, each with the gap from that edge to the rect's
+   * nearest side; null when no checked edge has the whole rect beyond it. A
+   * rect past two edges (above and left) yields both, because the gaps are
+   * judged against different viewport dimensions and either can show the
+   * element is parked far away.
    */
   function whollyPast(rect, box, horizontal, vertical) {
     const tol = 1;
@@ -328,7 +335,7 @@
       if (rect.bottom - box.top <= tol) sides.push({ side: 'top', gap: Math.max(0, box.top - rect.bottom) });
       if (box.bottom - rect.top <= tol) sides.push({ side: 'bottom', gap: Math.max(0, rect.top - box.bottom) });
     }
-    return sides.reduce((far, s) => (!far || s.gap > far.gap ? s : far), null);
+    return sides.length ? sides : null;
   }
 
   function isFocusable(el) {
@@ -827,7 +834,7 @@
       const past = whollyPast(rect, box, openX, vertical);
       if (past) {
         if (el.closest('[inert], [aria-hidden="true"]')) continue;
-        if (past.gap >= (past.side === 'left' || past.side === 'right' ? vw : vh)) continue;
+        if (past.some(s => s.gap >= (s.side === 'left' || s.side === 'right' ? vw : vh))) continue;
         message += '; ' + OFF_SCREEN;
         const target = focusTargetOf(el);
         if (target) values.focusTarget = selectorFor(target);

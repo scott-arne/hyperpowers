@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>offscreen innerscroll</title>
+<style>
+  body { margin: 0; font: 14px/1.3 sans-serif; }
+  #intro { height: 300px; }
+  .box { height: 200px; }
+  #scroller { overflow: auto; }
+  #clipper { overflow: hidden; }
+  .tall { height: 3000px; }
+  #menu-low { position: absolute; top: 1000px; left: 20px; }
+</style>
+</head>
+<body>
+  <!-- Planted: the tall children of a scroller and of an overflow-hidden box
+       do not lengthen the page, so #menu-low, below the page's real end, fails. -->
+  <div id="intro">Page content.</div>
+  <div id="scroller" class="box"><div class="tall">Scrolling panel content.</div></div>
+  <div id="clipper" class="box"><div class="tall">Clipped panel content.</div></div>
+  <span id="menu-low">Menu</span>
+</body>
+</html>

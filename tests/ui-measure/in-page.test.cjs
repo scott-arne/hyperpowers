@@ -567,6 +567,18 @@ function main() {
     check('off-screen: a scope holding only the badge is quiet', () => {
       assert.strictEqual(findings(measure('offscreen.html', 900, '#badge'), 'clipping').length, 0);
     });
+
+    check('off-screen: tall content inside a scroller or an overflow-hidden box does not lengthen the page', () => {
+      const list = findings(measure('offscreen-innerscroll.html', 900), 'clipping');
+      const hit = list.find(f => f.selectors[0] === '#menu-low');
+      assert(hit && hit.severity === 'fail', show(list));
+    });
+
+    check('off-screen: past two edges, one edge far enough away exempts it', () => {
+      const list = findings(measure('offscreen-twoedge.html', 390), 'clipping');
+      assert(!list.some(f => f.selectors[0] === '#far'), show(list));
+      assert(list.some(f => f.selectors[0] === '#near'), show(list));
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

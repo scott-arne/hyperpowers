@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>offscreen twoedge</title>
+<style>
+  html { overflow: hidden; }
+  body { margin: 0; font: 14px/1.3 sans-serif; }
+  #far, #near { position: absolute; width: 100px; height: 40px; top: -840px; }
+  #far { left: -600px; }
+  #near { left: -400px; }
+</style>
+</head>
+<body>
+  <!-- Planted, viewport 390x900 that does not scroll: both boxes sit 800 px
+       above the viewport, less than its height. #far is 500 px left of it,
+       at least its width, so it is parked off screen on purpose; #near is
+       300 px left and fails. -->
+  <p>Page content.</p>
+  <div id="far">Far</div>
+  <div id="near">Near</div>
+</body>
+</html>

@@ -104,7 +104,12 @@ then calls.
   6.28.0 spec lists and `#menu-below` pins. Chosen by the human partner:
   the bound is the lowest bottom edge of the visible elements that are not
   absolute or fixed and not inside such an element. Rejected: keeping
-  `scrollHeight` and deleting the `#menu-below` test.
+  `scrollHeight` and deleting the `#menu-below` test. Amended 2026-12-18
+  after the Task 1 Codex gate, chosen by the human partner: an element
+  inside a box that clips or scrolls its overflow does not count either
+  (the box itself does), because a tall inner scroller's content would
+  otherwise push the page end down and pass `#menu-below`'s defect.
+  Rejected: keeping the definition and recording the false negative.
 - **The tamper path is removed, and a missing check is exit 2.** The CLI
   runs the in-page source in a private scope the page cannot reach, and a
   check missing from the result is the existing measuring error: exit 2,
@@ -124,7 +129,9 @@ top `-scrollY` and bottom `max(clientHeight - scrollY, flowEnd)`, where
 `flowEnd` is the largest `getBoundingClientRect().bottom` among the page's
 visible elements (all of them, not only those in `--scope`) whose computed
 position is not `absolute` or `fixed` and that have no `absolute` or `fixed`
-ancestor. Those elements set the length a reader scrolls through.
+ancestor and no ancestor below `body` whose `overflow-x` or `overflow-y` is
+not `visible` (a scroller's or clipping box's own rect counts, its
+contents do not). Those elements set the length a reader scrolls through.
 `scrollHeight` is not used, because absolutely positioned content adds to
 it: a dropdown running past the end of a short page would extend the
 document and pass (the planted `#menu-below` in

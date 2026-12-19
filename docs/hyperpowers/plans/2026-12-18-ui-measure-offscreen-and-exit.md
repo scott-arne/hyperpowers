@@ -165,6 +165,10 @@ Expected: the new `off-screen:` checks FAIL (the badge, heading and drawers are 
 - Publish `globalThis.uiMeasure = { measure, onScreen }`.
 - In `cli.mjs` `measureWidth`, after `measure()` returns, delete `values.focusTarget` from every clipping finding, so the written JSON never carries it at this commit. Task 2 replaces this with the probe, which consumes the field and then removes it.
 
+Correction (2026-12-18), decision 4 (The bottom bound is the end of the in-flow content, not `scrollHeight`): after the Task 1 Codex gate, `flowEnd` also skips an element that has an ancestor below `body` whose computed `overflow-x` or `overflow-y` is not `visible`; that ancestor's own rect still counts. Fixture `offscreen-innerscroll.html`: a short page (one 300 px in-flow block) holding a `height:200px; overflow:auto` box with a 3000 px child, and a `height:200px; overflow:hidden` box with a 3000 px child, plus `#menu-low` absolute at `top:1000px` (past the 900 px viewport, below the true page end); at width 900 `#menu-low` is a clipping fail.
+
+Correction (2026-12-18, Task 1 Codex gate): an element wholly past two edges is exempt by distance when any of those edges' gaps meets its axis's threshold (width for left/right, height for top/bottom), not only the edge with the largest gap. Test: at width 390 (viewport 390x900), an element 500 px left of the viewport and 800 px above it (scrolled so the top bound applies, or in a non-scrolling viewport) produces no finding.
+
 - [ ] **Step 5a: Pin the stripping in the CLI suite**
 
 In `tests/ui-measure/cli.test.cjs`, Playwright group, add `off-screen findings are written without focusTarget`: `measure([fixture('offscreen.html'), '--widths', '900', '--out', out])`; expect exit 1 and no clipping finding in `findings-default.json` with a `focusTarget` key. Run it (unsandboxed, with `UI_MEASURE_TEST_ROOT`) and expect PASS.

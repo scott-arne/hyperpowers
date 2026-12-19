@@ -12,6 +12,9 @@ blocking findings (5 distinct): 4 resolved in this revision (scroll-aware
 bounds, the `onScreen` contract, a tested `validateChecks`, `:focus-within`
 up to `html`) and 1 refuted (the staging directory already keeps a failed
 probe's screenshot out of `--out`). Round 2 approved with no findings.
+Amended during planning on 2026-12-18 (the human partner's choice): the
+bottom bound is the end of the in-flow content instead of `scrollHeight`
+(Decisions).
 
 ## Problem
 
@@ -94,6 +97,14 @@ then calls.
   blur handler did not run). It is Chromium-only, as ui-measure already is.
   Rejected: a real `focus()` after the screenshot, which still fires page
   handlers and misses a `:focus-visible` skip link after a `click:` step.
+- **The bottom bound is the end of the in-flow content, not
+  `scrollHeight`.** Found while planning on 2026-12-18: absolutely
+  positioned content adds to `scrollHeight`, so a `scrollHeight` bound would
+  pass a dropdown that runs off the bottom of a short page, a defect the
+  6.28.0 spec lists and `#menu-below` pins. Chosen by the human partner:
+  the bound is the lowest bottom edge of the visible elements that are not
+  absolute or fixed and not inside such an element. Rejected: keeping
+  `scrollHeight` and deleting the `#menu-below` test.
 - **The tamper path is removed, and a missing check is exit 2.** The CLI
   runs the in-page source in a private scope the page cannot reach, and a
   check missing from the result is the existing measuring error: exit 2,
@@ -109,9 +120,17 @@ then calls.
 and the bounds are expressed in the same coordinates at the moment they are
 read. For an element whose containing chain is not fixed, when the viewport
 scrolls vertically, the vertical bounds are the document's:
-top `-scrollY` and bottom `max(clientHeight, scrollHeight) - scrollY`.
-When the viewport does not scroll vertically they stay `0` and
-`clientHeight`. The viewport scrolls vertically when the root's computed
+top `-scrollY` and bottom `max(clientHeight - scrollY, flowEnd)`, where
+`flowEnd` is the largest `getBoundingClientRect().bottom` among the page's
+visible elements (all of them, not only those in `--scope`) whose computed
+position is not `absolute` or `fixed` and that have no `absolute` or `fixed`
+ancestor. Those elements set the length a reader scrolls through.
+`scrollHeight` is not used, because absolutely positioned content adds to
+it: a dropdown running past the end of a short page would extend the
+document and pass (the planted `#menu-below` in
+`tests/ui-measure/fixtures/clipping.html`, top 850px and height 200px, must
+keep failing). When the viewport does not scroll vertically the bounds stay
+`0` and `clientHeight`. The viewport scrolls vertically when the root's computed
 `overflow-y` (or `body`'s, when it propagates to the viewport, as
 `containingChain` already decides) is not `hidden` or `clip`. A staging
 step that scrolled the page (`focus:` scrolls its target into view) then
@@ -236,7 +255,8 @@ All in `tests/ui-measure/`, run by `test-ui-measure.sh`:
   a skip-link container produce a fail (the probe in §2 removes them); the
   off-left menu and both transform-only drawers produce a fail; a page whose
   root has `overflow:hidden` still fails a positioned element below the
-  first screen; `onScreen` reports the skip link off screen without forced
+  first screen; the existing `#menu-below` test in `clipping.html` still
+  fails it (a positioned menu past a short page's in-flow end); `onScreen` reports the skip link off screen without forced
   states. Concretely: the skip link, the skip-link container and both
   drawers (whose links are their focus targets) produce a fail carrying
   `focusTarget`; the off-left menu, whose items are not focusable, produces

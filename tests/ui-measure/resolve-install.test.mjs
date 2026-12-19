@@ -51,9 +51,8 @@ await withPackage('project found by walking up', async (name) => {
   const deep = join(repo, 'a', 'b');
   mkdirSync(deep, { recursive: true });
   const pcache = tmp();
-  process.env.UI_MEASURE_CACHE_EXPECT = pcache;
   const r = await resolvePlaywright({ cwd: deep, env: { UI_MEASURE_CACHE: pcache } });
-  report(name, r.source === 'project' && r.browsersPath === join(process.env.UI_MEASURE_CACHE_EXPECT, 'browsers') && !!r.chromium, JSON.stringify(r));
+  report(name, r.source === 'project' && r.browsersPath === join(pcache, 'browsers') && !!r.chromium, JSON.stringify(r));
 });
 
 // Without a real package the walk would find nothing anyway, so the result
@@ -122,6 +121,14 @@ JS
   env.UI_MEASURE_CACHE = cache;
   const { code, out } = await capture(() => install({ env }));
   report('install reports a failing npm', code === 2 && out.includes('boom'), JSON.stringify({ code, out }));
+}
+
+{
+  const cache = tmp();
+  const env = { PATH: tmp(), UI_MEASURE_CACHE: cache };
+  const { code, out } = await capture(() => install({ env }));
+  report('install with no npm on PATH exits 3 and writes nothing',
+    code === 3 && out.includes('npm') && !existsSync(join(cache, 'package.json')), JSON.stringify({ code, out }));
 }
 
 await withPackage('project hit tries own, cache browsers, then chrome', async (name) => {

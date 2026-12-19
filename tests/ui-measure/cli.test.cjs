@@ -77,6 +77,8 @@ for (const [label, args, mention] of [
   ['--state a/b', [fixture('alignment.html'), '--state', 'a/b'], '--state'],
   ['--step drag:#x', [fixture('alignment.html'), '--step', 'drag:#x'], 'drag:#x'],
   ['an unknown flag', [fixture('alignment.html'), '--bogus'], '--bogus'],
+  ['a single-dash option', [fixture('alignment.html'), '-x'], '-x'],
+  ['-x alone', ['-x'], '-x'],
   ['--step wait:6000', [fixture('alignment.html'), '--step', 'wait:6000'], '5000'],
 ]) {
   const r = run(args);
@@ -401,6 +403,14 @@ Object.defineProperty(Object.prototype, 'uiMeasure', {
     const out = tmp();
     const r = measure(['http://127.0.0.1:9/', '--widths', '900', '--out', out]);
     report('unreachable URL exits 2 and leaves nothing', r.code === 2 && r.ms < 10000 && isEmpty(out), show(r));
+  }
+
+  {
+    const base = tmp();
+    const out = path.join(base, 'a', 'b');
+    const r = measure(['http://127.0.0.1:9/', '--widths', '900', '--out', out]);
+    report('a failed run under a fresh nested --out leaves no directory',
+      r.code === 2 && fs.readdirSync(base).length === 0, show(r));
   }
 
   {

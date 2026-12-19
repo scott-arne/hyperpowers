@@ -58,6 +58,7 @@ function parseArgs(argv) {
   const opts = { url: null, widths: DEFAULT_WIDTHS, state: 'default', out: null, steps: [], scope: null, project: null };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg.startsWith('-') && !arg.startsWith('--')) throw new UsageError(`unknown option ${arg}`);
     if (!arg.startsWith('--')) {
       if (opts.url) throw new UsageError(`one URL per run; got ${opts.url} and ${arg}`);
       opts.url = arg;
@@ -266,14 +267,15 @@ function summarize(perWidth) {
 // runs of the same state in one directory from mixing or replacing files.
 async function measureAll(browser, opts, names) {
   let out;
-  let created = false;
+  // The topmost directory this run created; cleanup on failure stops there.
+  let created = null;
   try {
     if (opts.out) {
       out = resolve(opts.out);
-      created = mkdirSync(out, { recursive: true }) !== undefined;
+      created = mkdirSync(out, { recursive: true }) ?? null;
     } else {
       out = mkdtempSync(join(tmpdir(), 'ui-measure-'));
-      created = true;
+      created = out;
     }
   } catch (err) {
     throw new RunError(`cannot create the output directory ${opts.out}: ${err.message}`);
@@ -311,7 +313,11 @@ async function measureAll(browser, opts, names) {
       try { unlinkSync(lock); } catch { /* already gone */ }
     }
     if (!done && created) {
-      try { rmdirSync(out); } catch { /* not empty: something else lives there */ }
+      // Remove from out upward while empty, never above what this run created.
+      for (let dir = out; ; dir = dirname(dir)) {
+        try { rmdirSync(dir); } catch { break; /* not empty: something else lives there */ }
+        if (dir === created) break;
+      }
     }
   }
 }

@@ -102,7 +102,7 @@ function loadWithBrowsersPath(resolved) {
 // pinned package here instead of reusing the project's.
 function loadCachePackage(resolved, env) {
   if (resolved.source !== 'project') return loadWithBrowsersPath(resolved);
-  const dir = env.UI_MEASURE_RESOLVE_ROOT || cacheDir(env);
+  const dir = cacheDir(env);
   if (!existsSync(join(dir, 'node_modules', 'playwright-core'))) {
     throw new Error(`the cache has no loadable playwright-core in ${join(dir, 'node_modules')}`);
   }

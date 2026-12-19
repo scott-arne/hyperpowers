@@ -101,12 +101,6 @@ Source: [docs/hyperpowers/specs/2026-12-15-lanes-round-two-design.md](docs/hyper
 
 Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md), plan docs/hyperpowers/plans/2026-12-16-lanes-cleanup-core.md (removed at finish; in git history), late-fix review
 
-# 2026-12-17: ui-measure fails clipping for elements off screen on purpose
-
-`ui-measure`'s clipping check (`skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js`, `checkClipping`) fails, at every width, an element placed wholly off screen on purpose: a skip link at `top: -40px`, a `left: -9999px` visually-hidden block, or a closed off-canvas drawer moved with `transform` but not hidden. SKILL.md has the agent check each fail against the capture, so the harm is a false fail to explain. A menu that opens wholly off screen is a real defect, so the exemption needs a rule (for example, exempt elements whose `:focus` or `:target` state brings them on screen).
-
-Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review M-2 (Task 1 deferred minor)
-
 # 2026-12-17: developing-user-interfaces red flag "The logs show this break in 11 projects."
 
 The spec pins this red flag in `skills/developing-user-interfaces/SKILL.md`. It reads oddly to an agent that has no logs. Every eval campaign met its bars with it in place, so the final reviewer recommended keeping it; a reword would need a re-measure under "Skill Changes Require Evaluation".
@@ -115,7 +109,7 @@ Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md]
 
 # 2026-12-17: ui-measure minors from the developing-user-interfaces review
 
-None changes a pass or fail on a supported page. Resolve and install (`ui-measure-lib/resolve.mjs`, `install.mjs`): no automated launch test from a cached Chromium (checked by hand in the final review), no test for install exit 3, `UI_MEASURE_CACHE_EXPECT` set only to be read, error text order, an unreachable `UI_MEASURE_RESOLVE_ROOT` fallback in `loadCachePackage`. In-page checks (`in-page.js`): `hasLineText` and `imagePaint` cost; text directly in `<body>` unchecked; no compositing, filter or opacity tests; plain-colour `pointer-events: none` overlays, page listeners added after `measure()` and the `pseudoBox` approximation (all documented in comments); own and non-absolute pseudo-elements over-reported as needs-review; wrapped-grid text pairs in alignment. CLI (`cli.mjs`): `-x` taken as the URL (still exit 2), `mkdirSync` leaves parent directories after a failed run, a SIGKILL leaves the `.lock-<state>` file (SKILL.md documents removing it). The validation note `docs/hyperpowers/2026-12-16-ui-measure-validation.md` cites scratch paths.
+None changes a pass or fail on a supported page. Resolve and install (`ui-measure-lib/resolve.mjs`, `install.mjs`): no automated launch test from a cached Chromium (checked by hand in the final review), error text order. In-page checks (`in-page.js`): `hasLineText` and `imagePaint` cost; text directly in `<body>` unchecked; no compositing, filter or opacity tests; plain-colour `pointer-events: none` overlays, page listeners added after `measure()` and the `pseudoBox` approximation (all documented in comments); own and non-absolute pseudo-elements over-reported as needs-review; wrapped-grid text pairs in alignment. CLI (`cli.mjs`): a SIGKILL leaves the `.lock-<state>` file (SKILL.md documents removing it). The validation note `docs/hyperpowers/2026-12-16-ui-measure-validation.md` cites scratch paths.
 
 Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review deferred-minor triage (Tasks 1-5)
 
@@ -125,8 +119,3 @@ Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md]
 
 Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review deferred-minor triage (Tasks 9 and 12)
 
-# 2026-12-17: ui-measure can exit 0 with a check not measured
-
-`ui-measure`'s exit code (`skills/developing-user-interfaces/scripts/ui-measure-lib/cli.mjs`, around line 241) counts only `fail` findings, so a run with a not-measured check exits 0, while spec §5 and SKILL.md say exit 0 means measured. The only remaining not-measured path is a page that overwrites `window.uiMeasure`, and stdout then prints `<check> width=<w> NOT measured: <reason>`. Closing it means a new exit code or a SKILL.md note that a NOT measured line overrides the exit code; either changes the contract.
-
-Source: [docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md](docs/hyperpowers/specs/2026-12-16-developing-user-interfaces-design.md), plan docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md, final review re-run Minor 1 (after the Codex final-gate fix)

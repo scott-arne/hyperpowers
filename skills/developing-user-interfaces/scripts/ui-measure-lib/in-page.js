@@ -1276,9 +1276,13 @@
       clipping: measured(checkClipping(scoped, pageFlowEnd)),
       'page-overflow': measured(checkPageOverflow(scoped, scope))
     };
+    // visibleElements() starts below body, so text placed directly in body
+    // would otherwise reach neither text check.
+    const textual = inScope(document.body, scope) && isVisible(document.body) && hasOwnText(document.body)
+      ? [document.body, ...scoped] : scoped;
     // Last among the geometry checks: it scrolls the page while it runs.
-    checks.contrast = measured(checkContrast(scoped));
-    checks['leaked-values'] = measured(checkLeakedValues(scoped));
+    checks.contrast = measured(checkContrast(textual));
+    checks['leaked-values'] = measured(checkLeakedValues(textual));
     return { checks };
   }
 

@@ -612,6 +612,21 @@ function main() {
       assert(!list.some(f => f.selectors[0] === '#far'), show(list));
       assert(list.some(f => f.selectors[0] === '#near'), show(list));
     });
+
+    check('body text: contrast and leaked values check text directly in body', () => {
+      const checks = measure('body-text.html', 900);
+      const low = findings(checks, 'contrast').filter(f => names(f, 'body'));
+      assert.strictEqual(low.length, 1, show(low));
+      assert.strictEqual(low[0].severity, 'fail');
+      const leaked = findings(checks, 'leaked-values').filter(f => names(f, 'body'));
+      assert.deepStrictEqual(leaked.map(f => f.values.kind), ['missing value']);
+    });
+
+    check('body text: a scope below body leaves body out', () => {
+      const checks = measure('body-text.html', 900, '#inner');
+      assert.deepStrictEqual(findings(checks, 'contrast').filter(f => names(f, 'body')), []);
+      assert.deepStrictEqual(findings(checks, 'leaked-values').filter(f => names(f, 'body')), []);
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

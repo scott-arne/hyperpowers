@@ -2,6 +2,20 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## Unreleased
+
+- **`ui-measure` judges an animated focus reveal at its end.** `onScreen` settles the running animations of the element and its ancestors to their end, measures, and restores them. The focus probe uses that in place of turning transitions off, and no longer forces `:focus-within` on ancestors.
+- **`ui-measure` treats a vertically scrolling `body` as a clipping box, so the page ends at its box.** `contrast` and `leaked-values` now also check text placed directly in `<body>`.
+- **A static pseudo-element outside a grid host is no longer a contrast layer, unless its paint can leave its box.** Shadow, filter, transform, outline, border image, negative margin and `offset-path` keep it under review.
+- **A `ui-measure` state lock whose run no longer exists is taken over instead of reported busy.** An automated test now launches Chromium from the cache's browsers. No skill text changed and no eval campaign ran.
+
+## 6.28.1 (2026-12-19)
+
+- **`ui-measure` exempts intentionally off-screen elements from `clipping`.** A drawer parked off-canvas until opened no longer reports a finding. The page's bottom bound ends at the in-flow content end and at inner scrollers, and an element is exempt when any one of its two edges is off-screen. A clipping finding that crosses the document's bound names the page.
+- **The in-page measuring code runs in a private scope with a null prototype.** The page's own globals no longer reach it.
+- **`ui-measure` validates its input and exits cleanly.** It checks the names given to `--checks`, rejects single-dash options, and cleans nested output directories. The focus probe goes through CDP with transitions off.
+- No skill text changed, so no eval campaign ran for this release.
+
 ## 6.28.0 (2026-12-18)
 
 - **New skill: `developing-user-interfaces`.** It loads when an agent builds, changes or fixes an interactive UI (a web page or app, a desktop window, a notebook widget, a terminal UI), a quick color, theme or style edit included, and before the agent claims a UI change works. Its loop checks the rendered UI in every instance, state and size the change was meant to reach, and that what worked before still works. Its report gives the evidence for each item, marks an item it could not render NOT checked with the reason, and makes no fix claim while any item is NOT checked.

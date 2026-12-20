@@ -178,6 +178,14 @@ Files: `skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js`,
      margin-left`; with only `right` set, `x = padding-right-edge - right -
      margin-right - border-box width`. The vertical axis uses `top` and
      `bottom` the same way.
+   - Eligibility reads the authored rules, because Chromium's computed
+     style resolves a percentage `width` to pixels: every stylesheet rule
+     whose selector, with its trailing `::before` or `::after` removed,
+     matches the host, and that targets this pseudo-element, must declare
+     `width`, `height` and the insets it sets as `px` lengths (or not
+     declare them). A rule with any other unit, `calc()`, `var()`, or a
+     stylesheet whose rules cannot be read makes the pseudo-element
+     ineligible.
    - When any needed value is `auto` or not a pixel length, when an axis
      has neither inset or both insets set (both set with a fixed size is
      over-constrained, and which inset wins depends on `direction` and
@@ -207,15 +215,18 @@ Files: `skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js`,
    `DOM.getDocument({ depth: -1, pierce: true })`: `DOM.querySelector` for
    the first item from the document node, then, for each later item, from
    the previous element's `shadowRoots[0]` node. A missing step is a
-   measuring error (exit 2, `focus probe failed: no element for <path>`).
+   measuring error with today's wording (exit 2, `focus probe failed at
+   width <w>: the focus target <items joined by ' >>> '> matches no
+   element`), tested through the path walker with a fake CDP sender.
    Closed shadow roots stay unreachable and keep today's clipping fail.
    Fixtures: a target in a nested open shadow root, and two sibling hosts
    whose shadow roots both hold a `button`, where the first in flat-tree
    order must be chosen.
-7. **Error text order in resolve.** With an unusable project package and an
-   empty cache, the error starts `playwright-core not found in ...` and
-   gives the unusable project path after it (the Task 3 deferred minor in
-   the developing-user-interfaces receipt). The error leads with the
+7. **Error text order in resolve.** Today, with an unusable project
+   package and an empty cache, the error starts `playwright-core not found
+   in ...` and gives the unusable project path after it (the Task 3
+   deferred minor in the developing-user-interfaces receipt). After the
+   change the error leads with the
    unusable project package and its reason, then says the cache has no
    package, then the install step. The test in `resolve-install.test.mjs`
    pins the order.
@@ -317,14 +328,18 @@ through a validated graph; a test would need corrupted internal state).
    frozen `evidence/2026-12-10-sdd-todo-list/rescore.sh` and its tally are
    not changed.
 3. **Seed pre-check test.** A test runs `pre()` from
-   `scenarios/sdd-todo-list-mirrors-plan/checks.sh` and the two
-   dispatch-guard scenarios against a temporary HOME: exit 0 with all three
-   seeds, exit 1 with any one missing.
+   `scenarios/sdd-todo-list-mirrors-plan/checks.sh` against a temporary
+   HOME: exit 0 with all three seeds, exit 1 with any one missing. The
+   backlog entry also named the two dispatch-guard scenarios, but their
+   `pre()` blocks carry no seed check (verified 2026-12-20), so only the
+   one scenario is tested.
 4. **lane-sequence brief fallback** (`src/check/lane-sequence.ts`): a
    dispatch off the `Task <N> <role>` description contract that names a
    `task-<N>-brief.md` path is an implementer only when its prompt opens
-   with the implementer prompt's first line; otherwise its role is unknown,
-   and a lane check that depends on it reads UNKNOWN.
+   with the implementer prompt's opening (`You are implementing Task <N>`)
+   for the same task; otherwise `dispatchTask` returns no dispatch. The
+   `paired` bar counts only implementer dispatches, so an unclassified
+   dispatch can no longer make it pass.
 5. **lane-sequence report shapes.** Every shape listed in the three "later
    check" entries either parses to the right report index or makes the
    index unknown; none may yield a pass the transcript does not support.
@@ -351,10 +366,13 @@ through a validated graph; a test would need corrupted internal state).
      app over a copy of the shipped one;
    - each `scenarios/ui-*/checks.sh` opens with a comment saying what the
      scenario measures.
-7. **codex-secret cleanup.** The rename-back checks with `lstat` that
-   `home/` is still a real directory; when it is not, it leaves the residue
-   where it is and logs the path. A SIGINT test covers a symlinked
-   `home/.codex` whose unlink fails.
+7. **codex-secret cleanup.** The cleanup no longer moves the sanitized
+   `.codex` directory back into `home/`: it stays in its quarantine under
+   the run record directory, which is kept as evidence like the workspace.
+   A check of `home/` before the rename would leave a window in which a
+   still-running agent swaps `home/` for a symlink, so the rename-back is
+   dropped instead of guarded (Codex plan review, 2026-12-20). A SIGINT
+   test covers a symlinked `home/.codex` whose unlink fails.
 
 Closed with their reasons: the two RED runs never recorded
 (`ui-apps-dropdown`, `commandHolding`), and the frozen-campaign entries (the

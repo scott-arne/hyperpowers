@@ -6,6 +6,8 @@ Plan: `docs/hyperpowers/plans/2026-12-16-developing-user-interfaces.md`, Task 5.
 
 Fixtures: the evals clone's `fixtures/ui-dropdown-app` and `fixtures/ui-filter-app`, and their reference fixes in `test/fixtures/ui-apps/ui-dropdown-app-fixed` and `test/fixtures/ui-apps/ui-filter-app-fixed`. Playwright came from the campaign seed built by `evidence/2026-12-16-developing-user-interfaces/seed.sh` at `/Users/johnss51/.cache/hyperpowers/ui-eval-seed`.
 
+The `scratch-t5` paths this note cites were in an SDD workspace that has since been deleted, so the commands are kept but their outputs cannot be re-checked.
+
 ## Summary
 
 Both assumptions held on the second run, at commit 99727e8a. Every expected finding was present on the two fixtures, and neither reference fix had a finding the brief expects to be absent. The real page had 2 false alignment findings at 390 and none at 900 or 1440, against a bar of at most 2 per width. The first run, at b3ed763d, missed both of the filter fixture's defects; the rules were widened in 99727e8a before this run.

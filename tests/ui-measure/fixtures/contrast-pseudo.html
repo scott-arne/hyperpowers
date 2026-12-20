@@ -6,12 +6,16 @@
 <style>
   body { margin: 16px; font: 16px/1.4 sans-serif; color: #000; background: #fff; }
   #icon-btn::before { content: ''; display: inline-block; width: 16px; height: 16px; background: #333 }
+  #shadow-btn::before { content: ''; display: inline-block; width: 16px; height: 16px; background: #333; box-shadow: 40px 0 0 20px #000 }
+  #margin-btn::before { content: ''; display: inline-block; width: 16px; height: 16px; background: #333; margin-right: -60px }
   #grid-hero { display: grid; margin-top: 16px; }
   #grid-hero::before { content: ''; grid-area: 1 / 1; background: rgba(0, 0, 0, .6) }
 </style>
 </head>
 <body>
 <button id="icon-btn">Save</button>
+<button id="shadow-btn">Shadowed</button>
+<button id="margin-btn">Pulled</button>
 <div id="grid-hero">
   <p id="grid-text" style="grid-area: 1 / 1; color: #fff">Over the scrim</p>
 </div>

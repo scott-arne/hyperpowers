@@ -487,6 +487,14 @@ function main() {
       assert.deepStrictEqual(list, []);
     });
 
+    check('contrast: a static ::before whose paint leaves its box still puts its label under review', () => {
+      for (const id of ['#shadow-btn', '#margin-btn']) {
+        const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, id));
+        assert.strictEqual(list.length, 1, show(list));
+        assert.strictEqual(list[0].severity, 'needs-review');
+      }
+    });
+
     check('contrast: a grid-stacked ::before scrim still puts text under review', () => {
       const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#grid-text'));
       assert.strictEqual(list.length, 1, show(list));

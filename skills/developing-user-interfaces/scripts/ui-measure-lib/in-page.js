@@ -1015,9 +1015,11 @@
    * pseudo-element's color counts because neither the ancestor walk nor hit
    * testing ever sees a pseudo-element, so a scrim drawn by one would leave
    * the text measured against the page; real elements' colors are left to
-   * those two. A static pseudo-element is skipped unless its host is a grid:
-   * in normal flow it sits beside the text and cannot lie under it, but a grid
-   * item can be placed into the same cell as the text. `element` is set for
+   * those two. A static pseudo-element is skipped unless its host is a grid
+   * or its paint can leave its layout box: in normal flow it sits beside the
+   * text and cannot lie under it, but a grid item can be placed into the same
+   * cell as the text, and a box-shadow, filter, transform or negative margin
+   * can carry paint under adjacent text. `element` is set for
    * the elements themselves, so a text's own ancestors can be left out
    * (their background images are the ancestor
    * walk's to see); pseudo-element layers, which name their `host`, are kept
@@ -1039,7 +1041,9 @@
       for (const pseudo of ['::before', '::after']) {
         const pcs = getComputedStyle(node, pseudo);
         if (!rendersPseudo(pcs)) continue;
-        if (pcs.position === 'static' && cs.display !== 'grid' && cs.display !== 'inline-grid') continue;
+        if (pcs.position === 'static' && cs.display !== 'grid' && cs.display !== 'inline-grid' &&
+            pcs.boxShadow === 'none' && pcs.filter === 'none' && pcs.transform === 'none' &&
+            !['marginTop', 'marginRight', 'marginBottom', 'marginLeft'].some(m => parseFloat(pcs[m]) < 0)) continue;
         // An unparsable color (oklch, color()) may be opaque, so it counts.
         const color = parseColor(pcs.backgroundColor);
         const kind = pcs.backgroundImage !== 'none' ? 'an image' : !color || color.a > 0 ? 'a color layer' : '';

@@ -1314,9 +1314,12 @@
       } finally {
         // Assigning the old currentTime back would recompute startTime from
         // the timeline time, which can land a rounding step away from the
-        // original, so an animation that had a startTime gets that back.
+        // original, so an animation that had a startTime gets that back. At a
+        // zero playback rate the seek set a hold time that a startTime
+        // assignment leaves in place, and assigning currentTime there sets
+        // only the hold time, so that one gets its currentTime back.
         for (const [animation, startTime, time] of moved) {
-          if (startTime !== null) animation.startTime = startTime;
+          if (startTime !== null && animation.playbackRate !== 0) animation.startTime = startTime;
           else animation.currentTime = time;
         }
       }

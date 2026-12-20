@@ -21,11 +21,16 @@
   <script>
     var nullEffect = null;
     var reversed = null;
+    var zeroRate = null;
     window.addEventListener('load', function () {
       nullEffect = new Animation(null, document.timeline);
       nullEffect.play();
       reversed = document.getElementById('k-run').animate([{ opacity: 1 }, { opacity: 0.9 }], 60000);
       reversed.reverse();
+      // Stopped by a zero playback rate once it has started: it stays running
+      // with a start time and a held current time.
+      zeroRate = document.getElementById('paused').animate([{ opacity: 1 }, { opacity: 0.9 }], 60000);
+      zeroRate.ready.then(function () { zeroRate.playbackRate = 0; });
     });
 
     function cssAnimation(id, type, pseudo) {
@@ -42,7 +47,8 @@
         cssAnimation('finished', CSSAnimation, null),
         reversed,
         nullEffect,
-        cssAnimation('k-run', CSSAnimation, '::after')
+        cssAnimation('k-run', CSSAnimation, '::after'),
+        zeroRate
       ];
     }
 

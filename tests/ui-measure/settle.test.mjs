@@ -74,7 +74,7 @@ try {
     const out = await animate(page, 'settle-state.html', ['#cand'], true);
     assert.deepStrictEqual(out.after, out.before);
     assert.deepStrictEqual(out.before.map(s => s[0]),
-      ['running', 'running', 'paused', 'finished', 'running', 'finished', 'running']);
+      ['running', 'running', 'paused', 'finished', 'running', 'finished', 'running', 'running']);
     assert.ok(out.before.every(s => s[2] === false), 'an animation was pending before the call');
     assert.strictEqual(out.readySame, true);
     assert.deepStrictEqual(out.ends, { transitionend: 0, animationend: 0 });

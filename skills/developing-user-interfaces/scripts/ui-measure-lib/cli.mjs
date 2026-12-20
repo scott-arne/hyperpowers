@@ -111,10 +111,11 @@ function runStep(page, { kind, arg }) {
 // page-replaceable Object.create, so an accessor the page puts on
 // Object.prototype.uiMeasure is not inherited by the write or the read.
 // page.evaluate is also not subject to a policy that blocks inline scripts, as
-// addScriptTag is.
-function inPage(page, entry, arg) {
+// addScriptTag is. Each argument goes into the expression as JSON, so the
+// entry gets plain data and a one-argument call reads as it always has.
+function inPage(page, entry, ...args) {
   return page.evaluate(
-    `((globalThis) => { ${IN_PAGE_SOURCE}\n; return globalThis.uiMeasure.${entry}(${JSON.stringify(arg)}); })({ __proto__: null })`);
+    `((globalThis) => { ${IN_PAGE_SOURCE}\n; return globalThis.uiMeasure.${entry}(${args.map((a) => JSON.stringify(a)).join(', ')}); })({ __proto__: null })`);
 }
 
 /**

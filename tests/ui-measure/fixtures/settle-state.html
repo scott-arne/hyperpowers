@@ -1,0 +1,68 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>settle-state</title>
+<style>
+  body { margin: 0; font: 14px/1.3 sans-serif; }
+  /* Only opacity changes, so no ancestor animation moves #cand: whether
+     #cand is on screen depends on its own transition alone. */
+  @keyframes grow { from { opacity: 1; } to { opacity: 0.9; } }
+  #finished { animation: grow 1ms forwards; }
+  #paused { animation: grow 60s linear paused; }
+  .go #k-run { animation: grow 60s linear; }
+  .go #k-run::after { content: ''; animation: grow 60s linear; }
+  #cand { position: absolute; top: -40px; transition: top 60s linear; }
+  .go #cand { top: 0; }
+</style>
+</head>
+<body>
+  <div id="finished"><div id="paused"><div id="k-run"><div id="cand">Skip to content</div></div></div></div>
+  <script>
+    var nullEffect = null;
+    var reversed = null;
+    window.addEventListener('load', function () {
+      nullEffect = new Animation(null, document.timeline);
+      nullEffect.play();
+      reversed = document.getElementById('k-run').animate([{ opacity: 1 }, { opacity: 0.9 }], 60000);
+      reversed.reverse();
+    });
+
+    function cssAnimation(id, type, pseudo) {
+      var el = document.getElementById(id);
+      return document.getAnimations().find(function (a) {
+        return a instanceof type && a.effect && a.effect.target === el && a.effect.pseudoElement === pseudo;
+      });
+    }
+    function tracked() {
+      return [
+        cssAnimation('cand', CSSTransition, null),
+        cssAnimation('k-run', CSSAnimation, null),
+        cssAnimation('paused', CSSAnimation, null),
+        cssAnimation('finished', CSSAnimation, null),
+        reversed,
+        nullEffect,
+        cssAnimation('k-run', CSSAnimation, '::after')
+      ];
+    }
+
+    var readies = null;
+    window.uiTestState = function () {
+      var list = tracked();
+      if (!readies) readies = list.map(function (a) { return a.ready; });
+      return list.map(function (a) { return [a.playState, a.currentTime, a.pending, a.startTime]; });
+    };
+    window.uiTestReadySame = function () {
+      var list = tracked();
+      return list.every(function (a, i) { return a.ready === readies[i]; });
+    };
+
+    document.addEventListener('transitionend', function () {
+      if (window.uiTestEnds) window.uiTestEnds.transitionend++;
+    }, true);
+    document.addEventListener('animationend', function () {
+      if (window.uiTestEnds) window.uiTestEnds.animationend++;
+    }, true);
+  </script>
+</body>
+</html>

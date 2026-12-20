@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>settle-geometry</title>
+<style>
+  body { margin: 0; font: 14px/1.3 sans-serif; }
+  /* #wrap's growth lengthens the page to 2000 px, which brings a box at
+     1500 px inside the clipping bound once the animation is settled. */
+  @keyframes tall { from { height: 100px; } to { height: 2000px; } }
+  #wrap { position: relative; height: 100px; }
+  .go #wrap { animation: tall 60s linear forwards; }
+  #cand-a, #cand-u { position: absolute; top: 1500px; height: 20px; }
+</style>
+</head>
+<body>
+  <div id="wrap"><div id="cand-a">Inside the growing box</div></div>
+  <div id="cand-u">Outside the growing box</div>
+</body>
+</html>

@@ -1,0 +1,92 @@
+// Checks for onScreen's settle option, run under Playwright because they need
+// real animation frames: the in-page suite's --dump-dom harness fires none, so
+// a transition there stays pending and a frame wait never returns.
+// Takes playwright-core from UI_MEASURE_TEST_ROOT and prints SKIP when that is
+// unset, nothing resolves, or no browser starts (in a sandbox, for one).
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const lib = join(here, '..', '..', 'skills', 'developing-user-interfaces', 'scripts', 'ui-measure-lib');
+const FIXTURES = join(here, 'fixtures');
+const IN_PAGE_SOURCE = readFileSync(join(lib, 'in-page.js'), 'utf8');
+
+const { resolvePlaywright, launchBrowser } = await import(join(lib, 'resolve.mjs'));
+
+const skip = (reason) => {
+  console.log(`SKIP: settle: ${reason}`);
+  process.exit(0);
+};
+
+const root = process.env.UI_MEASURE_TEST_ROOT;
+if (!root) skip('UI_MEASURE_TEST_ROOT is not set');
+const env = { UI_MEASURE_RESOLVE_ROOT: root };
+const resolved = await resolvePlaywright({ cwd: here, env });
+if (resolved.error) skip(resolved.error);
+let browser;
+try {
+  browser = await launchBrowser(resolved, env);
+} catch (e) {
+  skip(`no browser started (${String(e.message).split('\n')[0]})`);
+}
+
+// Starts the fixture's animations, waits for them to run, and calls onScreen
+// in the private scope cli.mjs's inPage uses. The page's state is read just
+// before and just after the call in the same synchronous block, so only
+// onScreen can change it in between; the two frames after it give any end
+// event the call caused a chance to fire.
+async function animate(page, fixture, selectors, settle) {
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.goto(pathToFileURL(join(FIXTURES, fixture)).href);
+  const options = settle ? JSON.stringify({ settle: true }) : 'undefined';
+  return page.evaluate(`(async () => {
+    const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
+    document.documentElement.classList.add('go');
+    await frame();
+    await frame();
+    const before = window.uiTestState ? window.uiTestState() : null;
+    window.uiTestEnds = { transitionend: 0, animationend: 0 };
+    const onScreen = ((globalThis) => { ${IN_PAGE_SOURCE}\n; return globalThis.uiMeasure.onScreen(${JSON.stringify(selectors)}, ${options}); })({ __proto__: null });
+    const after = window.uiTestState ? window.uiTestState() : null;
+    const readySame = window.uiTestReadySame ? window.uiTestReadySame() : null;
+    await frame();
+    await frame();
+    return { before, after, readySame, onScreen, ends: window.uiTestEnds };
+  })()`);
+}
+
+let failed = 0;
+async function check(name, body) {
+  try {
+    await body();
+    console.log(`PASS: ${name}`);
+  } catch (e) {
+    failed += 1;
+    console.log(`FAIL: ${name} ${String(e.message).split('\n').join(' ')}`);
+  }
+}
+
+const page = await browser.newPage();
+try {
+  await check('settle: onScreen leaves every animation as it found it', async () => {
+    const out = await animate(page, 'settle-state.html', ['#cand'], true);
+    assert.deepStrictEqual(out.after, out.before);
+    assert.deepStrictEqual(out.before.map(s => s[0]),
+      ['running', 'running', 'paused', 'finished', 'running', 'finished', 'running']);
+    assert.ok(out.before.every(s => s[2] === false), 'an animation was pending before the call');
+    assert.strictEqual(out.readySame, true);
+    assert.deepStrictEqual(out.ends, { transitionend: 0, animationend: 0 });
+    assert.deepStrictEqual(out.onScreen, [true]);
+  });
+  await check('settle: an unrelated animation is not settled and an ancestor is, consistently', async () => {
+    const settled = await animate(page, 'settle-geometry.html', ['#cand-a', '#cand-u'], true);
+    assert.deepStrictEqual(settled.onScreen, [true, false]);
+    const plain = await animate(page, 'settle-geometry.html', ['#cand-a', '#cand-u'], false);
+    assert.deepStrictEqual(plain.onScreen, [false, false]);
+  });
+} finally {
+  await browser.close().catch(() => {});
+}
+process.exit(failed ? 1 : 0);

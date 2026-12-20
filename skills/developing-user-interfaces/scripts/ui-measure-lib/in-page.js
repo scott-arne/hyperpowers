@@ -1283,18 +1283,64 @@
    * matches nothing. Unlike checkClipping it ignores scrolling and clipping
    * ancestors, so a caller can re-ask about a finding after changing the
    * page's state. A selector querySelector rejects throws.
+   *
+   * With options.settle, each element is read where its animations end: the
+   * running animations on the element, its ancestors and its pseudo-elements
+   * are moved to their end, the element is read, and they are moved back
+   * before the next selector. A skip link that slides in over 200 ms would
+   * otherwise read as still off screen right after the focus that starts it.
+   * Paused, idle, finished and endless animations are left alone, as are
+   * animations elsewhere on the page, so the page end can grow only by what
+   * this element's own chain does. The animations are moved back in the same
+   * call, by assigning their times directly: pause() and play() would leave
+   * them pending with a new ready promise, which the page can observe.
    */
-  function onScreen(selectors) {
-    const pageFlowEnd = flowEnd(visibleElements());
-    const vw = document.documentElement.clientWidth;
+  function onScreen(selectors, options) {
+    const settle = Boolean(options && options.settle);
+    const inBound = (el, pageFlowEnd) => {
+      const { fixed } = containingChain(el);
+      const vertical = isPositioned(getComputedStyle(el)) || fixed;
+      const box = { left: 0, right: document.documentElement.clientWidth, ...verticalBounds(fixed, pageFlowEnd) };
+      return sidesPast(contentRect(el), box, true, vertical) === null;
+    };
+    const sharedFlowEnd = settle ? null : flowEnd(visibleElements());
     return selectors.map(selector => {
       const el = document.querySelector(selector);
       if (!el) return null;
-      const { fixed } = containingChain(el);
-      const vertical = isPositioned(getComputedStyle(el)) || fixed;
-      const box = { left: 0, right: vw, ...verticalBounds(fixed, pageFlowEnd) };
-      return sidesPast(contentRect(el), box, true, vertical) === null;
+      if (!settle) return inBound(el, sharedFlowEnd);
+      const moved = seekToEnd(el);
+      try {
+        return inBound(el, flowEnd(visibleElements()));
+      } finally {
+        // Assigning the old currentTime back would recompute startTime from
+        // the timeline time, which can land a rounding step away from the
+        // original, so an animation that had a startTime gets that back.
+        for (const [animation, startTime, time] of moved) {
+          if (startTime !== null) animation.startTime = startTime;
+          else animation.currentTime = time;
+        }
+      }
     });
+  }
+
+  // Moves the running, finite animations of el and its ancestors to where
+  // they end (the start, for one playing backwards) and returns each with the
+  // start time and current time it had. A pseudo-element's animation reports
+  // its host as the target.
+  function seekToEnd(el) {
+    const chain = new Set();
+    for (let node = el; node; node = node.parentElement) chain.add(node);
+    const moved = [];
+    for (const animation of document.getAnimations()) {
+      const effect = animation.effect;
+      if (!effect || !chain.has(effect.target)) continue;
+      if (animation.playState !== 'running' || animation.currentTime === null) continue;
+      const target = animation.playbackRate >= 0 ? effect.getComputedTiming().endTime : 0;
+      if (!Number.isFinite(target)) continue;
+      moved.push([animation, animation.startTime, animation.currentTime]);
+      animation.currentTime = target;
+    }
+    return moved;
   }
 
   globalThis.uiMeasure = { measure, onScreen };

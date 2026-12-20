@@ -213,6 +213,66 @@ if (probe.code === 3) {
   }
 
   {
+    // A lock left by a run that no longer exists is taken over, and the run
+    // leaves no lock, break lock or temporary file behind.
+    const out = tmp();
+    const dead = spawnSync(process.execPath, ['-e', '']).pid;
+    fs.writeFileSync(path.join(out, '.lock-x'), `${dead}\n`);
+    const r = measure([fixture('overflow-clean.html'), '--widths', '390', '--state', 'x', '--out', out]);
+    const left = fs.readdirSync(out).filter((n) => n.startsWith('.lock-x'));
+    report('a lock held by a dead pid is taken over',
+      (r.code === 0 || r.code === 1) && left.length === 0 && fs.existsSync(path.join(out, 'findings-x.json')),
+      `${show(r)} ${JSON.stringify(fs.readdirSync(out))}`);
+  }
+
+  for (const [label, content] of [['its own pid', `${process.pid}\n`], ['nothing', ''], ['garbage', 'garbage\n']]) {
+    // A live pid, or anything that is not a pid, may belong to a running run.
+    const out = tmp();
+    const lock = path.join(out, '.lock-x');
+    fs.writeFileSync(lock, content);
+    const r = measure([fixture('overflow-clean.html'), '--widths', '390', '--state', 'x', '--out', out]);
+    report(`a lock holding ${label} exits 2 and is left in place`,
+      r.code === 2 && r.err.includes('being measured by another run') && r.err.includes(lock)
+        && fs.readFileSync(lock, 'utf8') === content,
+      `${show(r)} ${JSON.stringify(fs.readdirSync(out))}`);
+  }
+
+  {
+    // A break lock left by a breaker that was killed stops the takeover.
+    const out = tmp();
+    const lock = path.join(out, '.lock-x');
+    const dead = spawnSync(process.execPath, ['-e', '']).pid;
+    fs.writeFileSync(lock, `${dead}\n`);
+    fs.writeFileSync(`${lock}.break`, '424242\n');
+    const r = measure([fixture('overflow-clean.html'), '--widths', '390', '--state', 'x', '--out', out]);
+    report('a dead-pid lock beside a break lock exits 2 naming both',
+      r.code === 2 && r.err.includes('being measured by another run') && r.err.includes(`${lock} and ${lock}.break`)
+        && fs.readFileSync(lock, 'utf8') === `${dead}\n` && fs.readFileSync(`${lock}.break`, 'utf8') === '424242\n',
+      `${show(r)} ${JSON.stringify(fs.readdirSync(out))}`);
+  }
+
+  {
+    const out = tmp();
+    const lock = path.join(out, '.lock-x');
+    fs.mkdirSync(lock);
+    const r = measure([fixture('overflow-clean.html'), '--widths', '390', '--state', 'x', '--out', out]);
+    report('a lock that is a directory exits 2 and is left in place',
+      r.code === 2 && r.err.includes('being measured by another run') && fs.statSync(lock).isDirectory(),
+      `${show(r)} ${JSON.stringify(fs.readdirSync(out))}`);
+  }
+
+  {
+    // Another process's temporary file is not this run's to remove.
+    const out = tmp();
+    const stray = path.join(out, '.lock-x.12345.tmp');
+    fs.writeFileSync(stray, '12345\n');
+    const r = measure([fixture('overflow-clean.html'), '--widths', '390', '--state', 'x', '--out', out]);
+    report('a stray temporary lock file is left alone',
+      (r.code === 0 || r.code === 1) && fs.existsSync(stray) && !fs.existsSync(path.join(out, '.lock-x')),
+      `${show(r)} ${JSON.stringify(fs.readdirSync(out))}`);
+  }
+
+  {
     const out = tmp();
     const r = measure([fixture('offscreen.html'), '--widths', '900', '--out', out]);
     const json = readJson(path.join(out, 'findings-default.json'));
@@ -492,7 +552,7 @@ async function asyncTests() {
 }
 
 (async () => {
-  const { validateChecks } = await import(path.join(SCRIPTS, 'ui-measure-lib', 'cli.mjs'));
+  const { reserveState, validateChecks } = await import(path.join(SCRIPTS, 'ui-measure-lib', 'cli.mjs'));
   const six = Object.fromEntries(CHECK_NAMES.map((n) => [n, { status: 'measured', reason: '', findings: [] }]));
   report('validateChecks: six measured is null', validateChecks(six, 900) === null);
   const { alignment, ...five } = six;
@@ -501,6 +561,46 @@ async function asyncTests() {
   report('validateChecks: a not-measured check is named',
     validateChecks({ ...six, contrast: { status: 'not-measured', reason: 'x', findings: [] } }, 390)
       === 'measuring failed at width 390: the page code returned no result for contrast');
+
+  {
+    // A dead pid, no interference: taken over.
+    const lock = path.join(tmp(), '.lock-x');
+    fs.writeFileSync(lock, '999999\n');
+    let threw = '';
+    try {
+      reserveState(lock, { pid: 5555, alive: (p) => p !== 999999 });
+    } catch (e) { threw = e.message; }
+    report('reserveState takes over a dead pid',
+      threw === '' && fs.readFileSync(lock, 'utf8') === '5555\n' && !fs.existsSync(`${lock}.break`), threw);
+  }
+
+  {
+    // A faster run takes it over between the read and the break: left alone.
+    const lock = path.join(tmp(), '.lock-x');
+    fs.writeFileSync(lock, '999999\n');
+    let threw = '';
+    try {
+      reserveState(lock, { pid: 5555, alive: (p) => {
+        if (p === 999999) { fs.writeFileSync(lock, '424242\n'); return false; }
+        return true;
+      } });
+    } catch (e) { threw = e.message; }
+    report('reserveState leaves a lock a faster run took over', threw.includes('being measured by another run')
+      && !threw.includes('.break') && fs.readFileSync(lock, 'utf8') === '424242\n' && !fs.existsSync(`${lock}.break`), threw);
+  }
+
+  {
+    // A step-1 run wins between removal and re-create: left alone.
+    const lock = path.join(tmp(), '.lock-x');
+    fs.writeFileSync(lock, '999999\n');
+    let threw = '';
+    try {
+      reserveState(lock, { pid: 5555, alive: (p) => p !== 999999,
+        onBroken: () => fs.writeFileSync(lock, '434343\n') });
+    } catch (e) { threw = e.message; }
+    report('reserveState leaves a lock created between removal and re-create', threw.includes('being measured by another run')
+      && !threw.includes('.break') && fs.readFileSync(lock, 'utf8') === '434343\n' && !fs.existsSync(`${lock}.break`), threw);
+  }
 
   if (probe.code !== 3) await asyncTests();
   for (const d of temps) fs.rmSync(d, { recursive: true, force: true });

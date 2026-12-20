@@ -2,11 +2,11 @@
 // through each width and writes the screenshots and findings. The checks
 // themselves run inside the page, from in-page.js.
 import {
-  closeSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmdirSync,
+  constants, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync,
   rmSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { install } from './install.mjs';
 import { launchBrowser, nodeTooOld, resolvePlaywright } from './resolve.mjs';
@@ -253,6 +253,100 @@ function summarize(perWidth) {
   return lines;
 }
 
+// Creates path holding content, failing with EEXIST when path exists. The
+// content is written to a temporary file that is then hard-linked into place,
+// so a reader never sees the file empty; a filesystem without hard links
+// falls back to an exclusive create, whose file is briefly empty.
+function createHolding(path, content) {
+  const temporary = `${path}.${process.pid}.tmp`;
+  try {
+    writeFileSync(temporary, content);
+    try {
+      linkSync(temporary, path);
+    } catch (err) {
+      if (err.code === 'EEXIST') throw err;
+      writeFileSync(path, content, { flag: 'wx' });
+    }
+  } finally {
+    try { unlinkSync(temporary); } catch { /* never written */ }
+  }
+}
+
+function processExists(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // Only ESRCH proves the process is gone; EPERM and anything unexpected
+    // read as alive, which keeps the lock.
+    return err.code !== 'ESRCH';
+  }
+}
+
+/**
+ * Reserves a state by creating its lock, `<out>/.lock-<state>`, holding pid.
+ * A lock that names a process which no longer exists is taken over, but only
+ * while holding `<lock>.break` and only when the lock still names that
+ * process, so a lock another run has just taken is never removed.
+ *
+ * @param {string} lock The lock's path.
+ * @param {{pid: number, alive?: (pid: number) => boolean, onBroken?: () => void}} options
+ *   `alive` reports whether a process exists; `onBroken` runs between removing
+ *   a dead run's lock and creating this run's (for tests).
+ * @throws {RunError} When the state is not reserved.
+ */
+export function reserveState(lock, { pid, alive = processExists, onBroken } = {}) {
+  const out = dirname(lock);
+  const state = basename(lock).slice('.lock-'.length);
+  const breaker = `${lock}.break`;
+  const content = `${pid}\n`;
+  const busy = () => new RunError(`state ${state} is being measured by another run in ${out}; `
+    + `if none is, remove ${lock}${existsSync(breaker) ? ` and ${breaker}` : ''}`);
+  const cannot = (err) => new RunError(`cannot reserve state ${state} in ${out}: ${err.message}`);
+  const read = () => {
+    try { return readFileSync(lock, 'utf8'); } catch { return null; }
+  };
+  try {
+    createHolding(lock, content);
+    return;
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw cannot(err);
+  }
+  const seen = read();
+  const old = seen !== null && /^[1-9][0-9]*\n?$/.test(seen) ? Number(seen) : null;
+  if (old === null || !Number.isSafeInteger(old) || alive(old)) throw busy();
+  try {
+    createHolding(breaker, content);
+  } catch (err) {
+    if (err.code === 'EEXIST') throw busy();
+    throw cannot(err);
+  }
+  // The error is built after the break lock is released, so it names that
+  // file only when another breaker, or one that was killed, holds it.
+  let failure;
+  try {
+    if (read() !== seen) {
+      failure = 'busy';
+    } else {
+      unlinkSync(lock);
+      onBroken?.();
+      try {
+        createHolding(lock, content);
+      } catch (err) {
+        // A run that reached the first create since the removal holds the
+        // state now, and its lock is left alone.
+        failure = err.code === 'EEXIST' ? 'busy' : err;
+      }
+    }
+  } catch (err) {
+    failure = err;
+  } finally {
+    try { unlinkSync(breaker); } catch { /* already gone */ }
+  }
+  if (failure === 'busy') throw busy();
+  if (failure) throw cannot(failure);
+}
+
 // Everything is written to a staging directory first and moved into place
 // only after every width succeeds, so a failed run leaves no partial state.
 // A reservation file held from before measuring through publication keeps two
@@ -277,13 +371,8 @@ async function measureAll(browser, opts, names) {
   let locked = false;
   let done = false;
   try {
-    try {
-      closeSync(openSync(lock, 'wx'));
-      locked = true;
-    } catch (err) {
-      if (err.code !== 'EEXIST') throw new RunError(`cannot reserve state ${opts.state} in ${out}: ${err.message}`);
-      throw new RunError(`state ${opts.state} is being measured by another run in ${out}; if none is, remove ${lock}`);
-    }
+    reserveState(lock, { pid: process.pid });
+    locked = true;
     // A run that finished between the first check and the reservation has
     // published by now.
     const taken = names.map((n) => join(out, n)).filter((f) => existsSync(f));

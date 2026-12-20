@@ -55,7 +55,8 @@
 **Files:**
 - Modify: `skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js` (`onScreen` and its comment, `:1280-1298`)
 - Modify: `skills/developing-user-interfaces/scripts/ui-measure-lib/cli.mjs` (`inPage`, `:107-118`)
-- Modify: `tests/ui-measure/in-page.test.cjs` (runner, `render`, `renderChecked`, new checks)
+- Create: `tests/ui-measure/settle.test.mjs`
+- Modify: `tests/ui-measure/test-ui-measure.sh` (run `settle.test.mjs` with the other suites)
 - Create: `tests/ui-measure/fixtures/settle-state.html`
 - Create: `tests/ui-measure/fixtures/settle-geometry.html`
 
@@ -65,11 +66,13 @@
 Correction (2026-12-19), spec Design §1 (the seek and restore steps): the animations are seeked and restored by assigning `currentTime` alone, not by `pause()`, a seek and `play()`. `play()` leaves an animation pending with a new `ready` promise, which the page can observe (Codex plan review round 1). A probe on 2026-12-19 (`/Users/johnss51/.cache/hyperpowers/ui-focus-anim-probe/probe2.cjs`) showed the direct assignment reads the element at its end (top 0, `playState` `finished` mid-call) and restores the same `startTime`, `pending` false and the same `ready` promise, with no `finish` or `transitionend` event. The spec's decision 1 (seek inside the page, restore in the same call) is unchanged.
 - Produces: `inPage(page, entry, ...args)` in `cli.mjs` (module-private): the expression passes `args.map((a) => JSON.stringify(a)).join(', ')` to `globalThis.uiMeasure.<entry>(...)`. One-argument calls build the same expression text as today.
 
-**Mirror:** `tests/ui-measure/in-page.test.cjs:562-565`, an `onScreen` probe checked through `renderChecked(..., probe)`.
+**Mirror:** `tests/ui-measure/resolve-install.test.mjs:25-35` (`DEV` from `UI_MEASURE_TEST_ROOT`, SKIP without it) and `:230-256` (a launch that SKIPs when no browser starts); `skills/developing-user-interfaces/scripts/ui-measure-lib/cli.mjs:115-118` (the private-scope expression that runs `in-page.js`).
 
-- [ ] **Step 1: Add the runner's animate mode**
+Correction (2026-12-19), spec Design §7 (where the settle tests run): the settle checks run under Playwright in a new `tests/ui-measure/settle.test.mjs`, not in the in-page runner. The in-page harness (`--dump-dom`, `--virtual-time-budget=5000`, an iframe) fires no animation frames, so transitions stay pending and a frame wait never returns (Task 1 implementer probes, 2026-12-19). The in-page runner is left unchanged. No spec decision changes.
 
-In `tests/ui-measure/in-page.test.cjs`, `runner(scope, probe, animate)`, `render(chrome, dir, fixture, width, scope, probe = [], animate = null)` and `renderChecked(fixture, width, scope = null, probe = [], animate = null)` gain `animate` (`null` or `{ settle: boolean }`), and the cache key includes `JSON.stringify(animate)`. When `animate` is set, the runner, after `measure()`: adds class `go` to `document.documentElement`; waits two `requestAnimationFrame` callbacks; in one task records `before = window.uiTestState ? window.uiTestState() : null`, sets `window.uiTestEnds = { transitionend: 0, animationend: 0 }`, calls `uiMeasure.onScreen(probe, animate.settle ? { settle: true } : undefined)` into `out.onScreen`, records `after` the same way as `before`, and sets `out.readySame = window.uiTestReadySame ? window.uiTestReadySame() : null`, all in that same task; waits two more frames; then reports `out.before`, `out.after`, `out.readySame` and `out.ends = window.uiTestEnds`. Without `animate` the runner is unchanged.
+- [ ] **Step 1: Write the harness in `settle.test.mjs`**
+
+An ES module printing `PASS: <name>` / `FAIL: <name> <detail>` lines and exiting 1 on any FAIL, like `resolve-install.test.mjs`. It resolves Playwright with `resolvePlaywright({ cwd, env: { UI_MEASURE_RESOLVE_ROOT: process.env.UI_MEASURE_TEST_ROOT } })` and `launchBrowser` from `ui-measure-lib/resolve.mjs`, and prints `SKIP: settle: <reason>` and exits 0 when `UI_MEASURE_TEST_ROOT` is unset, nothing resolves, or no browser starts. A helper `animate(page, fixture, selectors, settle)` opens a 900x900 page on `file://<fixtures>/<fixture>`, then evaluates one string expression that: adds class `go` to `document.documentElement`; awaits two `requestAnimationFrame` callbacks; in one synchronous block records `before = window.uiTestState ? window.uiTestState() : null`, sets `window.uiTestEnds = { transitionend: 0, animationend: 0 }`, runs `in-page.js` in the same private scope `cli.mjs`'s `inPage` uses and calls `uiMeasure.onScreen(selectors, settle ? { settle: true } : undefined)`, records `after` the same way, and reads `readySame = window.uiTestReadySame ? window.uiTestReadySame() : null`; awaits two more frames; and returns `{ before, after, readySame, onScreen, ends: window.uiTestEnds }`. Add `settle.test.mjs` to the suite loop in `test-ui-measure.sh`.
 
 - [ ] **Step 2: Write `settle-state.html`**
 
@@ -77,13 +80,13 @@ Nested elements `#finished > #paused > #k-run > #cand`, each a block, none posit
 
 - [ ] **Step 3: Write `settle-geometry.html`**
 
-`body { margin: 0 }`. An in-flow `#wrap` (`position: relative; height: 100px`) with `.go #wrap { animation: tall 60s linear }`, keyframes from `height: 100px` to `height: 2000px`. Inside it `#cand-a`: `position: absolute; top: 1500px; height: 20px`, holding text. Directly in `body`, `#cand-u`: `position: absolute; top: 1500px; height: 20px`, holding text.
+`body { margin: 0 }`. An in-flow `#wrap` (`position: relative; height: 100px`) with `.go #wrap { animation: tall 60s linear forwards }` (`forwards`, so the settled end holds 2000px; with no fill mode the end reads the base 100px), keyframes from `height: 100px` to `height: 2000px`. Inside it `#cand-a`: `position: absolute; top: 1500px; height: 20px`, holding text. Directly in `body`, `#cand-u`: `position: absolute; top: 1500px; height: 20px`, holding text.
 
 - [ ] **Step 4: Write the failing checks**
 
 ```js
-check('settle: onScreen leaves every animation as it found it', () => {
-  const out = renderChecked('settle-state.html', 900, null, ['#cand'], { settle: true });
+check('settle: onScreen leaves every animation as it found it', async () => {
+  const out = await animate(page, 'settle-state.html', ['#cand'], true);
   assert.deepStrictEqual(out.after, out.before);
   assert.deepStrictEqual(out.before.map(s => s[0]),
     ['running', 'running', 'paused', 'finished', 'running', 'finished', 'running']);
@@ -92,18 +95,18 @@ check('settle: onScreen leaves every animation as it found it', () => {
   assert.deepStrictEqual(out.ends, { transitionend: 0, animationend: 0 });
   assert.deepStrictEqual(out.onScreen, [true]);
 });
-check('settle: an unrelated animation is not settled and an ancestor is, consistently', () => {
-  const settled = renderChecked('settle-geometry.html', 900, null, ['#cand-a', '#cand-u'], { settle: true });
+check('settle: an unrelated animation is not settled and an ancestor is, consistently', async () => {
+  const settled = await animate(page, 'settle-geometry.html', ['#cand-a', '#cand-u'], true);
   assert.deepStrictEqual(settled.onScreen, [true, false]);
-  const plain = renderChecked('settle-geometry.html', 900, null, ['#cand-a', '#cand-u'], { settle: false });
+  const plain = await animate(page, 'settle-geometry.html', ['#cand-a', '#cand-u'], false);
   assert.deepStrictEqual(plain.onScreen, [false, false]);
 });
 ```
 
 - [ ] **Step 5: Run to verify they fail**
 
-Run: `node tests/ui-measure/in-page.test.cjs 2>&1 | grep 'settle:'` (unsandboxed)
-Expected: both `settle:` checks FAIL (the first on `onScreen` `[false]`, the second on `[false, false]`).
+Run: `UI_MEASURE_TEST_ROOT=/Users/johnss51/.cache/hyperpowers/ui-measure-dev node tests/ui-measure/settle.test.mjs` (unsandboxed)
+Expected: both `settle:` checks FAIL (the first on `onScreen` `[false]`, the second on `[false, false]`); no SKIP.
 
 - [ ] **Step 6: Implement `onScreen`'s settle option in `in-page.js` and `inPage(page, entry, ...args)` in `cli.mjs`**
 
@@ -112,12 +115,12 @@ Per the Interfaces block. Without `settle`, `flowEnd` is computed once before th
 - [ ] **Step 7: Run the whole in-page suite and the CLI suite**
 
 Run: `UI_MEASURE_TEST_ROOT=/Users/johnss51/.cache/hyperpowers/ui-measure-dev bash tests/ui-measure/test-ui-measure.sh` (unsandboxed)
-Expected: no FAIL lines, exit 0.
+Expected: no FAIL lines, both `PASS: settle:` lines, exit 0.
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js skills/developing-user-interfaces/scripts/ui-measure-lib/cli.mjs tests/ui-measure/in-page.test.cjs tests/ui-measure/fixtures/settle-state.html tests/ui-measure/fixtures/settle-geometry.html
+git add skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js skills/developing-user-interfaces/scripts/ui-measure-lib/cli.mjs tests/ui-measure/settle.test.mjs tests/ui-measure/test-ui-measure.sh tests/ui-measure/fixtures/settle-state.html tests/ui-measure/fixtures/settle-geometry.html
 git commit -m "feat(ui-measure): settle an element's animations in onScreen"
 ```
 

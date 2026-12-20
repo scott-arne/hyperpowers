@@ -231,6 +231,8 @@ Expected: the scrolling-body check FAILs; the inner-scroller check PASSes alread
 
 `bodyClips` is `!bodyOverflowPropagates()` and `document.body`'s computed `overflowX` or `overflowY` is not `visible`. When true, the ancestor walk treats `body` like any other clipping box and `document.body.getBoundingClientRect().bottom` counts toward the end. When false, nothing changes. Update the comment above `flowEnd`.
 
+Correction (2026-12-19), spec Design §2 (page end): `bodyClips` tests `document.body`'s computed `overflowY` alone, not either axis. `flowEnd` is a vertical bound, and `overflow-x: clip` with `overflow-y: visible` leaves vertical overflow visible, so a full-height `body` clipped only horizontally would cut the page end at its box and report visible content as clipped (Codex task review round 1). `overflow-x: hidden` still counts: it computes `overflowY` to `auto`. The existing either-axis test for other ancestors is unchanged.
+
 - [ ] **Step 5: Run the ui-measure suites**
 
 Run: `UI_MEASURE_TEST_ROOT=/Users/johnss51/.cache/hyperpowers/ui-measure-dev bash tests/ui-measure/test-ui-measure.sh` (unsandboxed)

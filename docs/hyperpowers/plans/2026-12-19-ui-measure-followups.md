@@ -358,7 +358,7 @@ Expected: the static-icon check FAILs; the grid-scrim and opacity checks PASS (t
 
 A `::before`/`::after` whose computed `position` is `static` adds no layer unless the host's computed `display` is `grid` or `inline-grid`. Update the comment above `imagePaint` (why static ones are skipped and why grid hosts are not) and the `pseudoBox` comment (its button-icon example now applies only to a positioned icon).
 
-Correction (2026-12-19), spec Design §2 (static pseudo-elements): the skip also leaves a static pseudo-element in as a layer when its paint can leave its layout box: a computed `box-shadow`, `filter` or `transform` other than `none`, or a negative margin on any side. Those can put the pseudo-element's paint under adjacent text, and skipping them would measure the text against the ancestor background and pass it falsely (Codex task review round 1). Keeping them errs toward needs-review, which is the behavior before this task.
+Correction (2026-12-19), spec Design §2 (static pseudo-elements): the skip also leaves a static pseudo-element in as a layer when its paint can leave its layout box: a computed `box-shadow`, `text-shadow`, `filter`, `transform`, `translate`, `rotate`, `scale` or `border-image-source` other than `none`, an `outline-style` other than `none`, or a negative margin on any side (the list was completed after Codex task review round 3 found `text-shadow` missing; your human partner approved one round past the cap). Those can put the pseudo-element's paint under adjacent text, and skipping them would measure the text against the ancestor background and pass it falsely (Codex task review round 1). Keeping them errs toward needs-review, which is the behavior before this task.
 
 - [ ] **Step 5: Run the ui-measure suites**
 

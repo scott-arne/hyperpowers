@@ -4,8 +4,8 @@
 // UI_MEASURE_TEST_ROOT, else from the cache `ui-measure --install` writes, and
 // print SKIP when neither has one. The launch test also prints SKIP when no
 // browser starts (in a sandbox, for one).
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, chmodSync, existsSync, rmSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, chmodSync, existsSync, rmSync, realpathSync } from 'node:fs';
+import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -253,6 +253,44 @@ await withPackage('launchBrowser falls back to the chrome channel', async (name)
   } catch (e) { detail = e.message; }
   await browser.close().catch(() => {});
   report(name, ok, detail);
+});
+
+// The package's own browsers fail here on purpose, so the launch has to come
+// from the cache's browsers directory, for a cache hit and for a project hit.
+await withPackage('launchBrowser uses the cache browsers', async (name) => {
+  const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH
+    || (process.platform === 'darwin'
+      ? join(homedir(), 'Library', 'Caches', 'ms-playwright')
+      : join(homedir(), '.cache', 'ms-playwright'));
+  const hasChromium = existsSync(browsers) && readdirSync(browsers).some((e) => e.startsWith('chromium'));
+  if (!hasChromium) {
+    console.log(`SKIP: ${name}: no Chromium in ${browsers}`);
+    return;
+  }
+  const cache = tmp();
+  link(join(cache, 'node_modules'));
+  symlinkSync(browsers, join(cache, 'browsers'));
+  const project = tmp();
+  link(join(project, 'node_modules'));
+  const env = { UI_MEASURE_CACHE: cache };
+  const reject = { launch: () => Promise.reject(new Error('no own browsers')) };
+  for (const [label, source, dir] of [['cache hit', 'cache', cache], ['project hit', 'project', project]]) {
+    let browser;
+    try {
+      browser = await launchBrowser({ chromium: reject, source, browsersPath: join(cache, 'browsers'), dir, name: 'playwright-core' }, env);
+    } catch (e) {
+      console.log(`SKIP: ${name} (${label}): no browser started (${String(e.message).split('\n')[0]})`);
+      continue;
+    }
+    let ok = false; let detail = '';
+    try {
+      const page = await browser.newPage();
+      await page.setContent('<p>ok</p>');
+      ok = (await page.textContent('p')) === 'ok';
+    } catch (e) { detail = e.message; }
+    await browser.close().catch(() => {});
+    report(`${name} (${label})`, ok, detail);
+  }
 });
 
 for (const d of temps) rmSync(d, { recursive: true, force: true });

@@ -309,6 +309,16 @@ function main() {
       assert(list.some(f => names(f, '#menu-below')), `no finding names #menu-below: ${show(list)}`);
     });
 
+    check('clipping: content inside a scrolling body does not lengthen the page', () => {
+      const list = findings(measure('flowend-body.html', 900), 'clipping').filter(f => f.selectors[0] === '#past');
+      assert.strictEqual(list.length, 1, show(list));
+      assert.strictEqual(list[0].severity, 'fail');
+    });
+    check("clipping: an inner scroller's own rect lengthens the page", () => {
+      const list = findings(measure('flowend-scroller.html', 900), 'clipping').filter(f => f.selectors[0] === '#below');
+      assert.deepStrictEqual(list, []);
+    });
+
     // Each case wants exactly one finding: the inline child cut by the card.
     for (const [card, kid, what] of [['#card-ell', '#ell-kid', 'ellipsis'], ['#card-clamp', '#clamp-kid', 'line clamp']]) {
       check(`clipping: inline child under an inactive ${what} is cut by the card`, () => {

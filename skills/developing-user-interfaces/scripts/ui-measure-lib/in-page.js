@@ -218,18 +218,22 @@
    * does not depend on what is being measured. -Infinity when nothing is in
    * flow. Content inside a box below `body` that clips or scrolls its
    * overflow is left out (the box itself counts): a tall inner scroller's
-   * content does not lengthen the page. `body`'s own overflow is not such a
-   * box, since it can propagate to the viewport.
+   * content does not lengthen the page. `body`'s own overflow counts as such
+   * a box only when it does not propagate to the viewport (the root has its
+   * own overflow set) and is not visible: then `body` scrolls its content
+   * itself, so the content is left out and `body`'s own box counts instead.
    */
   function flowEnd(visible) {
     const body = document.body;
-    let end = -Infinity;
+    const bodyCs = getComputedStyle(body);
+    const bodyClips = !bodyOverflowPropagates() && (bodyCs.overflowX !== 'visible' || bodyCs.overflowY !== 'visible');
+    let end = bodyClips ? body.getBoundingClientRect().bottom : -Infinity;
     for (const el of visible) {
       let inFlow = true;
       for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
         const cs = getComputedStyle(node);
         if (isPositioned(cs) ||
-          (node !== el && node !== body && (cs.overflowX !== 'visible' || cs.overflowY !== 'visible'))) {
+          (node !== el && (node !== body || bodyClips) && (cs.overflowX !== 'visible' || cs.overflowY !== 'visible'))) {
           inFlow = false;
           break;
         }

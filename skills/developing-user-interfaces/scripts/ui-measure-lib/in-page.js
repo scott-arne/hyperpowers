@@ -1009,6 +1009,24 @@
   }
 
   /*
+   * Whether a pseudo-element's paint can reach past its layout box, and so
+   * under text beside it. Shadows (box and text) and outlines draw outside
+   * the box; a filter can spread paint (blur, drop-shadow); transform and the
+   * individual translate, rotate and scale properties move or grow it;
+   * border-image-outset pushes a border image out, so any border image
+   * counts; a negative margin lets the box overlap its neighbor. Chromium
+   * reports each unset property as the computed string 'none'. Anything else
+   * counts, even an identity value such as `translate: 0`, so the check errs
+   * toward review.
+   */
+  const ESCAPING_PAINT = ['boxShadow', 'textShadow', 'filter', 'transform', 'translate', 'rotate', 'scale',
+    'borderImageSource', 'outlineStyle'];
+  function paintCanEscape(pcs) {
+    return ESCAPING_PAINT.some(p => pcs[p] !== 'none') ||
+      ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'].some(m => parseFloat(pcs[m]) < 0);
+  }
+
+  /*
    * Every image-like layer on the page and the box it may paint in: replaced
    * content, an <svg> holding an <image>, a background image or gradient, and
    * a ::before or ::after that draws one or a background color. A
@@ -1016,10 +1034,9 @@
    * testing ever sees a pseudo-element, so a scrim drawn by one would leave
    * the text measured against the page; real elements' colors are left to
    * those two. A static pseudo-element is skipped unless its host is a grid
-   * or its paint can leave its layout box: in normal flow it sits beside the
-   * text and cannot lie under it, but a grid item can be placed into the same
-   * cell as the text, and a box-shadow, filter, transform or negative margin
-   * can carry paint under adjacent text. `element` is set for
+   * or its paint can leave its layout box (paintCanEscape): in normal flow it
+   * sits beside the text and cannot lie under it, but a grid item can be
+   * placed into the same cell as the text. `element` is set for
    * the elements themselves, so a text's own ancestors can be left out
    * (their background images are the ancestor
    * walk's to see); pseudo-element layers, which name their `host`, are kept
@@ -1042,8 +1059,7 @@
         const pcs = getComputedStyle(node, pseudo);
         if (!rendersPseudo(pcs)) continue;
         if (pcs.position === 'static' && cs.display !== 'grid' && cs.display !== 'inline-grid' &&
-            pcs.boxShadow === 'none' && pcs.filter === 'none' && pcs.transform === 'none' &&
-            !['marginTop', 'marginRight', 'marginBottom', 'marginLeft'].some(m => parseFloat(pcs[m]) < 0)) continue;
+            !paintCanEscape(pcs)) continue;
         // An unparsable color (oklch, color()) may be opaque, so it counts.
         const color = parseColor(pcs.backgroundColor);
         const kind = pcs.backgroundImage !== 'none' ? 'an image' : !color || color.a > 0 ? 'a color layer' : '';

@@ -8,6 +8,8 @@
   #icon-btn::before { content: ''; display: inline-block; width: 16px; height: 16px; background: #333 }
   #shadow-btn::before { content: ''; display: inline-block; width: 16px; height: 16px; background: #333; box-shadow: 40px 0 0 20px #000 }
   #margin-btn::before { content: ''; display: inline-block; width: 16px; height: 16px; background: #333; margin-right: -60px }
+  #tshadow-btn::before { content: 'x'; display: inline-block; background: #333; color: #333; text-shadow: 40px 0 0 #000 }
+  #outline-btn::before { content: ''; display: inline-block; width: 16px; height: 16px; background: #333; outline: 30px solid #000 }
   #grid-hero { display: grid; margin-top: 16px; }
   #grid-hero::before { content: ''; grid-area: 1 / 1; background: rgba(0, 0, 0, .6) }
 </style>
@@ -16,6 +18,8 @@
 <button id="icon-btn">Save</button>
 <button id="shadow-btn">Shadowed</button>
 <button id="margin-btn">Pulled</button>
+<button id="tshadow-btn">Echo</button>
+<button id="outline-btn">Ringed</button>
 <div id="grid-hero">
   <p id="grid-text" style="grid-area: 1 / 1; color: #fff">Over the scrim</p>
 </div>

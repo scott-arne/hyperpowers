@@ -488,7 +488,7 @@ function main() {
     });
 
     check('contrast: a static ::before whose paint leaves its box still puts its label under review', () => {
-      for (const id of ['#shadow-btn', '#margin-btn']) {
+      for (const id of ['#shadow-btn', '#margin-btn', '#tshadow-btn', '#outline-btn']) {
         const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, id));
         assert.strictEqual(list.length, 1, show(list));
         assert.strictEqual(list[0].severity, 'needs-review');

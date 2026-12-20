@@ -482,6 +482,27 @@ function main() {
       assert.strictEqual(list.length, 0, `contrast findings: ${show(list)}`);
     });
 
+    check('contrast: a static ::before icon does not put its label under review', () => {
+      const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#icon-btn'));
+      assert.deepStrictEqual(list, []);
+    });
+
+    check('contrast: a grid-stacked ::before scrim still puts text under review', () => {
+      const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#grid-text'));
+      assert.strictEqual(list.length, 1, show(list));
+      assert.strictEqual(list[0].severity, 'needs-review');
+      assert.match(list[0].values.reason, /a color layer in #grid-hero::before/);
+    });
+
+    check('contrast: opacity and filter are review, rgba composites', () => {
+      const list = findings(measure('contrast-layers.html', 900), 'contrast');
+      const by = id => list.find(f => names(f, id));
+      assert.strictEqual(by('#op-text').values.reason, 'text under opacity below 1');
+      assert.strictEqual(by('#filter-text').values.reason, 'text under a filter');
+      assert.strictEqual(by('#rgba-text').severity, 'fail');
+      assert.strictEqual(by('#rgba-text').values.background, 'rgb(128, 128, 255)');
+    });
+
     check('contrast: plain low-contrast text below the fold still fails', () => {
       const list = findings(measure('contrast-below-fold.html', 900), 'contrast').filter(f => names(f, '#low-below'));
       assert.strictEqual(list.length, 1, `contrast findings: ${show(list)}`);

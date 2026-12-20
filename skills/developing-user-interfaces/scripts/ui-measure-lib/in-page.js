@@ -988,8 +988,8 @@
    * positioned or fixed one (the nearest ancestor-or-host that forms it, else
    * the root's box or the viewport), and the host's box otherwise. Negative
    * insets, relative offsets or negative margins can still carry it outside.
-   * The stand-in is larger than the layer, so an icon a button draws with its
-   * own ::before puts the button's label under review.
+   * The stand-in is larger than the layer, so a positioned icon a button draws
+   * with its own ::before puts the button's label under review.
    */
   function pseudoBox(host, cs) {
     if (cs.position === 'absolute' || cs.position === 'fixed') {
@@ -1015,7 +1015,9 @@
    * pseudo-element's color counts because neither the ancestor walk nor hit
    * testing ever sees a pseudo-element, so a scrim drawn by one would leave
    * the text measured against the page; real elements' colors are left to
-   * those two. `element` is set for the elements themselves, so a text's own
+   * those two. A static pseudo-element is skipped unless its host is a grid:
+   * in normal flow it sits beside the text and cannot lie under it, but a grid
+   * item can be placed into the same cell as the text. `element` is set for the elements themselves, so a text's own
    * ancestors can be left out (their background images are the ancestor
    * walk's to see); pseudo-element layers, which name their `host`, are kept
    * even on ancestors, as a hero's ::before is one. Collected once per
@@ -1036,6 +1038,7 @@
       for (const pseudo of ['::before', '::after']) {
         const pcs = getComputedStyle(node, pseudo);
         if (!rendersPseudo(pcs)) continue;
+        if (pcs.position === 'static' && cs.display !== 'grid' && cs.display !== 'inline-grid') continue;
         // An unparsable color (oklch, color()) may be opaque, so it counts.
         const color = parseColor(pcs.backgroundColor);
         const kind = pcs.backgroundImage !== 'none' ? 'an image' : !color || color.a > 0 ? 'a color layer' : '';

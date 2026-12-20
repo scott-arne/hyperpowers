@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>contrast-layers</title>
+<style>
+  body { margin: 16px; font: 16px/1.4 sans-serif; color: #000; background: #fff; }
+  p { margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<div style="opacity: .5"><p id="op-text" style="color: #000">Faded</p></div>
+<div style="filter: blur(1px)"><p id="filter-text" style="color: #000">Blurred</p></div>
+<div style="background: rgb(0, 0, 255)"><p id="rgba-text" style="background: rgba(255, 255, 255, .5); color: #6666cc">Composited</p></div>
+</body>
+</html>

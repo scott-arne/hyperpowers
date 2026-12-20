@@ -2,7 +2,7 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
-## Unreleased
+## 6.28.2 (2026-12-19)
 
 - **`ui-measure` judges an animated focus reveal at its end.** `onScreen` settles the running animations of the element and its ancestors to their end, measures, and restores them. The focus probe uses that in place of turning transitions off, and no longer forces `:focus-within` on ancestors.
 - **`ui-measure` treats a vertically scrolling `body` as a clipping box, so the page ends at its box.** `contrast` and `leaked-values` now also check text placed directly in `<body>`.

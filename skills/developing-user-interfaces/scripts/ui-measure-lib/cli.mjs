@@ -325,7 +325,8 @@ export function reserveState(lock, { pid, alive = processExists, onBroken } = {}
   // file only when another breaker, or one that was killed, holds it.
   let failure;
   try {
-    if (read() !== seen) {
+    // Asking again closes the window in which the pid was reused by a new run.
+    if (read() !== seen || alive(old)) {
       failure = 'busy';
     } else {
       unlinkSync(lock);

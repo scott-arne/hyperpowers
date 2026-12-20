@@ -9,9 +9,9 @@ This file records **this fork's own releases**. The fork's version stream is ind
 - **A static pseudo-element outside a grid host is no longer a contrast layer, unless its paint can leave its box.** Shadow, filter, transform, outline, border image, negative margin and `offset-path` keep it under review.
 - **A `ui-measure` state lock whose run no longer exists is taken over instead of reported busy.** An automated test now launches Chromium from the cache's browsers. No skill text changed and no eval campaign ran.
 
-## 6.28.1 (2026-12-19)
+## 6.28.1 (2026-12-18)
 
-- **`ui-measure` exempts intentionally off-screen elements from `clipping`.** A drawer parked off-canvas until opened no longer reports a finding. The page's bottom bound ends at the in-flow content end and at inner scrollers, and an element is exempt when any one of its two edges is off-screen. A clipping finding that crosses the document's bound names the page.
+- **`ui-measure` exempts intentionally off-screen elements from `clipping`.** A drawer parked off-canvas until opened no longer reports a finding. The page's bottom bound ends at the in-flow content end and at inner scrollers, and an element past two edges is exempt when either gap reaches the viewport's size on its axis, not only the larger one. A clipping finding that crosses the document's bound names the page.
 - **The in-page measuring code runs in a private scope with a null prototype.** The page's own globals no longer reach it.
 - **`ui-measure` validates its input and exits cleanly.** It checks the names given to `--checks`, rejects single-dash options, and cleans nested output directories. The focus probe goes through CDP with transitions off.
 - No skill text changed, so no eval campaign ran for this release.

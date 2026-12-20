@@ -129,11 +129,17 @@ export function validateChecks(checks, width) {
 
 // A wholly off-screen element with a focusable target may be a skip link or a
 // closed drawer that focusing the target brings on screen. The probe forces
-// the pseudo-classes real focus would set, through CDP so no focus handler
-// runs, on the target and focus-within on each ancestor (a rule such as
-// nav:focus-within .skip can sit outside the element), and drops each finding
-// whose element comes on screen, with transitions turned off so the element is
-// read where focus leaves it. focusTarget is not part of the findings JSON.
+// the pseudo-classes real focus would set on the target, through CDP so no
+// focus handler runs, and drops each finding whose element comes on screen.
+// Chromium applies focus-within to the target's ancestors from the forced
+// focus, so a rule such as nav:focus-within .skip outside the element takes
+// effect too (the #fw-skip and #outer-skip tests fail if that stops). The
+// forced state starts the element's transitions and animations, so onScreen
+// reads it with its animations settled at their end: a skip link sliding in
+// would otherwise look off screen on its first frame. Settling replaces a
+// stylesheet that turned transitions off, which lost to !important rules and
+// shadow styles and left keyframes running. focusTarget is not part of the
+// findings JSON.
 async function probeFocus(page, findings, width) {
   if (!findings.some((f) => f.values.focusTarget)) return;
   await attempt(`focus probe failed at width ${width}`, async () => {
@@ -141,41 +147,16 @@ async function probeFocus(page, findings, width) {
     try {
       await cdp.send('DOM.enable');
       await cdp.send('CSS.enable');
-      // A forced state starts the element's transition, and onScreen would
-      // read its first frame: a skip link sliding in still looks off screen.
-      // A stylesheet added through CDP turns transitions off without running
-      // page code; a content security policy does not block it, and it never
-      // enters document.styleSheets.
-      const { frameTree } = await cdp.send('Page.getFrameTree');
-      const { styleSheetId } = await cdp.send('CSS.createStyleSheet', { frameId: frameTree.frame.id });
-      await cdp.send('CSS.setStyleSheetText',
-        { styleSheetId, text: '*, *::before, *::after { transition: none !important; }' });
-      const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
-      // CDP has no parent lookup for a node id, so the parents come from the
-      // tree read once here. A stack, not recursion, so a deep page cannot
-      // exhaust the call stack.
-      const parents = new Map();
-      const elements = new Set();
-      for (const stack = [root]; stack.length;) {
-        const node = stack.pop();
-        if (node.nodeType === 1) elements.add(node.nodeId);
-        for (const child of node.children ?? []) {
-          parents.set(child.nodeId, node.nodeId);
-          stack.push(child);
-        }
-      }
+      const { root } = await cdp.send('DOM.getDocument');
       const kept = [];
       for (const f of findings) {
         const target = f.values.focusTarget;
         if (target) {
           const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: target });
           if (!nodeId) throw new Error(`the focus target ${target} matches no element`);
-          const ancestors = [];
-          for (let id = parents.get(nodeId); elements.has(id); id = parents.get(id)) ancestors.push(id);
           await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus', 'focus-visible', 'focus-within'] });
-          for (const id of ancestors) await cdp.send('CSS.forcePseudoState', { nodeId: id, forcedPseudoClasses: ['focus-within'] });
-          const [shown] = await inPage(page, 'onScreen', [f.selectors[0]]);
-          for (const id of [nodeId, ...ancestors]) await cdp.send('CSS.forcePseudoState', { nodeId: id, forcedPseudoClasses: [] });
+          const [shown] = await inPage(page, 'onScreen', [f.selectors[0]], { settle: true });
+          await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
           if (shown === null) throw new Error(`${f.selectors[0]} matches no element`);
           if (shown) continue;
         }

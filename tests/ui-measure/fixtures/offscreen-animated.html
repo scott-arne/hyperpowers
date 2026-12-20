@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>offscreen animated</title>
+<style>
+  body { margin: 0; font: 14px/1.3 sans-serif; }
+  @keyframes drop { from { top: -60px } to { top: 0 } }
+  /* Each skip link is parked above the top edge and slides in on focus. A
+     stylesheet that turns transitions off loses to the !important and shadow
+     rules here and does not touch the keyframes ones. */
+  #skip-inline { position: absolute; top: -40px; left: 0; }
+  #skip-inline:focus { top: 0; }
+  #skip-specific { position: absolute; top: -40px; left: 120px; }
+  #skip-specific:focus { top: 0; }
+  html body a#skip-specific { transition: top .4s !important; }
+  #skip-kf-fwd { position: absolute; top: -60px; left: 360px; }
+  #skip-kf-fwd:focus { animation: drop .5s forwards; }
+  #skip-kf-none { position: absolute; top: -60px; left: 480px; }
+  #skip-kf-none:focus { top: 0; animation: drop .5s; }
+  #skip-kf-delay { position: absolute; top: -60px; left: 600px; }
+  #skip-kf-delay:focus { animation: drop .5s .3s both; }
+  #fw-skip { position: absolute; top: -50px; left: 720px; transition: top .3s; }
+  #fw-nav:focus-within #fw-skip { top: 0; }
+</style>
+</head>
+<body>
+  <!-- Planted: skip links that slide in on focus by an !important transition,
+       inline and by a specific selector. -->
+  <a id="skip-inline" href="#" style="transition: top .4s !important">Skip</a>
+  <a id="skip-specific" href="#">Skip</a>
+  <!-- Planted: a shadow host whose :host rule slides it in when its slotted
+       link takes focus. -->
+  <x-skip id="shadow-skip"><a href="#">shadow</a></x-skip>
+  <!-- Planted: keyframes reveals that hold the end, end on the static value,
+       and wait out a delay. -->
+  <a id="skip-kf-fwd" href="#">Skip</a>
+  <a id="skip-kf-none" href="#">Skip</a>
+  <a id="skip-kf-delay" href="#">Skip</a>
+  <!-- Planted: a skip link moved by its nav's :focus-within. -->
+  <nav id="fw-nav"><a id="fw-skip" href="#">skip</a></nav>
+  <main>
+    <p>Page content.</p>
+  </main>
+  <script>
+    customElements.define('x-skip', class extends HTMLElement {
+      constructor() {
+        super();
+        this.attachShadow({ mode: 'open' }).innerHTML = '<slot></slot><style>'
+          + ':host { position: absolute; top: -45px; left: 240px; display: block; transition: top .4s !important } '
+          + ':host(:focus-within) { top: 0 }</style>';
+      }
+    });
+  </script>
+</body>
+</html>

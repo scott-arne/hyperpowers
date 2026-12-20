@@ -363,6 +363,20 @@ Object.defineProperty(Object.prototype, 'uiMeasure', {
   }
 
   {
+    // Each skip link slides in by a transition a stylesheet cannot turn off
+    // (inline or specific !important, a shadow :host rule) or by keyframes,
+    // or is moved by its nav's :focus-within; read at the end, each is on
+    // screen.
+    const out = tmp();
+    const r = measure([fixture('offscreen-animated.html'), '--widths', '900', '--out', out]);
+    const json = readJson(path.join(out, 'findings-default.json'));
+    const clipping = json ? json.checks.clipping.findings.map((f) => f.selectors[0]) : null;
+    report('animated reveals and a nav:focus-within reveal pass the probe',
+      (r.code === 0 || r.code === 1) && Array.isArray(clipping) && clipping.length === 0,
+      `${show(r)} ${JSON.stringify(clipping)}`);
+  }
+
+  {
     // The focus step scrolls #far into view, leaving #above about 300 px over
     // the viewport, closer than one viewport, so only the scroll-aware top
     // bound keeps it quiet; #near-end sits inside the in-flow page's length.

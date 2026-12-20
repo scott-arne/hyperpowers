@@ -7,13 +7,25 @@ models".
 
 Status: design approved in chat on 2026-12-20 (scope, review-model scope,
 the contrast fix approach, frozen campaign scripts, and Parts 1 to 4).
+Codex spec review round 1 raised 7 blocking findings (6 distinct), all
+resolved in this revision: the Inventory, two plans instead of one, the
+`Review settings:` line for every combination (Part 2), the cost item's
+protocol and outcome (Part 1.8), the shadow-root target path (Part 1.6)
+and the pseudo-element border box (Part 1.4). Round 2 (the gate's last)
+raised 2 new blocking findings, both fixed after it without a Codex
+re-review: the cost item now closes only when both functions are under
+the bar (Part 1.8), and an axis with both insets set keeps the
+containing-block box (Part 1.4).
 
 ## Problem
 
-The two backlogs hold 46 entries. About 30 are code or test defects with
-no skill-text change, several are limits already accepted or history that
-cannot change, six need a skill-text change and an eval campaign, two need
-live runs, and six are design projects. One is a false pass that shipped in
+The two backlogs hold 49 entries: 23 in `BACKLOG.md` and 26 in
+`evals/BACKLOG.md`. Several are compound. The Inventory at the end maps
+every entry, and every sub-item of a compound one, to a fix, a closure or
+an entry that stays. In short, most are code or test defects with no
+skill-text change, some are limits already accepted or history that cannot
+change, six need a skill-text change and an eval campaign, two need live
+runs, and six are design projects (seven with the new agy entry). One is a false pass that shipped in
 6.28.2: absolutely positioned text over a dark in-flow `::before` or
 `::after` block is measured against the page background and can pass dark
 on dark, where 6.28.1 put it under review. The human partner also asked to
@@ -99,16 +111,28 @@ default.
   fields are wrapped alike. Rejected: skipping pairs whose wrappers are grid
   items in different rows, which would also drop a misaligned field in a
   wrapped form grid.
+- **Two plans, one per repository.** The Codex spec review found that one
+  SDD run cannot cover two repositories' commit ranges and final reviews.
+  The evals plan runs first and the hyperpowers plan second, as in earlier
+  rounds that paired a hyperpowers plan with an evals plan (audit Plan B,
+  lanes cleanup). Rejected: one plan whose stages switch repositories,
+  which leaves the final review with no single range.
 
 No decision here meets all three bars for a decision record (hard to
 reverse, surprising without context, a real trade-off), so none is written.
 
 ## Design
 
-The work is four parts, one plan stage each, run in order by SDD. Parts 1
-to 3 change hyperpowers on a feature branch in a worktree; Part 4 changes
-hyperpowers-evals on a branch of its own. A closing stage rewrites both
-backlogs and releases hyperpowers.
+The work is four parts in two plans, one plan per repository, because an
+SDD run, its ledger and its final whole-branch review cover one
+repository's commit range. The evals plan (Part 4, then its own backlog
+stage) runs first, on a branch in hyperpowers-evals, and ends merged into
+the evals main. The hyperpowers plan (Parts 1 to 3, one stage each, then
+the closing stage) runs second, on a feature branch in a worktree. Its
+closing stage removes the hyperpowers entries whose fixes landed in evals,
+and it reads the evals main to confirm they merged. Neither plan depends on
+the other's code, so a partial finish leaves each repository consistent:
+an unmerged evals branch only keeps those hyperpowers entries open.
 
 ### Part 1: ui-measure
 
@@ -139,12 +163,27 @@ Files: `skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js`,
    is an over-review: a positioned button that draws an icon with an
    absolute `::before` is its own containing block, so `pseudoBox` returns
    the button's whole box and the label goes under review. For an
-   `absolute` or `fixed` pseudo-element whose computed `width`, `height`
-   and one inset on each axis (`left` or `right`, `top` or `bottom`) are
-   all pixel lengths, `pseudoBox` places the box from the containing
-   block's padding box and those values. When any is `auto` or not a pixel
-   length, it keeps today's containing-block box. A `paintCanEscape`
-   pseudo-element keeps the containing-block box too.
+   `absolute` or `fixed` pseudo-element, `pseudoBox` computes its border
+   box when every value it needs is a pixel length:
+   - Size: with `box-sizing: border-box` the computed `width` and `height`
+     are the border-box size. With `content-box` the border-box width is
+     `width + padding-left + padding-right + border-left-width +
+     border-right-width`, and likewise for the height. Assumption:
+     Chromium's computed `width` and `height` on a positioned pseudo-element
+     follow `box-sizing` this way; validate via the `content-box` and
+     `border-box` fixtures below, each with padding and a border.
+   - Origin: the containing block's padding box (its border box minus its
+     border widths; the viewport for `fixed` with no containing-block
+     ancestor). With only `left` set, `x = padding-left-edge + left +
+     margin-left`; with only `right` set, `x = padding-right-edge - right -
+     margin-right - border-box width`. The vertical axis uses `top` and
+     `bottom` the same way.
+   - When any needed value is `auto` or not a pixel length, when an axis
+     has neither inset or both insets set (both set with a fixed size is
+     over-constrained, and which inset wins depends on `direction` and
+     writing mode), or when `paintCanEscape` holds, it keeps
+     today's containing-block box, so the change can only shrink a box it
+     computed exactly.
 5. **Wrapped grid text in alignment.** The 2026-12-17 validation run found
    two false alignment findings at 390 px: same-kind text in different
    cards of a wrapped grid, paired as a column because the cards stack.
@@ -156,12 +195,23 @@ Files: `skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js`,
    same path. The plan's task starts from a failing fixture: a grid of
    cards at a width where they stack, with a heading and a paragraph per
    card.
-6. **Shadow-root focus targets.** `focusTargetOf` searches open shadow roots
-   of the element and its descendants for the first focusable element, and
-   the CDP lookup in `cli.mjs` resolves the target through
-   `DOM.querySelector` on the shadow root's node (or by a backend node id)
-   instead of the document. Closed shadow roots stay unreachable and keep
-   today's clipping fail.
+6. **Shadow-root focus targets.** `focusTargetOf` searches in flat-tree
+   preorder: at each element, its open shadow root's tree is searched
+   (recursively, the same way) before its light-DOM children, and the
+   first focusable element found is the target. When the target is inside
+   one or more shadow roots, the page side returns a target path in place
+   of the single selector: an array whose first item is the outermost
+   host's selector in the document and each later item a selector unique
+   within the next shadow root, ending with the target's. A target in the
+   light DOM keeps the plain selector. `cli.mjs` walks a path with
+   `DOM.getDocument({ depth: -1, pierce: true })`: `DOM.querySelector` for
+   the first item from the document node, then, for each later item, from
+   the previous element's `shadowRoots[0]` node. A missing step is a
+   measuring error (exit 2, `focus probe failed: no element for <path>`).
+   Closed shadow roots stay unreachable and keep today's clipping fail.
+   Fixtures: a target in a nested open shadow root, and two sibling hosts
+   whose shadow roots both hold a `button`, where the first in flat-tree
+   order must be chosen.
 7. **Error text order in resolve.** With an unusable project package and an
    empty cache, the error starts `playwright-core not found in ...` and
    gives the unusable project path after it (the Task 3 deferred minor in
@@ -169,11 +219,21 @@ Files: `skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js`,
    unusable project package and its reason, then says the cache has no
    package, then the install step. The test in `resolve-install.test.mjs`
    pins the order.
-8. **Cost of `hasLineText` and `imagePaint`.** Measure first: time
-   `measure()` on a generated page of 2,000 elements with 200 painting
-   pseudo-elements, before and after Part 1. A change follows only if
-   `imagePaint` or `hasLineText` takes more than a quarter of `measure()`'s
-   time there; otherwise the entry closes with the numbers.
+8. **Cost of `hasLineText` and `imagePaint`.** This item is a measurement,
+   and its outcome is a backlog disposition, not a code change. A
+   throwaway script under `~/.cache/hyperpowers/ui-measure-cost/` builds a
+   page of 2,000 elements (200 cards of 10, each card's `::before`
+   painting a color) and, in one Chromium page at 1280x800, runs
+   `measure()` 3 times to warm up and then 15 times, timing `measure()`,
+   `imagePaint` and the total spent in `hasLineText` with
+   `performance.now()` around each (the script wraps the functions on a
+   copy of `in-page.js`; the shipped file is not instrumented). It records
+   the medians on the base commit and after Part 1. When both functions'
+   medians are at most a quarter of `measure()`'s median after Part 1, the
+   entry closes with the numbers. When either is more, the entry stays in
+   BACKLOG as an
+   optimization item carrying the numbers and the script path, for a
+   round with a speed target of its own.
 9. **The cache-browsers launch test** in `resolve-install.test.mjs`: the
    control launch from the Decisions entry, and a guard that asks
    Playwright for the Chromium executable under the browsers path
@@ -208,9 +268,14 @@ File: `skills/requesting-code-review/scripts/gate-run`; tests in
   code gate with an effort set, `gate-run` prints once to stderr
   `gate-run: HYPERPOWERS_CODEX_REVIEW_EFFORT ignored: adversarial-review
   has no --effort`.
-- The round's verdicts file carries a `Model: <m>` line, with `, effort <e>`
-  when the effort was passed, under its heading when either was set. The
-  one-line `gate-run: round=...` output does not change. Assumption: no
+- When either variable is set, the round's verdicts file carries one line
+  under its heading: `Review settings: model=<M> effort=<E>`. `<M>` is the
+  model passed, or `default` when the model variable is unset. `<E>` is
+  the effort passed, `default` when the effort variable is unset, or
+  `ignored` when it is set on a code gate. So an effort-only code gate
+  writes `model=default effort=ignored`. With neither set, the file has no
+  such line, as today. The one-line `gate-run: round=...` output does not
+  change. Assumption: no
   reader parses the verdicts file's heading region; validate via a grep of
   every reader of `round-*-verdicts.md` in the plan's first Part 2 task, and
   put the line at the end of the file if one does.
@@ -299,11 +364,17 @@ tests and `red_counts`, the Plan C `abs` threshold, the sdd-todo-list
 `REASON` regex, and the hyperpowers entry on the developing-user-interfaces
 `tally.py` regeneration).
 
-### Closing stage: backlogs and release
+### Closing stages: backlogs and release
 
-- Both BACKLOG files drop every fixed or closed entry. A closure's reason
-  goes in the commit message that removes the entry, because a backlog
-  lists open work only.
+Each plan ends with a stage for its own repository's BACKLOG, following
+the Inventory. The evals plan's stage edits `evals/BACKLOG.md` and merges
+the evals branch into the evals main. The hyperpowers plan's stage edits
+`BACKLOG.md` and releases hyperpowers.
+
+- Each BACKLOG drops every fixed or closed entry. A closure's reason goes
+  in the commit message that removes the entry, because a backlog lists
+  open work only. A hyperpowers entry whose fix lives in evals (the
+  codex-secret cleanup) is removed only once the evals main holds the fix.
 - Entries that stay are rewritten in place with what they need: the
   campaign and its bar for a skill-text item, the fixture or run for a
   live-run item, and the open question for a design project. The human
@@ -318,8 +389,8 @@ tests and `red_counts`, the Plan C `abs` threshold, the sdd-todo-list
   and it asked for action only on a recurrence.
 - hyperpowers releases 6.29.0 (`vrzn bump minor`, CHANGELOG entry, docs
   digests refreshed, `docs-check --release` passing, lightweight tag,
-  plugin-install moved to the tag). hyperpowers-evals merges its branch
-  into its main. Nothing is pushed.
+  plugin-install moved to the tag). Nothing is pushed in either
+  repository.
 
 ## Testing
 
@@ -330,15 +401,88 @@ tests and `red_counts`, the Plan C `abs` threshold, the sdd-todo-list
   icon (no review), a relatively positioned card wrapping both a host and
   in-flow text (no review), negative-`playbackRate` scroll-driven animation
   (exit 0), empty-content pseudo with inherited `text-shadow` (no review),
-  shadow-root focus target (pass), a positioned button with a sized
-  absolute `::before` icon (no review for its label), a stacked card grid
+  the two shadow-root focus fixtures (pass, first target in flat-tree
+  order), positioned buttons with a sized absolute `::before` icon placed
+  by `left`/`top` and by `right`/`bottom`, each with padding and a border
+  under `content-box` and under `border-box` (no review for the label,
+  and review when the icon's computed box does reach the label), an
+  icon with both `left` and `right` set under `direction: rtl` (falls back
+  to the containing-block box, so its label is under review), a
+  stacked card grid
   (no alignment finding) beside a form row of wrapped fields (findings
   kept), and the resolve error order.
 - Part 2: `tests/codex-review-gate/test-gate-run.sh` with a fake companion
   that records its argv: unset (no flags), model on both call shapes, effort
   on `task` only with the warning on a code gate, refusal of bad values with
-  no launch, and the verdicts file line.
+  no launch, and the `Review settings:` line for model only, effort only on
+  a document gate, effort only on a code gate, both, and neither (no
+  line).
 - Part 3: the three suites on macOS and on bergen.
 - Part 4: `bun run check` and `bun run quorum check` in evals.
 - Per task: `tests/run-quick.sh <base>..<head>` in hyperpowers. Before
   finish: the full offline suite, unsandboxed, as a tracked job.
+
+## Inventory
+
+Every entry as of 2026-12-20, by its heading. "Fix" names the part and
+item; "close" gives the reason that goes in the removing commit; "stay"
+means the entry is rewritten in place and stays open.
+
+### `BACKLOG.md` (23)
+
+| Entry | Disposition |
+|---|---|
+| Swapping between parallel work to brainstorm, answer questions or grant permissions | stay: design project |
+| 2026-12-03: Communication list rule beside the numbered-steps rule | stay: skill text, needs a campaign |
+| 2026-12-04: Evals Codex-secret cleanup follow-ups | fix: Part 4.7 (both items) |
+| 2026-12-05: Vague instructions | numbered-instructions half: close (shipped in the communication skill); do-it-yourself half: checked in the closing stage, stays as skill text if no skill covers it |
+| 2026-12-08: Three test suites assume macOS | fix: Part 3 |
+| 2026-12-08: Plan C evals tooling and scenario minors | `abs` threshold: close (frozen campaign script); three scenario items: stay, moved into the brainstorming redesign entry |
+| 2026-12-09: Brainstorming question and approval rules back to design | stay: skill text and redesign, needs a campaign |
+| 2026-12-09: Rewrite sdd-state in another language | stay: design project; rewritten to record that the script grew from 884 to 1,179 lines |
+| 2026-12-09: Upstream's diagnosing-superpowers skill | stay: design project |
+| 2026-12-09: Upstream's native executing-plans and nested orchestrator | stay: design project |
+| 2026-12-09: A glossary file | stay: design project |
+| 2026-12-11: SDD's in-progress todo mark still misses in 3 of 10 sessions | stay: skill text, needs a campaign |
+| 2026-12-11: No test for the todos run-order fallback | close: unreachable through a validated graph |
+| 2026-12-15: Rerun sdd-compaction-reread with a two-lane plan | stay: live run |
+| 2026-12-15: A lanes controller used EnterWorktree to visit a lane | close: 0 of 20 later controllers repeated it; it asked for action only on a recurrence |
+| 2026-12-16: No live fix round inside a lane | stay: live run, needs a fixture design |
+| 2026-12-18: lanes.md batch dispatch sentence can read as the first dispatch only | stay: skill text, needs a campaign |
+| 2026-12-17: developing-user-interfaces red flag "The logs show this break in 11 projects." | stay: skill text, needs a campaign |
+| 2026-12-17: ui-measure minors from the developing-user-interfaces review | error text order: fix Part 1.7; `hasLineText` and `imagePaint` cost: Part 1.8; three documented limits: close (documented in comments, accepted); absolute pseudo-element on the text's own host: fix Part 1.4; wrapped-grid pairs: fix Part 1.5 |
+| 2026-12-17: developing-user-interfaces workflow and evidence minors | contract test pin: fix Part 3; `tally.py` regeneration: close (frozen campaign script, stated in its evidence note) |
+| 2026-12-18: ui-measure off-screen and exit follow-ups | SKILL.md exit 2 bullet: stay (skill text, needs a campaign); built-in patching: close (out of scope in the 2026-12-18 spec); shadow-root focus target: fix Part 1.6 |
+| 2026-12-19: ui-measure follow-ups round minors | false pass: fix Part 1.1; scroll-driven exit 2: fix Part 1.2; inherited `text-shadow`: fix Part 1.3; launch test SKIP and guard: fix Part 1.9; three test gaps: fix Part 1.10 |
+| Custom Codex and Antigravity review models | Codex half: fix Part 2; agy half: stay, rewritten as "agy as a gate reviewer" (design project) |
+
+### `evals/BACKLOG.md` (26)
+
+| Entry | Disposition |
+|---|---|
+| 2026-12-11: todo-sequence lexer reads << inside (( )) as a heredoc | fix: Part 4.1 |
+| 2026-12-11: replay's fixture-head record can be overwritten by an agent process that outlives the run | stay: design project |
+| 2026-12-11: todo-sequence lexer lets a case in malformed $(( swallow the command | fix: Part 4.1 |
+| 2026-12-11: todo-sequence lexer ends $(...) at a case pattern inside a function body | fix: Part 4.1 |
+| 2026-12-11: todo-sequence lexer differs from bash on extglob patterns with parentheses | fix: Part 4.1 |
+| 2026-12-13: command-succeeds drops the stderr of a passing check | warnings channel and failure-detail order: fix Part 4.2; sdd-todo-list `REASON` regex: close (frozen campaign script) |
+| 2026-12-13: no automated test runs the scenario seed pre-check | fix: Part 4.3 |
+| 2026-12-14: lane check's brief-path fallback can classify a reviewer as an implementer | fix: Part 4.4 |
+| 2026-12-17: UI fixture check 127 paths have no always-run test | fix: Part 4.6 |
+| 2026-12-17: UI fixture clip model ignores contain: paint and clip-path | fix: Part 4.6 |
+| 2026-12-17: card-intact passes a fully clipped banner | fix: Part 4.6 |
+| 2026-12-17: check-ui-fixture argument parser swallows a missing flag value | fix: Part 4.6 |
+| 2026-12-17: accent sweep follows a symlink out of the root untested | fix: Part 4.6 |
+| 2026-12-17: no recorded RED run for the dropdown fixture tests | close: history cannot be recorded now |
+| 2026-12-17: filter-app reference fix duplicates unchanged files | fix: Part 4.6 |
+| 2026-12-17: UI scenario checks.sh files carry no header comment | fix: Part 4.6 |
+| 2026-12-17: UI tally counts a missing trajectory as skill not loaded | close: frozen campaign script |
+| 2026-12-17: UI launcher refusal and drift paths have no automated test | close: frozen campaign script |
+| 2026-12-17: UI tally replaced= counts voids the walk never reaches | close: frozen campaign script |
+| 2026-12-17: UI tally misreports duplicate run ids | close: frozen campaign script |
+| 2026-12-17: later check: report shapes that stay fail-open | fix: Part 4.5 |
+| 2026-12-17: later check: pre-existing misaligned and lost-pass shapes | fix: Part 4.5 |
+| 2026-12-17: relay test: no RED seen for commandHolding's unquoted-argument refusal | close: history cannot be recorded now |
+| 2026-12-17: campaign launcher signal tests are partial | close: frozen campaign script |
+| 2026-12-17: tally red counts miss some command forms | close: frozen campaign script |
+| 2026-12-17: later check: report shapes left after the final review | fix: Part 4.5 |

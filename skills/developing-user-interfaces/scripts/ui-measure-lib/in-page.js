@@ -220,13 +220,14 @@
    * overflow is left out (the box itself counts): a tall inner scroller's
    * content does not lengthen the page. `body`'s own overflow counts as such
    * a box only when it does not propagate to the viewport (the root has its
-   * own overflow set) and is not visible: then `body` scrolls its content
-   * itself, so the content is left out and `body`'s own box counts instead.
+   * own overflow set) and its overflow-y is not visible: then `body` clips or scrolls its
+   * content vertically, so the content is left out and `body`'s own box counts
+   * instead. Only the vertical axis matters for the page's end.
    */
   function flowEnd(visible) {
     const body = document.body;
     const bodyCs = getComputedStyle(body);
-    const bodyClips = !bodyOverflowPropagates() && (bodyCs.overflowX !== 'visible' || bodyCs.overflowY !== 'visible');
+    const bodyClips = !bodyOverflowPropagates() && bodyCs.overflowY !== 'visible';
     let end = bodyClips ? body.getBoundingClientRect().bottom : -Infinity;
     for (const el of visible) {
       let inFlow = true;

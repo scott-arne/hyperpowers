@@ -314,6 +314,10 @@ function main() {
       assert.strictEqual(list.length, 1, show(list));
       assert.strictEqual(list[0].severity, 'fail');
     });
+    check('clipping: a body clipped only horizontally does not end the page at its box', () => {
+      const list = findings(measure('flowend-body-xclip.html', 900), 'clipping').filter(f => f.selectors[0] === '#past');
+      assert.deepStrictEqual(list, []);
+    });
     check("clipping: an inner scroller's own rect lengthens the page", () => {
       const list = findings(measure('flowend-scroller.html', 900), 'clipping').filter(f => f.selectors[0] === '#below');
       assert.deepStrictEqual(list, []);

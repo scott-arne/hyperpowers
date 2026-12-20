@@ -1017,8 +1017,9 @@
    * the text measured against the page; real elements' colors are left to
    * those two. A static pseudo-element is skipped unless its host is a grid:
    * in normal flow it sits beside the text and cannot lie under it, but a grid
-   * item can be placed into the same cell as the text. `element` is set for the elements themselves, so a text's own
-   * ancestors can be left out (their background images are the ancestor
+   * item can be placed into the same cell as the text. `element` is set for
+   * the elements themselves, so a text's own ancestors can be left out
+   * (their background images are the ancestor
    * walk's to see); pseudo-element layers, which name their `host`, are kept
    * even on ancestors, as a hero's ::before is one. Collected once per
    * measure(), not once per text element.

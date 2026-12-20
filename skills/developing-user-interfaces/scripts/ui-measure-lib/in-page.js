@@ -1012,7 +1012,8 @@
    * Whether a pseudo-element's paint can reach past its layout box, and so
    * under text beside it. Shadows (box and text) and outlines draw outside
    * the box; a filter can spread paint (blur, drop-shadow); transform and the
-   * individual translate, rotate and scale properties move or grow it;
+   * individual translate, rotate and scale properties, and offset-path,
+   * move or grow it;
    * border-image-outset pushes a border image out, so any border image
    * counts; a negative margin lets the box overlap its neighbor. Chromium
    * reports each unset property as the computed string 'none'. Anything else
@@ -1020,7 +1021,7 @@
    * toward review.
    */
   const ESCAPING_PAINT = ['boxShadow', 'textShadow', 'filter', 'transform', 'translate', 'rotate', 'scale',
-    'borderImageSource', 'outlineStyle'];
+    'borderImageSource', 'outlineStyle', 'offsetPath'];
   function paintCanEscape(pcs) {
     return ESCAPING_PAINT.some(p => pcs[p] !== 'none') ||
       ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'].some(m => parseFloat(pcs[m]) < 0);

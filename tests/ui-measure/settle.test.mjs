@@ -57,6 +57,24 @@ async function animate(page, fixture, selectors, settle) {
   })()`);
 }
 
+// Chromium's time conversion can drift a seek-and-restore by about 1e-14 ms,
+// so times (index 1 and 3 of an entry) compare within a tolerance while the
+// play state, pending flag, nulls and array lengths stay exact.
+function assertSameState(after, before) {
+  assert.strictEqual(after.length, before.length, 'the number of animations changed');
+  after.forEach((a, i) => {
+    const b = before[i];
+    assert.strictEqual(a.length, b.length, `animation ${i} has a different shape`);
+    a.forEach((v, j) => {
+      if (typeof v === 'number' && typeof b[j] === 'number') {
+        assert.ok(Math.abs(v - b[j]) < 1e-6, `animation ${i} field ${j}: ${v} vs ${b[j]}`);
+      } else {
+        assert.strictEqual(v, b[j], `animation ${i} field ${j}`);
+      }
+    });
+  });
+}
+
 let failed = 0;
 async function check(name, body) {
   try {
@@ -72,7 +90,7 @@ const page = await browser.newPage();
 try {
   await check('settle: onScreen leaves every animation as it found it', async () => {
     const out = await animate(page, 'settle-state.html', ['#cand'], true);
-    assert.deepStrictEqual(out.after, out.before);
+    assertSameState(out.after, out.before);
     assert.deepStrictEqual(out.before.map(s => s[0]),
       ['running', 'running', 'paused', 'finished', 'running', 'finished', 'running', 'running']);
     assert.ok(out.before.every(s => s[2] === false), 'an animation was pending before the call');

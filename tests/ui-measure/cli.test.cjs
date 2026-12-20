@@ -590,6 +590,20 @@ async function asyncTests() {
   }
 
   {
+    // The pid is reused between the first liveness check and the break: the
+    // lock's content is unchanged, so only the second alive() call protects it.
+    const lock = path.join(tmp(), '.lock-x');
+    fs.writeFileSync(lock, '999999\n');
+    let threw = '';
+    let calls = 0;
+    try {
+      reserveState(lock, { pid: 5555, alive: () => { calls += 1; return calls > 1; } });
+    } catch (e) { threw = e.message; }
+    report('reserveState leaves a lock whose pid was reused', threw.includes('being measured by another run')
+      && fs.readFileSync(lock, 'utf8') === '999999\n' && !fs.existsSync(`${lock}.break`) && calls === 2, `${threw} calls=${calls}`);
+  }
+
+  {
     // A step-1 run wins between removal and re-create: left alone.
     const lock = path.join(tmp(), '.lock-x');
     fs.writeFileSync(lock, '999999\n');

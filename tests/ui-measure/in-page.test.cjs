@@ -500,6 +500,18 @@ function main() {
       assert.deepStrictEqual(list, []);
     });
 
+    check('contrast: a ::before with empty content and alternative text does not put its label under review', () => {
+      for (const id of ['#alt-btn', '#multi-btn']) {
+        const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, id));
+        assert.deepStrictEqual(list, [], id);
+      }
+    });
+
+    check('contrast: a ::before drawing a counter with an inherited text-shadow still puts its label under review', () => {
+      const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#counter-btn'));
+      assert.strictEqual(list.length, 1, show(list));
+    });
+
     check('contrast: a grid-stacked ::before scrim still puts text under review', () => {
       const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#grid-text'));
       assert.strictEqual(list.length, 1, show(list));

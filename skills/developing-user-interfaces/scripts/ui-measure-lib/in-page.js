@@ -1025,11 +1025,49 @@
    */
   const ESCAPING_PAINT = ['boxShadow', 'textShadow', 'filter', 'transform', 'translate', 'rotate', 'scale',
     'borderImageSource', 'outlineStyle', 'offsetPath'];
+  /*
+   * Whether a computed `content` value can draw glyphs: a quoted string of at
+   * least one character, or a counter() / counters() / attr() item, before
+   * any top-level `/`. What follows the slash is alternative text for
+   * assistive technology and is never painted. Chromium reports `"" ""` as
+   * `""` but keeps `"" / "alt"` whole, so the slash has to be found outside
+   * the quotes and parentheses.
+   */
+  function contentDrawsText(content) {
+    let i = 0;
+    while (i < content.length) {
+      const c = content[i];
+      if (c === '/') return false;
+      if (c === '"' || c === "'") {
+        let j = i + 1;
+        while (j < content.length && content[j] !== c) j += content[j] === '\\' ? 2 : 1;
+        if (j > i + 1) return true;
+        i = j + 1;
+      } else if (/[a-z]/i.test(c)) {
+        let j = i;
+        while (j < content.length && /[\w-]/.test(content[j])) j++;
+        if (content[j] === '(') {
+          if (/^(counters?|attr)$/i.test(content.slice(i, j))) return true;
+          // Skip the argument list, which may hold strings with parentheses.
+          for (let depth = 0; j < content.length; j++) {
+            const d = content[j];
+            if (d === '"' || d === "'") {
+              for (j++; j < content.length && content[j] !== d; j += content[j] === '\\' ? 2 : 1);
+            } else if (d === '(') depth++;
+            else if (d === ')' && --depth === 0) { j++; break; }
+          }
+        }
+        i = j;
+      } else {
+        i++;
+      }
+    }
+    return false;
+  }
   function paintCanEscape(pcs) {
     // text-shadow is inherited, so an empty pseudo-element reports its host's
-    // shadow although it has no glyphs to cast one; only a quoted string of
-    // at least one character can draw it.
-    const hasText = /^(["']).+\1$/s.test(pcs.content);
+    // shadow although it has no glyphs to cast one.
+    const hasText = contentDrawsText(pcs.content);
     return ESCAPING_PAINT.some(p => (p === 'textShadow' && !hasText ? false : pcs[p] !== 'none')) ||
       ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'].some(m => parseFloat(pcs[m]) < 0);
   }

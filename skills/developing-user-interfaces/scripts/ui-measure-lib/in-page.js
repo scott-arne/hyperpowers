@@ -1108,11 +1108,13 @@
    * The declarations of every stylesheet rule whose selector, with a trailing
    * `pseudo` removed, matches `host`, or null when that cannot be told: a
    * sheet whose rules cannot be read (cross-origin), a rule this does not
-   * evaluate (nested rules, @container, @scope and other conditional
-   * groups), a selector naming the pseudo-element before a further pseudo
+   * evaluate (nested style rules, or a grouping rule other than @media,
+   * @supports, @layer, @keyframes and @page, such as @container or
+   * @scope), a selector naming the pseudo-element before a further pseudo
    * class, or a shadow host, whose own shadow tree can style it through
    * :host. Media and @supports conditions are checked, and a rule outside
-   * them is left out.
+   * them is left out. @keyframes and @page are skipped: their children are
+   * keyframe and page-margin rules, which never style an element.
    */
   function pseudoRules(host, pseudo) {
     if (host.shadowRoot) return null;
@@ -1146,6 +1148,8 @@
           if (CSS.supports(rule.conditionText) && !visit(rule.cssRules)) return false;
         } else if (rule instanceof CSSLayerBlockRule) {
           if (!visit(rule.cssRules)) return false;
+        } else if (rule instanceof CSSKeyframesRule || rule instanceof CSSPageRule) {
+          continue;
         } else if (rule.cssRules) {
           return false;
         }

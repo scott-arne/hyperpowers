@@ -495,6 +495,11 @@ function main() {
       }
     });
 
+    check('contrast: an empty ::before with an inherited text-shadow does not put its label under review', () => {
+      const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#inherit-btn'));
+      assert.deepStrictEqual(list, []);
+    });
+
     check('contrast: a grid-stacked ::before scrim still puts text under review', () => {
       const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#grid-text'));
       assert.strictEqual(list.length, 1, show(list));

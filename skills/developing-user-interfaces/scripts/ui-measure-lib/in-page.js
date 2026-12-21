@@ -1026,7 +1026,11 @@
   const ESCAPING_PAINT = ['boxShadow', 'textShadow', 'filter', 'transform', 'translate', 'rotate', 'scale',
     'borderImageSource', 'outlineStyle', 'offsetPath'];
   function paintCanEscape(pcs) {
-    return ESCAPING_PAINT.some(p => pcs[p] !== 'none') ||
+    // text-shadow is inherited, so an empty pseudo-element reports its host's
+    // shadow although it has no glyphs to cast one; only a quoted string of
+    // at least one character can draw it.
+    const hasText = /^(["']).+\1$/s.test(pcs.content);
+    return ESCAPING_PAINT.some(p => (p === 'textShadow' && !hasText ? false : pcs[p] !== 'none')) ||
       ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'].some(m => parseFloat(pcs[m]) < 0);
   }
 

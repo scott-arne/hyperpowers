@@ -5,6 +5,7 @@ This file records **this fork's own releases**. The fork's version stream is ind
 ## Unreleased
 
 - **`ui-measure` puts displaced text over an in-flow pseudo-element block under review.** A static `::before` or `::after` outside a grid host is a contrast layer again, consulted only for text that is positioned `absolute`, `fixed` or `sticky`, offset, transformed or pulled by a negative margin relative to the pseudo-element's host, so an absolutely positioned caption over a dark `::before` block is no longer measured against the page. In-flow text, such as a button label beside its own `::before` icon, stays out of review.
+- **`ui-measure` settles around a scroll-driven animation instead of failing.** The focus probe's settle step skips an animation whose timeline is not the document's, whose progress-based time cannot be set from a number and used to make the probe exit 2. It also restores every animation it had already moved if the seek throws part way.
 
 ## 6.28.2 (2026-12-19)
 

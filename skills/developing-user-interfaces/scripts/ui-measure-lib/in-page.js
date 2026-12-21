@@ -1376,8 +1376,11 @@
       const el = document.querySelector(selector);
       if (!el) return null;
       if (!settle) return inBound(el, sharedFlowEnd);
-      const moved = seekToEnd(el);
+      // Declared before the try and filled inside it, so a throw part way
+      // through seekToEnd still restores the animations it had already moved.
+      const moved = [];
       try {
+        seekToEnd(el, moved);
         return inBound(el, flowEnd(visibleElements()));
       } finally {
         // Assigning the old currentTime back would recompute startTime from
@@ -1395,23 +1398,23 @@
   }
 
   // Moves the running, finite animations of el and its ancestors to where
-  // they end (the start, for one playing backwards) and returns each with the
-  // start time and current time it had. A pseudo-element's animation reports
-  // its host as the target.
-  function seekToEnd(el) {
+  // they end (the start, for one playing backwards), pushing each onto `moved`
+  // with the start time and current time it had. A pseudo-element's animation
+  // reports its host as the target. A scroll- or view-driven animation is left
+  // alone: its time is a progress value, and assigning a number throws.
+  function seekToEnd(el, moved) {
     const chain = new Set();
     for (let node = el; node; node = node.parentElement) chain.add(node);
-    const moved = [];
     for (const animation of document.getAnimations()) {
       const effect = animation.effect;
       if (!effect || !chain.has(effect.target)) continue;
+      if (!(animation.timeline instanceof DocumentTimeline)) continue;
       if (animation.playState !== 'running' || animation.currentTime === null) continue;
       const target = animation.playbackRate >= 0 ? effect.getComputedTiming().endTime : 0;
       if (!Number.isFinite(target)) continue;
       moved.push([animation, animation.startTime, animation.currentTime]);
       animation.currentTime = target;
     }
-    return moved;
   }
 
   globalThis.uiMeasure = { measure, onScreen };

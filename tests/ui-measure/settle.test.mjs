@@ -104,6 +104,16 @@ try {
     const plain = await animate(page, 'settle-geometry.html', ['#cand-a', '#cand-u'], false);
     assert.deepStrictEqual(plain.onScreen, [false, false]);
   });
+  await check('settle: a reversed scroll-driven animation is left alone while the document animation settles', async () => {
+    const out = await animate(page, 'settle-scroll-driven.html', ['#cand'], true);
+    assert.strictEqual(out.before.length, 2, 'the fixture lost an animation');
+    assertSameState(out.after, out.before);
+    assert.deepStrictEqual(out.onScreen, [true]);
+  });
+  await check('settle: without settling the candidate is off screen', async () => {
+    const out = await animate(page, 'settle-scroll-driven.html', ['#cand'], false);
+    assert.deepStrictEqual(out.onScreen, [false]);
+  });
 } finally {
   await browser.close().catch(() => {});
 }

@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>settle-scroll-driven</title>
+<style>
+  body { margin: 0; font: 14px/1.3 sans-serif; height: 3000px; }
+  /* A scroll-driven animation reports its current time as a progress value,
+     so assigning a number to it throws; settling has to leave it alone. */
+  @keyframes fade { from { opacity: 1; } to { opacity: 0.9; } }
+  @keyframes arrive { from { transform: translateX(-3000px); } to { transform: none; } }
+  /* The probe settles the flagged element's own ancestors, which is #doc, the
+     element the document animation parks off screen, and #sd above it. */
+  #doc { width: max-content; animation: arrive 60s linear; }
+  #sd { animation: fade 1s linear; animation-timeline: scroll(); }
+  #cand { display: inline-block; }
+</style>
+</head>
+<body>
+  <div id="sd"><div id="doc"><a id="cand" href="#">Skip to content</a></div></div>
+  <script>
+    var sd = document.getElementById('sd');
+    function tracked() {
+      return document.getAnimations().filter(function (a) {
+        return a.effect && (a.effect.target === sd || a.effect.target === document.getElementById('doc'));
+      });
+    }
+    window.addEventListener('load', function () {
+      tracked().forEach(function (a) {
+        if (a.effect.target === sd) a.playbackRate = -1;
+      });
+    });
+    // A progress-based time is an object; its value stands in for it.
+    function plain(t) {
+      return t !== null && typeof t === 'object' ? t.value : t;
+    }
+    window.uiTestState = function () {
+      return tracked().map(function (a) {
+        return [a.playState, plain(a.currentTime), a.pending, plain(a.startTime)];
+      });
+    };
+  </script>
+</body>
+</html>

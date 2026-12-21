@@ -437,6 +437,17 @@ Object.defineProperty(Object.prototype, 'uiMeasure', {
   }
 
   {
+    // A scroll-driven animation on an ancestor, reversed, must not make the
+    // settle step throw (assigning a number to its progress-based time). The
+    // viewport is wider than the 3000 px the document animation parks #cand
+    // away, or the clipping check would exempt it as intentionally hidden and
+    // the probe would never run.
+    const out = tmp();
+    const r = measure([fixture('settle-scroll-driven.html'), '--widths', '3200', '--out', out]);
+    report('focus probe exits 0 with a reversed scroll-driven animation', r.code === 0, show(r));
+  }
+
+  {
     // The focus step scrolls #far into view, leaving #above about 300 px over
     // the viewport, closer than one viewport, so only the scroll-aware top
     // bound keeps it quiet; #near-end sits inside the in-flow page's length.

@@ -1030,8 +1030,9 @@
    * containing block. Left as null: escaping paint, an absolute one with no
    * positioned ancestor (the initial containing block), an inline containing
    * block (its box spans line fragments), a scrolling one (its scrollbar
-   * narrows the padding box), and a scaled, rotated or zoomed chain, whose
-   * rects no longer match the authored lengths.
+   * narrows the padding box), an animated pseudo-element, and a scaled,
+   * rotated, zoomed or motion-path chain, whose rects no longer match the
+   * authored lengths.
    */
   const LOGICAL_INSETS = ['inset-inline', 'inset-block', 'inset-inline-start', 'inset-inline-end',
     'inset-block-start', 'inset-block-end'];
@@ -1042,9 +1043,17 @@
       if (bcs.display === 'inline' || /auto|scroll/.test(bcs.overflowX + bcs.overflowY)) return null;
     }
     if (cs.zoom !== '1') return null;
+    // Keyframes and transitions can set an inset or size the rule walk never
+    // reads, so an animated pseudo-element keeps the larger box.
+    if (cs.animationName.split(',').some(name => name.trim() !== 'none') ||
+      host.getAnimations({ subtree: true }).some(a => a.effect && a.effect.target === host &&
+        a.effect.pseudoElement === pseudo)) {
+      return null;
+    }
     for (let node = host; node; node = node.parentElement) {
       const ncs = getComputedStyle(node);
-      if (ncs.transform !== 'none' || ncs.rotate !== 'none' || ncs.scale !== 'none' || ncs.zoom !== '1') {
+      if (ncs.transform !== 'none' || ncs.rotate !== 'none' || ncs.scale !== 'none' || ncs.zoom !== '1' ||
+        ncs.offsetPath !== 'none') {
         return null;
       }
     }

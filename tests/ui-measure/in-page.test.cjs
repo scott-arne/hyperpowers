@@ -524,7 +524,10 @@ function main() {
       ['#cb-reach', 'a sized icon that reaches the label still puts it under review'],
       ['#cb-percent', 'a percentage-sized icon keeps the containing-block box'],
       ['#cb-calc', 'a calc()-sized icon keeps the containing-block box'],
-      ['#cb-both', 'an icon with both horizontal insets keeps the containing-block box']
+      ['#cb-both', 'an icon with both horizontal insets keeps the containing-block box'],
+      ['#cb-anim', 'an icon whose animation supplies the opposing inset keeps the containing-block box'],
+      ['#cb-script', 'an icon under a script animation keeps the containing-block box'],
+      ['#cb-path', 'an icon under a motion-path ancestor keeps the containing-block box']
     ]) {
       check(`contrast: ${what}`, () => {
         const list = findings(measure('contrast-abs-icon.html', 900), 'contrast').filter(f => names(f, id));
@@ -533,6 +536,20 @@ function main() {
         assert.match(list[0].values.reason, new RegExp(`${id}::before`));
       });
     }
+
+    // The same 16px width and left inset: the content-box icon adds 6px of
+    // padding and border and reaches the label 40px in, the border-box one
+    // stops 3px short of it.
+    check('contrast: box-sizing decides whether a sized icon reaches the label', () => {
+      const checks = measure('contrast-abs-icon.html', 900);
+      const reach = findings(checks, 'contrast').filter(f => names(f, '#cb-content-edge'));
+      assert.strictEqual(reach.length, 1, show(reach));
+      assert.strictEqual(reach[0].severity, 'needs-review');
+      assert.match(reach[0].values.reason, /#cb-content-edge::before/);
+      const clear = findings(checks, 'contrast')
+        .filter(f => names(f, '#cb-border-edge') && /::before/.test(f.values.reason || ''));
+      assert.deepStrictEqual(clear, []);
+    });
 
     check('contrast: a grid-stacked ::before scrim still puts text under review', () => {
       const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#grid-text'));

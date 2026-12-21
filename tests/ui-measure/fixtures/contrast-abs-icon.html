@@ -17,6 +17,15 @@
   #cb-calc::before { left: 8px; top: 8px; width: calc(10px + 6px) }
   #cb-both { direction: rtl }
   #cb-both::before { left: 8px; right: 8px; top: 8px; width: 16px }
+  #cb-content-edge::before { box-sizing: content-box; left: 21px; top: 8px }
+  #cb-border-edge::before { box-sizing: border-box; left: 21px; top: 8px }
+  #cb-anim, #cb-script { padding: 8px 40px }
+  #cb-anim::before { right: 8px; top: 8px; animation: pin 1s paused }
+  #cb-script::before { right: 8px; top: 8px }
+  @keyframes pin { from, to { left: 30px } }
+  #path-wrap { offset-path: ray(270deg) }
+  #cb-path { padding: 8px 80px 8px 40px }
+  #cb-path::before { left: 30px; top: 8px }
   @keyframes spin { to { opacity: 1 } }
   @page { margin: 1cm }
 </style>
@@ -29,5 +38,14 @@
 <div><button id="cb-percent">Percent icon</button></div>
 <div><button id="cb-calc">Calc icon</button></div>
 <div><button id="cb-both">Both insets</button></div>
+<div><button id="cb-content-edge">Content edge</button></div>
+<div><button id="cb-border-edge">Border edge</button></div>
+<div><button id="cb-anim">Animated icon</button></div>
+<div><button id="cb-script">Scripted icon</button></div>
+<div id="path-wrap"><button id="cb-path">Motion path</button></div>
+<script>
+  document.querySelector('#cb-script')
+    .animate({ left: ['30px', '30px'] }, { duration: 100000, pseudoElement: '::before' }).pause();
+</script>
 </body>
 </html>

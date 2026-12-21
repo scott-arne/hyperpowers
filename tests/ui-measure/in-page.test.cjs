@@ -512,6 +512,28 @@ function main() {
       assert.strictEqual(list.length, 1, show(list));
     });
 
+    check('contrast: a sized absolute ::before icon leaves its label measured', () => {
+      for (const id of ['#cb-content', '#cb-border', '#cb-right']) {
+        const list = findings(measure('contrast-abs-icon.html', 900), 'contrast')
+          .filter(f => names(f, id) && /::before/.test(f.values.reason || ''));
+        assert.deepStrictEqual(list, [], id);
+      }
+    });
+
+    for (const [id, what] of [
+      ['#cb-reach', 'a sized icon that reaches the label still puts it under review'],
+      ['#cb-percent', 'a percentage-sized icon keeps the containing-block box'],
+      ['#cb-calc', 'a calc()-sized icon keeps the containing-block box'],
+      ['#cb-both', 'an icon with both horizontal insets keeps the containing-block box']
+    ]) {
+      check(`contrast: ${what}`, () => {
+        const list = findings(measure('contrast-abs-icon.html', 900), 'contrast').filter(f => names(f, id));
+        assert.strictEqual(list.length, 1, show(list));
+        assert.strictEqual(list[0].severity, 'needs-review');
+        assert.match(list[0].values.reason, new RegExp(`${id}::before`));
+      });
+    }
+
     check('contrast: a grid-stacked ::before scrim still puts text under review', () => {
       const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#grid-text'));
       assert.strictEqual(list.length, 1, show(list));

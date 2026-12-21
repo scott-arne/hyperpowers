@@ -988,20 +988,26 @@
    * positioned or fixed one (the nearest ancestor-or-host that forms it, else
    * the root's box or the viewport), and the host's box otherwise. Negative
    * insets, relative offsets or negative margins can still carry it outside.
-   * The stand-in is larger than the layer, so a positioned icon a button draws
-   * with its own ::before puts the button's label under review. A static one's
-   * host box also holds the host's in-flow text, which sits beside the
-   * pseudo-element rather than over it, so imageUnderlay consults that box
-   * only for displaced text.
+   * An absolute or fixed one sized and placed by pixel lengths gets its own
+   * border box instead (positionedBox), so a positioned icon a button draws
+   * with its own ::before leaves the button's label measured; any other one
+   * keeps the larger containing-block box. A static one's host box also holds
+   * the host's in-flow text, which sits beside the pseudo-element rather than
+   * over it, so imageUnderlay consults that box only for displaced text.
    */
-  function pseudoBox(host, cs) {
+  function pseudoBox(host, cs, pseudo) {
     if (cs.position === 'absolute' || cs.position === 'fixed') {
+      let block = null;
       for (let node = host; node && node !== document.documentElement; node = node.parentElement) {
         const ncs = getComputedStyle(node);
         if (formsContainingBlock(ncs) || (cs.position === 'absolute' && ncs.position !== 'static')) {
-          return node.getBoundingClientRect();
+          block = node;
+          break;
         }
       }
+      const own = positionedBox(host, cs, pseudo, block);
+      if (own) return own;
+      if (block) return block.getBoundingClientRect();
       if (cs.position === 'fixed') {
         const root = document.documentElement;
         return { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight };
@@ -1009,6 +1015,175 @@
       return document.documentElement.getBoundingClientRect();
     }
     return host.getBoundingClientRect();
+  }
+
+  /*
+   * The border box of an absolute or fixed pseudo-element, or null when it
+   * cannot be computed exactly, so the caller keeps the containing-block box.
+   * Each axis needs exactly one inset: with both set the box is
+   * over-constrained and which one wins depends on direction and writing
+   * mode. Chromium reports an unset inset of a positioned box as a resolved
+   * pixel value, so the authored rules say which insets are set, and
+   * authoredPx that the size and those insets are plain pixel lengths.
+   * Computed width and height follow box-sizing. The origin is the
+   * containing block's padding box, or the viewport for a fixed one with no
+   * containing block. Left as null: escaping paint, an absolute one with no
+   * positioned ancestor (the initial containing block), an inline containing
+   * block (its box spans line fragments), a scrolling one (its scrollbar
+   * narrows the padding box), and a scaled, rotated or zoomed chain, whose
+   * rects no longer match the authored lengths.
+   */
+  const LOGICAL_INSETS = ['inset-inline', 'inset-block', 'inset-inline-start', 'inset-inline-end',
+    'inset-block-start', 'inset-block-end'];
+  function positionedBox(host, cs, pseudo, block) {
+    if (paintCanEscape(cs) || (!block && cs.position === 'absolute')) return null;
+    if (block) {
+      const bcs = getComputedStyle(block);
+      if (bcs.display === 'inline' || /auto|scroll/.test(bcs.overflowX + bcs.overflowY)) return null;
+    }
+    if (cs.zoom !== '1') return null;
+    for (let node = host; node; node = node.parentElement) {
+      const ncs = getComputedStyle(node);
+      if (ncs.transform !== 'none' || ncs.rotate !== 'none' || ncs.scale !== 'none' || ncs.zoom !== '1') {
+        return null;
+      }
+    }
+    const rules = pseudoRules(host, pseudo);
+    if (!rules) return null;
+    const set = prop => rules.some(style => style.getPropertyValue(prop) !== '');
+    // A var() in the inset shorthand leaves its longhands reading empty.
+    if (LOGICAL_INSETS.some(set) || rules.some(style => style.getPropertyValue('inset').includes('var('))) {
+      return null;
+    }
+    if (set('left') === set('right') || set('top') === set('bottom')) return null;
+    const x = set('left') ? 'left' : 'right';
+    const y = set('top') ? 'top' : 'bottom';
+    if (!authoredPx(host, pseudo, ['width', 'height', x, y])) return null;
+    if (!PX.test(cs.width) || !PX.test(cs.height)) return null;
+    const n = prop => parseFloat(cs[prop]);
+    let width = n('width');
+    let height = n('height');
+    if (cs.boxSizing !== 'border-box') {
+      width += n('paddingLeft') + n('paddingRight') + n('borderLeftWidth') + n('borderRightWidth');
+      height += n('paddingTop') + n('paddingBottom') + n('borderTopWidth') + n('borderBottomWidth');
+    }
+    let pad;
+    if (block) {
+      const r = block.getBoundingClientRect();
+      const bcs = getComputedStyle(block);
+      // An overflow: hidden block can still be scrolled by script.
+      pad = {
+        left: r.left + parseFloat(bcs.borderLeftWidth) - block.scrollLeft,
+        top: r.top + parseFloat(bcs.borderTopWidth) - block.scrollTop,
+        right: r.right - parseFloat(bcs.borderRightWidth) - block.scrollLeft,
+        bottom: r.bottom - parseFloat(bcs.borderBottomWidth) - block.scrollTop
+      };
+    } else {
+      const root = document.documentElement;
+      pad = { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight };
+    }
+    const left = x === 'left' ? pad.left + n('left') + n('marginLeft')
+      : pad.right - n('right') - n('marginRight') - width;
+    const top = y === 'top' ? pad.top + n('top') + n('marginTop')
+      : pad.bottom - n('bottom') - n('marginBottom') - height;
+    return { left, top, right: left + width, bottom: top + height };
+  }
+
+  /*
+   * Whether every stylesheet rule that targets `host`'s `pseudo` declares
+   * each of `props` as a pixel length or not at all. Chromium's computed
+   * style resolves a percentage or calc() width to pixels, so only the
+   * authored rules show whether the value is a plain length.
+   */
+  const PX = /^-?\d+(\.\d+)?px$/;
+  function authoredPx(host, pseudo, props) {
+    const rules = pseudoRules(host, pseudo);
+    return rules !== null && rules.every(style => props.every(prop => {
+      const value = style.getPropertyValue(prop).trim();
+      return value === '' || PX.test(value);
+    }));
+  }
+
+  /*
+   * The declarations of every stylesheet rule whose selector, with a trailing
+   * `pseudo` removed, matches `host`, or null when that cannot be told: a
+   * sheet whose rules cannot be read (cross-origin), a rule this does not
+   * evaluate (nested rules, @container, @scope and other conditional
+   * groups), a selector naming the pseudo-element before a further pseudo
+   * class, or a shadow host, whose own shadow tree can style it through
+   * :host. Media and @supports conditions are checked, and a rule outside
+   * them is left out.
+   */
+  function pseudoRules(host, pseudo) {
+    if (host.shadowRoot) return null;
+    const name = pseudo.replace(/^::/, '');
+    const tail = new RegExp(`::?${name}$`, 'i');
+    const named = new RegExp(`:${name}(?![\\w-])`, 'i');
+    const styles = [];
+    const visit = list => {
+      for (const rule of list) {
+        if (rule instanceof CSSStyleRule) {
+          if (rule.cssRules && rule.cssRules.length) return false;
+          for (const selector of splitSelectors(rule.selectorText)) {
+            let base = selector.replace(tail, '');
+            if (base === selector) {
+              if (named.test(selector)) return false;
+              continue;
+            }
+            if (base === '' || /[\s>+~]$/.test(base)) base += '*';
+            if (host.matches(base)) {
+              styles.push(rule.style);
+              break;
+            }
+          }
+        } else if (rule instanceof CSSImportRule) {
+          if (rule.styleSheet && matchMedia(rule.media.mediaText).matches && !visit(rule.styleSheet.cssRules)) {
+            return false;
+          }
+        } else if (rule instanceof CSSMediaRule) {
+          if (matchMedia(rule.media.mediaText).matches && !visit(rule.cssRules)) return false;
+        } else if (rule instanceof CSSSupportsRule) {
+          if (CSS.supports(rule.conditionText) && !visit(rule.cssRules)) return false;
+        } else if (rule instanceof CSSLayerBlockRule) {
+          if (!visit(rule.cssRules)) return false;
+        } else if (rule.cssRules) {
+          return false;
+        }
+      }
+      return true;
+    };
+    try {
+      for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) {
+        if (sheet.disabled || !matchMedia(sheet.media.mediaText).matches) continue;
+        if (!visit(sheet.cssRules)) return null;
+      }
+    } catch (e) {
+      return null;
+    }
+    return styles;
+  }
+
+  // A selector list split at its top-level commas.
+  function splitSelectors(text) {
+    const parts = [];
+    let depth = 0;
+    let start = 0;
+    let quote = '';
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quote) {
+        if (c === '\\') i++;
+        else if (c === quote) quote = '';
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === '(' || c === '[') depth++;
+      else if (c === ')' || c === ']') depth--;
+      else if (c === ',' && depth === 0) {
+        parts.push(text.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    parts.push(text.slice(start).trim());
+    return parts;
   }
 
   /*
@@ -1112,7 +1287,7 @@
         // An unparsable color (oklch, color()) may be opaque, so it counts.
         const color = parseColor(pcs.backgroundColor);
         const kind = pcs.backgroundImage !== 'none' ? 'an image' : !color || color.a > 0 ? 'a color layer' : '';
-        if (kind) layers.push({ host: node, box: pseudoBox(node, pcs), pseudo, kind, flow });
+        if (kind) layers.push({ host: node, box: pseudoBox(node, pcs, pseudo), pseudo, kind, flow });
       }
     }
     return layers;

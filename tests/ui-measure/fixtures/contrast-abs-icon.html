@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>contrast-abs-icon</title>
+<style>
+  body { margin: 16px; font: 16px/1.4 sans-serif; color: #000; background: #fff; }
+  div { margin-bottom: 12px }
+  button { position: relative; padding: 8px 8px 8px 40px; font: inherit; color: #111; background: #eee; border: 1px solid #888 }
+  button::before { content: ''; position: absolute; width: 16px; height: 16px; padding: 2px; border: 1px solid #000; background: #333 }
+  #cb-content::before { box-sizing: content-box; left: 8px; top: 8px }
+  #cb-border::before { box-sizing: border-box; left: 8px; top: 8px }
+  #cb-right { padding: 8px 40px 8px 8px }
+  #cb-right::before { right: 8px; bottom: 8px }
+  #cb-reach::before { left: 30px; top: 8px; width: 60px }
+  #cb-percent::before { left: 8px; top: 8px; width: 50% }
+  #cb-calc::before { left: 8px; top: 8px; width: calc(10px + 6px) }
+  #cb-both { direction: rtl }
+  #cb-both::before { left: 8px; right: 8px; top: 8px; width: 16px }
+</style>
+</head>
+<body>
+<div><button id="cb-content">Content box</button></div>
+<div><button id="cb-border">Border box</button></div>
+<div><button id="cb-right">Right icon</button></div>
+<div><button id="cb-reach">Reaching icon</button></div>
+<div><button id="cb-percent">Percent icon</button></div>
+<div><button id="cb-calc">Calc icon</button></div>
+<div><button id="cb-both">Both insets</button></div>
+</body>
+</html>

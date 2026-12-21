@@ -502,6 +502,25 @@ function main() {
       assert.match(list[0].values.reason, /a color layer in #grid-hero::before/);
     });
 
+    check('contrast: an absolute caption over an in-flow ::before block goes to review', () => {
+      const list = findings(measure('contrast-displaced.html', 900), 'contrast').filter(f => names(f, '#caption'));
+      assert.strictEqual(list.length, 1, show(list));
+      assert.strictEqual(list[0].severity, 'needs-review');
+      assert.match(list[0].values.reason, /a color layer in #dark-block::before/);
+    });
+
+    check('contrast: in-flow text inside a relative card is not displaced', () => {
+      const list = findings(measure('contrast-displaced.html', 900), 'contrast')
+        .filter(f => names(f, '#card-text') && f.severity === 'needs-review' && /::before/.test(f.values.reason));
+      assert.deepStrictEqual(list, []);
+    });
+
+    check('contrast: a displaced caption away from the pseudo block is measured', () => {
+      const list = findings(measure('contrast-displaced.html', 900), 'contrast')
+        .filter(f => names(f, '#far') && /::before/.test(f.values.reason || ''));
+      assert.deepStrictEqual(list, []);
+    });
+
     check('contrast: opacity and filter are review, rgba composites', () => {
       const list = findings(measure('contrast-layers.html', 900), 'contrast');
       const by = id => list.find(f => names(f, id));

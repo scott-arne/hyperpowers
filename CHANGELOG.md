@@ -2,6 +2,10 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## Unreleased
+
+- **`ui-measure` puts displaced text over an in-flow pseudo-element block under review.** A static `::before` or `::after` outside a grid host is a contrast layer again, consulted only for text that is positioned `absolute`, `fixed` or `sticky`, offset, transformed or pulled by a negative margin relative to the pseudo-element's host, so an absolutely positioned caption over a dark `::before` block is no longer measured against the page. In-flow text, such as a button label beside its own `::before` icon, stays out of review.
+
 ## 6.28.2 (2026-12-19)
 
 - **`ui-measure` judges an animated focus reveal at its end.** `onScreen` settles the running animations of the element and its ancestors to their end, measures, and restores them. The focus probe uses that in place of turning transitions off, and no longer forces `:focus-within` on ancestors.

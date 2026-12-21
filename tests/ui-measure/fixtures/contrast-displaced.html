@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>contrast-displaced</title>
+<style>
+  body { margin: 16px; font: 16px/1.4 sans-serif; color: #000; background: #fff; }
+  .block::before { content: ''; display: block; height: 80px; background: #111 }
+  #dark-block { position: relative; }
+  #caption { position: absolute; top: 10px; margin: 0; color: #222 }
+  #card { position: relative; margin-top: 16px; }
+  #card-text { color: #222 }
+  #far { position: absolute; top: 2000px; margin: 0; color: #222 }
+</style>
+</head>
+<body>
+<div id="dark-block" class="block">
+  <p id="caption">Caption over the dark block</p>
+</div>
+<div id="card" class="block">
+  <p id="card-text">Card text below the dark block</p>
+</div>
+<div id="far-block" class="block"></div>
+<div>
+  <p id="far">Caption far from every block</p>
+</div>
+</body>
+</html>

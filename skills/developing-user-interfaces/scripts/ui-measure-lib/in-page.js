@@ -989,7 +989,10 @@
    * the root's box or the viewport), and the host's box otherwise. Negative
    * insets, relative offsets or negative margins can still carry it outside.
    * The stand-in is larger than the layer, so a positioned icon a button draws
-   * with its own ::before puts the button's label under review.
+   * with its own ::before puts the button's label under review. A static one's
+   * host box also holds the host's in-flow text, which sits beside the
+   * pseudo-element rather than over it, so imageUnderlay consults that box
+   * only for displaced text.
    */
   function pseudoBox(host, cs) {
     if (cs.position === 'absolute' || cs.position === 'fixed') {
@@ -1034,10 +1037,13 @@
    * pseudo-element's color counts because neither the ancestor walk nor hit
    * testing ever sees a pseudo-element, so a scrim drawn by one would leave
    * the text measured against the page; real elements' colors are left to
-   * those two. A static pseudo-element is skipped unless its host is a grid
-   * or its paint can leave its layout box (paintCanEscape): in normal flow it
-   * sits beside the text and cannot lie under it, but a grid item can be
-   * placed into the same cell as the text. `element` is set for
+   * those two. A static pseudo-element whose host is not a grid and whose
+   * paint stays in its layout box (paintCanEscape) is marked `flow`: in
+   * normal flow it sits beside in-flow text and cannot lie under it, so it
+   * counts only for displaced text (displacedFrom), such as an absolutely
+   * positioned caption over a hero's ::before block. A grid item can be
+   * placed into the same cell as the text, so a grid host's one is an
+   * ordinary layer, as is one whose paint can escape. `element` is set for
    * the elements themselves, so a text's own ancestors can be left out
    * (their background images are the ancestor
    * walk's to see); pseudo-element layers, which name their `host`, are kept
@@ -1059,12 +1065,12 @@
       for (const pseudo of ['::before', '::after']) {
         const pcs = getComputedStyle(node, pseudo);
         if (!rendersPseudo(pcs)) continue;
-        if (pcs.position === 'static' && cs.display !== 'grid' && cs.display !== 'inline-grid' &&
-            !paintCanEscape(pcs)) continue;
+        const flow = pcs.position === 'static' && cs.display !== 'grid' && cs.display !== 'inline-grid' &&
+          !paintCanEscape(pcs);
         // An unparsable color (oklch, color()) may be opaque, so it counts.
         const color = parseColor(pcs.backgroundColor);
         const kind = pcs.backgroundImage !== 'none' ? 'an image' : !color || color.a > 0 ? 'a color layer' : '';
-        if (kind) layers.push({ host: node, box: pseudoBox(node, pcs), pseudo, kind });
+        if (kind) layers.push({ host: node, box: pseudoBox(node, pcs), pseudo, kind, flow });
       }
     }
     return layers;
@@ -1091,12 +1097,39 @@
   }
 
   /*
+   * Whether `el` has left the normal-flow place it shares with `host`: `el`,
+   * or an ancestor below the nearest element holding both, is positioned
+   * absolute, fixed or sticky, offset by position: relative, transformed or
+   * pulled by a negative margin. Only then can its text lie over a static
+   * pseudo-element `host` draws. Like paintCanEscape, any value other than
+   * 'none' counts, even an identity one, so the check errs toward review.
+   */
+  const DISPLACING = ['transform', 'translate', 'rotate', 'scale', 'offsetPath'];
+  const SIDES = ['top', 'right', 'bottom', 'left'];
+  const MARGINS = ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'];
+  function displacedFrom(el, host) {
+    const hostLine = new Set();
+    for (let node = host; node; node = node.parentElement) hostLine.add(node);
+    for (let node = el; node && !hostLine.has(node); node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      if (cs.position === 'absolute' || cs.position === 'fixed' || cs.position === 'sticky') return true;
+      if (cs.position === 'relative' && SIDES.some(side => (parseFloat(cs[side]) || 0) !== 0)) return true;
+      if (DISPLACING.some(p => cs[p] !== 'none')) return true;
+      if (MARGINS.some(m => parseFloat(cs[m]) < 0)) return true;
+    }
+    return false;
+  }
+
+  /*
    * The reason `el`'s text needs review when any layer from imagePaint meets
    * its text, or ''. Geometry only, so it also sees what hit testing cannot:
    * content with pointer-events: none, pseudo-element layers, and an image
    * under part of the text away from the sampled center. Paint order is not
    * judged, and a layer drawn over the text counts too, which can only turn
-   * a measured result into review.
+   * a measured result into review. A `flow` layer (a static pseudo-element)
+   * counts only when the text is displaced from its host, since in-flow text
+   * sits beside such a layer; the displacement walk runs only for the flow
+   * layers the text overlaps.
    */
   function imageUnderlay(el, layers) {
     const ancestors = new Set();
@@ -1105,6 +1138,7 @@
     for (const layer of layers) {
       if (layer.element && ancestors.has(layer.element)) continue;
       if (!rects.some(r => overlaps(r, layer.box))) continue;
+      if (layer.flow && !displacedFrom(el, layer.host)) continue;
       return `text over ${layer.kind} in ${selectorFor(layer.element || layer.host)}${layer.pseudo}`;
     }
     return '';

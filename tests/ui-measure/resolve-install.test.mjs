@@ -268,6 +268,34 @@ function chromiumUnder(browsersPath) {
   } catch { return null; }
 }
 
+// The decision a launch test makes when its target launch failed: the control
+// launch tells an environment that cannot start a browser (SKIP) from code that
+// broke the target launch (FAIL). Pure, so stubs pin both branches.
+async function classifyLaunchFailure(control, env) {
+  const result = await control(env);
+  return result === true ? 'FAIL' : 'SKIP';
+}
+
+// `PLAYWRIGHT_BROWSERS_PATH=0` means the package's own `.local-browsers`, not
+// a directory named `0`.
+function browsersDirectory(value, packageDir) {
+  return value === '0' ? join(packageDir, '.local-browsers') : value;
+}
+
+report('target failed, control launches: FAIL', await classifyLaunchFailure(async () => true, {}) === 'FAIL');
+report('target failed, control fails too: SKIP', await classifyLaunchFailure(async () => 'closed', {}) === 'SKIP');
+report('browsers path 0 names the package .local-browsers', browsersDirectory('0', '/p/playwright-core') === join('/p/playwright-core', '.local-browsers'));
+report('browsers path other than 0 is kept', browsersDirectory('/x/browsers', '/p') === '/x/browsers');
+{
+  // launchBrowser reports no attempt label on success, so a stub chromium that
+  // only starts for the chrome channel shows the channel attempt was the one used.
+  const seen = [];
+  const chrome = {};
+  const chromium = { launch: async (o) => { seen.push(o.channel); if (o.channel === 'chrome') return chrome; throw new Error('own browsers missing'); } };
+  const got = await launchBrowser({ chromium }, {});
+  report('launchBrowser reaches the chrome channel after the package browsers fail', got === chrome && seen.join() === ',chrome', JSON.stringify(seen));
+}
+
 // A browser that cannot start is the environment, not the code under test
 // (Chromium cannot start in the Bash sandbox), so it prints SKIP; a failure
 // after the launch is a FAIL.
@@ -284,8 +312,7 @@ await withPackage('launchBrowser falls back to the chrome channel', async (name)
     browser = await launchBrowser(r, env);
   } catch (e) {
     const message = String(e.message).split('\n')[0];
-    const control = await controlLaunch(env);
-    if (control !== true) console.log(`SKIP: ${name}: no browser can start here (${control})`);
+    if (await classifyLaunchFailure(controlLaunch, env) === 'SKIP') console.log(`SKIP: ${name}: no browser can start here (${message})`);
     else report(name, false, `the chrome channel failed while the package browsers start: ${message}`);
     return;
   }
@@ -302,7 +329,7 @@ await withPackage('launchBrowser falls back to the chrome channel', async (name)
 // The package's own browsers fail here on purpose, so the launch has to come
 // from the cache's browsers directory, for a cache hit and for a project hit.
 await withPackage('launchBrowser uses the cache browsers', async (name) => {
-  const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH
+  const browsers = browsersDirectory(process.env.PLAYWRIGHT_BROWSERS_PATH, DEV_PKG)
     || (process.platform === 'darwin'
       ? join(homedir(), 'Library', 'Caches', 'ms-playwright')
       : join(homedir(), '.cache', 'ms-playwright'));
@@ -323,8 +350,7 @@ await withPackage('launchBrowser uses the cache browsers', async (name) => {
       browser = await launchBrowser({ chromium: reject, source, browsersPath: join(cache, 'browsers'), dir, name: 'playwright-core' }, env);
     } catch (e) {
       const message = String(e.message).split('\n')[0];
-      const control = await controlLaunch({ UI_MEASURE_RESOLVE_ROOT: DEV });
-      if (control !== true) console.log(`SKIP: ${name} (${label}): no browser can start here (${control})`);
+      if (await classifyLaunchFailure(controlLaunch, { UI_MEASURE_RESOLVE_ROOT: DEV }) === 'SKIP') console.log(`SKIP: ${name} (${label}): no browser can start here (${message})`);
       else report(`${name} (${label})`, false, `the cache browsers failed while the package browsers start: ${message}`);
       continue;
     }

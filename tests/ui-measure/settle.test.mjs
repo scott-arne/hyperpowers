@@ -110,6 +110,13 @@ try {
     assertSameState(out.after, out.before);
     assert.deepStrictEqual(out.onScreen, [true]);
   });
+  await check('settle: a paused animation alone is not moved', async () => {
+    const out = await animate(page, 'settle-paused.html', ['#cand'], true);
+    assert.strictEqual(out.before.length, 1, 'the fixture lost its animation');
+    assert.strictEqual(out.before[0][0], 'paused');
+    assertSameState(out.after, out.before);
+    assert.deepStrictEqual(out.onScreen, [false]);
+  });
   await check('settle: without settling the candidate is off screen', async () => {
     const out = await animate(page, 'settle-scroll-driven.html', ['#cand'], false);
     assert.deepStrictEqual(out.onScreen, [false]);

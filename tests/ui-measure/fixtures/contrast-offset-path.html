@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>contrast-offset-path</title>
+<style>
+  body { margin: 16px; font: 16px/1.4 sans-serif; color: #000; background: #fff; }
+  /* offset-path moves the pseudo-element's paint away from its box. */
+  #path-btn::before { content: ''; display: inline-block; width: 16px; height: 16px; background: #333; offset-path: path('M0,0 L40,0') }
+</style>
+</head>
+<body>
+<button id="path-btn">Save</button>
+</body>
+</html>

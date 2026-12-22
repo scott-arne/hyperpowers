@@ -331,6 +331,13 @@ function main() {
       assert.strictEqual(list.length, 1, show(list));
       assert.strictEqual(list[0].severity, 'fail');
     });
+    check('flowend: a body taller than the viewport seeds the page end', () => {
+      const list = findings(measure('flowend-body-tall.html', 900), 'clipping');
+      assert.deepStrictEqual(list.filter(f => f.selectors[0] === '#past'), [], show(list));
+      const beyond = list.filter(f => f.selectors[0] === '#beyond');
+      assert.strictEqual(beyond.length, 1, show(list));
+      assert.strictEqual(beyond[0].severity, 'fail');
+    });
     check('clipping: a body clipped only horizontally does not end the page at its box', () => {
       const list = findings(measure('flowend-body-xclip.html', 900), 'clipping').filter(f => f.selectors[0] === '#past');
       assert.deepStrictEqual(list, []);
@@ -510,6 +517,12 @@ function main() {
         assert.strictEqual(list.length, 1, show(list));
         assert.strictEqual(list[0].severity, 'needs-review');
       }
+    });
+
+    check('contrast: a static ::before with offset-path puts its label under review', () => {
+      const list = findings(measure('contrast-offset-path.html', 900), 'contrast').filter(f => names(f, '#path-btn'));
+      assert.strictEqual(list.length, 1, show(list));
+      assert.strictEqual(list[0].severity, 'needs-review');
     });
 
     check('contrast: an empty ::before with an inherited text-shadow does not put its label under review', () => {

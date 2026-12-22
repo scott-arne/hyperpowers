@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>settle-paused</title>
+<style>
+  body { margin: 0; font: 14px/1.3 sans-serif; }
+  /* The only animation is paused at its start, which parks #wrap off screen.
+     Settling skips a paused animation, so #cand stays off screen. */
+  @keyframes arrive { from { transform: translateX(-2000px); } to { transform: none; } }
+  #wrap { width: max-content; animation: arrive 60s linear paused; }
+  #cand { display: inline-block; }
+</style>
+</head>
+<body>
+  <div id="wrap"><a id="cand" href="#">Skip to content</a></div>
+  <script>
+    function tracked() {
+      return document.getAnimations().filter(function (a) {
+        return a.effect && a.effect.target === document.getElementById('wrap');
+      });
+    }
+    window.uiTestState = function () {
+      return tracked().map(function (a) {
+        return [a.playState, a.currentTime, a.pending, a.startTime];
+      });
+    };
+  </script>
+</body>
+</html>

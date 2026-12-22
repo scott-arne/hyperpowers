@@ -26,7 +26,8 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/bh-test.XXXXXX")"
 sleep_pid=""
 listener_pid=""
 healthy_listener=""
-trap 'rm -rf "$work"; [ -n "$healthy_listener" ] && kill "$healthy_listener" 2>/dev/null || true; [ -n "$sleep_pid" ] && kill "$sleep_pid" 2>/dev/null || true; [ -n "$listener_pid" ] && kill "$listener_pid" 2>/dev/null || true' EXIT
+eperm_listener=""
+trap 'rm -rf "$work"; [ -n "$healthy_listener" ] && kill "$healthy_listener" 2>/dev/null || true; [ -n "$eperm_listener" ] && kill "$eperm_listener" 2>/dev/null || true; [ -n "$sleep_pid" ] && kill "$sleep_pid" 2>/dev/null || true; [ -n "$listener_pid" ] && kill "$listener_pid" 2>/dev/null || true' EXIT
 
 mk_broker() { # <dir> <socket-path> <pid> <session-dir>
   mkdir -p "$1"
@@ -73,7 +74,9 @@ expect_status "$(bash "$BH" "$work/deadpid")" dead "dead pid -> dead"
 # may not be signalled (another user's process, or any process from a
 # sandboxed shell); that is not death. pid 1 always exists and is never ours;
 # the pattern names the init process so the identity step can pass.
-sdir3b="$work/s3b"; mkdir -p "$sdir3b"; touch "$sdir3b/broker.sock"
+sdir3b="$work/s3b"; mkdir -p "$sdir3b"
+node -e 'require("net").createServer(()=>{}).listen(process.argv[1], ()=>console.log("up"))' "$sdir3b/broker.sock" >/dev/null 2>&1 & eperm_listener=$!
+for _ in {1..50}; do [ -S "$sdir3b/broker.sock" ] && break; sleep 0.1; done
 mk_broker "$work/eperm" "$sdir3b/broker.sock" 1 "$sdir3b"
 out="$(HYPERPOWERS_BROKER_CMD_PATTERN='launchd|init|systemd' bash "$BH" "$work/eperm")"
 expect_status "$out" healthy "unsignalable live pid (EPERM) -> healthy, not dead"

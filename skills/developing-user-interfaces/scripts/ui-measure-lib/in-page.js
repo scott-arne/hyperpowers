@@ -452,7 +452,7 @@
       byParent.get(el.parentElement).push(i);
       const kind = alignmentKind(el);
       if (!kind) return;
-      const tag = /^(input|select|textarea|button)$/.test(el.localName) ? 'control' : el.localName;
+      const tag = kind === 'control' ? 'control' : el.localName;
       for (let child = el, node = el.parentElement; node; child = node, node = node.parentElement) {
         if (!flexOrGrid(node)) continue;
         if (!byContainer.has(node)) byContainer.set(node, { control: [], image: [], text: [] });

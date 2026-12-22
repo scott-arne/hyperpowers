@@ -230,6 +230,8 @@ git commit -m "fix(ui-measure): place a sized absolute pseudo-element by its own
 
 Spec Part 1.5 and the Decisions entry **Cross-wrapper alignment pairs need the same tag path**.
 
+Correction (2026-12-21), decision 6 (Cross-wrapper alignment pairs need the same tag path): the full tag path breaks the existing test `alignment: a button 3 px below inputs in .field wrappers is found` (99727e8a), whose bare submit button has path `button` beside inputs with path `div>input`. Your human partner chose the own-tag rule instead: two candidates paired through `byContainer` pair only when their own tags match, with `input`, `select`, `textarea` and `button` counting as one tag; the wrapper path above the candidate is ignored. Read `path` below as that normalized own tag. The existing test stays as it is and must pass.
+
 **Interfaces:**
 - Produces: in `forEachAlignmentPair`, each `byContainer` member also records `path`, the `localName`s from the container's child down to the candidate joined by `>`; a cross-wrapper pair is visited only when both members' `path` values are equal. The `byParent` group is unchanged.
 

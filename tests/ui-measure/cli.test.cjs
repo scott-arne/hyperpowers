@@ -450,6 +450,21 @@ Object.defineProperty(Object.prototype, 'uiMeasure', {
   }
 
   {
+    // #h's link sits in a top-level x-item of its shadow root after a nested
+    // twin, so no path step can name it unambiguously. The finding goes out
+    // without a focus target: the clipping fail stands and the run exits 1,
+    // where a wrong path would make the probe exit 2 with no findings.
+    const out = tmp();
+    const r = measure([fixture('offscreen-shadow-ambiguous.html'), '--widths', '900', '--out', out]);
+    const json = readJson(path.join(out, 'findings-default.json'));
+    const clipping = json ? json.checks.clipping.findings : null;
+    report('an ambiguous shadow target path leaves the clipping fail and exit 1',
+      r.code === 1 && Array.isArray(clipping) && clipping.length === 1 && clipping[0].selectors[0] === '#h' &&
+        clipping[0].severity === 'fail' && !('focusTarget' in clipping[0].values),
+      `${show(r)} ${JSON.stringify(clipping)}`);
+  }
+
+  {
     // A scroll-driven animation on an ancestor, reversed, must not make the
     // settle step throw (assigning a number to its progress-based time). The
     // viewport is wider than the 3000 px the document animation parks #cand

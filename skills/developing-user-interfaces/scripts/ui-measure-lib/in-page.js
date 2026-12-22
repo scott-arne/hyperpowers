@@ -369,11 +369,16 @@
   // The selector for `el`, or, inside shadow roots, a path: the outermost
   // host's selector in the document, then each later item unique within the
   // next shadow root, ending with `el`'s. The CLI walks it through CDP.
+  // Null when an item queried from its shadow root finds another element:
+  // a top-level step there has no anchor, so a nested twin earlier in tree
+  // order can match it, and a wrong path would fail the whole probe.
   function targetPathFor(el) {
     const items = [];
     for (let node = el; ;) {
       const root = node.getRootNode();
-      items.unshift(selectorFor(node, root));
+      const item = selectorFor(node, root);
+      if (root !== document && root.querySelector(item) !== node) return null;
+      items.unshift(item);
       if (root === document) break;
       node = root.host;
     }
@@ -873,7 +878,8 @@
         if (past.some(s => s.gap >= (s.side === 'left' || s.side === 'right' ? vw : vh))) continue;
         message += '; ' + OFF_SCREEN;
         const target = focusTargetOf(el);
-        if (target) values.focusTarget = targetPathFor(target);
+        const path = target && targetPathFor(target);
+        if (path) values.focusTarget = path;
       }
       findings.push({ check: 'clipping', severity: 'fail', selectors: [selector], values, message });
     }
@@ -1126,6 +1132,9 @@
       : pad.right - n('right') - n('marginRight') - width;
     const top = y === 'top' ? pad.top + n('top') + n('marginTop')
       : pad.bottom - n('bottom') - n('marginBottom') - height;
+    // A NaN edge would make every overlap comparison false, a silent pass;
+    // the containing block's box keeps the label under review instead.
+    if (![left, top, width, height].every(Number.isFinite)) return null;
     return { left, top, right: left + width, bottom: top + height };
   }
 

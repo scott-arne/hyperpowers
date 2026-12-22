@@ -766,6 +766,16 @@ function main() {
       assert.deepStrictEqual(doc.map(f => f.selectors), [['#go']], show(doc));
     });
 
+    // A top-level step inside a shadow root is not anchored to the top level,
+    // so a nested twin earlier in tree order would answer it; such a path is
+    // dropped rather than handed to the probe.
+    check('off-screen: a shadow path a nested twin would answer gives no focus target', () => {
+      const list = findings(measure('offscreen-shadow-ambiguous.html', 900), 'clipping');
+      const hit = list.find(f => f.selectors[0] === '#h');
+      assert(hit && hit.severity === 'fail', show(list));
+      assert(!('focusTarget' in hit.values), show([hit]));
+    });
+
     check('off-screen: the shadow root is searched before light children', () => {
       const list = findings(measure('offscreen-shadow.html', 900), 'clipping');
       const hit = list.find(f => f.selectors[0] === '#first');

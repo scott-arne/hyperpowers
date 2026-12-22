@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>alignment across wrappers with different markup</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  /* At a phone width the auto-fill grid stacks its cards, so a heading in one
+     card lies beside no paragraph of another, yet their left edges differ. */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .card h3 { margin: 0 0 0 16px; }
+  .card p { margin: 0 20px 0 20px; }
+  /* A form row wrapped alike in every field, the second input 4 px low. */
+  .form-row { display: flex; flex-wrap: wrap; gap: 16px; }
+  .field { display: flex; align-items: center; gap: 8px; }
+  .field input { width: 120px; height: 40px; margin: 0; box-sizing: border-box; }
+  #wrap-b { position: relative; top: 4px; }
+</style>
+</head>
+<body>
+  <div class="cards" id="cards">
+    <div class="card"><h3>One</h3><p>First card text</p></div>
+    <div class="card"><h3>Two</h3><p>Second card text</p></div>
+    <div class="card"><h3>Three</h3><p>Third card text</p></div>
+  </div>
+  <form class="form-row" id="wrap-form">
+    <div class="field"><label for="wrap-a">A</label><input id="wrap-a"></div>
+    <div class="field"><label for="wrap-b">B</label><input id="wrap-b"></div>
+    <div class="field"><label for="wrap-c">C</label><input id="wrap-c"></div>
+  </form>
+</body>
+</html>

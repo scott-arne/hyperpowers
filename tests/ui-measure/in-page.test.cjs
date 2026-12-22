@@ -211,6 +211,23 @@ function main() {
       assert.strictEqual(list.length, 0, `findings: ${show(list)}`);
     });
 
+    check('alignment: stacked cards do not pair a heading with a paragraph', () => {
+      const list = findings(measure('alignment-card-grid.html', 390), 'alignment')
+        .filter(f => f.selectors.some(s => s.startsWith('#cards')));
+      // A heading and the paragraph of its own card are siblings, found by
+      // their parent; only a pair across two cards is the cross-wrapper case.
+      const card = s => s.match(/div\.card:nth-of-type\(\d+\)/)[0];
+      const mixed = list.filter(f => f.selectors.some(s => /\bh3\b/.test(s)) && f.selectors.some(s => /\bp\b/.test(s))
+        && card(f.selectors[0]) !== card(f.selectors[1]));
+      assert.strictEqual(mixed.length, 0, `findings pairing an h3 and a p across cards: ${show(mixed)}`);
+    });
+
+    check('alignment: a low input in a wrapped form row is still found', () => {
+      const list = findings(measure('alignment-card-grid.html', 390), 'alignment')
+        .filter(f => f.severity === 'fail' && names(f, '#wrap-b') && names(f, '#wrap-a'));
+      assert.strictEqual(list.length, 1, `fail findings naming #wrap-a and #wrap-b: ${show(list)}`);
+    });
+
     check('truncation: label cut in a .field whose flex row has room is found', () => {
       const list = findings(measure('truncation-fields.html', 900), 'truncation');
       const hit = list.find(f => f.selectors[0] === '#lab-room');

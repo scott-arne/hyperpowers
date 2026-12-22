@@ -119,3 +119,41 @@ The human partner asked to choose the models for Codex and Antigravity (agy) rev
 Needs a design project of its own. The open question is which review steps agy takes, whether it reviews beside Codex or in its place, and how its verdicts go into a round's verdicts file.
 
 Source: [docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md), Decisions
+
+# 2026-12-22: ui-measure test gaps from the backlog sweep
+
+Paths that work today but that no test pins, found in the backlog sweep's task reviews:
+
+- The `#far` contrast check only asserts there is no `::before` reason, so it would also pass if `#far` were never measured. Give `#far` a failing colour and assert its numeric ratio.
+- `displacedFrom` has no fixture per branch (ancestor displacement, fixed, sticky, relative offsets, transform properties, offset-path, negative margin, the common-ancestor exclusion).
+- No settle test makes a later settle step throw and checks that animations already moved are restored.
+- The settle test does not assert that its fixture animation is scroll-driven with playbackRate -1 before it checks onScreen, so a fixture change could leave the skip path unexercised.
+- `#cb-percent` (width 50%) reaches the label geometrically, so it does not isolate the authored-rule percentage branch; a width near 10% would.
+- Spec Part 1.6's fixture of two sibling hosts, each with a shadow `button`, where the first host in flat-tree order must win, has no test.
+
+Source: [docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md), plan docs/hyperpowers/plans/2026-12-20-backlog-sweep.md (Tasks 1, 2, 4 and 6, deferred minors)
+
+# 2026-12-22: ui-measure behaviour follow-ups from the backlog sweep
+
+- `contentDrawsText` treats `open-quote` and `close-quote` items as drawing no text, as the old regex did. They draw quotation marks.
+- `pseudoRules` walks the stylesheets twice for each absolute pseudo-element it sizes (`authoredPx` and the inset read). Task 9's cost page had no such pseudo-elements, so this path was not measured; measure it on a page with many, and cache the flattened rule list per measure if it matters.
+- Under the own-tag alignment rule, an `img` and an `svg` in different wrappers no longer pair, because their tags differ. Comparing image candidates by kind, as controls are, would bring the pair back; the human partner chose the rule with only the control equivalence named.
+- When the cache's playwright-core is the unusable package, the resolve error leads with that problem and no longer names the project directories it searched.
+- The focus probe always fetches the pierced full DOM (`DOM.getDocument({depth: -1, pierce: true})`), even when every target is a plain selector; pierce only when a target is a shadow path.
+
+Source: [docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md), plan docs/hyperpowers/plans/2026-12-20-backlog-sweep.md (Tasks 3, 4, 5, 6 and 7, deferred minors and final review)
+
+# 2026-12-22: resolve-install launch test follow-ups
+
+- `chromiumUnder`'s headless-shell fallback accepts the sibling `chromium_headless_shell-<rev>` directory without checking that its executable exists, so a partial install reads as a launch failure, not a SKIP.
+- With `PLAYWRIGHT_BROWSERS_PATH=0` in the host environment, two older tests fail ("project hit loads the cache playwright-core for cached browsers" and "cache without playwright-core says so and goes on to chrome"), because they read the host variable.
+- The live launch tests' `report(..., false, ...)` and SKIP lines are not executed by the stub checks; only the shared `classifyLaunchFailure` branch is pinned.
+
+Source: [docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md), plan docs/hyperpowers/plans/2026-12-20-backlog-sweep.md (Task 7, Codex gate and re-review)
+
+# 2026-12-22: gate-run test and message follow-ups
+
+- `test-gate-run.sh` case 8 runs with `--budget 2` against a whole-second deadline, so under host load gate-run can skip the launch and exit 1 with no pid ("the hung task process was stopped" then fails). Raise the budget to 3 or 4 seconds, or accept "budget spent before launch" as its own outcome. This predates the sweep.
+- A bad `HYPERPOWERS_CODEX_REVIEW_EFFORT` or model value the companion rejects ends every lens incomplete with the reason `task exited N`, which does not name the setting. Validate the effort against the companion's list, or put the first stderr line in the reason.
+
+Source: [docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md), plan docs/hyperpowers/plans/2026-12-20-backlog-sweep.md (Task 11, run-quick failure and final review)

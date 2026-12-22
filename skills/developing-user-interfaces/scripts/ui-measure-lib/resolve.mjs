@@ -69,9 +69,11 @@ export async function resolvePlaywright({ project, cwd, env }) {
   }
   const hit = tryLoad(cache, 'cache', cacheBrowsers, problems);
   if (hit) return hit;
+  // An unusable package is the cause, so it leads; "not found" about the cache
+  // alone would hide it behind a message that reads as a missing install.
+  if (problems.length) return { error: `${problems.join('; ')}; playwright-core not found in ${join(cache, 'node_modules')}` };
   const where = project ? resolve(cwd, project) : `${resolve(cwd)} and its parents up to the git root`;
-  const base = `playwright-core not found in ${where} or in ${join(cache, 'node_modules')}`;
-  return { error: problems.length ? `${base}; ${problems.join('; ')}` : base };
+  return { error: `playwright-core not found in ${where} or in ${join(cache, 'node_modules')}` };
 }
 
 // Playwright reads PLAYWRIGHT_BROWSERS_PATH once, when the package loads, so

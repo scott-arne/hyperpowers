@@ -4,8 +4,9 @@
 // UI_MEASURE_TEST_ROOT, else from the cache `ui-measure --install` writes, and
 // print SKIP when neither has one. The launch test also prints SKIP when no
 // browser starts (in a sandbox, for one).
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, chmodSync, existsSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, chmodSync, existsSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,6 +43,18 @@ report('nodeTooOld 26.15.0', nodeTooOld('26.15.0') === false);
   const empty = tmp();
   const r = await resolvePlaywright({ cwd: empty, env: { UI_MEASURE_RESOLVE_ROOT: empty } });
   report('empty resolve root gives an error', typeof r.error === 'string' && r.error.includes(empty), JSON.stringify(r));
+}
+
+{
+  const project = tmp();
+  const pkg = join(project, 'node_modules', 'playwright-core');
+  mkdirSync(pkg, { recursive: true });
+  writeFileSync(join(pkg, 'package.json'), '{"name":"playwright-core","main":"index.js"}');
+  writeFileSync(join(pkg, 'index.js'), "throw new Error('broken install');");
+  const r = await resolvePlaywright({ cwd: project, project, env: { UI_MEASURE_CACHE: tmp() } });
+  const lead = `${pkg} is unusable`;
+  report('resolve leads with the unusable project package',
+    typeof r.error === 'string' && r.error.startsWith(lead) && r.error.indexOf('playwright-core not found in') > lead.length, JSON.stringify(r));
 }
 
 await withPackage('project found by walking up', async (name) => {
@@ -227,8 +240,36 @@ exports.chromium = { launch: async (o) => {
   report('install reports a cache that cannot be created', code === 2 && out.includes(cacheFile) && !existsSync(join(dir, 'npm.log')), JSON.stringify({ code, out }));
 }
 
+// The package's own default Chromium, launched and closed. Returns true, or the
+// message of the failure. A failure here means no browser can start in this
+// environment (the Bash sandbox, for one), whatever the code under test does.
+async function controlLaunch(env) {
+  try {
+    const r = await resolvePlaywright({ cwd: tmp(), env });
+    if (r.error) return r.error;
+    await (await r.chromium.launch({ headless: true })).close();
+    return true;
+  } catch (e) { return String(e.message).split('\n')[0]; }
+}
+
+// The Chromium build Playwright reports for a browsers path (`0` is the
+// package's own `.local-browsers`), or null when no such build exists. The
+// package reads the variable once at load, so a child process asks it.
+function chromiumUnder(browsersPath) {
+  try {
+    const exe = execFileSync(process.execPath, ['-e', 'console.log(require(process.argv[1]).chromium.executablePath())', DEV_PKG], {
+      env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsersPath }, encoding: 'utf8',
+    }).trim();
+    if (existsSync(exe)) return exe;
+    // Headless launches use the headless shell, a sibling build of the same
+    // revision that executablePath() does not name.
+    const sibling = exe.replace(/chromium-(\d+)(?=[\\/])/, 'chromium_headless_shell-$1').replace(/(chromium_headless_shell-\d+)[\\/].*$/, '$1');
+    return existsSync(sibling) ? sibling : null;
+  } catch { return null; }
+}
+
 // A browser that cannot start is the environment, not the code under test
-// (Chrome cannot start in the Bash sandbox), so it prints SKIP; a failure
+// (Chromium cannot start in the Bash sandbox), so it prints SKIP; a failure
 // after the launch is a FAIL.
 await withPackage('launchBrowser falls back to the chrome channel', async (name) => {
   if (!existsSync('/Applications/Google Chrome.app')) {
@@ -242,7 +283,10 @@ await withPackage('launchBrowser falls back to the chrome channel', async (name)
     if (r.error) throw new Error(r.error);
     browser = await launchBrowser(r, env);
   } catch (e) {
-    console.log(`SKIP: ${name}: no browser started (${String(e.message).split('\n')[0]})`);
+    const message = String(e.message).split('\n')[0];
+    const control = await controlLaunch(env);
+    if (control !== true) console.log(`SKIP: ${name}: no browser can start here (${control})`);
+    else report(name, false, `the chrome channel failed while the package browsers start: ${message}`);
     return;
   }
   let ok = false; let detail = '';
@@ -262,9 +306,8 @@ await withPackage('launchBrowser uses the cache browsers', async (name) => {
     || (process.platform === 'darwin'
       ? join(homedir(), 'Library', 'Caches', 'ms-playwright')
       : join(homedir(), '.cache', 'ms-playwright'));
-  const hasChromium = existsSync(browsers) && readdirSync(browsers).some((e) => e.startsWith('chromium'));
-  if (!hasChromium) {
-    console.log(`SKIP: ${name}: no Chromium in ${browsers}`);
+  if (!chromiumUnder(browsers)) {
+    console.log(`SKIP: ${name}: no Chromium executable under ${browsers}`);
     return;
   }
   const cache = tmp();
@@ -279,7 +322,10 @@ await withPackage('launchBrowser uses the cache browsers', async (name) => {
     try {
       browser = await launchBrowser({ chromium: reject, source, browsersPath: join(cache, 'browsers'), dir, name: 'playwright-core' }, env);
     } catch (e) {
-      console.log(`SKIP: ${name} (${label}): no browser started (${String(e.message).split('\n')[0]})`);
+      const message = String(e.message).split('\n')[0];
+      const control = await controlLaunch({ UI_MEASURE_RESOLVE_ROOT: DEV });
+      if (control !== true) console.log(`SKIP: ${name} (${label}): no browser can start here (${control})`);
+      else report(`${name} (${label})`, false, `the cache browsers failed while the package browsers start: ${message}`);
       continue;
     }
     let ok = false; let detail = '';

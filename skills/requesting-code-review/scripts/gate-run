@@ -29,6 +29,14 @@
 # CODEX_PATH. Like every companion command, run it outside the shell sandbox,
 # from the repository or worktree root.
 #
+# HYPERPOWERS_CODEX_REVIEW_MODEL and HYPERPOWERS_CODEX_REVIEW_EFFORT, when set
+# and non-empty, choose the review model and reasoning effort: the model goes
+# on every lens launch, the effort only on `task` (adversarial-review has no
+# --effort, so a code gate ignores it with one stderr line). A value that
+# starts with '-' or holds whitespace or a control character exits 2 before
+# anything launches. Either one set adds a `Review settings:` line under the
+# verdicts file's heading.
+#
 # Stdout: one line,
 #   gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>
 # incomplete (any lens failed, timed out, unparseable, without coverage in
@@ -71,6 +79,17 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# The values go into the companion's argv as flag values, so one that reads
+# as a flag, or holds whitespace or a control character, is refused before
+# anything launches.
+review_model="${HYPERPOWERS_CODEX_REVIEW_MODEL:-}"
+review_effort="${HYPERPOWERS_CODEX_REVIEW_EFFORT:-}"
+for setting in HYPERPOWERS_CODEX_REVIEW_MODEL HYPERPOWERS_CODEX_REVIEW_EFFORT; do
+  case "${!setting:-}" in
+    -*|*[[:space:]]*|*[[:cntrl:]]*) echo "gate-run: invalid $setting: ${!setting}" >&2; exit 2 ;;
+  esac
+done
+
 # int_in RAW MAX: prints RAW as a decimal from 1 to MAX, or fails. Leading
 # zeros are stripped first so "008" is not read as octal, and the length is
 # checked before any integer test, which an overlong number would break.
@@ -101,6 +120,18 @@ else
   [ -z "$base" ] || usage_error "--base applies to code gates (task, final, adhoc) only"
 fi
 [ -n "$codex_path" ] || usage_error "no companion install given (--codex-path, or CODEX_PATH in the environment)"
+
+model_flag=(); effort_flag=(); settings=""
+[ -z "$review_model" ] || model_flag=(--model "$review_model")
+[ -z "$review_effort" ] || effort_flag=(--effort "$review_effort")
+if [ -n "$review_model$review_effort" ]; then
+  shown_effort="${review_effort:-default}"
+  if [ "$code_gate" -eq 1 ] && [ -n "$review_effort" ]; then
+    echo "gate-run: HYPERPOWERS_CODEX_REVIEW_EFFORT ignored: adversarial-review has no --effort" >&2
+    shown_effort="ignored"
+  fi
+  settings="Review settings: model=${review_model:-default} effort=$shown_effort"
+fi
 
 lens=(); pfile=()
 for p in "${prompts[@]}"; do
@@ -294,6 +325,7 @@ finish() {
   # status shows a failed write; the rename then publishes it whole.
   body="$(
     printf '# Round %s verdicts (%s gate)\n' "$round" "$gate"
+    [ -z "$settings" ] || printf '%s\n' "$settings"
     for ((i = 0; i < n; i++)); do
       printf '\n## Lens: %s\n\n' "${lens[i]}"
       printf -- '- verdict: %s\n- blocking: %s\n- reason: %s\n' "${res[i]}" "${blk[i]}" "${why[i]}"
@@ -335,7 +367,8 @@ command -v node >/dev/null 2>&1 || all_incomplete "node not found"
 if [ "$code_gate" -eq 0 ]; then
   for ((i = 0; i < n; i++)); do
     if [ "$(date +%s)" -ge "$deadline" ]; then why[i]="budget spent before launch"; continue; fi
-    node "$companion" task --fresh --prompt-file "${pfile[i]}" >"${cap[i]}" 2>"${cap[i]}.stderr" &
+    node "$companion" task --fresh ${model_flag[@]+"${model_flag[@]}"} ${effort_flag[@]+"${effort_flag[@]}"} \
+      --prompt-file "${pfile[i]}" >"${cap[i]}" 2>"${cap[i]}.stderr" &
     pid=$!; children+=("$pid"); launched=$((launched + 1))
     if ! run_until "$pid" "$deadline"; then
       stop_child "$pid"; why[i]="task still running when the budget ran out"; continue
@@ -363,7 +396,7 @@ for ((i = 0; i < n; i++)); do
   if ! companion_bounded "$(left 30)" "$st_out" status --json || ! helper ids <"$st_out" >"$snapshot"; then
     why[i]="status --json unavailable before launch"; continue
   fi
-  node "$companion" adversarial-review --base "$resolved" --json "$(cat "${pfile[i]}")" \
+  node "$companion" adversarial-review --base "$resolved" ${model_flag[@]+"${model_flag[@]}"} --json "$(cat "${pfile[i]}")" \
     >"$gate_dir/lens-${lens[i]}-launch" 2>&1 &
   pid=$!; children+=("$pid"); lpid[i]=$pid; launched=$((launched + 1))
   id_deadline=$(( $(date +%s) + ID_WAIT ))

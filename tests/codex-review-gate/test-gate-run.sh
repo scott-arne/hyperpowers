@@ -6,6 +6,8 @@
 # lost (result finds no job). The stub records every task call in tasks, every
 # adversarial-review launch in launches, every cancel in cancels, a lens's
 # process id in pid-<lens>, and any other call (--help included) in unexpected.
+# Every call also appends its whole argv, one line, to argv; `--model X` and
+# `--effort X` pairs after the subcommand are dropped before the shapes match.
 # Like the real companion, a review job's record carries the launch's process
 # id while it runs and null once it ends; a launch's job ends only after a
 # `status --json` call has listed it running (or 10 s), since a real review
@@ -32,6 +34,9 @@ expect_rc() { grep -Fxq -- "rc=$2" < <(printf '%s\n' "$1") && pass "$3" || fail 
 
 # Fail closed: an empty $work would turn later redirects into writes at the root.
 work="$(mktemp -d "${TMPDIR:-/tmp}/gate-run-test.XXXXXX")" && [ -d "$work" ] || { echo "mktemp failed" >&2; exit 1; }
+# A review model set in the host's settings must not reach the cases that
+# expect none; the review-settings cases set their own.
+unset HYPERPOWERS_CODEX_REVIEW_MODEL HYPERPOWERS_CODEX_REVIEW_EFFORT
 trap 'rm -rf "$work"' EXIT
 
 CP="$work/codex"
@@ -61,7 +66,9 @@ printf '%s\n' \
   '  return `Verdict: ${m === "block" ? "needs-attention" : "approve"}\n\nBlocking Findings:\n${blocking}\n\nNon-blocking Findings:\nNone\n\nCannot verify:\nNone\n\n${coverage}Summary: done.\n`;' \
   '};' \
   'const out = o => process.stdout.write(JSON.stringify(o) + "\n");' \
+  'log("argv", process.argv.slice(2).join(" ").replace(/\n/g, "\\n"));' \
   'if (args.includes("--help")) { log("unexpected", args.join(" ")); process.exit(9); }' \
+  'for (let k = 1; k < args.length - 1; ) { if (args[k] === "--model" || args[k] === "--effort") args.splice(k, 2); else k++; }' \
   'const cmd = args[0];' \
   'if (cmd === "task" && args[1] === "--fresh" && args[2] === "--prompt-file") {' \
   '  const lens = lensOf(fs.readFileSync(args[3], "utf8"));' \
@@ -388,6 +395,69 @@ else
   fail "13c: a TERM to gate-run stops a hung status call"
   kill -KILL "$(cat "$s/pid-status")" 2>/dev/null
 fi
+
+echo "--- review settings"
+# all_hold CMD TEXT: the stub saw at least one CMD call, and every one held
+# TEXT. awk reads the file itself: a pipe into an early-exiting grep can die
+# of SIGPIPE and read as a match.
+all_hold() {
+  awk -v c="$1 " -v t="$2" 'index($0, c) == 1 { n++; if (!index($0, t)) bad++ } END { exit !(n > 0 && bad == 0) }' "$s/argv" 2>/dev/null
+}
+# settings_line: the verdicts file's line after its heading.
+settings_line() { sed -n '2p' "$g/round-1-verdicts.md"; }
+no_settings_line() { ! grep -q '^Review settings:' "$g/round-1-verdicts.md"; }
+
+newcase
+r="$(run_gr "a=approve b=approve" --gate spec --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=approved" "22: unset settings: the round is approved"
+[ -s "$s/argv" ] && ! grep -Eq -- '--(model|effort)' "$s/argv" && pass "22: unset settings add no flags" || fail "22: unset settings add no flags (got: $(cat "$s/argv"))"
+no_settings_line && pass "22: unset settings add no Review settings line" || fail "22: unset settings add no Review settings line"
+
+newcase
+r="$(HYPERPOWERS_CODEX_REVIEW_MODEL= HYPERPOWERS_CODEX_REVIEW_EFFORT= run_gr "a=approve b=approve" --gate spec --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=approved" "23: an empty model is unset: the round is approved"
+[ -s "$s/argv" ] && ! grep -Eq -- '--(model|effort)' "$s/argv" && pass "23: an empty model adds no flags" || fail "23: an empty model adds no flags (got: $(cat "$s/argv"))"
+no_settings_line && pass "23: an empty model adds no Review settings line" || fail "23: an empty model adds no Review settings line"
+
+newcase
+r="$(HYPERPOWERS_CODEX_REVIEW_MODEL=gpt-x run_gr "a=approve b=approve" --gate spec --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "gate-run: round=1 lenses=2 verdict=approved blocking=0 file=$g/round-1-verdicts.md" "24: the model leaves the spec gate's line unchanged"
+all_hold task " --model gpt-x " && pass "24: the model reaches every task call" || fail "24: the model reaches every task call (got: $(cat "$s/argv"))"
+[ "$(settings_line)" = "Review settings: model=gpt-x effort=default" ] && pass "24: spec gate settings line" || fail "24: spec gate settings line (got: $(settings_line))"
+newcase
+r="$(HYPERPOWERS_CODEX_REVIEW_MODEL=gpt-x run_gr "a=approve b=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "gate-run: round=1 lenses=2 verdict=approved blocking=0 file=$g/round-1-verdicts.md" "24: the model leaves the task gate's line unchanged"
+all_hold adversarial-review " --model gpt-x " && pass "24: the model reaches every adversarial-review call" || fail "24: the model reaches every adversarial-review call (got: $(cat "$s/argv"))"
+[ "$(settings_line)" = "Review settings: model=gpt-x effort=default" ] && pass "24: task gate settings line" || fail "24: task gate settings line (got: $(settings_line))"
+
+newcase
+r="$(HYPERPOWERS_CODEX_REVIEW_EFFORT=high run_gr "a=approve b=approve" --gate spec --round 1 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=approved" "25: effort on a spec gate: the round is approved"
+all_hold task " --effort high " && pass "25: effort reaches every task call" || fail "25: effort reaches every task call (got: $(cat "$s/argv"))"
+[ "$(settings_line)" = "Review settings: model=default effort=high" ] && pass "25: spec gate settings line" || fail "25: spec gate settings line (got: $(settings_line))"
+newcase
+r="$(HYPERPOWERS_CODEX_REVIEW_EFFORT=high run_gr "a=approve b=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=approved" "25: effort on a task gate: the round is approved"
+[ -s "$s/argv" ] && ! grep -Fq -- '--effort' "$s/argv" && pass "25: effort never reaches adversarial-review" || fail "25: effort never reaches adversarial-review (got: $(cat "$s/argv"))"
+[ "$(grep -Fxc 'gate-run: HYPERPOWERS_CODEX_REVIEW_EFFORT ignored: adversarial-review has no --effort' "$s/err")" = "1" ] && pass "25: stderr says once that effort is ignored" || fail "25: stderr says once that effort is ignored (got: $(cat "$s/err"))"
+[ "$(settings_line)" = "Review settings: model=default effort=ignored" ] && pass "25: task gate settings line" || fail "25: task gate settings line (got: $(settings_line))"
+
+newcase
+r="$(HYPERPOWERS_CODEX_REVIEW_MODEL=gpt-x HYPERPOWERS_CODEX_REVIEW_EFFORT=high run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=approved" "26: both set: the round is approved"
+all_hold task " --model gpt-x " && all_hold task " --effort high " && pass "26: both flags reach the task call" || fail "26: both flags reach the task call (got: $(cat "$s/argv"))"
+[ "$(settings_line)" = "Review settings: model=gpt-x effort=high" ] && pass "26: both set settings line" || fail "26: both set settings line (got: $(settings_line))"
+
+bad_values=("-x" "a b" "$(printf 'a\tb')" "$(printf 'a\001b')")
+for var in HYPERPOWERS_CODEX_REVIEW_MODEL HYPERPOWERS_CODEX_REVIEW_EFFORT; do
+  for k in "${!bad_values[@]}"; do
+    newcase
+    r="$(export "$var=${bad_values[k]}"; run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+    expect_rc "$r" 2 "27: $var bad value $k exits 2"
+    expect "$(cat "$s/err")" "gate-run: invalid $var:" "27: $var bad value $k is named on stderr"
+    [ ! -e "$s/argv" ] && pass "27: $var bad value $k launches nothing" || fail "27: $var bad value $k launches nothing (got: $(cat "$s/argv"))"
+  done
+done
 
 echo "--- usage"
 newcase

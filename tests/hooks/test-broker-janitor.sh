@@ -22,8 +22,12 @@ mk_broker() { # <dir> <socket> <pid> <sessiondir>
 
 # dead broker (purged sessionDir)
 mk_broker "$root/repoA-0000000000000000" "$work/gone/b.sock" $$ "$work/gone"
-# healthy broker (live socket file + our own pid)
-live="$work/live"; mkdir -p "$live"; touch "$live/b.sock"
+# healthy broker (a real listening socket + our own pid); a touched file is
+# not a socket, and the janitor's probe treats it as dead on Linux
+live="$work/live"; mkdir -p "$live"
+node -e 'require("net").createServer(()=>{}).listen(process.argv[1], ()=>console.log("up"))' "$live/b.sock" >/dev/null 2>&1 & listener_pid=$!
+trap 'kill "$listener_pid" 2>/dev/null; rm -rf "$work"' EXIT
+for _ in {1..50}; do [ -S "$live/b.sock" ] && break; sleep 0.1; done
 mk_broker "$root/repoB-1111111111111111" "$live/b.sock" $$ "$live"
 # malformed broker (unknown -> untouched)
 mkdir -p "$root/repoC-2222222222222222"; echo '{oops' > "$root/repoC-2222222222222222/broker.json"

@@ -25,7 +25,8 @@ expect_status() {
 work="$(mktemp -d "${TMPDIR:-/tmp}/bh-test.XXXXXX")"
 sleep_pid=""
 listener_pid=""
-trap 'rm -rf "$work"; [ -n "$sleep_pid" ] && kill "$sleep_pid" 2>/dev/null || true; [ -n "$listener_pid" ] && kill "$listener_pid" 2>/dev/null || true' EXIT
+healthy_listener=""
+trap 'rm -rf "$work"; [ -n "$healthy_listener" ] && kill "$healthy_listener" 2>/dev/null || true; [ -n "$sleep_pid" ] && kill "$sleep_pid" 2>/dev/null || true; [ -n "$listener_pid" ] && kill "$listener_pid" 2>/dev/null || true' EXIT
 
 mk_broker() { # <dir> <socket-path> <pid> <session-dir>
   mkdir -p "$1"
@@ -47,7 +48,9 @@ mkdir -p "$work/absent"
 expect_status "$(bash "$BH" "$work/absent")" absent "no broker.json -> absent"
 
 # healthy: sessionDir + socket file exist, pid is us (alive)
-sdir="$work/live-session"; mkdir -p "$sdir"; touch "$sdir/broker.sock"
+sdir="$work/live-session"; mkdir -p "$sdir"
+node -e 'require("net").createServer(()=>{}).listen(process.argv[1], ()=>console.log("up"))' "$sdir/broker.sock" >/dev/null 2>&1 & healthy_listener=$!
+for _ in {1..50}; do [ -S "$sdir/broker.sock" ] && break; sleep 0.1; done
 mk_broker "$work/healthy" "$sdir/broker.sock" $$ "$sdir"
 expect_status "$(bash "$BH" "$work/healthy")" healthy "live socket + live pid -> healthy"
 

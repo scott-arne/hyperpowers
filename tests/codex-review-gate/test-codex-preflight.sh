@@ -140,9 +140,14 @@ if command -v timeout > /dev/null 2>&1 || command -v gtimeout > /dev/null 2>&1; 
 else
   echo "  [SKIP] neither timeout nor gtimeout is on PATH"
 fi
-# A PATH with node and the system tools, and neither timeout binary.
-nt="$work/no-timeout-bin"; mkdir -p "$nt"; ln -sf "$(command -v node)" "$nt/node"
-NT_PATH="$nt:/usr/bin:/bin"
+# A closed PATH: one directory of symlinks to the tools preflight and the stubs
+# use, and no system directory, so a host that ships timeout in /usr/bin (Linux)
+# still has none here.
+nt="$work/no-timeout-bin"; mkdir -p "$nt"
+for tool in node bash sh env cat ps sleep kill mkdir rm date mktemp dirname basename git grep sed awk tr head tail wc ls cp mv printf; do
+  tool_path="$(command -v "$tool" 2>/dev/null)" && [ -x "$tool_path" ] && ln -sf "$tool_path" "$nt/$tool"
+done
+NT_PATH="$nt"
 if PATH="$NT_PATH" command -v timeout > /dev/null 2>&1 || PATH="$NT_PATH" command -v gtimeout > /dev/null 2>&1; then
   fail "the no-timeout PATH still finds a timeout binary"
 else

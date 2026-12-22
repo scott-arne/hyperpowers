@@ -2,7 +2,7 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
-## Unreleased
+## 6.29.0 (2026-12-22)
 
 - **`gate-run` takes the Codex review model and effort from two environment variables.** `HYPERPOWERS_CODEX_REVIEW_MODEL` goes on every lens launch as `--model`, and `HYPERPOWERS_CODEX_REVIEW_EFFORT` goes on the spec and plan gates' `task` calls as `--effort`; a code gate ignores the effort with one stderr line, since `adversarial-review` has no `--effort`. Set them in the `env` block of your Claude Code settings. When either is set, the round's verdicts file carries a `Review settings: model=... effort=...` line under its heading. A value that starts with `-` or holds whitespace or a control character exits 2 before anything launches. Unset or empty, nothing changes. The brainstorming approach consultation does not read them.
 - **`ui-measure` leads the resolve error with an unusable project package, and its cache-browsers launch test fails a cache launch the sandbox does not explain.** When a project's `playwright-core` is there but cannot load, the error now starts with that cause and then says the cache has no package, instead of burying it after a "not found" line. The `launchBrowser uses the cache browsers` and chrome-channel tests run a control launch of the package's own Chromium when a launch fails: if that fails too they print `SKIP ... no browser can start here`, and if it starts they report a FAIL.

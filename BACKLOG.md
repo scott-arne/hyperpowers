@@ -10,7 +10,7 @@ Needs a design project of its own. The open question is how the human partner fi
 
 skills/communication/SKILL.md line 34 says a message uses "a list only for parallel items", while the "Instructions Your Human Partner Carries Out" section asks for numbered steps, which are ordered. The section shipped as measured (A4 re-measure 9/10), so the wording was left alone; the next change to the communication skill should make line 34 allow numbered steps for instructions, and re-measure.
 
-Needs a campaign for the line 34 change: `communication-gives-runnable-instructions` at least 8 of 10 (it read 9/10 when A4 shipped) and the s1-report regression at least 8 of 10 against its record of 10/10.
+Needs a campaign for the line 34 change: `communication-gives-runnable-instructions` at least 8 of 10 and at least 3 above control (it read 9/10 when A4 shipped) and the s1-report regression at least 8 of 10 against its record of 10/10.
 
 Source: [docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md](docs/hyperpowers/specs/2026-12-02-backlog-round-two-design.md), docs/hyperpowers/plans/2026-12-02-backlog-round-two.md (Task 3 Codex gate, final review)
 

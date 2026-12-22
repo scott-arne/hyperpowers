@@ -1261,8 +1261,12 @@ for field in Instances States Sizes Constraints "Keep working" Reference Setup C
 done
 assert_contains "$WPLANS" "every UI task has both" "plan self-review checks UI tasks"
 assert_contains "$IMPL" "hyperpowers:developing-user-interfaces" "implementer verifies UI contracts by the skill"
+assert_contains "$REVW" "For a task with a \`**UI contract:**\`:" "reviewer UI paragraph opens on a task with a UI contract"
 assert_contains "$REVW" "**REQUIRED SUB-SKILL:** Use hyperpowers:developing-user-interfaces" "reviewer loads the UI skill for a UI contract"
-assert_contains "$REVW" "NOT checked" "reviewer reports unreproducible items as not checked"
+assert_contains "$REVW" "Follow the contract's Setup and re-capture the items you can, with the skill's capture procedures." "reviewer re-captures the contract's items from its Setup"
+assert_contains "$REVW" "An item reported passed with no evidence, or one you reproduced and cannot see, is Critical." "reviewer rates unevidenced or unseen items Critical"
+assert_contains "$REVW" "An item left NOT checked without a reason is Important, and so are items reported passed in a contract with no Setup." "reviewer rates unexplained NOT checked and Setup-less passes Important"
+assert_contains "$REVW" "An item you cannot reproduce from the Setup (a missing service, credentials, data you cannot stage) you report NOT checked yourself, with the reason; it is not a finding against the implementer." "reviewer reports unreproducible items as NOT checked, not as findings"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($FAILURES)"; exit 1; }

@@ -10,6 +10,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { install } from './install.mjs';
 import { launchBrowser, nodeTooOld, resolvePlaywright } from './resolve.mjs';
+import { resolveTargetPath } from './target-path.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const IN_PAGE_SOURCE = readFileSync(join(HERE, 'in-page.js'), 'utf8');
@@ -138,8 +139,9 @@ export function validateChecks(checks, width) {
 // reads it with its animations settled at their end: a skip link sliding in
 // would otherwise look off screen on its first frame. Settling replaces a
 // stylesheet that turned transitions off, which lost to !important rules and
-// shadow styles and left keyframes running. focusTarget is not part of the
-// findings JSON.
+// shadow styles and left keyframes running. A target inside open shadow
+// roots comes as a path of selectors (see target-path.mjs). focusTarget is not
+// part of the findings JSON.
 async function probeFocus(page, findings, width) {
   if (!findings.some((f) => f.values.focusTarget)) return;
   await attempt(`focus probe failed at width ${width}`, async () => {
@@ -147,13 +149,13 @@ async function probeFocus(page, findings, width) {
     try {
       await cdp.send('DOM.enable');
       await cdp.send('CSS.enable');
-      const { root } = await cdp.send('DOM.getDocument');
+      // Pierced, so a target path can step into each shadow root.
+      const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
       const kept = [];
       for (const f of findings) {
         const target = f.values.focusTarget;
         if (target) {
-          const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: target });
-          if (!nodeId) throw new Error(`the focus target ${target} matches no element`);
+          const nodeId = await resolveTargetPath((method, params) => cdp.send(method, params), root, target);
           await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus', 'focus-visible', 'focus-within'] });
           const [shown] = await inPage(page, 'onScreen', [f.selectors[0]], { settle: true });
           await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });

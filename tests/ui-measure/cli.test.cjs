@@ -437,6 +437,19 @@ Object.defineProperty(Object.prototype, 'uiMeasure', {
   }
 
   {
+    // #nested's skip link is two open shadow roots deep; the probe walks the
+    // target path through each root and forces focus on the link, which
+    // brings the host on screen through its :host(:focus-within) rule.
+    const out = tmp();
+    const r = measure([fixture('offscreen-shadow.html'), '--widths', '900', '--out', out]);
+    const json = readJson(path.join(out, 'findings-default.json'));
+    const clipping = json ? json.checks.clipping.findings.map((f) => f.selectors[0]) : null;
+    report('focus probe reaches a target inside shadow roots',
+      r.code === 0 && Array.isArray(clipping) && !clipping.includes('#nested'),
+      `${show(r)} ${JSON.stringify(clipping)}`);
+  }
+
+  {
     // A scroll-driven animation on an ancestor, reversed, must not make the
     // settle step throw (assigning a number to its progress-based time). The
     // viewport is wider than the 3000 px the document animation parks #cand

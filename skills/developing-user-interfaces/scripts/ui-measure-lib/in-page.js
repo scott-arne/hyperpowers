@@ -101,8 +101,8 @@
     return true;
   }
 
-  function idIsUnique(id) {
-    return document.querySelectorAll('#' + CSS.escape(id)).length === 1;
+  function idIsUnique(id, root = document) {
+    return root.querySelectorAll('#' + CSS.escape(id)).length === 1;
   }
 
   function selectorStep(el) {
@@ -116,14 +116,16 @@
   }
 
   /*
-   * `#id` when the id is unique in the document; otherwise the path of
+   * `#id` when the id is unique in `root`; otherwise the path of
    * `tag.class:nth-of-type(n)` steps from the nearest ancestor with a unique
-   * id, or from `body`, so twin elements get distinct selectors.
+   * id, or from `body`, so twin elements get distinct selectors. In a shadow
+   * root the path starts at the root's top-level element, since a selector
+   * queried from a shadow root cannot reach the document's `body`.
    */
-  function selectorFor(el) {
+  function selectorFor(el, root = document) {
     const steps = [];
     for (let node = el; node; node = node.parentElement) {
-      if (node.id && idIsUnique(node.id)) {
+      if (node.id && idIsUnique(node.id, root)) {
         steps.unshift('#' + CSS.escape(node.id));
         break;
       }
@@ -348,13 +350,34 @@
   }
 
   // What keyboard focus would land on to bring `el` into view: `el` itself,
-  // or its first focusable descendant in document order.
+  // or its first focusable descendant in flat-tree preorder, which searches
+  // an element's open shadow root before its light children. isFocusable's
+  // closest('[inert]') stops at a shadow root, so an inert element's subtree
+  // is skipped here instead.
   function focusTargetOf(el) {
     if (isFocusable(el)) return el;
-    for (const node of el.querySelectorAll('*')) {
-      if (isFocusable(node)) return node;
+    if (el.hasAttribute('inert')) return null;
+    for (const tree of [el.shadowRoot, el].filter(Boolean)) {
+      for (const child of tree.children) {
+        const target = focusTargetOf(child);
+        if (target) return target;
+      }
     }
     return null;
+  }
+
+  // The selector for `el`, or, inside shadow roots, a path: the outermost
+  // host's selector in the document, then each later item unique within the
+  // next shadow root, ending with `el`'s. The CLI walks it through CDP.
+  function targetPathFor(el) {
+    const items = [];
+    for (let node = el; ;) {
+      const root = node.getRootNode();
+      items.unshift(selectorFor(node, root));
+      if (root === document) break;
+      node = root.host;
+    }
+    return items.length === 1 ? items[0] : items;
   }
 
   function hasOwnText(el) {
@@ -850,7 +873,7 @@
         if (past.some(s => s.gap >= (s.side === 'left' || s.side === 'right' ? vw : vh))) continue;
         message += '; ' + OFF_SCREEN;
         const target = focusTargetOf(el);
-        if (target) values.focusTarget = selectorFor(target);
+        if (target) values.focusTarget = targetPathFor(target);
       }
       findings.push({ check: 'clipping', severity: 'fail', selectors: [selector], values, message });
     }

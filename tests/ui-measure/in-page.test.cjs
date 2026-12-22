@@ -734,6 +734,35 @@ function main() {
       assert(list.some(f => f.selectors[0] === '#near'), show(list));
     });
 
+    check('off-screen: a target inside nested shadow roots is a path', () => {
+      const list = findings(measure('offscreen-shadow.html', 900), 'clipping');
+      const hit = list.find(f => f.selectors[0] === '#nested');
+      assert(hit, show(list));
+      assert.deepStrictEqual(hit.values.focusTarget, ['#nested', 'x-inner:nth-of-type(1)', '#go']);
+    });
+
+    // The shadow link and the document link share the id #go: each is unique
+    // within its own root, so each keeps the plain #go selector. The
+    // document link's gradient gives it a contrast finding that names it.
+    check('off-screen: shadow ids are unique within their own root', () => {
+      const checks = measure('offscreen-shadow.html', 900);
+      const path = findings(checks, 'clipping').find(f => f.selectors[0] === '#nested').values.focusTarget;
+      assert.strictEqual(path.length, 3, JSON.stringify(path));
+      assert(path[2].endsWith('#go'), JSON.stringify(path));
+      const doc = findings(checks, 'contrast').filter(f => f.values.reason === 'text over a background image or gradient');
+      assert.deepStrictEqual(doc.map(f => f.selectors), [['#go']], show(doc));
+    });
+
+    check('off-screen: the shadow root is searched before light children', () => {
+      const list = findings(measure('offscreen-shadow.html', 900), 'clipping');
+      const hit = list.find(f => f.selectors[0] === '#first');
+      assert(hit, show(list));
+      const path = hit.values.focusTarget;
+      assert(Array.isArray(path) && path.length === 2, JSON.stringify(path));
+      assert.strictEqual(path[0], '#first');
+      assert(path[1].endsWith('#inner'), JSON.stringify(path));
+    });
+
     check('body text: contrast and leaked values check text directly in body', () => {
       const checks = measure('body-text.html', 900);
       const low = findings(checks, 'contrast').filter(f => names(f, 'body'));

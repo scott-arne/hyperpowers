@@ -32,7 +32,7 @@
 1. A real arithmetic command with nested parentheses and a shift (`(( n = (1<<2) + 3 ))`): still arithmetic after the new closing-paren rule, so a following state call stays visible. Pinned in Task 1.
 2. Honest controller report calls (`$(date)`, `$(date -u +%FT%TZ)`, `$(git rev-parse --short=12 HEAD)`, `$((1+2))`, `printf -v OUT x`, `awk '{print $1}' f > out`): still pass the later bar after the tightening. Pinned in Tasks 3, 4 and 5.
 3. A clip-path value the parser cannot read (`inset(calc(10px + 5%))`, `polygon(...)`): falls back to the reference box, never to "fully clipped". Pinned in Task 6.
-4. A SIGINT before Gauntlet ever started a session (no `gauntlet-agent/results`): the login is removed and the exit status is 2, as today. Pinned in Task 9.
+4. A SIGINT for a run whose scratch directory is missing (never created, or removed by the agent): tmux is still inspected, and the login is removed only when tmux proves no server for the run exists. Pinned in Tasks 8 and 9.
 5. A SIGINT for an agent with no `home/.codex` (Claude) whose pane survives: a teardown failure naming the pids, with no claim about a login. Pinned in Task 9.
 
 ## Grounding
@@ -433,16 +433,18 @@ git commit -m "fix(ui-fixture): report a tokens.css removed mid-read as missing"
 
 Spec Part 1.5, first bullet. `listGauntletSockets`, `panePath` and `killRunTmuxServer` do not change.
 
+Correction (2026-12-22), decision 5 (**SIGINT teardown removes the Codex login only after the agent is confirmed stopped**): the server is matched by where its panes started, not by a scratch directory on disk. The Coding-Agent can write in the run directory (`src/runner/stopped.ts:20-22`), so it can remove or rename `gauntlet-agent/results/<id>/scratch`; a missing directory therefore proves nothing. `stopRunTmuxServer` takes the run directory, and tmux's recorded `pane_start_path`, which the agent cannot change, decides the match. Raised by the evals plan's Codex review, round 2 (the gate's last); this correction was not re-reviewed by Codex.
+
 **Interfaces:**
 - Produces, in `src/agents/agy-teardown.ts`:
   - `export type SocketListing = { ok: true; names: string[] } | { ok: false; reason: string }`
   - `export function listGauntletSocketsStrict(dir: string = socketDir()): SocketListing`: `ok` with `[]` when `dir` does not exist (ENOENT); `ok: false` when it exists but is not a directory or cannot be read (the reason names the step and the error code); otherwise the sorted `gauntlet-*` names.
   - `export type AgentStop = { found: false } | { found: true; stopped: true } | { found: true; stopped: false; alive: number[] } | { found: 'unknown'; reason: string }`
   - `export interface StopRunTmuxServerOptions { readonly runner?: CommandRunner; readonly listSockets?: () => SocketListing; readonly alive?: (pid: number) => boolean; readonly signalGroup?: (pid: number, signal: 'SIGKILL') => void; readonly now?: () => number; readonly sleep?: (ms: number) => void }`
-  - `export function stopRunTmuxServer(scratchDir: string, opts: StopRunTmuxServerOptions = {}): AgentStop`
+  - `export function stopRunTmuxServer(runDir: string, opts: StopRunTmuxServerOptions = {}): AgentStop`
   - `export function groupAlive(pgid: number): boolean`, the default `alive`.
 - Invariants:
-  - Matching is `killRunTmuxServer`'s: a `gauntlet-*` server one of whose `list-panes -a -F '#{pane_start_path}'` lines has the same `realpathSafe` as `scratchDir`.
+  - Matching: a `gauntlet-*` server one of whose `list-panes -a -F '#{pane_start_path}'` lines, taken literally or through `realpathSafe`, starts with `<base>/gauntlet-agent/results/` for `<base>` either `resolve(runDir)` or `realpathSafe(runDir)` (a string prefix test with the trailing separator, so `<runDir>-2/...` never matches). No directory has to exist for a match.
   - `found: false` only on proof of absence: the listing is `ok` and every socket's `list-panes` either succeeds with no matching line or fails (non-zero status) with stderr containing `no server running` or `error connecting to`.
   - `found: 'unknown'` when the listing is not `ok`, when a `list-panes` fails with any other stderr, or when the matched server's `list-panes -a -F '#{pane_pid}'` fails or prints no positive integer pid; `reason` names the socket and the step.
   - For a matched server: read the pids, run `tmux -L <name> kill-server`, poll `alive` (the group probe) every 50 ms until no group is alive or 3000 ms pass (by `now`); then `signalGroup(pid, 'SIGKILL')` for each group still alive, and poll again for up to 1000 ms. All gone: `{ found: true, stopped: true }`; otherwise `{ found: true, stopped: false, alive }` with the survivors.
@@ -457,7 +459,8 @@ Spec Part 1.5, first bullet. `listGauntletSockets`, `panePath` and `killRunTmuxS
   - `a group that outlives its pane leader is still alive`: group 101's leader exits at 100 ms but another member lives until `signalGroup(101, 'SIGKILL')` → `signalGroup` called once with `(101, 'SIGKILL')` and the result `{ found: true, stopped: true }` only after that member is gone; with the member never dying → `{ found: true, stopped: false, alive: [101] }`.
   - `the default alive probe checks the process group`: spawn `sh -c 'sleep 30 & wait'` detached (its own group, pgid = the `sh` pid), kill only the `sh` leader with `SIGKILL`, and assert `groupAlive(pgid)` is still true while the `sleep` child lives; then `process.kill(-pgid, 'SIGKILL')` and assert `groupAlive(pgid)` turns false within 1000 ms.
   - `a pane that outlives both waits is reported alive`: pid 101 never dies → `{ found: true, stopped: false, alive: [101] }`, and `now` advanced at least 4000.
-  - `no matching server is found: false`: listing `ok` with one socket whose panes start elsewhere → `{ found: false }` and no `kill-server` call.
+  - `no matching server is found: false`: listing `ok` with one socket whose panes start elsewhere, including `<runDir>-2/gauntlet-agent/results/x/scratch` → `{ found: false }` and no `kill-server` call.
+  - `a pane whose scratch directory was removed still matches`: a pane started in `<runDir>/gauntlet-agent/results/x/scratch`, a path that does not exist on disk, with pid 101 dying at 100 ms → `kill-server` called and `{ found: true, stopped: true }`.
   - `a missing socket directory is found: false`: `listGauntletSocketsStrict(join(tmp, 'absent'))` → `{ ok: true, names: [] }`, and `stopRunTmuxServer` with that listing → `{ found: false }`.
   - `a stale socket answering no server running is found: false`: `list-panes` exits 1 with stderr `no server running on /tmp/tmux-501/gauntlet-1-a` → `{ found: false }`.
   - `an unreadable socket directory is unknown`: `listGauntletSocketsStrict` on a file path → `ok: false`; on a directory chmod `0o000` (skip when `process.getuid?.() === 0`; restore `0o700` in `finally`) → `ok: false`; `stopRunTmuxServer` with an `ok: false` listing → `found: 'unknown'` and the reason is non-empty.
@@ -491,16 +494,15 @@ git commit -m "feat(teardown): stop a run's tmux server and confirm its panes ex
 
 **Files:**
 - Modify: `src/runner/stopped.ts:71-92`
-- Modify: `src/runner/index.ts:269-296` (`killGauntletTmuxForRun`), `:1119-1121` (the check-to-rename sentence)
+- Modify: `src/runner/index.ts:1119-1121` (the check-to-rename sentence; `killGauntletTmuxForRun` does not change)
 - Test: `test/runner-sigint-credential.test.ts`
 
 Spec Part 1.5, remaining bullets.
 
 **Interfaces:**
-- Consumes: `stopRunTmuxServer(scratchDir: string, opts?): AgentStop` and `AgentStop` from Task 8.
+- Consumes: `stopRunTmuxServer(runDir: string, opts?): AgentStop` and `AgentStop` from Task 8.
 - Produces:
-  - `export function runScratchDir(runDir: string): string | undefined` in `src/runner/index.ts`: the last sorted `<runDir>/gauntlet-agent/results/<id>/scratch` that exists, or undefined when there is none. `killGauntletTmuxForRun` calls it and keeps its signature and behaviour.
-  - `stopRunOnSigint(outRoot: string, runDir: string, id: StoppedIdentity, signal: 'SIGINT' | 'SIGTERM' = 'SIGINT', stopAgent: (runDir: string) => AgentStop = defaultStopAgent): number`, where `export function defaultStopAgent(runDir: string, stop: (scratchDir: string) => AgentStop = stopRunTmuxServer): AgentStop` (in `src/runner/stopped.ts`) returns `{ found: false }` when `runScratchDir` is undefined, `stop(scratch)` otherwise, and `{ found: 'unknown', reason: <message> }` if either throws.
+  - `stopRunOnSigint(outRoot: string, runDir: string, id: StoppedIdentity, signal: 'SIGINT' | 'SIGTERM' = 'SIGINT', stopAgent: (runDir: string) => AgentStop = defaultStopAgent): number`, where `export function defaultStopAgent(runDir: string, stop: (runDir: string) => AgentStop = stopRunTmuxServer): AgentStop` (in `src/runner/stopped.ts`) returns `stop(runDir)`, or `{ found: 'unknown', reason: <message> }` if it throws. It never looks at the run directory's contents: tmux inspection alone gives `found: false`.
 - Invariants:
   - `stopAgent` runs first. On `{ found: false }` or `{ stopped: true }`, `removeRunCodexSecrets` runs exactly as today (status 2, or 1 with a teardown error when it throws).
   - On `{ stopped: false }` or `{ found: 'unknown' }`, `removeRunCodexSecrets` does not run; `writeStoppedVerdict(runDir, id, { stage: 'teardown', message })` and the status is 1. `message` is `Coding-Agent still running after SIGKILL (pids <comma-separated>)` or `could not confirm the Coding-Agent stopped (<reason>)`, followed by `; Codex login left at <home>/.codex` only when `<outRoot>/workspaces/<basename(runDir)>/home/.codex` exists.
@@ -515,15 +517,14 @@ Spec Part 1.5, remaining bullets.
   - `stopRunOnSigint keeps the login when the agent survives`: `stopAgent` returns `{ found: true, stopped: false, alive: [4242] }` → `auth.json` still exists, status 1, verdict `error.stage === 'teardown'`, `error.message` contains `4242` and `codex`.
   - `stopRunOnSigint keeps the login when the agent cannot be inspected`: `{ found: 'unknown', reason: 'list-panes failed' }` → `auth.json` still exists, status 1, `error.message` contains `list-panes failed`.
   - `stopRunOnSigint removes the login when no server exists`: `{ found: false }` → `auth.json` is gone, status 2, `error.stage === 'stopped'`.
-  - `stopRunOnSigint with no Gauntlet results removes the login` (Review Focus 4; passes on base): no `stopAgent` argument, no `gauntlet-agent/results` under `runDir` → `auth.json` gone, status 2.
+  - `a run with no scratch directory still asks tmux` (Review Focus 4): no `gauntlet-agent/results` under `runDir`, `stopAgent = (d) => defaultStopAgent(d, stop)` with a `stop` that records its argument and returns `{ found: false }` → `stop` was called once with `runDir`, `auth.json` is gone, status 2; with `stop` returning `{ found: true, stopped: false, alive: [9] }` → `auth.json` still exists, status 1.
   - `a surviving agent without a Codex home is a teardown failure without a login claim` (Review Focus 5): a `runDir` whose workspace has no `home/.codex`, `stopAgent` returns `{ found: true, stopped: false, alive: [7] }` → status 1, `error.stage === 'teardown'`, `error.message` contains `7` and does not contain `Codex login left`.
   - `a stopAgent that throws is an inspection failure`: with a `gauntlet-agent/results/a/scratch` directory under `runDir`, pass `stopAgent = (d) => defaultStopAgent(d, () => { throw new Error('tmux exploded') })` → `auth.json` still exists, status 1, `error.message` contains `could not confirm the Coding-Agent stopped` and `tmux exploded`.
-  - `runScratchDir picks the last scratch directory`: `<runDir>/gauntlet-agent/results/a/scratch` and `.../b/scratch` exist → returns the `b` path; none → undefined.
 
 - [ ] **Step 2: Run them to see them fail**
 
 Run: `bun test test/runner-sigint-credential.test.ts`
-Expected: FAIL in the tests that pass a `stopAgent` and in `runScratchDir`; the no-results test passes on base.
+Expected: FAIL in every new test (none of the new functions or parameters exists on base).
 
 - [ ] **Step 3: Implement** the Interfaces block.
 

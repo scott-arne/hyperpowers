@@ -14,11 +14,11 @@ The agent explores the project context, then asks clarifying questions one per m
 
 ## 2. You approve a design
 
-The agent presents the design in sections and asks after each. It writes the approved design as a spec in `docs/hyperpowers/specs/`, commits it, and checks it for placeholders, contradictions, scope, and ambiguity. On Claude Code it runs the Codex spec review next. Then it asks you to read the spec file. Nothing is implemented before you approve.
+The agent presents the design in sections and asks once for your approval of the whole. It writes the approved design as a spec in `docs/hyperpowers/specs/`, commits it, and checks it for placeholders, contradictions, scope, and ambiguity. On Claude Code it runs the Codex spec review next. Then it gives you the spec's path, and asks you to review the file only if it differs from the design you approved, carries an assumption you have not seen, or has a review finding for you to decide. Nothing is implemented before you approve.
 
 ## 3. A plan is written
 
-After you approve the spec, the agent invokes {doc}`skills/writing-plans`. The plan goes to `docs/hyperpowers/plans/` as small tasks, each with exact file paths and steps, and emphasizes TDD, YAGNI, and DRY. On Claude Code the plan gets a Codex review before you see it. The skill then announces that it is executing with subagent-driven development, with no question about the execution method.
+The agent then invokes {doc}`skills/writing-plans`. The plan goes to `docs/hyperpowers/plans/` as small tasks, each with exact file paths and steps, and emphasizes TDD, YAGNI, and DRY. On Claude Code the plan gets a Codex review before you see it. The skill then announces that it is executing with subagent-driven development, with no question about the execution method.
 
 ## 4. Subagents run the tasks
 

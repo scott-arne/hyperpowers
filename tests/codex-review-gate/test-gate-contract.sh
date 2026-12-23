@@ -290,7 +290,7 @@ assert_not_contains "$WRITING_PLANS" "This gate never blocks the handoff" \
   "writing-plans no longer says the plan gate never blocks the handoff"
 assert_contains "$WRITING_PLANS" "If the plan gate's backstop exit left a finding for your human partner, hand off only after they have seen it and said to proceed or the fixes they asked for are made." \
   "the execution handoff waits on open backstop findings"
-assert_contains "$BRAINSTORMING_AFTER" "After a backstop exit with blocking findings still open, list those findings when you ask for the user review." \
+assert_contains "$BRAINSTORMING_AFTER" "After a backstop exit, list each finding the gate doc's fix rule leaves open when you ask for the user review." \
   "brainstorming lists open backstop findings in the user review request"
 round_two="In round two or later of a code review, a new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup."
 supported_setup="Supported setup: one host, one controller session per plan, and the human partner's own repositories."

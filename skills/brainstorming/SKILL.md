@@ -111,11 +111,11 @@ your path and complete them in order.
 2. **Use the visual companion just-in-time** — NOT upfront. The first time a question would genuinely be clearer shown than described, open it then and tell the user what you're doing — no separate approval gate. If no visual question ever arises, never open it. See the Visual Companion section below.
 3. **Ask clarifying questions** — one at a time, understand purpose/constraints/success criteria
 4. **Propose 2-3 approaches** — with trade-offs and your recommendation. Before finalizing them, run [codex-approach-gate.md](codex-approach-gate.md) if the approach gate fires (rule below) and fold its approaches into this step with provenance tags.
-5. **Present design** — in sections scaled to their complexity, get user approval after each section
+5. **Present design** — in sections scaled to their complexity, then one approval for the whole design
 6. **Read [after-the-design.md](after-the-design.md) in full, then write design doc** — save to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md` and commit (the first spec in a repository also gets the planning-directory allowlist; see its Documentation section)
 7. **Spec self-review** — quick inline check for placeholders, contradictions, ambiguity, scope (see [after-the-design.md](after-the-design.md))
 8. **Codex spec review gate** (Claude Code only) — run the Codex review gate over the spec before involving the user (see [after-the-design.md](after-the-design.md))
-9. **User reviews written spec** — ask user to review the spec file before proceeding
+9. **Hand over the written spec** — give its path; ask for a review only when the spec differs from the approved design or a review finding is theirs to decide (see [after-the-design.md](after-the-design.md))
 10. **Transition to implementation** — invoke writing-plans skill to create implementation plan
 
 **Codex approach gate (conditional, Claude Code only):** the gate's trigger is
@@ -177,7 +177,7 @@ is the whole process.
 
 - Once you believe you understand what you're building, present the design
 - Scale each section to its complexity: a few sentences if straightforward, up to 200-300 words if nuanced
-- Ask after each section whether it looks right so far
+- Present every section, then ask once for approval of the whole design. That question stands alone: it shares no widget call with a design question, and an answer to a design question is not approval. A design split into parts is approved one part at a time. A change your human partner asks for re-opens only the sections it touches.
 - Cover: architecture, components, data flow, error handling, testing
 - For a new project (or one with no configured tooling), the design presentation includes a short tooling question alongside the architecture: which of these to set up from the start — cheapest before any code exists: aggressive linting + auto-formatting (the stack's standard, e.g. ruff+format / eslint+prettier / clippy+rustfmt); unit-test infrastructure (runner, layout, a first passing fixture); end-to-end test infrastructure; fuzz or mutation testing where the stack supports it. The user's selections land in the spec's Global Constraints so every later plan and task inherits them.
 - Be ready to go back and clarify if something doesn't make sense

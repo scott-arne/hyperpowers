@@ -32,16 +32,21 @@ Follow
 probe availability, and if Codex is present, provide the spec path plus any
 available approved-design context, have it review the spec, and resolve blocking
 findings in the convergence fix loop (document-gate backstop of 2 rounds) before
-the user review; if Codex is absent, emit the no-Codex notice and proceed. This
-gate never blocks the user review — at worst it is skipped. After a backstop exit
-with blocking findings still open, list those findings when you ask for the user review.
+the hand-over; if Codex is absent, emit the no-Codex notice and proceed. This
+gate never blocks the hand-over — at worst it is skipped. After a backstop exit, list
+each finding the gate doc's fix rule leaves open when you ask for the user review.
 
-**User Review Gate:**
-After the spec review loop passes, ask the user to review the written spec before proceeding:
+**Spec Hand-over:**
+Your human partner approved the design, so a spec that says the same thing needs no second approval. Compare the committed spec with the design they approved, then:
 
-> "Spec written and committed to `<path>`. Please review it and let me know if you want to make any changes before we start writing out the implementation plan."
+- **Ask for a review** when any of these holds: the spec builds, drops or decides something the approved design did not; it carries an `Assumption:` line they have not seen; the Codex gate left a finding that is theirs to decide; or they asked to read the spec first. Name each of those points in the question:
 
-Wait for the user's response. If they request changes, make them and re-run the spec review loop. Only proceed once the user approves.
+  > "Spec written and committed to `<path>`. It differs from the design you approved in <points>. Do you approve it for planning, or want changes?"
+
+  Wait for the answer. If they request changes, make them and re-run the spec review loop. Only proceed once they approve.
+- **Otherwise go on without waiting**, and say so:
+
+  > "Spec written and committed to `<path>`. It matches the design you approved, so I'm writing the implementation plan now."
 
 **Implementation:**
 

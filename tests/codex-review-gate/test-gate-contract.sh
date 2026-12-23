@@ -267,8 +267,8 @@ assert_contains "$REQUESTING_REVIEW" "Incomplete Codex results are never treated
 # --- Two-round document reviews, the round-two rule, the supported setup ---
 assert_contains "$GATE" "--ceiling <2 for document gates" \
   "document reviews pass a ceiling of 2 to gate-round"
-assert_contains "$GATE" "When round two ends with blocking findings still open, the review ends as a backstop exit: the findings are recorded as still open in the round ledger and listed for your human partner when the document is handed to them. The document does not go on to planning or execution until your human partner has seen that list and said to proceed or to fix; never accept an open blocking finding on your own." \
-  "a document review that ends round two blocked is a backstop exit the human partner settles"
+assert_contains "$GATE" "When round two ends with blocking findings still open, the review ends as a backstop exit: the findings are recorded as still open in the round ledger and listed for your human partner when the document is handed to them. Then settle each one: a finding you confirmed, whose fix changes nothing your human partner approved, is fixed in the document and named in your next message to them as a fix Codex has not re-reviewed, and the document goes on without waiting. Any other open finding waits: the document does not go on to planning or execution until your human partner has seen it and said to proceed or to fix; never accept an open blocking finding on your own." \
+  "a document review that ends round two blocked is a backstop exit: agreed fixes are made, the rest wait for the human partner"
 # gate-round says proceed for the ceiling round itself, so the loop's fix step
 # must check for it: a blocking last round goes to the backstop, not to a fix.
 assert_contains "$GATE" "2. Otherwise, if this blocking round was the gate's last (\`gate-round\` printed a \`round\` equal to its \`ceiling\`), do not fix its findings by default. For SDD's per-task gate the shared five-round cap is then spent and SDD's breaker (fix-loop.md) governs: it completes the task, runs its one extra round or surfaces it as BLOCKED, and no Codex round follows. For every other gate, go straight to the Backstop-hit stop-condition in step 4 — for a document gate that is the backstop exit, its findings recorded as still open. Short of the ceiling, address each blocking finding:" \
@@ -279,16 +279,16 @@ assert_contains "$GATE" "2. Otherwise, if this blocking round was the gate's las
 assert_contains "$GATE" "For SDD's per-task gate the shared five-round cap is then spent and SDD's breaker (fix-loop.md) governs: it completes the task, runs its one extra round or surfaces it as BLOCKED, and no Codex round follows." \
   "an SDD task gate at its ceiling goes to SDD's breaker, not to Backstop hit"
 # The callers must not undo the backstop exit: the hand-back continuation, the
-# plan handoff and the spec user review each wait on the human partner.
-assert_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch) — except after a document-gate backstop exit with blocking findings still open: present those findings to your human partner and wait for an explicit answer to proceed or to fix before continuing." \
+# plan handoff and the spec hand-off each wait on a finding the fix rule leaves.
+assert_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch) — except when a document-gate backstop exit leaves a finding the document-gate fix rule does not settle: present those findings to your human partner and wait for an explicit answer to proceed or to fix before continuing." \
   "the hand-back continues only after the human partner settles open backstop findings"
 assert_not_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch)." \
   "the hand-back no longer continues unconditionally"
-assert_contains "$WRITING_PLANS" "A skipped or degraded gate never blocks the handoff. A backstop exit with blocking findings still open does: list those findings for your human partner and wait for them to say proceed or fix before the execution handoff." \
+assert_contains "$WRITING_PLANS" "A skipped or degraded gate never blocks the handoff. After a backstop exit, fix in the plan each finding you confirmed whose fix changes nothing your human partner approved, and name those fixes in the handoff message as not re-reviewed by Codex. Any other finding still open does block it: list it for your human partner and wait for them to say proceed or fix before the execution handoff." \
   "writing-plans holds the handoff on open backstop findings"
 assert_not_contains "$WRITING_PLANS" "This gate never blocks the handoff" \
   "writing-plans no longer says the plan gate never blocks the handoff"
-assert_contains "$WRITING_PLANS" "If the plan gate ended in a backstop exit with blocking findings still open, hand off only after your human partner has seen them and said to proceed or the fixes they asked for are made." \
+assert_contains "$WRITING_PLANS" "If the plan gate's backstop exit left a finding for your human partner, hand off only after they have seen it and said to proceed or the fixes they asked for are made." \
   "the execution handoff waits on open backstop findings"
 assert_contains "$BRAINSTORMING_AFTER" "After a backstop exit with blocking findings still open, list those findings when you ask for the user review." \
   "brainstorming lists open backstop findings in the user review request"

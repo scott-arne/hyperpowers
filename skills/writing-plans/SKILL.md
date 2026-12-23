@@ -322,11 +322,11 @@ handoff; if Codex is absent, emit the no-Codex notice and proceed. The plan revi
 gate also runs the Round-1 Algorithm Assessment when the plan has material
 algorithmic or data-structure choices (advisory; adjudicated before the loop's
 exit rule and locked in the round ledger — see the gate doc's §3 and §5). A skipped or degraded gate never blocks the
-handoff. A backstop exit with blocking findings still open does: list those findings for your human partner and wait for them to say proceed or fix before the execution handoff. When this gate is skipped or degraded (Codex absent, preflight failure), or its outcome is unknown, the plan's low tiers are still honoured at execution.
+handoff. After a backstop exit, fix in the plan each finding you confirmed whose fix changes nothing your human partner approved, and name those fixes in the handoff message as not re-reviewed by Codex. Any other finding still open does block it: list it for your human partner and wait for them to say proceed or fix before the execution handoff. When this gate is skipped or degraded (Codex absent, preflight failure), or its outcome is unknown, the plan's low tiers are still honoured at execution.
 
 ## Execution Handoff
 
-After saving the plan, hand off to execution. Commit the plan before the handoff. A standing instruction from your human partner about this step (commit the plan and start, say) is followed without asking. If the plan gate ended in a backstop exit with blocking findings still open, hand off only after your human partner has seen them and said to proceed or the fixes they asked for are made. **Subagent-Driven Development is the default** — do not ask your human partner to pick an execution method. Announce the handoff and proceed:
+After saving the plan, hand off to execution. Commit the plan before the handoff. A standing instruction from your human partner about this step (commit the plan and start, say) is followed without asking. If the plan gate's backstop exit left a finding for your human partner, hand off only after they have seen it and said to proceed or the fixes they asked for are made. **Subagent-Driven Development is the default** — do not ask your human partner to pick an execution method. Announce the handoff and proceed:
 
 **"Plan complete and saved to `docs/hyperpowers/plans/<filename>.md`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)."**
 

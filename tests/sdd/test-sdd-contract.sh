@@ -1085,6 +1085,10 @@ assert_contains "$SDD_FIX_LOOP" "its fix stays inside what the task was asked to
 assert_contains "$SDD_FIX_LOOP" "A task gets one extra round, ever: a \`fix round 6/5\` line means it is spent." "the extra round is spent once"
 assert_contains "$SDD_FIX_LOOP" "nothing is parked on your own authority: surface the open findings to your human partner as BLOCKED" "anything else is still BLOCKED"
 assert_not_contains "$SDD_REVIEW" "A spent cap is BLOCKED, not a gate round" "a spent cap goes to the breaker"
+# Pre-flight: the controller amends what has one right fix; the rest is asked.
+assert_contains "$SDD_SETUP" "when the finding has one right fix that changes nothing the plan builds" "setup amends mechanical plan defects"
+assert_contains "$SDD_SETUP" "the plan contradicts itself and the spec does not say which side holds" "setup still asks about a contradiction the spec does not settle"
+assert_contains "$SDD_SETUP" "Only your human partner accepts an overlap instead" "an overlap is accepted only by the human partner"
 assert_contains "$SDD_FIX_LOOP" "Tell the re-reviewer that the commits merged in from the feature branch are already approved and out of scope" "an integration re-review leaves the other lane's commits out of scope"
 assert_contains "$SDD_FIX_LOOP" "\`git show --remerge-diff <merge commit>\`" "an integration re-review reviews the merge resolution"
 assert_contains "$FIXP" "confirm that \`git rev-parse HEAD\` in [LANE_WORKTREE] equals [LANE_HEAD]" "an integration fixer checks the lane head"

@@ -112,7 +112,7 @@ If any stop condition conflicts with the mechanical exit rule, the mechanical ru
 | SDD per-task (code gate) | adversarial-review | shares SDD's five-round per-task fix cap (see hyperpowers:subagent-driven-development) — no separate Codex ceiling |
 | Final / code-review requests (code gates) | adversarial-review | 3 |
 
-Document gates get 2 rounds (cheap: a text edit + a `task` re-run). When round two ends with blocking findings still open, the review ends as a backstop exit: the findings are recorded as still open in the round ledger and listed for your human partner when the document is handed to them. The document does not go on to planning or execution until your human partner has seen that list and said to proceed or to fix; never accept an open blocking finding on your own. Code gates
+Document gates get 2 rounds (cheap: a text edit + a `task` re-run). When round two ends with blocking findings still open, the review ends as a backstop exit: the findings are recorded as still open in the round ledger and listed for your human partner when the document is handed to them. Then settle each one: a finding you confirmed, whose fix changes nothing your human partner approved, is fixed in the document and named in your next message to them as a fix Codex has not re-reviewed, and the document goes on without waiting. Any other open finding waits: the document does not go on to planning or execution until your human partner has seen it and said to proceed or to fix; never accept an open blocking finding on your own. Code gates
 get 3 rounds (expensive: fix subagent + Claude-reviewer re-run + a fresh
 `adversarial-review` per round) — except SDD's per-task gate, which has no
 ceiling of its own: its rounds are fix-loop rounds and stop at the task's
@@ -145,5 +145,5 @@ Summarize concisely before returning to the skill's normal next step:
   `${CODEX_HOME:-$HOME/.codex}/config.toml`; the companion runs reviews at
   these config defaults.
 
-Then continue the skill (present to user / mark complete / finish branch) — except after a document-gate backstop exit with blocking findings still open: present those findings to your human partner and wait for an explicit answer to proceed or to fix before continuing.
+Then continue the skill (present to user / mark complete / finish branch) — except when a document-gate backstop exit leaves a finding the document-gate fix rule does not settle: present those findings to your human partner and wait for an explicit answer to proceed or to fix before continuing.
 

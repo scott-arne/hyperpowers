@@ -92,9 +92,10 @@ sequences, the single most expensive failure observed.
 - Quote the graph in the ledger: run `scripts/sdd-state deps PLAN_FILE` and
   append its lines after the scan table. The scan's conflict rows include
   `scripts/sdd-state deps --check PLAN_FILE --ledger <workspace>/progress.md`'s
-  lines: each `conflict tasks=A,B ...` is a row for your human partner,
-  settled by an edit of the plan file committed on the branch (the missing
-  `**Depends on:**` edge) or, when they accept the overlap, by appending
+  lines: settle each `conflict tasks=A,B ...` without asking, by an edit of
+  the plan file committed on the branch (the missing `**Depends on:**`
+  edge), which makes the two tasks run in order. Only your human partner
+  accepts an overlap instead; when they do, append
   `scan: accepted-overlap tasks=A,B path=<p>` to the ledger.
 - The ledger is your recovery map: the commits it names exist in git even
   when your context no longer remembers creating them.
@@ -123,8 +124,20 @@ its own text agrees with itself — the tests it specifies against the code it
 specifies, the files it creates against the files it later touches. "The scan
 is clean" without those rows is not a scan you ran.
 
-Write the table to the ledger. Then present everything it surfaced to your
-human partner as ONE batched question — each finding beside the plan text
+Write the table to the ledger. Then sort what it surfaced:
+
+- **You amend the plan** when the finding has one right fix that changes
+  nothing the plan builds (a missing dependency edge, a stale line reference
+  or count, two tasks creating the same file name), or when the spec's text
+  answers it. Commit the amendments on the branch before Task 1, append
+  `scan: amended <finding> — <the change>` for each, and list them in your
+  next message to your human partner.
+- **Your human partner decides** everything else: the plan contradicts
+  itself and the spec does not say which side holds, the fix would change
+  what gets built, or the plan mandates something the review rubric treats
+  as a defect and the spec does not settle it.
+
+Present what is theirs as ONE batched question — each finding beside the plan text
 that mandates it, asking which governs — before execution begins, not one
 interrupt per discovery mid-plan. Each finding is a decision with
 consequences downstream, so ask it as communication's asking.md
@@ -133,7 +146,7 @@ option says what that resolution costs. If the scan
 is clean, proceed without comment. The review loop remains the net for
 conflicts that only emerge from implementation.
 
-Once the scan is settled, with every conflict row resolved by a committed
+Once the scan is settled, with every finding resolved by a committed
 plan edit or accepted in the ledger, build the todo list. Where your
 harness surfaces todos, run `scripts/sdd-state todos PLAN_FILE`. Only when it
 prints `status=todos`, replace the whole list with exactly one todo per

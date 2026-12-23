@@ -70,7 +70,7 @@ done < <(printf '%s\n' \
   'At most two lanes run at once in this session' \
   'Never fix findings yourself in the controller session' \
   'ONE shared cap of **five rounds per task**' \
-  'still leaves blocking findings open, stop dispatching')
+  "a finding whose fix is the task's own gets one extra round, once")
 
 for f in $STEPS; do
   if grep -Fq "| [$f]($f) |" "$SDD_DIR/SKILL.md"; then pass "step table names $f"; else fail "step table names $f"; fi

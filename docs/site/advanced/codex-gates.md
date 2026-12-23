@@ -71,7 +71,7 @@ A script, {source}`skills/requesting-code-review/scripts/gate-round`, counts the
 | Final, and ad-hoc code-review requests | 3 rounds |
 | Per-task | no ceiling of its own: its rounds share the task's five-round fix cap with the Claude reviewer's rounds |
 
-For the per-task gate, the SDD skill passes the script the count of the task's non-gate fix rounds, and the script derives the ceiling from the five-round cap, so that gate rounds plus other fix rounds never exceed five. When the cap is already spent, the task is reported BLOCKED to you.
+For the per-task gate, the SDD skill passes the script the count of the task's non-gate fix rounds, and the script derives the ceiling from the five-round cap, so that gate rounds plus other fix rounds never exceed five. When the cap is already spent, no further Codex round runs for the task: it completes if no finding is open, gets one extra fix round if the fix is the task's own, or is reported BLOCKED to you.
 
 When a ceiling is hit, the agent hands the unresolved blocking findings back to you. A blocking finding first raised in the ceiling round has no round left to confirm its fix, so the skill gives three dispositions: carry it to you as unresolved, fix it and open a follow-on review now, or fix it and defer, after telling you plainly that the fix is unreviewed. Fixes applied in that round ship without a Codex confirmation, and the hand-back says so. For code gates the agent also records them in the ledger of ungated work, which schedules a follow-on review of the range.
 

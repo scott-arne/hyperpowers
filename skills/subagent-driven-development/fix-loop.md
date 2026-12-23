@@ -221,12 +221,33 @@ When the re-review leaves no finding open, run `merge` again: the gate
 approved the task before the conflict, and an integration round does not
 run it again.
 
-**The breaker.** At the spent cap SKILL.md stops dispatching. The task
-does not silently continue and nothing is parked on your own authority:
-surface the open findings to your human partner as BLOCKED, each with the
-rounds already spent, what was tried, and the evidence. Ledger it:
-`Task <N>: BLOCKED at cap — <finding one-liners>`. They decide what happens
-next.
+**The breaker.** At the spent cap no Codex gate round runs again for this
+task. The first case that matches decides what does:
+
+1. **No finding is open.** The last scoped re-review approved the last fix,
+   and only a Codex round to confirm it is missing. Complete the task
+   without asking: append
+   `Task <N>: codex unconfirmed <a7>..<b7> — <the fix in one line>`, then go
+   to step 5 of [review-and-complete.md](review-and-complete.md). The final
+   whole-branch gate reviews the fix, and its dossier names this line.
+2. **A finding is open, the extra round is unspent, and the fix is the
+   task's own.** All of these hold for every open finding: you confirmed it
+   against the code, or hold file:line evidence that refutes it; its fix
+   stays inside what the task was asked to build; and the fix contradicts
+   neither the plan nor the spec. A lane's merge conflict counts as such a
+   finding. Run one extra round without asking, on the terms of rounds 4-5
+   (a takeover implementer and a scoped re-review; an integration round for
+   a merge conflict), and ledger it as `Task <N>: fix round 6/5 (...)`.
+   A task gets one extra round, ever: a `fix round 6/5` line means it is
+   spent. When its re-review leaves nothing open, case 1 completes the task.
+3. **Anything else.** The task does not silently continue and nothing is
+   parked on your own authority: surface the open findings to your human
+   partner as BLOCKED, each with the rounds already spent, what was tried,
+   and the evidence. Recommend the fix when you confirmed the finding and
+   its fix belongs to this plan's work; recommend accepting the finding only
+   with the reason a fix is not worth its cost. Ledger it:
+   `Task <N>: BLOCKED at cap — <finding one-liners>`. They decide what
+   happens next.
 
 A task whose newest line is a `ruling` line (`Task <N>: ruling <one line>`,
 written as [lanes.md](lanes.md) says) holds their decision on a BLOCKED

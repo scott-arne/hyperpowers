@@ -47,7 +47,7 @@ subagent and its fix wave, and before hyperpowers:finishing-a-development-branch
 run the gate using the final whole-branch code recipe with `--base <branch
 merge-base, e.g. git merge-base main HEAD>`. Provide the branch
 review-package path, plan or requirements path, the Minor findings ledger if
-present, and the tier-skip summary if any task skipped. The final dossier passes the plan's `**Spec:**` file as a `--doc` input beside the plan, and carries the tier-skip summary among its `--adjudications`. Resolve blocking
+present, and the tier-skip summary if any task skipped. The final dossier passes the plan's `**Spec:**` file as a `--doc` input beside the plan, and carries the tier-skip summary and the ledger's `Task <N>: codex unconfirmed` lines among its `--adjudications`, so the gate reads the fixes no Codex round has seen. Resolve blocking
 findings with one fix subagent carrying the complete list, per this
 section's existing guidance, before finishing. After any Codex-triggered
 final-review fix, re-run the final code-reviewer before re-running the final

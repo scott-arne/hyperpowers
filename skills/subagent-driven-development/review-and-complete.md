@@ -103,12 +103,13 @@ no-Codex notice once and run both gates as no-ops.
      `--ceiling` for a task gate — that is how twenty measured task gates
      recorded ceilings of 1, 2, 6, and 7, two of which the cap makes
      impossible. `--consumed` cannot express them.
-  3. **A spent cap is BLOCKED, not a gate round.** When the task's consumed
+  3. **A spent cap goes to the breaker, not to a gate round.** When the task's consumed
      rounds already total five, `--consumed 5` yields a ceiling of zero and
      the gate backstops on its first call. That is the fail-closed floor, not
      the intended path: check before calling, and when the cap is spent follow
-     the breaker in [fix-loop.md](fix-loop.md) and surface the task as BLOCKED rather than spending a
-     gate invocation to learn it.
+     the breaker in [fix-loop.md](fix-loop.md), which completes the task, runs its one
+     extra round or surfaces it as BLOCKED, rather than spending a gate
+     invocation to learn it.
 
   The invariant in one line: **local gate rounds + non-gate fix rounds ≤ 5**,
   enforced because `gate-round` blocks (verdict `backstop`) the moment its

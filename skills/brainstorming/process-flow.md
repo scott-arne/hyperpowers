@@ -21,7 +21,6 @@ digraph brainstorming {
     "Write design doc" [shape=box];
     "Spec self-review\n(fix inline)" [shape=box];
     "Codex spec gate\n(Claude Code; degrade if absent)" [shape=box];
-    "Spec differs from the design,\nor a finding is theirs?" [shape=diamond];
     "User reviews spec?" [shape=diamond];
     "Invoke writing-plans skill" [shape=doublecircle];
     "Hidden complexity? Upgrade path" [shape=box];
@@ -49,9 +48,7 @@ digraph brainstorming {
     "User approves whole design?" -> "Write design doc" [label="yes"];
     "Write design doc" -> "Spec self-review\n(fix inline)";
     "Spec self-review\n(fix inline)" -> "Codex spec gate\n(Claude Code; degrade if absent)";
-    "Codex spec gate\n(Claude Code; degrade if absent)" -> "Spec differs from the design,\nor a finding is theirs?";
-    "Spec differs from the design,\nor a finding is theirs?" -> "User reviews spec?" [label="yes"];
-    "Spec differs from the design,\nor a finding is theirs?" -> "Invoke writing-plans skill" [label="no"];
+    "Codex spec gate\n(Claude Code; degrade if absent)" -> "User reviews spec?";
     "User reviews spec?" -> "Write design doc" [label="changes requested"];
     "User reviews spec?" -> "Invoke writing-plans skill" [label="approved"];
 }

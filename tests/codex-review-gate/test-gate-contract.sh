@@ -279,7 +279,8 @@ assert_contains "$GATE" "2. Otherwise, if this blocking round was the gate's las
 assert_contains "$GATE" "For SDD's per-task gate the shared five-round cap is then spent and SDD's breaker (fix-loop.md) governs: it completes the task, runs its one extra round or surfaces it as BLOCKED, and no Codex round follows." \
   "an SDD task gate at its ceiling goes to SDD's breaker, not to Backstop hit"
 # The callers must not undo the backstop exit: the hand-back continuation, the
-# plan handoff and the spec hand-off each wait on a finding the fix rule leaves.
+# plan handoff waits on a finding the fix rule leaves, and the spec user review
+# always waits on the human partner.
 assert_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch) — except when a document-gate backstop exit leaves a finding the document-gate fix rule does not settle: present those findings to your human partner and wait for an explicit answer to proceed or to fix before continuing." \
   "the hand-back continues only after the human partner settles open backstop findings"
 assert_not_contains "$GATE" "Then continue the skill (present to user / mark complete / finish branch)." \
@@ -290,7 +291,7 @@ assert_not_contains "$WRITING_PLANS" "This gate never blocks the handoff" \
   "writing-plans no longer says the plan gate never blocks the handoff"
 assert_contains "$WRITING_PLANS" "If the plan gate's backstop exit left a finding for your human partner, hand off only after they have seen it and said to proceed or the fixes they asked for are made." \
   "the execution handoff waits on open backstop findings"
-assert_contains "$BRAINSTORMING_AFTER" "After a backstop exit, list each finding the gate doc's fix rule leaves open when you ask for the user review." \
+assert_contains "$BRAINSTORMING_AFTER" "After a backstop exit with blocking findings still open, list those findings when you ask for the user review." \
   "brainstorming lists open backstop findings in the user review request"
 round_two="In round two or later of a code review, a new finding in a mechanism an earlier round already fixed is recorded as a Minor unless it is reachable in the supported setup."
 supported_setup="Supported setup: one host, one controller session per plan, and the human partner's own repositories."

@@ -115,7 +115,7 @@ your path and complete them in order.
 6. **Read [after-the-design.md](after-the-design.md) in full, then write design doc** — save to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md` and commit (the first spec in a repository also gets the planning-directory allowlist; see its Documentation section)
 7. **Spec self-review** — quick inline check for placeholders, contradictions, ambiguity, scope (see [after-the-design.md](after-the-design.md))
 8. **Codex spec review gate** (Claude Code only) — run the Codex review gate over the spec before involving the user (see [after-the-design.md](after-the-design.md))
-9. **Hand over the written spec** — give its path; ask for a review only when the spec differs from the approved design or a review finding is theirs to decide (see [after-the-design.md](after-the-design.md))
+9. **User reviews written spec** — ask user to review the spec file before proceeding
 10. **Transition to implementation** — invoke writing-plans skill to create implementation plan
 
 **Codex approach gate (conditional, Claude Code only):** the gate's trigger is

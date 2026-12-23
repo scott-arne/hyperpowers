@@ -133,6 +133,8 @@ Spec Part 1.2.
   - `test/check-tool.test.ts` `command-succeeds: a command killed by a signal fails`: `verbCommandSucceeds(['kill -KILL $$'], ctxFor(wd))` → `passed === false` and `detail === 'killed by SIGKILL'`.
   - `test/warnings-e2e.test.ts` `a passing check's multi-line stderr reaches quorum show as one warning line`: a `checks.sh` written as in `checksShWith` with body `pre() { :; }\npost() {\n  command-succeeds 'printf "\\nfirst\\nsecond\\n" >&2'\n}\n`; `runPhase({ checksSh, phase: 'post', workdir, repoRoot: REPO, agentHome: workdir })`; `compose({ gauntlet: { status: 'pass', summary: '', reasoning: '', run_id: 'r' }, checks: records, captureEmpty: false, error: null })`; `FinalVerdictSchema.parse` of the result succeeds and `final === 'pass'`; the verdict is written to `<tmp>/scn-claude-20260612T010101Z-abcd/verdict.json`; `bun src/cli/index.ts show <that dir> --no-color` exits 0, its stdout contains `↳ warning: first` and does not contain `second`.
 
+    Correction (2026-12-22): `quorum show` prints the check's command text on its head line, so with the body above the full stdout always contains `second`. The command prints `second` without naming it instead: `printf "\\nfirst\\nsec%sond\\n" "" >&2`. The full-stdout assertion stays as written.
+
 - [ ] **Step 2: Run them to see them fail**
 
 Run: `bun test test/cli-show.test.ts test/check-tool.test.ts test/warnings-e2e.test.ts`

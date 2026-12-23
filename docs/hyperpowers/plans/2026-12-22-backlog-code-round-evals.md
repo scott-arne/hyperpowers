@@ -194,6 +194,8 @@ Spec Part 1.3, items 1 to 6.
 
   Correction (2026-12-22): the first row fails closed on base, so it guards nothing. The checker already reads a bare `*` or `[0]` word as a glob that zsh may fail on, which is conservative and outside items 1 to 6. The keep rows are one expression each, quoted where the expression holds `*` or `[`: `$((1+2))`, `$((-1))`, `"$(( 10 * 3 ))"`, `"$[0]"`, plus the `printf -v OUT x` row. Each passes on base and after the change.
 
+  Correction (2026-12-23): the spec's item 6 names a numeric-range glob, and `liveText` keeps double-quoted text, which is never a glob, so `git commit -m "map a <-> b"` failed the bar. `mayStopCall` matches `/<\d*-\d*>/` on the text with every quoted piece blanked, as `wordMayFail` blanks it. A keep test `a quoted numeric range keeps the report` holds these rows, each giving `PASS_LEDGER` on base and after the change: `git commit -m "map a <-> b"` before the report, and `` `(echo "range <1-9>"; ${EARLIER_REPORT}); true` ``.
+
 - [ ] **Step 3: Run them to see them fail**
 
 Run: `bun test test/lane-sequence.test.ts`

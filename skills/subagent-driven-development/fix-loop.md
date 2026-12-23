@@ -224,9 +224,10 @@ run it again.
 **The breaker.** At the spent cap no Codex gate round runs again for this
 task. The first case that matches decides what does:
 
-1. **No finding is open.** The last scoped re-review approved the last fix,
-   and only a Codex round to confirm it is missing. Complete the task
-   without asking: append
+1. **No finding is open, the ledger shows all five rounds spent, and Codex
+   has reviewed this task (a `codex gate round` line) or is absent.** The
+   last scoped re-review approved the last fix, and only a Codex round to
+   confirm it is missing. Complete the task without asking: append
    `Task <N>: codex unconfirmed <a7>..<b7> — <the fix in one line>`, then go
    to step 5 of [review-and-complete.md](review-and-complete.md). The final
    whole-branch gate reviews the fix, and its dossier names this line.
@@ -239,8 +240,10 @@ task. The first case that matches decides what does:
    (a takeover implementer and a scoped re-review; an integration round for
    a merge conflict), and ledger it as `Task <N>: fix round 6/5 (...)`.
    A task gets one extra round, ever: a `fix round 6/5` line means it is
-   spent. When its re-review leaves nothing open, case 1 completes the task.
-3. **Anything else.** The task does not silently continue and nothing is
+   spent. When its re-review leaves nothing open, start again at case 1.
+3. **Anything else**, including a `gate-round` call that failed before the
+   cap was spent, and a task Codex never reviewed although it is available.
+   The task does not silently continue and nothing is
    parked on your own authority: surface the open findings to your human
    partner as BLOCKED, each with the rounds already spent, what was tried,
    and the evidence. Recommend the fix when you confirmed the finding and

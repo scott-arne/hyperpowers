@@ -123,7 +123,8 @@ no-Codex notice once and run both gates as no-ops.
 
 When the review comes back clean — the task reviewer approved, every
 fix-loop finding is addressed or declined, and the per-task Codex gate
-approved or was skipped by tier — in this order:
+approved, was skipped by tier, or was left unconfirmed by the breaker's
+first case — in this order:
 
 - Complete the task: run `scripts/sdd-state done PLAN_FILE N
   --commits <base7>..<head7>`, BASE's first seven characters and those of

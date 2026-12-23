@@ -147,7 +147,7 @@ own gate dir and its own `Task N gate dir:` line.
 ### Merging
 
 When a lane's task is approved (the task review, and the per-task Codex gate
-unless its tier skips it), merge it from your session's checkout, which is
+unless its tier skips it or the breaker's first case completes it), merge it from your session's checkout, which is
 on the feature branch, never from the lane's worktree:
 `scripts/sdd-state merge PLAN_FILE N --head <sha>`, with the approved lane
 head (add `--code-repo <dir>` in the split layout). Its answers:

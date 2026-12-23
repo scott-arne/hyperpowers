@@ -101,7 +101,7 @@ These hold in every step file. Where a step file and this section differ, this s
 - Never fix findings yourself in the controller session — your context stays clean for coordination, and controller fixes skip review. The one exception is the de-minimis fix in [fix-loop.md](fix-loop.md).
 - The default rules in [fix-loop.md](fix-loop.md) decide every finding of a task review, scoped re-review or per-task Codex gate: rules 1 to 4 reach every finding, a reviewer-labelled Minor and an approving review's notes included, so a trivial one is the de-minimis fix, made at once with no extra review round; a Minor they leave is a deferred minor, never a fix round, so an approving review stays approving, unless rule 3 sends a note into the loop as a related critical.
 - The task reviewer's blocking findings and the per-task Codex gate's blocking findings form one loop with ONE shared cap of **five rounds per task**: the gate does not run a count of its own.
-- At the spent cap the breaker in [fix-loop.md](fix-loop.md) decides: a task with no finding open completes, a finding whose fix is the task's own gets one extra round, once, and anything else stops dispatching and goes to your human partner as BLOCKED.
+- At the spent cap the breaker in [fix-loop.md](fix-loop.md) decides: a task with no finding open that Codex has reviewed completes, a finding whose fix is the task's own gets one extra round, once, and anything else stops dispatching and goes to your human partner as BLOCKED.
 
 ## Model Selection
 

@@ -12,7 +12,11 @@ distinct), all resolved in this revision: the test-first rule now separates
 behaviour fixes from test-only items (Testing), SIGINT teardown confirms the
 agent stopped before removing the login (Part 1.5), and `readInsideRoot`
 has a defined three-kind result with realpath-time and open-time tests
-(Part 1.4).
+(Part 1.4). Round 2 (the gate's last) raised 2 new blocking findings, both
+fixed after it without a Codex re-review: a tmux inspection failure is a
+fail-closed `found: 'unknown'` outcome that keeps the login (Part 1.5), and
+Part 2.3 item 1 is classed as a behaviour fix whose no-marker row fails
+first (Part 2.3, Testing).
 
 ## Problem
 
@@ -252,8 +256,21 @@ and removes the Codex login only once the agent is confirmed stopped.
   (`list-panes -a -F '#{pane_pid}'`), runs `kill-server`, then waits up to
   3 s for every pane process to exit. Any still alive get `SIGKILL` sent to
   their process group, and the wait repeats for up to 1 s more. It returns
-  one of `{ found: false }`, `{ found: true, stopped: true }` or
-  `{ found: true, stopped: false, alive: <pids> }`. Liveness is
+  one of `{ found: false }`, `{ found: true, stopped: true }`,
+  `{ found: true, stopped: false, alive: <pids> }` or
+  `{ found: 'unknown', reason }`. `found: false` requires proof of
+  absence: the socket directory does not exist (ENOENT), or it lists no
+  `gauntlet-*` socket, or every `gauntlet-*` socket's `list-panes` either
+  succeeds without a matching pane or fails with tmux's no-server answer
+  (`no server running` or `error connecting to`, a stale socket left by a
+  finished server). Every other failure gives `found: 'unknown'` with the
+  failing step in `reason`: the socket directory exists but cannot be read
+  or is not a directory, a `list-panes` fails with any other message, or
+  the matched server's pane-pid query fails or prints no pid. The existing
+  `listGauntletSockets` and `panePath`, which turn those failures into
+  "no sockets" or empty output, are left as they are for
+  `killRunTmuxServer`'s best-effort callers; `stopRunTmuxServer` does its
+  own inspection. Liveness is
   `process.kill(pid, 0)`; the wait sleeps synchronously (`Atomics.wait`),
   so it works inside the signal handler. The runner, liveness check,
   signal sender and clock are injectable, as `killRunTmuxServer`'s runner
@@ -264,10 +281,11 @@ and removes the Codex login only once the agent is confirmed stopped.
   this finds every agent's server, not only agy's.
   - `stopped: true`, or `found: false` (no server: Gauntlet never started a
     session, or it is already gone): `removeRunCodexSecrets` runs as today.
-  - `stopped: false`: the Codex login is left in place, and the stopped
-    verdict records a teardown failure (`stage: 'teardown'`) naming the
-    live pids and the `home/.codex` path; the exit status is 1, as for a
-    failed removal. A login left on disk is reported; removing it while
+  - `stopped: false` or `found: 'unknown'`: the Codex login is left in
+    place, and the stopped verdict records a teardown failure
+    (`stage: 'teardown'`) naming the live pids or the inspection failure
+    and the `home/.codex` path; the exit status is 1, as for a failed
+    removal. A login left on disk is reported; removing it while
     the agent can still swap `home/` is the defect this item closes.
 - The check-to-rename comment on `removeRunCodexSecrets` says the SIGINT
   path now stops the agent first. A process that detaches from the tmux
@@ -278,12 +296,16 @@ and removes the Codex login only once the agent is confirmed stopped.
   `stopped: true` with no `SIGKILL`; a pane that outlives the 3 s wait is
   sent `SIGKILL` to its group and gives `stopped: true` once it exits; a
   pane that outlives both waits gives `stopped: false` with its pid; no
-  matching server gives `found: false`. In
+  matching server gives `found: false`, as do a missing socket directory
+  and a `list-panes` that answers `no server running`; an unreadable
+  socket directory, a `list-panes` failing with another message, and a
+  failed or empty pane-pid query on the matched server each give
+  `found: 'unknown'`. In
   `test/runner-sigint-credential.test.ts`: the agent is stopped while
   `home/.codex` still exists (fails on base, which never stops it); a
   `stopped: false` result leaves `home/.codex` in place, exits 1 and
-  writes a teardown verdict naming the pid; `found: false` removes the
-  login and exits 2.
+  writes a teardown verdict naming the pid; `found: 'unknown'` does the
+  same, naming the reason; `found: false` removes the login and exits 2.
 
 ### Part 2: hyperpowers
 
@@ -372,9 +394,11 @@ they start with `tests/` or `skills/`.
 
 1. The headless-shell fallback in `chromiumUnder` accepts the sibling
    `chromium_headless_shell-<rev>` directory only when it holds Playwright's
-   `INSTALLATION_COMPLETE` marker. The choice moves into a small function
-   tested offline against temporary layouts (no marker: no fallback;
-   marker: the directory). Today a partial install falls through to the
+   `INSTALLATION_COMPLETE` marker. This is a behaviour fix: the current
+   check is first lifted unchanged into a small function, the offline test
+   against temporary layouts is written (no marker: no fallback; marker:
+   the directory) and its no-marker row fails, and then the marker rule
+   makes it pass. Today a partial install falls through to the
    control launch and reads as a misleading SKIP ("no browser can start
    here"), not a FAIL as the backlog said.
 2. "project hit loads the cache playwright-core for cached browsers" and
@@ -425,8 +449,8 @@ they start with `tests/` or `skills/`.
 ## Testing
 
 - A behaviour fix starts with a test that fails on base. Test-only items
-  pass on base by design: Part 2.1 (all six), Part 2.3 items 1 to 3 (test
-  helpers), Part 2.4 item 1 (the case 8 budget), the pin rows in Part 1.1
+  pass on base by design: Part 2.1 (all six), Part 2.3 items 2 and 3,
+  Part 2.4 item 1 (the case 8 budget), the pin rows in Part 1.1
   and the seed-test cleanup in Part 1.2. Each Part 2.1 assertion, whose
   point is that a regression would otherwise go unseen, is shown to fail
   against a temporary, uncommitted break of the code it guards (for

@@ -2,6 +2,12 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## Unreleased
+
+- **A task that has used its five review rounds no longer always stops to ask.** With no finding open and an earlier Codex round on it, it completes, and a `codex unconfirmed` ledger line tells the final whole-branch gate which fix no Codex round has seen. A finding whose fix is the task's own gets one extra round, once. Anything else, such as a fix that contradicts the plan, is still BLOCKED and asked. In live runs a task with nothing open finished without a question in 5/5 sessions (0/3 before), and the plan conflict was still asked in 5/5.
+- **SDD's plan scan and the document gates settle what has one right answer.** The controller amends a plan finding that has one right fix or that the spec answers, ledgers it as `scan: amended`, and lists it. After a spec or plan review ends its second round with findings open, a confirmed finding whose fix changes nothing already approved is fixed and named as not re-reviewed by Codex. A contradiction the spec does not settle is still asked (5/5).
+- **Brainstorming asks for one approval of the whole design instead of one per section.** The approval question stands alone and shares no widget with a design question. One approval in 30/30 sessions, against 0/5 before. The review of the written spec stays: skipping it when the spec matched the design was tried in three wordings, and the hand-over never reached the human partner reliably.
+
 ## 6.29.0 (2026-12-22)
 
 - **`gate-run` takes the Codex review model and effort from two environment variables.** `HYPERPOWERS_CODEX_REVIEW_MODEL` goes on every lens launch as `--model`, and `HYPERPOWERS_CODEX_REVIEW_EFFORT` goes on the spec and plan gates' `task` calls as `--effort`; a code gate ignores the effort with one stderr line, since `adversarial-review` has no `--effort`. Set them in the `env` block of your Claude Code settings. When either is set, the round's verdicts file carries a `Review settings: model=... effort=...` line under its heading. A value that starts with `-` or holds whitespace or a control character exits 2 before anything launches. Unset or empty, nothing changes. The brainstorming approach consultation does not read them.

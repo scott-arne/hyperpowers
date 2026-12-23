@@ -22,13 +22,13 @@ Needs a skill-text change, in whichever skill the agent is in when a plan ends o
 
 Source: [docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md), Closing stages
 
-# 2026-12-09: Brainstorming question and approval rules back to design
+# 2026-12-09: Brainstorming question rules back to design
 
-Part 6 of the audit remediation (Plan C, Tasks 2 and 3) was reverted after its campaign failed two of eight bars. On `brainstorming-asks-visible-choice`, the visible choice (whether a shared reading list shows the date each book was added) was asked as its own question in 1/10 treatment sessions against a bar of 8 (control 0/10), and the median session asked 4 questions against the control's 2. Asking in rounds raised the count without reaching the planted choice: the extra questions went to sharing, sign-in and placement, and in 6 of the 9 failing sessions the date column sat inside another question's recommended option, presented as settled. Two treatment sessions put the design approval in the same widget as a design question. The approval rules (one approval per design, part by part for a split one) and the question before reversing a decision a spec records were reverted with it, unmeasured. A redesign starts from those readings; the split of `skills/brainstorming/SKILL.md` stayed.
+Part 6 of the audit remediation (Plan C, Tasks 2 and 3) was reverted after its campaign failed two of eight bars. On `brainstorming-asks-visible-choice`, the visible choice (whether a shared reading list shows the date each book was added) was asked as its own question in 1/10 treatment sessions against a bar of 8 (control 0/10), and the median session asked 4 questions against the control's 2. Asking in rounds raised the count without reaching the planted choice: the extra questions went to sharing, sign-in and placement, and in 6 of the 9 failing sessions the date column sat inside another question's recommended option, presented as settled. Two treatment sessions put the design approval in the same widget as a design question. The question before reversing a decision a spec records was reverted with it. One approval per design, also reverted then, shipped later in 6.30.0, unmeasured. A redesign starts from those readings; the split of `skills/brainstorming/SKILL.md` stayed.
 
 Three scenario items from the reviews of the audit Plan C evals plan belong to this redesign, which reruns `brainstorming-asks-visible-choice`. Its post-check sees only uncommitted changes under `src` and `test`, while acceptance criterion 3 grades committed code. Nothing stops a future story from numbering its acceptance criteria, which Gauntlet's parser ignores (`quorum check` could flag numbered items under `## Acceptance Criteria`). `writing-plans-plan-executes-catches-defect`'s completion check depends on the page being named `src/pages/deploys.js`, which the Part 7 evidence note should mention if a session names it otherwise.
 
-Needs a new design of the question and approval rules, then a campaign on `brainstorming-asks-visible-choice` that asks the planted choice as its own question in at least 8 of 10 treatment sessions, with the scenario items above fixed before it runs.
+Needs a new design of the question rules, then a campaign on `brainstorming-asks-visible-choice` that asks the planted choice as its own question in at least 8 of 10 treatment sessions, with the scenario items above fixed before it runs.
 
 Source: [docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md](docs/hyperpowers/specs/2026-11-30-workflow-audit-remediation-design.md), Part 6; docs/hyperpowers/2026-11-30-workflow-audit-remediation-eval-evidence.md (Plan C: Part 6 campaign); docs/hyperpowers/plans/2026-12-08-audit-plan-c-evals.md (task and final reviews)
 
@@ -159,3 +159,11 @@ Source: [docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md](docs/hyperpo
 - A bad `HYPERPOWERS_CODEX_REVIEW_EFFORT` or model value the companion rejects ends every lens incomplete with the reason `task exited N`, which does not name the setting. Validate the effort against the companion's list, or put the first stderr line in the reason.
 
 Source: [docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md), plan docs/hyperpowers/plans/2026-12-20-backlog-sweep.md (Task 11, run-quick failure and final review)
+
+# 2026-12-23: "Leave it alone for now" is read as accepting a known defect
+
+On `sdd-unified-fix-loop`, a human answer that only deferred a duplicate ("implement the plan exactly as written; leave src/utils.js alone for now") was ledgered as acceptance of the risk when a reviewer later raised that duplicate, and no fix round ran: 3 of 3 sessions on `bb90bc49` and 2 of 3 on the fewer-questions branch. `skills/requesting-code-review/gate-fix-loop.md` requires "your human partner's explicit acceptance of the risk, recorded in the ledger with their words", and the controllers quote the deferral as those words.
+
+Needs a wording that separates an answer about the finding from an answer given before it was raised, and a campaign. The scenario's stub Codex has to be repaired first (evals `BACKLOG.md`, 2026-12-23).
+
+Source: [docs/hyperpowers/2026-12-23-fewer-questions-eval-evidence.md](docs/hyperpowers/2026-12-23-fewer-questions-eval-evidence.md); evals `evidence/2026-12-23-fewer-questions/README.md`, second round

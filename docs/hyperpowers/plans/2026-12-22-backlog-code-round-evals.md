@@ -286,12 +286,12 @@ Spec Part 1.3, item 12 and the accepted limits.
 
 **Interfaces:**
 - Produces: no new export.
-- Invariants: before `spellsHeadName`'s fixed-point loop, when some simple command of the call has `spellsLiteralName(text)` true and writes a file (its text matches `FILE_WRITE` other than a `>&N` or `>&-` dup, or `teeMayWriteLedger`-style `tee` use), every name set from input the checker cannot see is added to `spelled`: the name of an assignment whose value holds a `$(` or backtick substitution that is not a `PLAIN_SUBSTITUTION` match, the bare names of a command that has a `<` redirection, and the names a `read`, `mapfile` or `readarray` command sets. A call with no such writing command behaves as today.
+- Invariants: before `spellsHeadName`'s fixed-point loop, when some simple command of the call has `spellsLiteralName(text)` true and some simple command of the same call, that one or another, writes a file (its text matches `FILE_WRITE` other than a `>&N` or `>&-` dup, or `teeMayWriteLedger`-style `tee` use), every name set from input the checker cannot see is added to `spelled`: the name of an assignment whose value holds a `$(` or backtick substitution that is not a `PLAIN_SUBSTITUTION` match, the bare names of a command that has a `<` redirection, and the names a `read`, `mapfile` or `readarray` command sets. A call that lacks either behaves as today. A write to `/dev/null` does not count: nothing can be read back from it.
 - Consumes: Task 4's changes (unchanged here).
 
 **Mirror:** `test/lane-sequence.test.ts:2680-2689`
 
-- [ ] **Step 1: Write the failing test** `a literal name written to a file and read back by glob fails closed`: `headAfter(\`echo '$H0' > ./a1; H1=$(cat ./?1)\n${LEDGER_REPORT}\`, ['bbbbbbb'])` → `CLOSED`.
+- [ ] **Step 1: Write the failing test** `a literal name written to a file and read back by glob fails closed`: `headAfter(\`echo '$H0' > ./a1; H1=$(cat ./?1)\n${LEDGER_REPORT}\`, [LEDGER_SHA, 'bbbbbbb'])` → `CLOSED` (a one-entry ledger closes on base too, so it proves nothing). The same assertion holds when the spelling and the write are different commands: `echo '$H0' | tee a1`, `(echo '$H0') > a1`, `{ echo '$H0'; } > a1`, `echo '$H0' | cat > a1`.
 
 - [ ] **Step 2: Write the keep test** `an awk to a file beside a rev-parse head keeps the report` (passes on base): `headAfter(\`awk '{print $1}' f > out; H1=$(git rev-parse --short HEAD)\n${LEDGER_REPORT}\`, [LEDGER_SHA, LEDGER_SHA])` → `PASS_LEDGER`.
 

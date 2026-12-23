@@ -192,6 +192,8 @@ Spec Part 1.3, items 1 to 6.
 
 - [ ] **Step 2: Write the keep test** `safe arithmetic and printf -v still keep the report` (passes on base; it guards honest calls): for each of `` `(echo $((1+2)) $(( 10 * 3 )) $((-1)) $[0]; ${EARLIER_REPORT}); true` `` and `` `(printf -v OUT x; ${EARLIER_REPORT}); true` ``, `headAfter(earlier)` → `PASS_LEDGER`.
 
+  Correction (2026-12-22): the first row fails closed on base, so it guards nothing. The checker already reads a bare `*` or `[0]` word as a glob that zsh may fail on, which is conservative and outside items 1 to 6. The keep rows are one expression each, quoted where the expression holds `*` or `[`: `$((1+2))`, `$((-1))`, `"$(( 10 * 3 ))"`, `"$[0]"`, plus the `printf -v OUT x` row. Each passes on base and after the change.
+
 - [ ] **Step 3: Run them to see them fail**
 
 Run: `bun test test/lane-sequence.test.ts`

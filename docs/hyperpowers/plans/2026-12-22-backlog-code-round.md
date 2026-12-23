@@ -268,7 +268,7 @@ Spec Part 2.2 item 2 and the Decisions entry **The `pseudoRules` cache depends o
 
 **Interfaces:**
 - Produces: `authoredPx(rules, props)` takes the rule list `positionedBox` already read (`rules` an array of `CSSStyleDeclaration`, never null at the call site) and no longer calls `pseudoRules`; it returns true when every rule declares each of `props` as a `PX` length or not at all. `positionedBox` calls `authoredPx(rules, ['width', 'height', x, y])`.
-- Produces (conditional, Step 6): `measure()` sets a `ruleCache` variable in the module scope to `null` before its checks and back to `null` in a `finally`; `pseudoRules(host, pseudo)` fills it on first use in a call with the flattened list of `{ selectorText, style }` for every `CSSStyleRule` its walk reaches (with `@media`, `@supports`, `@import` and `@layer` handled as today), or the marker for "cannot be told" when today's walk would return null for a reason that does not depend on `host` or `pseudo`; the per-host checks (`host.shadowRoot`, the pseudo-name tests, `host.matches`) run on each call. Its result for every `host` and `pseudo` equals the uncached walk's. Outside `measure()` (`ruleCache` null) it walks as today.
+- Produces (conditional, Step 6): a module-scope `ruleCache` with three states: `undefined` outside `measure()` (no caching: `pseudoRules` walks as today), `null` inside `measure()` before first use, and the filled value once filled. `measure()` sets it to `null` before its checks and back to `undefined` in a `finally`; `pseudoRules(host, pseudo)`, finding `null`, fills it with the flattened list of `{ selectorText, style }` for every `CSSStyleRule` its walk reaches (with `@media`, `@supports`, `@import` and `@layer` handled as today), or a distinct `CANNOT_TELL` marker object when today's walk would return null for a reason that does not depend on `host` or `pseudo` (a stylesheet whose rules cannot be read); the per-host checks (`host.shadowRoot`, the pseudo-name tests, `host.matches`) run on each call. Its result for every `host` and `pseudo` equals the uncached walk's.
 
 **Mirror:** `/Users/johnss51/.cache/hyperpowers/ui-measure-cost/run.mjs` (instrumentation by source rewrite)
 
@@ -280,7 +280,7 @@ Spec Part 2.2 item 2 and the Decisions entry **The `pseudoRules` cache depends o
 
 - [ ] **Step 4: Run the group.** Expected: all PASS, no SKIP (the `contrast-abs-icon.html` tests cover the behaviour).
 
-- [ ] **Step 5: Commit the change, then measure it.** Commit (CHANGELOG bullet: one stylesheet walk per sized absolute pseudo-element instead of two), then run the Step 2 command with the new commit sha. Decision: if the new `pseudoRules_ms` is at most a quarter of the new `measure_ms`, skip Steps 6 to 8 and put both lines and the verdict `close` in the report. Otherwise continue with Step 6.
+- [ ] **Step 5: Commit the change, then measure it.** Commit (CHANGELOG bullet: one stylesheet walk per sized absolute pseudo-element instead of two), then run the Step 2 command with the new commit sha. Decision: if the new `pseudoRules_ms` is at most a quarter of the new `measure_ms`, skip Steps 6 to 8 and put both lines and the verdict `close` in the report (Task 12's commit body carries them). Otherwise continue with Step 6.
 
 ```bash
 git add skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js CHANGELOG.md
@@ -289,9 +289,9 @@ git commit -m "perf(ui-measure): read a positioned pseudo-element's rules once"
 
 - [ ] **Step 6 (only when Step 5 found more than a quarter): Write the failing cache test** in `settle.test.mjs` (the Playwright harness that can run script between two calls): `cache: a stylesheet rule added between two measure() calls is read by the second`. On `contrast-abs-icon.html` at 900, in one `page.evaluate` with the in-page source loaded as `animate` does: `measure()`, then append a `<style>#cb-content::before { left: 30px; width: 60px }</style>`, then `measure()` again; the first result has no contrast finding naming `#cb-content` with a reason matching `/::before/`, the second has one `needs-review` finding naming it. It passes before the cache exists; it pins that the cache does not outlive a call.
 
-- [ ] **Step 7 (conditional): Implement the cache** per the Interfaces block, then run the group (all PASS, no SKIP) and Step 2's command on the new commit.
+- [ ] **Step 7 (conditional): Implement the cache** per the Interfaces block, then run the group (all PASS, no SKIP).
 
-- [ ] **Step 8 (conditional): Commit** with both new measurement lines in the commit body.
+- [ ] **Step 8 (conditional): Commit, then measure the commit.** The cost script reads code only through `git show <sha>`, so it measures committed code: commit first, then run Step 2's command with the new commit sha and put all three lines (base, after Step 5, after the cache) in the report; Task 12's commit body carries them. No commit is amended.
 
 ```bash
 git add skills/developing-user-interfaces/scripts/ui-measure-lib/in-page.js tests/ui-measure/settle.test.mjs CHANGELOG.md
@@ -456,7 +456,7 @@ Spec Part 2.4 and the Decisions entry **gate-run names a rejected setting throug
 - [ ] **Step 2: Write the failing tests** (new cases before the final summary):
   - `22: a rejected effort names itself`: `HYPERPOWERS_CODEX_REVIEW_EFFORT=bogus` on a spec gate with one lens `a=approve` → `lens_section a` holds `- reason: task exited 1: Unsupported reasoning effort "bogus". Use one of: none, minimal, low, medium, high, xhigh.` and the round line says `verdict=incomplete`.
   - `22b: a silent task failure keeps the bare reason`: `FAKE_TASK_EXIT=4` → the reason line is exactly `- reason: task exited 4`.
-  - `22c: a long stderr line is cut and cleaned`: `FAKE_TASK_STDERR` set to a 300-character line holding a tab and an escape character, preceded by a blank line → the reason after `task exited 3: ` is 200 characters long and holds no control character.
+  - `22c: a long stderr line is cut and cleaned`: `FAKE_TASK_STDERR` set to a blank line, then a 300-character line holding a tab and an escape character, then a second line `SECOND-LINE` → the reason after `task exited 3: ` is 200 characters long, holds no control character, and the section does not contain `SECOND-LINE`.
   - `23: a code lens launch error names itself`: `FAKE_LAUNCH_ERROR='Unknown model "bad-model"'` on a task gate → `lens_section a` holds `- reason: launch exited before its job was seen running: Unknown model "bad-model"`.
   - Case 9c keeps passing (its launch exits 0, so its reason stays unchanged).
 
@@ -499,7 +499,7 @@ Spec "Closing stages" and the Inventory's `BACKLOG.md` table.
 
 - [ ] **Step 2: Re-read the three site pages** against this branch's changes (img and svg pairing, the resolve error tail, the pierced DOM, lens reasons) and fix any sentence the changes made false. Leave every `source-digest:` line alone.
 
-- [ ] **Step 3: Commit**, the body listing each removed heading with its outcome (`fixed: Tasks 1 to 3`, `fixed: Tasks 4 to 8` with Task 6's measurement verdict, `fixed: Task 9`, `fixed: Task 11`).
+- [ ] **Step 3: Commit**, the body listing each removed heading with its outcome (`fixed: Tasks 1 to 3`, `fixed: Tasks 4 to 8` with Task 6's measurement lines (`commit=… measure_ms=… pseudoRules_ms=…`, each line from Task 6's report) and its verdict, `fixed: Task 9`, `fixed: Task 11`).
 
 ```bash
 git add BACKLOG.md docs/site
@@ -514,7 +514,7 @@ git commit -m "docs: close the four 2026-12-22 BACKLOG.md entries"
 
 **Files:** none
 
-- [ ] **Step 1: Run the full offline suite** unsandboxed. First `npm ci` in `tests/brainstorm-server/` (a new worktree has no `node_modules` there). Then start, through the Bash tool's background option from the worktree root: `mkdir -p /Users/johnss51/.cache/hyperpowers/backlog-code-round && UI_MEASURE_TEST_ROOT=/Users/johnss51/.cache/hyperpowers/ui-measure-dev bash tests/run-offline.sh > /Users/johnss51/.cache/hyperpowers/backlog-code-round/offline.log 2>&1; echo $? > /Users/johnss51/.cache/hyperpowers/backlog-code-round/offline.exit`, and block on `bash skills/finishing-a-development-branch/scripts/wait-exit /Users/johnss51/.cache/hyperpowers/backlog-code-round/offline.exit --max-ms 540000`, repeated while it prints `running` (the full set takes over two hours).
+- [ ] **Step 1: Run the full offline suite** unsandboxed. First `npm ci` in `tests/brainstorm-server/` (a new worktree has no `node_modules` there). Then start, through the Bash tool's background option from the worktree root: `rm -f /Users/johnss51/.cache/hyperpowers/backlog-code-round/offline.exit && mkdir -p /Users/johnss51/.cache/hyperpowers/backlog-code-round && UI_MEASURE_TEST_ROOT=/Users/johnss51/.cache/hyperpowers/ui-measure-dev bash tests/run-offline.sh > /Users/johnss51/.cache/hyperpowers/backlog-code-round/offline.log 2>&1; echo $? > /Users/johnss51/.cache/hyperpowers/backlog-code-round/offline.exit`, and block on `bash skills/finishing-a-development-branch/scripts/wait-exit /Users/johnss51/.cache/hyperpowers/backlog-code-round/offline.exit --max-ms 540000`, repeated while it prints `running` (the full set takes over two hours).
 Expected: exit 0. A failing suite is real unless it fails the same way on the plan base; record both runs when claiming a base failure.
 
 - [ ] **Step 2: Run the ui-measure group** (Global Constraints command), since the offline suite does not include it.
@@ -527,5 +527,5 @@ Expected: exit 0 (stale digests warn only; `## Unreleased` above `## 6.29.0` is 
 
 - [ ] **Step 4: Scans**
 
-Run: `evals/scripts/dollar-scan main HEAD` and `git diff main HEAD | python3 ~/.claude/scripts/realval-scan.py` and `git log --format=%B main..HEAD | python3 ~/.claude/scripts/realval-scan.py`
+Run: `evals/scripts/dollar-scan HEAD main` (TIP then NOT_REF: what the branch adds) and `git diff main HEAD | python3 ~/.claude/scripts/realval-scan.py` and `git log --format=%B main..HEAD | python3 ~/.claude/scripts/realval-scan.py`
 Expected: `hits: 0` from each.

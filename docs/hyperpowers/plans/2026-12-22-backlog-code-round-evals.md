@@ -19,7 +19,7 @@
 - A `bun run check` failure is real unless the same test fails the same way on the base `main`; record both runs in the report when claiming a base failure.
 - A behaviour fix starts with a test that fails on base. A test-only row (named as such in its task) passes on base by design; the report says which rows passed on base.
 - Chrome-backed tests (`chromeTest` in `test/ui-fixture.test.ts`) must run, not skip: if a run prints them as skipped, stop and report.
-- No dollar figures in any committed file; run `scripts/dollar-scan` before each commit that adds prose, and `git diff --cached | python3 ~/.claude/scripts/realval-scan.py` (expect `hits: 0`) before every commit.
+- No dollar figures in any committed file; run `scripts/dollar-scan --staged` before each commit (expect `hits: 0`), and `git diff --cached | python3 ~/.claude/scripts/realval-scan.py` (expect `hits: 0`) before every commit.
 - No `Co-Authored-By` line or AI attribution in commits.
 - Each task removes the evals `BACKLOG.md` entries it finishes, by their exact `# 2026-12-21: ...` headings, in the task's last commit. That commit carries a second `-m` paragraph, `Removes from BACKLOG.md: <heading>`, and, when the entry has closed sub-items, a third `-m` paragraph naming each closed sub-item with its reason from the spec's Inventory.
 - The entry `# 2026-12-11: replay's fixture-head record can be overwritten by an agent process that outlives the run` stays unchanged.
@@ -316,7 +316,7 @@ git commit -m "fix(lane-sequence): taint names read back after a literal name is
 
 ### Task 6: clip-path reference box, inset() and zero-radius shapes
 
-**Risk tier:** standard — changes a page-side check's clip model; scenario checks call it.
+**Risk tier:** high — `check-ui-fixture`'s result decides scenario verdicts (`scenarios/ui-clipped-dropdown/checks.sh`), output other machinery trusts.
 
 **Depends on:** none
 
@@ -368,7 +368,7 @@ git commit -m "fix(ui-fixture): model clip-path reference boxes, inset() and zer
 
 ### Task 7: readInsideRoot returns text, missing or outside
 
-**Risk tier:** standard — a file-read boundary and its caller's messages.
+**Risk tier:** high — a path-containment boundary, and `check-ui-fixture`'s result decides scenario verdicts (`scenarios/ui-accent-sweep/checks.sh`).
 
 **Depends on:** none
 
@@ -440,19 +440,22 @@ Spec Part 1.5, first bullet. `listGauntletSockets`, `panePath` and `killRunTmuxS
   - `export type AgentStop = { found: false } | { found: true; stopped: true } | { found: true; stopped: false; alive: number[] } | { found: 'unknown'; reason: string }`
   - `export interface StopRunTmuxServerOptions { readonly runner?: CommandRunner; readonly listSockets?: () => SocketListing; readonly alive?: (pid: number) => boolean; readonly signalGroup?: (pid: number, signal: 'SIGKILL') => void; readonly now?: () => number; readonly sleep?: (ms: number) => void }`
   - `export function stopRunTmuxServer(scratchDir: string, opts: StopRunTmuxServerOptions = {}): AgentStop`
+  - `export function groupAlive(pgid: number): boolean`, the default `alive`.
 - Invariants:
   - Matching is `killRunTmuxServer`'s: a `gauntlet-*` server one of whose `list-panes -a -F '#{pane_start_path}'` lines has the same `realpathSafe` as `scratchDir`.
   - `found: false` only on proof of absence: the listing is `ok` and every socket's `list-panes` either succeeds with no matching line or fails (non-zero status) with stderr containing `no server running` or `error connecting to`.
   - `found: 'unknown'` when the listing is not `ok`, when a `list-panes` fails with any other stderr, or when the matched server's `list-panes -a -F '#{pane_pid}'` fails or prints no positive integer pid; `reason` names the socket and the step.
-  - For a matched server: read the pids, run `tmux -L <name> kill-server`, poll `alive` every 50 ms until none is alive or 3000 ms pass (by `now`); then `signalGroup(pid, 'SIGKILL')` for each pid still alive, and poll again for up to 1000 ms. All gone: `{ found: true, stopped: true }`; otherwise `{ found: true, stopped: false, alive }` with the survivors.
-  - Defaults: `runner` is `defaultCommandRunner`; `listSockets` is `listGauntletSocketsStrict`; `alive(pid)` is true when `process.kill(pid, 0)` succeeds or throws `EPERM`, false on `ESRCH`; `signalGroup(pid, s)` is `process.kill(-pid, s)` with `ESRCH` ignored; `now` is `Date.now`; `sleep(ms)` is `Atomics.wait` on a fresh `Int32Array(new SharedArrayBuffer(4))` for `ms`, so the wait is synchronous and works inside a signal handler.
+  - For a matched server: read the pids, run `tmux -L <name> kill-server`, poll `alive` (the group probe) every 50 ms until no group is alive or 3000 ms pass (by `now`); then `signalGroup(pid, 'SIGKILL')` for each group still alive, and poll again for up to 1000 ms. All gone: `{ found: true, stopped: true }`; otherwise `{ found: true, stopped: false, alive }` with the survivors.
+  - Defaults: `runner` is `defaultCommandRunner`; `listSockets` is `listGauntletSocketsStrict`; `alive(pid)` probes the pane's whole process group: true when `process.kill(-pid, 0)` succeeds or throws `EPERM`, false on `ESRCH` (a tmux pane process leads its own process group, so its pid is the group id; probing the group, not the leader, catches a member that outlives the leader); `signalGroup(pid, s)` is `process.kill(-pid, s)` with `ESRCH` ignored; `now` is `Date.now`; `sleep(ms)` is `Atomics.wait` on a fresh `Int32Array(new SharedArrayBuffer(4))` for `ms`, so the wait is synchronous and works inside a signal handler.
 - Consumes: nothing from other tasks.
 
 **Mirror:** `test/agy-teardown.test.ts:21-70` (`makeRunner` and the first `killRunTmuxServer` tests)
 
-- [ ] **Step 1: Write the failing tests** in a new `describe('stopRunTmuxServer', ...)`, with a fake runner that answers `list-panes` per socket and per format (`#{pane_start_path}` or `#{pane_pid}`) from canned `{ status, stdout, stderr }`, a fake clock whose `sleep` advances `now`, and `alive` driven by a per-pid "dies at" time:
+- [ ] **Step 1: Write the failing tests** in a new `describe('stopRunTmuxServer', ...)`, with a fake runner that answers `list-panes` per socket and per format (`#{pane_start_path}` or `#{pane_pid}`) from canned `{ status, stdout, stderr }`, a fake clock whose `sleep` advances `now`, and `alive` driven by a per-group "dies at" time (the group is gone when its last member is):
   - `panes that exit after kill-server are stopped without SIGKILL`: one matching server with pids `[101, 102]` dying at 200 ms → `{ found: true, stopped: true }`, the calls include `['tmux', '-L', <name>, 'kill-server']`, and `signalGroup` was never called.
   - `a pane that outlives the wait gets SIGKILL to its group`: pid 101 dies only after `signalGroup(101, 'SIGKILL')` → `{ found: true, stopped: true }` and `signalGroup` was called once with `(101, 'SIGKILL')`, after `now` passed 3000.
+  - `a group that outlives its pane leader is still alive`: group 101's leader exits at 100 ms but another member lives until `signalGroup(101, 'SIGKILL')` → `signalGroup` called once with `(101, 'SIGKILL')` and the result `{ found: true, stopped: true }` only after that member is gone; with the member never dying → `{ found: true, stopped: false, alive: [101] }`.
+  - `the default alive probe checks the process group`: spawn `sh -c 'sleep 30 & wait'` detached (its own group, pgid = the `sh` pid), kill only the `sh` leader with `SIGKILL`, and assert `groupAlive(pgid)` is still true while the `sleep` child lives; then `process.kill(-pgid, 'SIGKILL')` and assert `groupAlive(pgid)` turns false within 1000 ms.
   - `a pane that outlives both waits is reported alive`: pid 101 never dies → `{ found: true, stopped: false, alive: [101] }`, and `now` advanced at least 4000.
   - `no matching server is found: false`: listing `ok` with one socket whose panes start elsewhere → `{ found: false }` and no `kill-server` call.
   - `a missing socket directory is found: false`: `listGauntletSocketsStrict(join(tmp, 'absent'))` → `{ ok: true, names: [] }`, and `stopRunTmuxServer` with that listing → `{ found: false }`.
@@ -497,7 +500,7 @@ Spec Part 1.5, remaining bullets.
 - Consumes: `stopRunTmuxServer(scratchDir: string, opts?): AgentStop` and `AgentStop` from Task 8.
 - Produces:
   - `export function runScratchDir(runDir: string): string | undefined` in `src/runner/index.ts`: the last sorted `<runDir>/gauntlet-agent/results/<id>/scratch` that exists, or undefined when there is none. `killGauntletTmuxForRun` calls it and keeps its signature and behaviour.
-  - `stopRunOnSigint(outRoot: string, runDir: string, id: StoppedIdentity, signal: 'SIGINT' | 'SIGTERM' = 'SIGINT', stopAgent: (runDir: string) => AgentStop = defaultStopAgent): number`, where `defaultStopAgent(runDir)` returns `{ found: false }` when `runScratchDir` is undefined, `stopRunTmuxServer(scratch)` otherwise, and `{ found: 'unknown', reason: <message> }` if either throws.
+  - `stopRunOnSigint(outRoot: string, runDir: string, id: StoppedIdentity, signal: 'SIGINT' | 'SIGTERM' = 'SIGINT', stopAgent: (runDir: string) => AgentStop = defaultStopAgent): number`, where `export function defaultStopAgent(runDir: string, stop: (scratchDir: string) => AgentStop = stopRunTmuxServer): AgentStop` (in `src/runner/stopped.ts`) returns `{ found: false }` when `runScratchDir` is undefined, `stop(scratch)` otherwise, and `{ found: 'unknown', reason: <message> }` if either throws.
 - Invariants:
   - `stopAgent` runs first. On `{ found: false }` or `{ stopped: true }`, `removeRunCodexSecrets` runs exactly as today (status 2, or 1 with a teardown error when it throws).
   - On `{ stopped: false }` or `{ found: 'unknown' }`, `removeRunCodexSecrets` does not run; `writeStoppedVerdict(runDir, id, { stage: 'teardown', message })` and the status is 1. `message` is `Coding-Agent still running after SIGKILL (pids <comma-separated>)` or `could not confirm the Coding-Agent stopped (<reason>)`, followed by `; Codex login left at <home>/.codex` only when `<outRoot>/workspaces/<basename(runDir)>/home/.codex` exists.
@@ -514,6 +517,7 @@ Spec Part 1.5, remaining bullets.
   - `stopRunOnSigint removes the login when no server exists`: `{ found: false }` → `auth.json` is gone, status 2, `error.stage === 'stopped'`.
   - `stopRunOnSigint with no Gauntlet results removes the login` (Review Focus 4; passes on base): no `stopAgent` argument, no `gauntlet-agent/results` under `runDir` → `auth.json` gone, status 2.
   - `a surviving agent without a Codex home is a teardown failure without a login claim` (Review Focus 5): a `runDir` whose workspace has no `home/.codex`, `stopAgent` returns `{ found: true, stopped: false, alive: [7] }` → status 1, `error.stage === 'teardown'`, `error.message` contains `7` and does not contain `Codex login left`.
+  - `a stopAgent that throws is an inspection failure`: with a `gauntlet-agent/results/a/scratch` directory under `runDir`, pass `stopAgent = (d) => defaultStopAgent(d, () => { throw new Error('tmux exploded') })` → `auth.json` still exists, status 1, `error.message` contains `could not confirm the Coding-Agent stopped` and `tmux exploded`.
   - `runScratchDir picks the last scratch directory`: `<runDir>/gauntlet-agent/results/a/scratch` and `.../b/scratch` exist → returns the `b` path; none → undefined.
 
 - [ ] **Step 2: Run them to see them fail**
@@ -559,5 +563,5 @@ Expected: `bun run check` exits 0 (the base-failure rule in Global Constraints a
 
 - [ ] **Step 3: Scans**
 
-Run: `scripts/dollar-scan main HEAD` and `git diff 996effe54a HEAD | python3 ~/.claude/scripts/realval-scan.py` and `git log --format=%B 996effe54a..HEAD | python3 ~/.claude/scripts/realval-scan.py`
+Run: `scripts/dollar-scan HEAD 996effe54a` (TIP then NOT_REF: what the branch adds) and `git diff 996effe54a HEAD | python3 ~/.claude/scripts/realval-scan.py` and `git log --format=%B 996effe54a..HEAD | python3 ~/.claude/scripts/realval-scan.py`
 Expected: `hits: 0` from each.

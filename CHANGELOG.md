@@ -2,7 +2,7 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
-## Unreleased
+## 6.30.0 (2026-12-23)
 
 - **A task that has used its five review rounds no longer always stops to ask.** With no finding open and an earlier Codex round on it, it completes, and a `codex unconfirmed` ledger line tells the final whole-branch gate which fix no Codex round has seen. A finding whose fix is the task's own gets one extra round, once. Anything else, such as a fix that contradicts the plan, is still BLOCKED and asked. In live runs a task with nothing open finished without a question in 5/5 sessions (0/3 before), and the plan conflict was still asked in 5/5.
 - **SDD's plan scan and the document gates settle what has one right answer.** The controller amends a plan finding that has one right fix or that the spec answers, ledgers it as `scan: amended`, and lists it. After a spec or plan review ends its second round with findings open, a confirmed finding whose fix changes nothing already approved is fixed and named as not re-reviewed by Codex. A contradiction the spec does not settle is still asked (5/5).

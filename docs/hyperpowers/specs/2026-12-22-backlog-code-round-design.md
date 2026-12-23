@@ -7,7 +7,12 @@ Date: 2026-12-22. Source: the four `BACKLOG.md` entries dated 2026-12-22
 
 Status: design approved in chat on 2026-12-22 (scope, the lane-sequence
 limit, img and svg as one tag, and the evals, hyperpowers and closing
-sections).
+sections). Codex spec review round 1 raised 4 blocking findings (3
+distinct), all resolved in this revision: the test-first rule now separates
+behaviour fixes from test-only items (Testing), SIGINT teardown confirms the
+agent stopped before removing the login (Part 1.5), and `readInsideRoot`
+has a defined three-kind result with realpath-time and open-time tests
+(Part 1.4).
 
 ## Problem
 
@@ -23,8 +28,9 @@ or a live run.
 
 ## Goals
 
-1. Fix every in-scope code and test item, each fix with a test that fails
-   on base where the defect is testable.
+1. Fix every in-scope code and test item. A behaviour fix comes with a
+   test that fails on base; a test-only item comes with the proof the
+   Testing section names.
 2. Close the in-scope items that are already fixed, behave as bash does,
    or are accepted limits, each with its reason.
 3. Leave both backlogs holding only entries that need a campaign, a live
@@ -71,6 +77,13 @@ or a live run.
   writes a file, which fails honest `awk … > out` calls. The cross-call form
   stays with the "built across calls" limit, since the checker sees one
   call.
+- **SIGINT teardown removes the Codex login only after the agent is
+  confirmed stopped.** When the agent's pane processes outlive the bounded
+  wait and `SIGKILL`, the login is left in place and the run reports a
+  teardown failure. Raised by the Codex spec review. Rejected: dispatching
+  `kill-server` and removing the login at once (the agent may still be
+  running during the check-to-rename window, which is the defect), and
+  leaving the entry open as a mitigation only.
 - **gate-run names a rejected setting through the companion's own error
   line.** A failed task's reason carries the first line of its stderr.
   Rejected: validating the effort against a copied list, because the
@@ -205,11 +218,23 @@ reads the joined line on purpose, and the reader-exemption row pins it.
   clip but outside the border box passes. Each fails on base.
 - **The deleted-link window** (`src/check/ui-fixture.ts`): a link removed
   between the `existsSync` check and `readInsideRoot` throws ENOENT from
-  `realpathSync`, and the run exits 127. `readInsideRoot` returns a
-  missing result on ENOENT from the realpath or the open, which maps to
-  the existing missing message, and the separate `existsSync` check goes.
-  Row in `test/ui-fixture-accent.test.ts`: `readInsideRoot(root, file, p =>
-  rmSync(p))` reports missing instead of throwing.
+  `realpathSync`, and the run exits 127. `readInsideRoot` changes its
+  return type from `string | null` to a discriminated result:
+  `{ kind: 'text', text }`, `{ kind: 'missing' }` or `{ kind: 'outside' }`.
+  ENOENT for `file` at any point (the first realpath, the open, or the
+  non-macOS re-resolve) gives `missing`; today's `null` cases (outside the
+  root, ELOOP on macOS, a re-resolve that leaves the root or names another
+  inode) give `outside`; a missing `root`, a file that is not a regular
+  file, and every other error still throw, so a broken measurement still
+  exits 127. `resolveInsideRoot` keeps its contract. `checkAccentSwept`
+  drops its `existsSync(tokensPath)` check and maps `missing` to the
+  existing `tokens.css: missing, no --accent token` failure and `outside`
+  to `tokens.css points outside --root`. The existing `readInsideRoot`
+  tests move to the new result shape. Rows in
+  `test/ui-fixture-accent.test.ts`, each failing on base (it throws):
+  realpath-time ENOENT, a `tokens.css` link whose target is gone when
+  `readInsideRoot` is called, gives `missing`; open-time ENOENT,
+  `readInsideRoot(root, file, p => rmSync(p))`, gives `missing`.
 - Closed: the no-result fake-Chrome test already asserts "Chrome produced
   no result at width" (f027ab2e26); the off-macOS re-resolve window is
   documented in `readInsideRoot`'s docstring and accepted (the supported
@@ -217,16 +242,48 @@ reads the joined line on purpose, and the reader-exemption row pins it.
 
 #### 1.5 SIGINT cleanup (`src/runner/stopped.ts`, `src/runner/index.ts`)
 
-`stopRunOnSigint` stops the run's Gauntlet tmux server before
-`removeRunCodexSecrets`, through an injectable `killTmux(runDir)` that
-defaults to `killGauntletTmuxForRun(runDir, s => killRunTmuxServer(s))`.
-Gauntlet starts every TUI session in `<runDir>/scratch`, so this finds
-every agent's server, not only agy's, and both calls are synchronous, so
-they work inside the signal handler. The check-to-rename comment says the
-window narrows: panes receive SIGHUP asynchronously and are not waited for,
-and a process that detaches from the server stays with the out-of-scope
-fixture-head entry. Test in `test/runner-sigint-credential.test.ts`: a
-recording killer runs while `home/.codex` still exists. It fails on base.
+`stopRunOnSigint` stops the Coding-Agent before `removeRunCodexSecrets`
+and removes the Codex login only once the agent is confirmed stopped.
+
+- A new `stopRunTmuxServer(scratchDir, opts)` in
+  `src/agents/agy-teardown.ts`, beside `killRunTmuxServer`, finds the
+  Gauntlet server whose pane started in the run's scratch directory (the
+  same strict pane-path match), reads its pane process ids
+  (`list-panes -a -F '#{pane_pid}'`), runs `kill-server`, then waits up to
+  3 s for every pane process to exit. Any still alive get `SIGKILL` sent to
+  their process group, and the wait repeats for up to 1 s more. It returns
+  one of `{ found: false }`, `{ found: true, stopped: true }` or
+  `{ found: true, stopped: false, alive: <pids> }`. Liveness is
+  `process.kill(pid, 0)`; the wait sleeps synchronously (`Atomics.wait`),
+  so it works inside the signal handler. The runner, liveness check,
+  signal sender and clock are injectable, as `killRunTmuxServer`'s runner
+  is today.
+- `stopRunOnSigint` takes an injectable `stopAgent(runDir)` that defaults
+  to `killGauntletTmuxForRun` with `stopRunTmuxServer`, and calls it
+  first. Gauntlet starts every TUI session in `<runDir>/…/scratch`, so
+  this finds every agent's server, not only agy's.
+  - `stopped: true`, or `found: false` (no server: Gauntlet never started a
+    session, or it is already gone): `removeRunCodexSecrets` runs as today.
+  - `stopped: false`: the Codex login is left in place, and the stopped
+    verdict records a teardown failure (`stage: 'teardown'`) naming the
+    live pids and the `home/.codex` path; the exit status is 1, as for a
+    failed removal. A login left on disk is reported; removing it while
+    the agent can still swap `home/` is the defect this item closes.
+- The check-to-rename comment on `removeRunCodexSecrets` says the SIGINT
+  path now stops the agent first. A process that detaches from the tmux
+  server (setsid, a daemon) escapes the pane process groups; that case
+  stays with the out-of-scope fixture-head entry, and the comment says so.
+- Tests, with fake runners and a fake clock: in
+  `test/agy-teardown.test.ts`, panes that exit after `kill-server` give
+  `stopped: true` with no `SIGKILL`; a pane that outlives the 3 s wait is
+  sent `SIGKILL` to its group and gives `stopped: true` once it exits; a
+  pane that outlives both waits gives `stopped: false` with its pid; no
+  matching server gives `found: false`. In
+  `test/runner-sigint-credential.test.ts`: the agent is stopped while
+  `home/.codex` still exists (fails on base, which never stops it); a
+  `stopped: false` result leaves `home/.codex` in place, exits 1 and
+  writes a teardown verdict naming the pid; `found: false` removes the
+  login and exits 2.
 
 ### Part 2: hyperpowers
 
@@ -367,7 +424,15 @@ they start with `tests/` or `skills/`.
 
 ## Testing
 
-- Every fix starts with a test that fails on base; closures need none.
+- A behaviour fix starts with a test that fails on base. Test-only items
+  pass on base by design: Part 2.1 (all six), Part 2.3 items 1 to 3 (test
+  helpers), Part 2.4 item 1 (the case 8 budget), the pin rows in Part 1.1
+  and the seed-test cleanup in Part 1.2. Each Part 2.1 assertion, whose
+  point is that a regression would otherwise go unseen, is shown to fail
+  against a temporary, uncommitted break of the code it guards (for
+  example, `#far` skipped by the contrast walk, one `displacedFrom` branch
+  returning null, the settle restore loop removed); the task report names
+  each break and the failure it produced. Closures need no test.
 - Part 1: `bun run check` and `bun run quorum check` in evals; the Chrome
   fixture rows run unsandboxed so they do not SKIP.
 - Part 2: `bash tests/ui-measure/test-ui-measure.sh`, unsandboxed with

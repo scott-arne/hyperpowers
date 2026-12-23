@@ -76,9 +76,11 @@ Source: [docs/hyperpowers/specs/2026-12-10-sdd-todo-list-design.md](docs/hyperpo
 
 The lanes recovery after a compaction (both lanes rebuilt from `sdd-state status`, with its `head=`, `worktree=` and `newest=` fields) is covered only by the offline state fixtures. Rerun `sdd-compaction-reread` with a plan that has two independent tasks, so the compaction lands in the middle of a pair.
 
-Needs a fixture plan for `sdd-compaction-reread` with two tasks that share no dependency, and a live run on it.
+The scenario's outcome grader, `evals/evidence/2026-11-03-cost-reduction-6-16-2/tally.py`, needs two changes before that run. Its worktree check must count only `agent-*` worktrees (lanes evidence note). Its takeover exemption counts an implementer dispatch as a takeover, not a forbidden re-dispatch, when the description says "takeover" or the prompt holds either "prior implementer attempted" or "you own it now", so one phrase alone can hide a re-dispatch. Requiring both phrases would instead fail a takeover whose controller paraphrased the framing; judge it by the task's history (a takeover follows fix rounds on that task). The exemption fired in none of the 332 transcripts of the 6.16.2, compaction-notice and lanes campaigns, so no recorded result changes. The 2026-11-11 notice tally carries the same rule.
 
-Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), Out of scope
+Needs a fixture plan for `sdd-compaction-reread` with two tasks that share no dependency, the two tally changes with tests, and a live run on it.
+
+Source: [docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md](docs/hyperpowers/specs/2026-12-13-parallel-sdd-lanes-design.md), Out of scope; docs/hyperpowers/2026-12-13-parallel-sdd-lanes-eval-evidence.md (agent-* worktrees); evals review sweep 2026-12-22, event 20261104T183031Z-96940-15714 (takeover exemption)
 
 # 2026-12-16: No live fix round inside a lane
 

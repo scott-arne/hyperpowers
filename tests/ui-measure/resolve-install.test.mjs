@@ -57,6 +57,49 @@ report('nodeTooOld 26.15.0', nodeTooOld('26.15.0') === false);
     typeof r.error === 'string' && r.error.startsWith(lead) && r.error.indexOf('playwright-core not found in') > lead.length, JSON.stringify(r));
 }
 
+// A package that is present and throws on load, as an interrupted install does.
+function brokenPackage(dir) {
+  const pkg = join(dir, 'node_modules', 'playwright-core');
+  mkdirSync(pkg, { recursive: true });
+  writeFileSync(join(pkg, 'package.json'), '{"name":"playwright-core","main":"index.js"}');
+  writeFileSync(join(pkg, 'index.js'), "throw new Error('broken install');");
+  return pkg;
+}
+const gitDir = () => { const d = tmp(); mkdirSync(join(d, '.git')); return d; };
+
+{
+  const cwd = gitDir();
+  const cache = tmp();
+  const cachePkg = brokenPackage(cache);
+  const r = await resolvePlaywright({ cwd, env: { UI_MEASURE_CACHE: cache } });
+  report('resolve names the searched project directories when only the cache package is unusable',
+    typeof r.error === 'string' && r.error.startsWith(`${cachePkg} is unusable`)
+    && r.error.includes(`playwright-core not found in ${cwd} and its parents up to the git root`)
+    && !r.error.includes(`not found in ${join(cache, 'node_modules')}`), JSON.stringify(r));
+}
+
+{
+  const cwd = gitDir();
+  const project = join(cwd, 'app');
+  const cache = tmp();
+  const cachePkg = brokenPackage(cache);
+  const r = await resolvePlaywright({ cwd, project: 'app', env: { UI_MEASURE_CACHE: cache } });
+  report('resolve names the explicit project when only the cache package is unusable',
+    typeof r.error === 'string' && r.error.startsWith(`${cachePkg} is unusable`)
+    && r.error.endsWith(`; playwright-core not found in ${project}`), JSON.stringify(r));
+}
+
+{
+  const cwd = gitDir();
+  const cache = tmp();
+  const projectPkg = brokenPackage(cwd);
+  const cachePkg = brokenPackage(cache);
+  const r = await resolvePlaywright({ cwd, env: { UI_MEASURE_CACHE: cache } });
+  report('resolve with both packages unusable names both and says not found about neither',
+    typeof r.error === 'string' && r.error.includes(`${projectPkg} is unusable`)
+    && r.error.includes(`${cachePkg} is unusable`) && !r.error.includes('not found'), JSON.stringify(r));
+}
+
 await withPackage('project found by walking up', async (name) => {
   const repo = tmp();
   mkdirSync(join(repo, '.git'));

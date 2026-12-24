@@ -63,15 +63,24 @@ export async function resolvePlaywright({ project, cwd, env }) {
   const cache = cacheDir(env);
   const cacheBrowsers = join(cache, 'browsers');
   const projectDir = project ? resolve(cwd, project) : walkUp(cwd);
+  // The places that held no package; one that held an unusable package is not
+  // among them, since "not found" there would be false.
+  const missing = [];
+  if (!projectDir) missing.push(`${resolve(cwd)} and its parents up to the git root`);
+  else if (!packagesIn(projectDir).length) missing.push(projectDir);
+  if (!packagesIn(cache).length) missing.push(join(cache, 'node_modules'));
   if (projectDir) {
     const hit = tryLoad(projectDir, 'project', cacheBrowsers, problems);
     if (hit) return hit;
   }
   const hit = tryLoad(cache, 'cache', cacheBrowsers, problems);
   if (hit) return hit;
-  // An unusable package is the cause, so it leads; "not found" about the cache
-  // alone would hide it behind a message that reads as a missing install.
-  if (problems.length) return { error: `${problems.join('; ')}; playwright-core not found in ${join(cache, 'node_modules')}` };
+  // An unusable package is the cause, so it leads; a leading "not found" would
+  // hide it behind a message that reads as a missing install.
+  if (problems.length) {
+    const tail = missing.length ? [`playwright-core not found in ${missing.join(' or in ')}`] : [];
+    return { error: [...problems, ...tail].join('; ') };
+  }
   const where = project ? resolve(cwd, project) : `${resolve(cwd)} and its parents up to the git root`;
   return { error: `playwright-core not found in ${where} or in ${join(cache, 'node_modules')}` };
 }

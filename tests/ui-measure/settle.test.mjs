@@ -36,8 +36,9 @@ try {
 // in the private scope cli.mjs's inPage uses. The page's state is read just
 // before and just after the call in the same synchronous block, so only
 // onScreen can change it in between; the two frames after it give any end
-// event the call caused a chance to fire.
-async function animate(page, fixture, selectors, settle) {
+// event the call caused a chance to fire. With catchError, a throw from onScreen
+// is returned as `error`, so the state it left behind can still be read.
+async function animate(page, fixture, selectors, settle, catchError = false) {
   await page.setViewportSize({ width: 900, height: 900 });
   await page.goto(pathToFileURL(join(FIXTURES, fixture)).href);
   const options = settle ? JSON.stringify({ settle: true }) : 'undefined';
@@ -48,12 +49,20 @@ async function animate(page, fixture, selectors, settle) {
     await frame();
     const before = window.uiTestState ? window.uiTestState() : null;
     window.uiTestEnds = { transitionend: 0, animationend: 0 };
-    const onScreen = ((globalThis) => { ${IN_PAGE_SOURCE}\n; return globalThis.uiMeasure.onScreen(${JSON.stringify(selectors)}, ${options}); })({ __proto__: null });
+    let onScreen;
+    let error = null;
+    try {
+      onScreen = ((globalThis) => { ${IN_PAGE_SOURCE}\n; return globalThis.uiMeasure.onScreen(${JSON.stringify(selectors)}, ${options}); })({ __proto__: null });
+    } catch (e) {
+      if (!${catchError}) throw e;
+      error = String(e.message);
+    }
+    const firstTimeAtThrow = window.uiTestFirstTimeAtThrow ?? null;
     const after = window.uiTestState ? window.uiTestState() : null;
     const readySame = window.uiTestReadySame ? window.uiTestReadySame() : null;
     await frame();
     await frame();
-    return { before, after, readySame, onScreen, ends: window.uiTestEnds };
+    return { before, after, readySame, onScreen, error, firstTimeAtThrow, ends: window.uiTestEnds };
   })()`);
 }
 
@@ -108,7 +117,17 @@ try {
     const out = await animate(page, 'settle-scroll-driven.html', ['#cand'], true);
     assert.strictEqual(out.before.length, 2, 'the fixture lost an animation');
     assertSameState(out.after, out.before);
+    const sd = out.before.find(s => s[4] === 'sd');
+    assert.deepStrictEqual(sd.slice(5), [true, -1]);
     assert.deepStrictEqual(out.onScreen, [true]);
+  });
+  await check('settle: a throw part way through settling restores the animations already moved', async () => {
+    const out = await animate(page, 'settle-throw.html', ['#cand'], true, true);
+    // The order seekToEnd walks them in, so outer is moved before inner throws.
+    assert.deepStrictEqual(out.before.map(s => s[0]), ['outer', 'inner']);
+    assert.match(out.error, /planted timing failure/);
+    assert.strictEqual(out.firstTimeAtThrow, 60000);
+    assertSameState(out.after, out.before);
   });
   await check('settle: a paused animation alone is not moved', async () => {
     const out = await animate(page, 'settle-paused.html', ['#cand'], true);

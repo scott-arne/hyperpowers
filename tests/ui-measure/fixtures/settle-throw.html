@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>settle-throw</title>
+<style>
+  body { margin: 0; font: 14px/1.3 sans-serif; }
+  /* Settling moves #outer first and then asks #inner for its timing, which
+     the script below makes throw. */
+  @keyframes arrive { from { transform: translateX(-3000px); } to { transform: none; } }
+  @keyframes fade { from { opacity: 1; } to { opacity: 0.9; } }
+  #outer { width: max-content; animation: arrive 60s linear; }
+  #inner { animation: fade 60s linear; }
+  #cand { display: inline-block; }
+</style>
+</head>
+<body>
+  <div id="outer"><div id="inner"><a id="cand" href="#">Skip to content</a></div></div>
+  <script>
+    var outer = document.getElementById('outer');
+    var inner = document.getElementById('inner');
+    function tracked() {
+      return document.getAnimations().filter(function (a) {
+        return a.effect && (a.effect.target === outer || a.effect.target === inner);
+      });
+    }
+    function plain(t) {
+      return t !== null && typeof t === 'object' ? t.value : t;
+    }
+    window.addEventListener('load', function () {
+      // Held now: once moved to its end, an animation with no fill drops out of
+      // getAnimations().
+      var found = tracked();
+      found[1].effect.getComputedTiming = function () {
+        window.uiTestFirstTimeAtThrow = plain(found[0].currentTime);
+        throw new Error('planted timing failure');
+      };
+    });
+    window.uiTestState = function () {
+      return tracked().map(function (a) {
+        return [a.effect.target.id, a.playState, plain(a.currentTime), a.pending, plain(a.startTime)];
+      });
+    };
+  </script>
+</body>
+</html>

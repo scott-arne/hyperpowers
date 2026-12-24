@@ -36,7 +36,8 @@
     }
     window.uiTestState = function () {
       return tracked().map(function (a) {
-        return [a.playState, plain(a.currentTime), a.pending, plain(a.startTime)];
+        return [a.playState, plain(a.currentTime), a.pending, plain(a.startTime),
+          a.effect.target.id, a.timeline instanceof ScrollTimeline, a.playbackRate];
       });
     };
   </script>

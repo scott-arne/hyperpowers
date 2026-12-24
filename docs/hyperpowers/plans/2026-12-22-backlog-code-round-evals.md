@@ -441,6 +441,13 @@ Spec Part 1.5, first bullet. `listGauntletSockets`, `panePath` and `killRunTmuxS
 
 Correction (2026-12-22), decision 5 (**SIGINT teardown removes the Codex login only after the agent is confirmed stopped**): the server is matched by where its panes started, not by a scratch directory on disk. The Coding-Agent can write in the run directory (`src/runner/stopped.ts:20-22`), so it can remove or rename `gauntlet-agent/results/<id>/scratch`; a missing directory therefore proves nothing. `stopRunTmuxServer` takes the run directory, and tmux's recorded `pane_start_path`, which the agent cannot change, decides the match. Raised by the evals plan's Codex review, round 2 (the gate's last); this correction was not re-reviewed by Codex.
 
+Correction (2026-12-23), decision 5 (**SIGINT teardown removes the Codex login only after the agent is confirmed stopped**): the pane's process group does not hold the agent. Gauntlet starts each pane as `bash --norc --noprofile -i` and types the agent's command into it, so job control gives the agent a group of its own, and on real tmux the function answered `stopped: true` while the agent ran. The function therefore watches more than the pane pids' groups. Where this paragraph and the Interfaces block differ, this paragraph governs:
+- Before any `kill-server`, each matched server is asked for `#{pane_pid}` and `#{pane_tty}`, and one process snapshot is taken through `runner`: `ps -axo pid=,ppid=,pgid=,tty=`.
+- The groups waited on and signalled are those of each pane pid, of every descendant of a pane pid (by ppid, at any depth), and of every process on a pane's tty (`/dev/` stripped from tmux's form). A group id passes the same check as a pid: an integer above 1.
+- A snapshot that fails, holds a line it cannot read, or lacks a pane pid gives `found: 'unknown'`, and nothing is killed for that server.
+- `alive` in the result lists the surviving groups.
+- Accepted limit, stated in the docstring: a process that has left both the pane's process tree and its tty before the snapshot (a daemon), or that starts between the snapshot and `kill-server` in a group of its own, is not seen.
+
 **Interfaces:**
 - Produces, in `src/agents/agy-teardown.ts`:
   - `export type SocketListing = { ok: true; names: string[] } | { ok: false; reason: string }`

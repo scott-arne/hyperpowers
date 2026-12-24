@@ -15,7 +15,8 @@
 # runs for minutes.
 # FAKE_LOCK_DIR=DIR makes a task call leave DIR read-only once it has printed;
 # FAKE_STATUS_HANG=1 makes every `status --json` call hang, its process id in
-# pid-status; FAKE_STATUS_FAIL=1 makes every `status --json` call exit 1.
+# pid-status, and `late` only those made once a launch has started, whose times
+# are in launch-times; FAKE_STATUS_FAIL=1 makes every `status --json` call exit 1.
 # FAKE_FOREIGN=1 makes a launch first register an unrelated running review
 # (another process id, never finishing) before its own; FAKE_UNSEEN=1 makes a
 # launch register its job already finished, print and exit, so it is never seen
@@ -100,6 +101,7 @@ printf '%s\n' \
   '  const lens = lensOf(args[4]);' \
   '  const mode = modes[lens];' \
   '  log("launches", `${lens} ${args[2]}`);' \
+  '  log("launch-times", String(Math.round(Date.now() / 1000)));' \
   '  fs.writeFileSync(`${S}/pid-${lens}`, String(process.pid));' \
   '  if (process.env.FAKE_LAUNCH_ERROR) { process.stderr.write(process.env.FAKE_LAUNCH_ERROR + "\n"); process.exit(1); }' \
   '  if (process.env.FAKE_FOREIGN) { const seq = allJobs().length + 1; writeJob({ id: `review-${seq}`, seq, jobClass: "review", status: "running", pid: process.pid + 1000000, lens: "foreign", mode: "approve" }); }' \
@@ -120,7 +122,7 @@ printf '%s\n' \
   '  process.stdout.write(process.env.FAKE_REVIEW_CUT ? text.slice(0, text.length / 2) : text);' \
   '  process.exitCode = Number(process.env.FAKE_REVIEW_EXIT || "0");' \
   '} else if (cmd === "status" && args[1] === "--json") {' \
-  '  if (process.env.FAKE_STATUS_HANG) { fs.writeFileSync(`${S}/pid-status`, String(process.pid)); sleep(120000); }' \
+  '  if (process.env.FAKE_STATUS_HANG === "1" || (process.env.FAKE_STATUS_HANG === "late" && fs.existsSync(`${S}/launches`))) { fs.writeFileSync(`${S}/pid-status`, String(process.pid)); sleep(120000); }' \
   '  if (process.env.FAKE_STATUS_FAIL) { process.stderr.write("status failed\n"); process.exit(1); }' \
   '  const jobs = allJobs();' \
   '  for (const j of jobs) if (j.status === "running") fs.writeFileSync(`${S}/seen-${j.id}`, "");' \
@@ -426,6 +428,15 @@ r="$(FAKE_STATUS_FAIL=1 run_gr "a=approve" --gate adhoc --round 1 --base "$BASE"
 expect "$r" "verdict=approved blocking=0" "13f: a status call that fails does not stop the review"
 expect_rc "$r" 0 "13f: exit 0"
 grep -q "^- job:" "$g/round-1-verdicts.md" && fail "13f: no job is bound" || pass "13f: no job is bound"
+
+# Status calls that hang once lens a runs cost lens b the 15 s wait for a's id
+# and the 15 s allowed for its own list of known jobs, and no lens its verdict.
+newcase
+r="$(FAKE_STATUS_HANG=late run_gr "a=approve b=block" --gate task --round 1 --base "$BASE" --budget 180 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=blocking blocking=1" "13h: hanging status calls do not stop the reviews"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "verdict: approved" "13h: lens a has its verdict"
+gap="$(awk 'NR == 1 { a = $1 } NR == 2 { print $1 - a }' "$s/launch-times")"
+[ "${gap:-999}" -lt 45 ] && pass "13h: a hanging status call is cut at the wait for the job id" || fail "13h: a hanging status call is cut at the wait for the job id (lens b launched ${gap:-never} s after lens a)"
 
 # A launch that exits by itself is reaped by bash, and its PID can then be
 # handed to an unrelated process. The kill shim plays that process: once the

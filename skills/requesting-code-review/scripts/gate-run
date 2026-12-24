@@ -61,7 +61,8 @@ USAGE="usage: gate-run --gate <spec|plan|task|final|adhoc> --gate-dir DIR --roun
 usage_error() { echo "gate-run: $1" >&2; echo "$USAGE" >&2; exit 2; }
 
 # How long to wait for one lens's job id before the next lens launches (half
-# register within a second, one in ten took 20 to 30 s), and the grace a
+# register within a second, one in ten took 20 to 30 s), which also bounds the
+# read of the job list before a launch, and the grace a
 # finished launch gets to exit by itself.
 ID_WAIT=15
 EXIT_GRACE=10
@@ -476,7 +477,7 @@ for ((i = 0; i < n; i++)); do
   # The jobs the list already holds: a second guard, beside the process id,
   # against taking a job of another lens or an earlier round for this launch.
   snapshot="$gate_dir/round-$round-status-snapshot-${lens[i]}"
-  if [ "$(date +%s)" -lt "$deadline" ] && companion_bounded "$(left 30)" "$st_out" status --json \
+  if [ "$(date +%s)" -lt "$deadline" ] && companion_bounded "$(left "$ID_WAIT")" "$st_out" status --json \
     && helper ids <"$st_out" >"$snapshot"; then
     known[i]="$snapshot"
   fi
@@ -488,13 +489,16 @@ for ((i = 0; i < n; i++)); do
   id_deadline=$(( $(date +%s) + ID_WAIT ))
   [ "$id_deadline" -le "$deadline" ] || id_deadline=$deadline
   while alive "${lpid[i]}" && [ "$(date +%s)" -lt "$id_deadline" ]; do
-    bind "$i" "$(left 30)" && break
+    # Bounded by what is left of the wait, so a hung call cannot outlast it.
+    secs=$(( id_deadline - $(date +%s) )); [ "$secs" -ge 1 ] || secs=1
+    bind "$i" "$secs" && break
     sleep 0.5
   done
 done
 
 # Every launch runs at once, so waiting for them in turn takes as long as the
-# slowest one.
+# slowest one. A review that finishes while an earlier lens is being cancelled
+# at the deadline still counts: it exited 0 with its whole payload.
 for ((i = 0; i < n; i++)); do
   [ -n "${lpid[i]}" ] || continue
   if run_until "${lpid[i]}" "$deadline"; then collect "$i"; continue; fi

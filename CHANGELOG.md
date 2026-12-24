@@ -2,7 +2,7 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
-## Unreleased
+## 6.30.1 (2026-12-24)
 
 - **`ui-measure`'s focus probe reads less of the page when no focus target is inside a shadow root.** It fetches the whole DOM, shadow roots included, only when a target is a shadow path. Findings do not change.
 - **`ui-measure` names the places it searched when a Playwright package is unusable.** After the unusable package, the resolve error now says "not found" only about places that held no package: the project directories it walked, or the `--project` directory, and the cache. It no longer says the cache has none when the cache's package is the broken one.

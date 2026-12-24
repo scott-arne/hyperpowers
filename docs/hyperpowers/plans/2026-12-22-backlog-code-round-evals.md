@@ -522,6 +522,7 @@ Correction (2026-12-23), after Task 8's reviews; it governs where the block belo
 - `alive` in the result holds process group ids, so the message reads `Coding-Agent still running after SIGKILL (process groups <comma-separated>)`.
 - The comment on `removeRunCodexSecrets` says that the SIGINT path stops the agent's tmux server first and keeps the login when it cannot confirm that the agent stopped. It claims no more than `stopRunTmuxServer`'s docstring does, and refers to it for the cases that are not seen instead of listing them: a process that left the pane's tree and tty, one started just before the kill, a server whose socket the agent removed. The swap between the check and the rename stays possible for those and for the `finally` path.
 - The tests that exist today call `stopRunOnSigint` without `stopAgent`, so with the new default they would ask the host's real tmux, and another run's hung server could fail them. Each of them, and the `unlinkFailingDriver` script, passes a `stopAgent` that returns `{ found: false }`.
+- The stop's `tmux` and `ps` children run in process groups of their own (`CommandOptions` gains `detached`): a second Ctrl-C reaches quorum's whole group and would otherwise kill the call in flight, which kept the login and could leave the agent running. This adds `src/agents/command-runner.ts`, `src/agents/agy-teardown.ts`, the exit-status comment in `src/cli/index.ts`, and their tests to this task's files.
 
 **Interfaces:**
 - Consumes: `stopRunTmuxServer(runDir: string, opts?): AgentStop` and `AgentStop` from Task 8.

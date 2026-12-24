@@ -825,6 +825,16 @@ function main() {
       assert(path[1].endsWith('#inner'), JSON.stringify(path));
     });
 
+    check('off-screen: the first of two sibling shadow hosts gives the focus target', () => {
+      const list = findings(measure('offscreen-shadow.html', 900), 'clipping');
+      const hit = list.find(f => f.selectors[0] === '#pair');
+      assert(hit, show(list));
+      const path = hit.values.focusTarget;
+      assert(Array.isArray(path) && path.length === 2, JSON.stringify(path));
+      assert.strictEqual(path[0], '#p1');
+      assert(/button/.test(path[1]), JSON.stringify(path));
+    });
+
     check('body text: contrast and leaked values check text directly in body', () => {
       const checks = measure('body-text.html', 900);
       const low = findings(checks, 'contrast').filter(f => names(f, 'body'));

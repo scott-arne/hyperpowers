@@ -10,7 +10,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { install } from './install.mjs';
 import { launchBrowser, nodeTooOld, resolvePlaywright } from './resolve.mjs';
-import { resolveTargetPath } from './target-path.mjs';
+import { documentParams, resolveTargetPath } from './target-path.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const IN_PAGE_SOURCE = readFileSync(join(HERE, 'in-page.js'), 'utf8');
@@ -149,8 +149,10 @@ async function probeFocus(page, findings, width) {
     try {
       await cdp.send('DOM.enable');
       await cdp.send('CSS.enable');
-      // Pierced, so a target path can step into each shadow root.
-      const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+      // The whole pierced tree costs more the larger the page is, and only a
+      // target path needs it, to step into each shadow root.
+      const targets = findings.map((f) => f.values.focusTarget).filter(Boolean);
+      const { root } = await cdp.send('DOM.getDocument', documentParams(targets));
       const kept = [];
       for (const f of findings) {
         const target = f.values.focusTarget;

@@ -4,10 +4,20 @@
 // shadow root, since no single selector crosses a shadow boundary.
 
 /**
+ * Returns the DOM.getDocument parameters that `targets`, an array of focus
+ * targets, need: the whole pierced tree when any of them is a shadow path,
+ * and the defaults otherwise.
+ */
+export function documentParams(targets) {
+  return targets.some(Array.isArray) ? { depth: -1, pierce: true } : {};
+}
+
+/**
  * Returns the node id of `target`, a selector or a target path, starting from
- * `root`, the node DOM.getDocument returned with depth -1 and pierce set (so
- * every shadow root already has a node id). Throws when a step matches no
- * element or a host along the path has no open shadow root.
+ * `root`, the node DOM.getDocument returned for documentParams' parameters (a
+ * path gets depth -1 and pierce, so every shadow root already has a node id).
+ * Throws when a step matches no element or a host along the path has no open
+ * shadow root.
  */
 export async function resolveTargetPath(send, root, target) {
   const items = Array.isArray(target) ? target : [target];

@@ -2,6 +2,7 @@
 // fixed node tree, so no browser runs.
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const lib = join(here, '..', '..', 'skills', 'developing-user-interfaces', 'scripts', 'ui-measure-lib');
@@ -14,9 +15,10 @@ const report = (name, ok, detail = '') => {
 
 console.log('ui-measure: focus target paths');
 
+let documentParams;
 let resolveTargetPath;
 try {
-  ({ resolveTargetPath } = await import(join(lib, 'target-path.mjs')));
+  ({ documentParams, resolveTargetPath } = await import(join(lib, 'target-path.mjs')));
 } catch (e) {
   report('target-path.mjs loads', false, String(e.message).split('\n')[0]);
   process.exit(1);
@@ -63,6 +65,21 @@ async function outcome(target) {
   const r = await outcome(['#bare', '#inner']);
   report('a host without a shadow root throws the same way',
     r.error === 'the focus target #bare >>> #inner matches no element', JSON.stringify(r));
+}
+{
+  const params = documentParams(['#skip', '#menu']);
+  report('plain selector targets get the shallow document',
+    isDeepStrictEqual(params, {}), JSON.stringify(params));
+}
+{
+  const params = documentParams([['#first', '#inner']]);
+  report('a shadow path target gets the pierced document',
+    isDeepStrictEqual(params, { depth: -1, pierce: true }), JSON.stringify(params));
+}
+{
+  const params = documentParams(['#skip', ['#first', '#inner']]);
+  report('mixed targets get the pierced document',
+    isDeepStrictEqual(params, { depth: -1, pierce: true }), JSON.stringify(params));
 }
 
 process.exit(failed ? 1 : 0);

@@ -4,6 +4,7 @@ This file records **this fork's own releases**. The fork's version stream is ind
 
 ## Unreleased
 
+- **`ui-measure`'s focus probe reads less of the page when no focus target is inside a shadow root.** It fetches the whole DOM, shadow roots included, only when a target is a shadow path. Findings do not change.
 - **`ui-measure` names the places it searched when a Playwright package is unusable.** After the unusable package, the resolve error now says "not found" only about places that held no package: the project directories it walked, or the `--project` directory, and the cache. It no longer says the cache has none when the cache's package is the broken one.
 - **`ui-measure` compares an `img` with an `svg` across wrappers again.** A logo and an icon under different children of one flex or grid container count as one tag for alignment, as `input`, `select`, `textarea` and `button` do, so a near miss between them is reported. Text still pairs only with text of the same tag.
 - **`ui-measure` counts `open-quote` and `close-quote` as drawn text.** A `::before` or `::after` with either keyword draws a quotation mark, so an inherited `text-shadow` on it now puts the label under review, as quoted text does. `no-open-quote` and `no-close-quote` still draw nothing.

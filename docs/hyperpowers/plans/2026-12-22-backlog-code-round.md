@@ -481,7 +481,7 @@ Expected: FAIL lines for 22, 22c and 23; 22b passes.
 
 - [ ] **Step 4: Implement** the Interfaces block.
 
-- [ ] **Step 5: Case 8 budget.** Change case 8's `--budget 2` to `--budget 4`, and add a comment above it: a whole-second deadline can leave about one second of a two-second budget, so under load gate-run either skips the launch or forks it just before the deadline and stops it before the stub writes its pid file; both failed "the hung task process was stopped". This passes on base by design.
+- [ ] **Step 5: Case 8 budget.** Change case 8's `--budget 2` to `--budget 4`, and add a comment above it: a whole-second deadline can leave about one second of a two-second budget, so under load gate-run either skips the launch or forks it just before the deadline and stops it before the stub writes its pid file; both failed "the hung task process was stopped". This passes on base by design. Correction (2026-12-24): with four suites running at once, case 8 failed with `--budget 4` too (gate-run exited 1, nothing launched), so a larger constant only moves the threshold. Case 8 runs with `--budget 4`, and when the stub wrote no pid file (`$s/pid-a` is missing or empty: the task was never launched, or was stopped before it started) runs again on a `newcase` with 12, then 36. The assertions stay the four of today, against the last run, with the elapsed-time bound `budget + 26` seconds. When no run starts the stub, the case fails.
 
 - [ ] **Step 6: Run the gate suites**
 

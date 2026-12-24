@@ -1255,8 +1255,9 @@
     'borderImageSource', 'outlineStyle', 'offsetPath'];
   /*
    * Whether a computed `content` value can draw glyphs: a quoted string of at
-   * least one character, or a counter() / counters() / attr() item, before
-   * any top-level `/`. What follows the slash is alternative text for
+   * least one character, a counter() / counters() / attr() item, or an
+   * open-quote or close-quote keyword, before any top-level `/`
+   * (no-open-quote and no-close-quote draw nothing). What follows the slash is alternative text for
    * assistive technology and is never painted. Chromium reports `"" ""` as
    * `""` but keeps `"" / "alt"` whole, so the slash has to be found outside
    * the quotes and parentheses.
@@ -1284,7 +1285,7 @@
             } else if (d === '(') depth++;
             else if (d === ')' && --depth === 0) { j++; break; }
           }
-        }
+        } else if (/^(open|close)-quote$/i.test(content.slice(i, j))) return true;
         i = j;
       } else {
         i++;

@@ -546,6 +546,16 @@ function main() {
       assert.strictEqual(list.length, 1, show(list));
     });
 
+    check('contrast: a ::before drawing a quotation mark with an inherited text-shadow still puts its label under review', () => {
+      const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#quote-btn'));
+      assert.strictEqual(list.length, 1, show(list));
+    });
+
+    check('contrast: a ::before with no-open-quote and an inherited text-shadow does not put its label under review', () => {
+      const list = findings(measure('contrast-pseudo.html', 900), 'contrast').filter(f => names(f, '#noquote-btn'));
+      assert.deepStrictEqual(list, []);
+    });
+
     check('contrast: a sized absolute ::before icon leaves its label measured', () => {
       for (const id of ['#cb-content', '#cb-border', '#cb-right']) {
         const list = findings(measure('contrast-abs-icon.html', 900), 'contrast')

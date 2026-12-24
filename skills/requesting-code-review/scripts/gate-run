@@ -21,8 +21,9 @@
 # `result <id> --json` fills each capture. Round 1 normalizes with
 # --require-coverage; a re-review round (2 and later) takes exactly one
 # --prompt and normalizes without it. A lens whose companion call exits
-# non-zero is incomplete, and its reason ends with the first line that call
-# printed (a document lens's stderr, a code lens's launch output).
+# non-zero is incomplete, and its reason ends with the companion's error when
+# first_line finds one (in a document lens's stderr, a code lens's launch
+# output).
 #
 # SECONDS bounds the whole round, launches included: an integer from 1 to
 # 1500, default 1200. A job still running at the end is cancelled; the cancel
@@ -183,7 +184,7 @@ done
 #                    pid is PID and which SNAPSHOT does not list
 #   norm             stdin verdict-normalize JSON: "result<TAB>count<TAB>reason"
 #   findings FILE    the findings section of one capture, as markdown
-#   firstline FILE   FILE's first line that is not blank; see first_line
+#   firstline FILE   the companion's error in FILE, one line; see first_line
 helper() {
   node -e '
     const fs = require("fs");
@@ -229,17 +230,26 @@ helper() {
     } else if (mode === "firstline") {
       let text = "";
       try { text = fs.readFileSync(arg, "utf8"); } catch (e) {}
+      let d = null;
+      try { d = JSON.parse(text); } catch (e) {}
+      if (d && typeof d === "object" && !Array.isArray(d)) text = typeof d.parseError === "string" ? d.parseError : "";
       for (const line of text.split("\n")) {
         const clean = line.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "");
+        if (clean.startsWith("[codex] ") && !clean.startsWith("[codex] Codex error: ")) continue;
         if (/\S/.test(clean)) { process.stdout.write(Array.from(clean).slice(0, 200).join("")); break; }
       }
     }
   ' "$@"
 }
 
-# first_line FILE: the first line of FILE that holds a non-space character,
-# cut to 200 characters; nothing for a missing or blank file. The text is the
-# companion's and goes into the verdicts file, so control characters and the
+# first_line FILE: the companion's error in FILE, the output of a failed call:
+# the first line that holds a non-space character and is not progress, cut to
+# 200 characters; nothing when there is no such line or no file. Progress lines
+# start with "[codex] ", and so does the report of a failed turn, "[codex]
+# Codex error: ...", which is kept. A --json call prints no progress but a
+# payload, with the failure in its parseError: when FILE is one JSON object,
+# that string is the text read, and without one there is nothing. The text is
+# the companion's and goes into the verdicts file, so control characters and the
 # Unicode line separators are removed: none of it can start a line there. node
 # reads it because the shell tools count bytes under a C locale and can fail
 # on invalid UTF-8.

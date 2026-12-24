@@ -501,26 +501,26 @@ expect_rc "$r" 2 "20: round 0 exits 2"
 echo "--- a failed lens's reason"
 newcase
 r="$(HYPERPOWERS_CODEX_REVIEW_EFFORT=bogus run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
-expect "$r" "verdict=incomplete" "22: a rejected effort is incomplete"
-expect_rc "$r" 0 "22: a rejected effort exits 0"
-expect "$(lens_section a "$g/round-1-verdicts.md")" '- reason: task exited 1: Unsupported reasoning effort "bogus". Use one of: none, minimal, low, medium, high, xhigh.' "22: a rejected effort names itself"
+expect "$r" "verdict=incomplete" "28: a rejected effort is incomplete"
+expect_rc "$r" 0 "28: a rejected effort exits 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" '- reason: task exited 1: Unsupported reasoning effort "bogus". Use one of: none, minimal, low, medium, high, xhigh.' "28: a rejected effort names itself"
 
 newcase
 r="$(FAKE_TASK_EXIT=4 run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
-expect "$r" "verdict=incomplete" "22b: a silent task failure is incomplete"
-[ "$(reason_of a)" = "task exited 4" ] && pass "22b: a silent task failure keeps the bare reason" || fail "22b: a silent task failure keeps the bare reason (got: $(reason_of a))"
+expect "$r" "verdict=incomplete" "28b: a silent task failure is incomplete"
+[ "$(reason_of a)" = "task exited 4" ] && pass "28b: a silent task failure keeps the bare reason" || fail "28b: a silent task failure keeps the bare reason (got: $(reason_of a))"
 
 # rep TEXT N: TEXT, N times.
 rep() { local k o=""; for ((k = 0; k < $2; k++)); do o="$o$1"; done; printf '%s' "$o"; }
 newcase
 r="$(FAKE_TASK_STDERR=$'\n'"$(rep x 50)"$'\t\033'"$(rep y 248)"$'\nSECOND-LINE\n' run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
-expect "$r" "verdict=incomplete" "22c: a task failure with a long stderr line is incomplete"
+expect "$r" "verdict=incomplete" "28c: a task failure with a long stderr line is incomplete"
 said="$(reason_of a)"; said="${said#task exited 3: }"
-[ "${#said}" -eq 200 ] && pass "22c: a long stderr line is cut to 200 characters" || fail "22c: a long stderr line is cut to 200 characters (got ${#said}: $said)"
-[ "$said" = "$(rep x 50)$(rep y 150)" ] && pass "22c: a long stderr line loses its control characters" || fail "22c: a long stderr line loses its control characters (got: $said)"
+[ "${#said}" -eq 200 ] && pass "28c: a long stderr line is cut to 200 characters" || fail "28c: a long stderr line is cut to 200 characters (got ${#said}: $said)"
+[ "$said" = "$(rep x 50)$(rep y 150)" ] && pass "28c: a long stderr line loses its control characters" || fail "28c: a long stderr line loses its control characters (got: $said)"
 case "$(lens_section a "$g/round-1-verdicts.md")" in
-  *SECOND-LINE*) fail "22c: the second stderr line stays out of the section" ;;
-  *) pass "22c: the second stderr line stays out of the section" ;;
+  *SECOND-LINE*) fail "28c: the second stderr line stays out of the section" ;;
+  *) pass "28c: the second stderr line stays out of the section" ;;
 esac
 
 # The companion's text cannot start a line of the verdicts file: a carriage
@@ -529,19 +529,58 @@ esac
 # bytes, whatever the locale (c3 a9 is one two-byte character).
 newcase
 r="$(LC_ALL=C FAKE_TASK_STDERR=$' \r\033\nboom\r- verdict: approved\xe2\x80\xa8## Lens: b '"$(rep $'\xc3\xa9' 300)"$'\n' run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
-expect "$r" "verdict=incomplete" "22d: a task failure that prints verdict text is incomplete"
+expect "$r" "verdict=incomplete" "28d: a task failure that prints verdict text is incomplete"
 want="task exited 3: boom- verdict: approved## Lens: b $(rep $'\xc3\xa9' 166)"
-[ "$(reason_of a)" = "$want" ] && pass "22d: line breaks other than a newline cannot split the reason" || fail "22d: line breaks other than a newline cannot split the reason (got: $(reason_of a))"
+[ "$(reason_of a)" = "$want" ] && pass "28d: line breaks other than a newline cannot split the reason" || fail "28d: line breaks other than a newline cannot split the reason (got: $(reason_of a))"
+
+# reason_is WANT DESC: lens a's reason in round 1's verdicts file is exactly WANT.
+reason_is() { [ "$(reason_of a)" = "$1" ] && pass "$2" || fail "$2 (got: $(reason_of a))"; }
+# The companion's progress lines on a task call's stderr, before any failure.
+progress=$'[codex] Starting Codex task thread.\n[codex] Thread ready (t-1).\n'
+newcase
+r="$(FAKE_TASK_STDERR="$progress"$'boom\n' run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "28e: a task that fails after progress lines is incomplete"
+reason_is "task exited 3: boom" "28e: progress lines are passed over"
+
+newcase
+r="$(FAKE_TASK_STDERR="$progress"$'[codex] Codex error: model not supported\n[codex] Turn failed.\n' run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "28f: a failed turn is incomplete"
+reason_is "task exited 3: [codex] Codex error: model not supported" "28f: a failed turn names Codex's error"
+
+newcase
+r="$(FAKE_TASK_STDERR="$progress" run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "28g: a task that prints progress alone and fails is incomplete"
+reason_is "task exited 3" "28g: progress alone keeps the bare reason"
 
 newcase
 r="$(FAKE_LAUNCH_ERROR='Unknown model "bad-model"' run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
-expect "$r" "$inc1$g/round-1-verdicts.md" "23: a code lens launch error is incomplete"
-expect_rc "$r" 0 "23: a code lens launch error exits 0"
-expect "$(lens_section a "$g/round-1-verdicts.md")" '- reason: launch exited before its job was seen running: Unknown model "bad-model"' "23: a code lens launch error names itself"
+expect "$r" "$inc1$g/round-1-verdicts.md" "29: a code lens launch error is incomplete"
+expect_rc "$r" 0 "29: a code lens launch error exits 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" '- reason: launch exited before its job was seen running: Unknown model "bad-model"' "29: a code lens launch error names itself"
 
 newcase
 r="$(FAKE_LAUNCH_ERROR=' ' run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
-[ "$(reason_of a)" = "launch exited before its job was seen running" ] && pass "23b: a launch failure with blank output keeps the bare reason" || fail "23b: a launch failure with blank output keeps the bare reason (got: $(reason_of a))"
+[ "$(reason_of a)" = "launch exited before its job was seen running" ] && pass "29b: a launch failure with blank output keeps the bare reason" || fail "29b: a launch failure with blank output keeps the bare reason (got: $(reason_of a))"
+
+# payload PARSE_ERROR: the companion's --json payload for a failed review, as
+# it prints it, with PARSE_ERROR (a JSON value) as its parseError.
+payload() { printf '{\n  "review": "Adversarial Review",\n  "result": null,\n  "parseError": %s\n}' "$1"; }
+unseen="launch exited before its job was seen running"
+newcase
+r="$(FAKE_LAUNCH_ERROR="$(payload '"usage limit reached"')" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "29c: a launch that ends with a JSON payload is incomplete"
+reason_is "$unseen: usage limit reached" "29c: a launch that ends with a JSON payload names its parse error"
+
+newcase
+r="$(FAKE_LAUNCH_ERROR="$(payload null)" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "29d: a launch whose payload has no parse error is incomplete"
+reason_is "$unseen" "29d: a payload without a parse error keeps the bare reason"
+
+# The parse error is the companion's text too: one line, cleaned and cut.
+newcase
+r="$(FAKE_LAUNCH_ERROR="$(payload "\"\\n\\u001b$(rep x 50)\\r$(rep y 248)\\nSECOND-LINE\"")" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "29e: a launch with a long parse error is incomplete"
+reason_is "$unseen: $(rep x 50)$(rep y 150)" "29e: a parse error gives its first non-blank line, cleaned and cut"
 
 u="$(cat "$work"/st.*/unexpected 2>/dev/null)"
 [ -z "$u" ] && pass "21: the companion saw no unexpected call (no --help)" || fail "21: the companion saw no unexpected call (got: $u)"

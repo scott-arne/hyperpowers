@@ -518,6 +518,11 @@ git commit -m "feat(teardown): stop a run's tmux server and confirm its panes ex
 
 Spec Part 1.5, remaining bullets.
 
+Correction (2026-12-23), after Task 8's reviews; it governs where the block below differs:
+- `alive` in the result holds process group ids, so the message reads `Coding-Agent still running after SIGKILL (process groups <comma-separated>)`.
+- The comment on `removeRunCodexSecrets` says that the SIGINT path stops the agent's tmux server first and keeps the login when it cannot confirm that the agent stopped. It claims no more than `stopRunTmuxServer`'s docstring does, and refers to it for the cases that are not seen instead of listing them: a process that left the pane's tree and tty, one started just before the kill, a server whose socket the agent removed. The swap between the check and the rename stays possible for those and for the `finally` path.
+- The tests that exist today call `stopRunOnSigint` without `stopAgent`, so with the new default they would ask the host's real tmux, and another run's hung server could fail them. Each of them, and the `unlinkFailingDriver` script, passes a `stopAgent` that returns `{ found: false }`.
+
 **Interfaces:**
 - Consumes: `stopRunTmuxServer(runDir: string, opts?): AgentStop` and `AgentStop` from Task 8.
 - Produces:

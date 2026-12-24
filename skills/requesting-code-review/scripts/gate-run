@@ -20,7 +20,9 @@
 # job id. gate-wait then waits on every bound id, and
 # `result <id> --json` fills each capture. Round 1 normalizes with
 # --require-coverage; a re-review round (2 and later) takes exactly one
-# --prompt and normalizes without it.
+# --prompt and normalizes without it. A lens whose companion call exits
+# non-zero is incomplete, and its reason ends with the first line that call
+# printed (a document lens's stderr, a code lens's launch output).
 #
 # SECONDS bounds the whole round, launches included: an integer from 1 to
 # 1500, default 1200. A job still running at the end is cancelled; the cancel
@@ -158,9 +160,9 @@ for ((i = 0; i < n; i++)); do
 done
 launched=0
 children=()
-# A capture or verdicts file left by an earlier call in this gate dir must not
-# read as this one's.
-for ((i = 0; i < n; i++)); do rm -f "${cap[i]:?}" "${cap[i]:?}.stderr"; done
+# A capture, launch output or verdicts file left by an earlier call in this
+# gate dir must not read as this one's.
+for ((i = 0; i < n; i++)); do rm -f "${cap[i]:?}" "${cap[i]:?}.stderr" "${gate_dir:?}/lens-${lens[i]:?}-launch"; done
 # stale PATH: a file (not a directory, which publication refuses on its own)
 # is still at PATH.
 stale() { [ -L "$1" ] || { [ -e "$1" ] && [ ! -d "$1" ]; }; }
@@ -181,6 +183,7 @@ done
 #                    pid is PID and which SNAPSHOT does not list
 #   norm             stdin verdict-normalize JSON: "result<TAB>count<TAB>reason"
 #   findings FILE    the findings section of one capture, as markdown
+#   firstline FILE   FILE's first line that is not blank; see first_line
 helper() {
   node -e '
     const fs = require("fs");
@@ -223,9 +226,24 @@ helper() {
       const at = raw.search(/^\s*Blocking Findings:\s*$/m);
       if (at === -1) { console.log("(no findings section in the capture)"); process.exit(0); }
       console.log(raw.slice(at).split(/^\s*Summary:/m)[0].trimEnd());
+    } else if (mode === "firstline") {
+      let text = "";
+      try { text = fs.readFileSync(arg, "utf8"); } catch (e) {}
+      for (const line of text.split("\n")) {
+        const clean = line.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "");
+        if (/\S/.test(clean)) { process.stdout.write(Array.from(clean).slice(0, 200).join("")); break; }
+      }
     }
   ' "$@"
 }
+
+# first_line FILE: the first line of FILE that holds a non-space character,
+# cut to 200 characters; nothing for a missing or blank file. The text is the
+# companion's and goes into the verdicts file, so control characters and the
+# Unicode line separators are removed: none of it can start a line there. node
+# reads it because the shell tools count bytes under a C locale and can fail
+# on invalid UTF-8.
+first_line() { helper firstline "$1"; }
 
 # alive PID: PID is a running child of this shell. kill -0 cannot tell: once
 # bash has reaped a child that exited by itself, its PID can belong to an
@@ -374,7 +392,10 @@ if [ "$code_gate" -eq 0 ]; then
       stop_child "$pid"; why[i]="task still running when the budget ran out"; continue
     fi
     wait "$pid"; rc=$?; forget "$pid"
-    if [ "$rc" -ne 0 ]; then why[i]="task exited $rc"; continue; fi
+    if [ "$rc" -ne 0 ]; then
+      said="$(first_line "${cap[i]}.stderr")"
+      why[i]="task exited $rc${said:+: $said}"; continue
+    fi
     normalize "$i"
   done
   finish
@@ -412,12 +433,15 @@ for ((i = 0; i < n; i++)); do
     sleep 0.5
   done
   if [ -z "$id" ]; then
-    # Stop the launch before the next one: an unbound job would review on with
-    # nothing to read its result or cancel it.
-    stop_child "$pid"
     if [ "$exited" -eq 1 ]; then
-      why[i]="launch exited before its job was seen running"
+      wait "$pid" 2>/dev/null; rc=$?; forget "$pid"
+      said=""
+      [ "$rc" -eq 0 ] || said="$(first_line "$gate_dir/lens-${lens[i]}-launch")"
+      why[i]="launch exited before its job was seen running${said:+: $said}"
     else
+      # Stop the launch before the next one: an unbound job would review on
+      # with nothing to read its result or cancel it.
+      stop_child "$pid"
       why[i]="job id never appeared in status --json"
     fi
     continue

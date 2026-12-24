@@ -19,7 +19,11 @@
 # FAKE_FOREIGN=1 makes a launch first register an unrelated running review
 # (another process id, never finishing) before its own; FAKE_UNSEEN=1 makes a
 # launch register its job already finished and exit, so it is never seen
-# running.
+# running. An --effort outside the companion's list is refused in the
+# companion's own words, exit 1. FAKE_TASK_STDERR=TEXT makes a task call write
+# TEXT to stderr and exit 3; FAKE_TASK_EXIT=N makes it exit N in silence;
+# FAKE_LAUNCH_ERROR=TEXT makes a launch write TEXT and a newline to stderr and
+# exit 1 before it registers a job.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -68,12 +72,19 @@ printf '%s\n' \
   'const out = o => process.stdout.write(JSON.stringify(o) + "\n");' \
   'log("argv", process.argv.slice(2).join(" ").replace(/\n/g, "\\n"));' \
   'if (args.includes("--help")) { log("unexpected", args.join(" ")); process.exit(9); }' \
+  'const effort = args.includes("--effort") ? args[args.indexOf("--effort") + 1] : null;' \
+  'if (effort !== null && !["none", "minimal", "low", "medium", "high", "xhigh"].includes(effort)) {' \
+  '  process.stderr.write(`Unsupported reasoning effort "${effort}". Use one of: none, minimal, low, medium, high, xhigh.\n`);' \
+  '  process.exit(1);' \
+  '}' \
   'for (let k = 1; k < args.length - 1; ) { if (args[k] === "--model" || args[k] === "--effort") args.splice(k, 2); else k++; }' \
   'const cmd = args[0];' \
   'if (cmd === "task" && args[1] === "--fresh" && args[2] === "--prompt-file") {' \
   '  const lens = lensOf(fs.readFileSync(args[3], "utf8"));' \
   '  log("tasks", lens);' \
   '  fs.writeFileSync(`${S}/pid-${lens}`, String(process.pid));' \
+  '  if (process.env.FAKE_TASK_STDERR) { process.stderr.write(process.env.FAKE_TASK_STDERR); process.exit(3); }' \
+  '  if (process.env.FAKE_TASK_EXIT) process.exit(Number(process.env.FAKE_TASK_EXIT));' \
   '  if (modes[lens] === "hang") sleep(120000);' \
   '  process.stdout.write(docText(modes[lens]));' \
   '  if (process.env.FAKE_LOCK_DIR) fs.chmodSync(process.env.FAKE_LOCK_DIR, 0o555);' \
@@ -82,6 +93,7 @@ printf '%s\n' \
   '  const mode = modes[lens];' \
   '  log("launches", `${lens} ${args[2]}`);' \
   '  fs.writeFileSync(`${S}/pid-${lens}`, String(process.pid));' \
+  '  if (process.env.FAKE_LAUNCH_ERROR) { process.stderr.write(process.env.FAKE_LAUNCH_ERROR + "\n"); process.exit(1); }' \
   '  if (process.env.FAKE_FOREIGN) { const seq = allJobs().length + 1; writeJob({ id: `review-${seq}`, seq, jobClass: "review", status: "running", pid: process.pid + 1000000, lens: "foreign", mode: "approve" }); }' \
   '  sleep(Number(process.env.FAKE_REGISTER_MS || "150"));' \
   '  const seq = allJobs().length + 1;' \
@@ -155,6 +167,8 @@ run_gr() {
 # lens_section LENS FILE: the lines of LENS's "## Lens:" section of a verdicts
 # file, so an assertion about one lens cannot be met by another lens's section.
 lens_section() { awk -v h="## Lens: $1" '$0 == h { f = 1; next } /^## Lens: / { f = 0 } f' "$2"; }
+# reason_of LENS: the reason in LENS's section of round 1's verdicts file.
+reason_of() { lens_section "$1" "$g/round-1-verdicts.md" | sed -n 's/^- reason: //p'; }
 # dead LENS: the lens's stub process is gone.
 dead() { local p; p="$(cat "$s/pid-$1" 2>/dev/null)"; [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; }
 
@@ -198,9 +212,13 @@ r="$(run_gr "a=approve b=approve" --gate spec --round 2 --prompt a="$s/a.md" --p
 expect_rc "$r" 2 "7: round 2 with two prompts exits 2"
 [ ! -e "$s/tasks" ] && pass "7: nothing ran" || fail "7: nothing ran"
 
+# A whole-second deadline can leave about one second of a two-second budget.
+# Under load gate-run then either skips the launch, or forks it just before
+# the deadline and stops it before the stub writes its pid file; both failed
+# "the hung task process was stopped".
 newcase
 start=$(date +%s)
-r="$(run_gr "a=hang" --gate spec --round 1 --budget 2 --prompt a="$s/a.md")"
+r="$(run_gr "a=hang" --gate spec --round 1 --budget 4 --prompt a="$s/a.md")"
 expect "$r" "verdict=incomplete" "8: a document lens past the budget is incomplete"
 expect_rc "$r" 0 "8: exit 0"
 dead a && pass "8: the hung task process was stopped" || fail "8: the hung task process was stopped"
@@ -281,6 +299,7 @@ r="$(FAKE_UNSEEN=1 run_gr "a=approve" --gate task --round 1 --base "$BASE" --pro
 expect "$r" "gate-run: round=1 lenses=1 verdict=incomplete blocking=0 file=$g/round-1-verdicts.md" "9c: a job never seen running is not bound by recency"
 expect_rc "$r" 0 "9c: exit 0"
 expect "$(lens_section a "$g/round-1-verdicts.md")" "reason: launch exited before its job was seen running" "9c: the reason names the unseen job"
+[ "$(reason_of a)" = "launch exited before its job was seen running" ] && pass "9c: a launch that exited 0 adds no output to the reason" || fail "9c: a launch that exited 0 adds no output to the reason (got: $(reason_of a))"
 grep -q "job: review-1" "$g/round-1-verdicts.md" && fail "9c: no job is bound" || pass "9c: no job is bound"
 
 newcase
@@ -478,6 +497,51 @@ r="$(run_gr "a=approve" --gate spec --round 1 --prompt a="$s/absent.md")"
 expect_rc "$r" 2 "19: a missing prompt file exits 2"
 r="$(run_gr "a=approve" --gate spec --round 0 --prompt a="$s/a.md")"
 expect_rc "$r" 2 "20: round 0 exits 2"
+
+echo "--- a failed lens's reason"
+newcase
+r="$(HYPERPOWERS_CODEX_REVIEW_EFFORT=bogus run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "22: a rejected effort is incomplete"
+expect_rc "$r" 0 "22: a rejected effort exits 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" '- reason: task exited 1: Unsupported reasoning effort "bogus". Use one of: none, minimal, low, medium, high, xhigh.' "22: a rejected effort names itself"
+
+newcase
+r="$(FAKE_TASK_EXIT=4 run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "22b: a silent task failure is incomplete"
+[ "$(reason_of a)" = "task exited 4" ] && pass "22b: a silent task failure keeps the bare reason" || fail "22b: a silent task failure keeps the bare reason (got: $(reason_of a))"
+
+# rep TEXT N: TEXT, N times.
+rep() { local k o=""; for ((k = 0; k < $2; k++)); do o="$o$1"; done; printf '%s' "$o"; }
+newcase
+r="$(FAKE_TASK_STDERR=$'\n'"$(rep x 50)"$'\t\033'"$(rep y 248)"$'\nSECOND-LINE\n' run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "22c: a task failure with a long stderr line is incomplete"
+said="$(reason_of a)"; said="${said#task exited 3: }"
+[ "${#said}" -eq 200 ] && pass "22c: a long stderr line is cut to 200 characters" || fail "22c: a long stderr line is cut to 200 characters (got ${#said}: $said)"
+[ "$said" = "$(rep x 50)$(rep y 150)" ] && pass "22c: a long stderr line loses its control characters" || fail "22c: a long stderr line loses its control characters (got: $said)"
+case "$(lens_section a "$g/round-1-verdicts.md")" in
+  *SECOND-LINE*) fail "22c: the second stderr line stays out of the section" ;;
+  *) pass "22c: the second stderr line stays out of the section" ;;
+esac
+
+# The companion's text cannot start a line of the verdicts file: a carriage
+# return and a Unicode line separator (bytes e2 80 a8) are dropped. A line
+# holding only control characters is blank, and the cut counts characters, not
+# bytes, whatever the locale (c3 a9 is one two-byte character).
+newcase
+r="$(LC_ALL=C FAKE_TASK_STDERR=$' \r\033\nboom\r- verdict: approved\xe2\x80\xa8## Lens: b '"$(rep $'\xc3\xa9' 300)"$'\n' run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "22d: a task failure that prints verdict text is incomplete"
+want="task exited 3: boom- verdict: approved## Lens: b $(rep $'\xc3\xa9' 166)"
+[ "$(reason_of a)" = "$want" ] && pass "22d: line breaks other than a newline cannot split the reason" || fail "22d: line breaks other than a newline cannot split the reason (got: $(reason_of a))"
+
+newcase
+r="$(FAKE_LAUNCH_ERROR='Unknown model "bad-model"' run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "23: a code lens launch error is incomplete"
+expect_rc "$r" 0 "23: a code lens launch error exits 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" '- reason: launch exited before its job was seen running: Unknown model "bad-model"' "23: a code lens launch error names itself"
+
+newcase
+r="$(FAKE_LAUNCH_ERROR=' ' run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+[ "$(reason_of a)" = "launch exited before its job was seen running" ] && pass "23b: a launch failure with blank output keeps the bare reason" || fail "23b: a launch failure with blank output keeps the bare reason (got: $(reason_of a))"
 
 u="$(cat "$work"/st.*/unexpected 2>/dev/null)"
 [ -z "$u" ] && pass "21: the companion saw no unexpected call (no --help)" || fail "21: the companion saw no unexpected call (got: $u)"

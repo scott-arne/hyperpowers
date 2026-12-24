@@ -10,7 +10,22 @@
   #caption { position: absolute; top: 10px; margin: 0; color: #222 }
   #card { position: relative; margin-top: 16px; }
   #card-text { color: #222 }
-  #far { position: absolute; top: 2000px; margin: 0; color: #222 }
+  #far { position: absolute; top: 2000px; margin: 0; color: #999 }
+  /* One displacedFrom branch per host; the gap keeps each text clear of its neighbours. */
+  .case { margin-bottom: 32px; color: #222 }
+  /* The height keeps the fixed text's static place inside the host's box. */
+  #b-fixed { height: 130px }
+  #t-fixed { position: fixed }
+  #t-sticky { position: sticky; top: 0 }
+  #t-relative { position: relative; top: 10px }
+  #t-transform { transform: translateY(-4px) }
+  /* The default anchor is the box's center, which would move half of it off the host. */
+  #b-offset-path > div { offset-path: path('M 0 0 L 10 0'); offset-anchor: 0 0 }
+  #t-margin { margin-top: -60px }
+  #b-ancestor { position: relative }
+  #b-ancestor > div { position: absolute; top: 10px }
+  #own-wrap { position: relative; height: 120px }
+  #b-own { position: absolute }
 </style>
 </head>
 <body>
@@ -21,8 +36,41 @@
   <p id="card-text">Card text below the dark block</p>
 </div>
 <div id="far-block" class="block"></div>
+<div id="b-fixed" class="block case">
+  <p id="t-fixed">Fixed text</p>
+</div>
+<div id="b-sticky" class="block case">
+  <p id="t-sticky">Sticky text</p>
+</div>
+<div id="b-relative" class="block case">
+  <p id="t-relative">Relative text</p>
+</div>
+<div id="b-transform" class="block case">
+  <p id="t-transform">Transformed text</p>
+</div>
+<div id="b-offset-path" class="block case">
+  <div><p id="t-offset-path">Offset-path text</p></div>
+</div>
+<div id="b-margin" class="block case">
+  <p id="t-margin">Negative margin text</p>
+</div>
+<div id="b-ancestor" class="block case">
+  <div><p id="t-ancestor">Text under a displaced wrapper</p></div>
+</div>
+<div id="own-wrap">
+  <div id="b-own" class="block case">
+    <p id="t-own">Text inside its own absolute host</p>
+  </div>
+</div>
 <div>
   <p id="far">Caption far from every block</p>
 </div>
+<script>
+  window.uiTestFacts = function () {
+    var a = document.getElementById('t-sticky').getBoundingClientRect();
+    var b = document.getElementById('b-sticky').getBoundingClientRect();
+    return { stickyOverlaps: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top };
+  };
+</script>
 </body>
 </html>

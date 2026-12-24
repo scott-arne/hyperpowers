@@ -50,8 +50,11 @@ function findChrome() {
 // what the page's own global `round2` returns after injection, so a test can
 // see whether in-page.js replaced a page function of the same name, and the
 // page's scroll offsets before and after measurement, so a test can see that
-// measurement leaves the page where it found it. With a non-empty `probe` (an
-// array of selectors) it also reports what uiMeasure.onScreen says of them.
+// measurement leaves the page where it found it. A fixture that defines
+// `uiTestFacts` gets its return value reported as `facts`, read before
+// measurement, so a test can check what the layout actually is. With a
+// non-empty `probe` (an array of selectors) it also reports what
+// uiMeasure.onScreen says of them.
 function runner(scope, probe) {
   return `
 (function () {
@@ -63,9 +66,10 @@ function runner(scope, probe) {
       try {
         var pageRound2 = typeof round2 === 'function' ? String(round2()) : null;
         var scrollBefore = [scrollX, scrollY];
+        var facts = typeof uiTestFacts === 'function' ? uiTestFacts() : null;
         var result = uiMeasure.measure({ scope: ${JSON.stringify(scope)} });
         var out = { viewport: [innerWidth, innerHeight], pageRound2: pageRound2, result: result,
-          scrollBefore: scrollBefore, scrollAfter: [scrollX, scrollY] };
+          scrollBefore: scrollBefore, scrollAfter: [scrollX, scrollY], facts: facts };
         var probe = ${JSON.stringify(probe)};
         if (probe.length) out.onScreen = uiMeasure.onScreen(probe);
         report(out);
@@ -567,6 +571,13 @@ function main() {
       });
     }
 
+    // The icon's own box, 8 + 0.1 * width + 6 px from the button's left edge,
+    // reaches the label at 40 px only from width 260 up.
+    check('contrast: the percentage icon cannot reach the label by its own box', () => {
+      const { facts } = renderChecked('contrast-abs-icon.html', 900);
+      assert(facts.percentWidth < 250, `#cb-percent is ${facts.percentWidth} px wide`);
+    });
+
     // The same 16px width and left inset: the content-box icon adds 6px of
     // padding and border and reaches the label 40px in, the border-box one
     // stops 3px short of it.
@@ -602,8 +613,36 @@ function main() {
     });
 
     check('contrast: a displaced caption away from the pseudo block is measured', () => {
+      const list = findings(measure('contrast-displaced.html', 900), 'contrast').filter(f => names(f, '#far'));
+      assert.strictEqual(list.length, 1, show(list));
+      assert.strictEqual(list[0].severity, 'fail');
+      assert.strictEqual(list[0].values.ratio, 2.85);
+      assert.strictEqual(list[0].values.reason, undefined);
+    });
+
+    for (const [id, host] of [
+      ['#t-fixed', '#b-fixed'],
+      ['#t-sticky', '#b-sticky'],
+      ['#t-relative', '#b-relative'],
+      ['#t-transform', '#b-transform'],
+      ['#t-offset-path', '#b-offset-path'],
+      ['#t-margin', '#b-margin'],
+      ['#t-ancestor', '#b-ancestor']
+    ]) {
+      check(`contrast: displaced text (${id}) over an in-flow ::before goes to review`, () => {
+        if (id === '#t-sticky') {
+          assert.strictEqual(renderChecked('contrast-displaced.html', 900).facts.stickyOverlaps, true);
+        }
+        const list = findings(measure('contrast-displaced.html', 900), 'contrast').filter(f => names(f, id));
+        assert.strictEqual(list.length, 1, show(list));
+        assert.strictEqual(list[0].severity, 'needs-review');
+        assert.match(list[0].values.reason, new RegExp(`a color layer in ${host}::before`));
+      });
+    }
+
+    check('contrast: text in flow inside its own absolute host is not displaced', () => {
       const list = findings(measure('contrast-displaced.html', 900), 'contrast')
-        .filter(f => names(f, '#far') && /::before/.test(f.values.reason || ''));
+        .filter(f => names(f, '#t-own') && /::before/.test(f.values.reason || ''));
       assert.deepStrictEqual(list, []);
     });
 

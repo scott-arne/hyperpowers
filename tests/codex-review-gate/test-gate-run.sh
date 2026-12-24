@@ -562,6 +562,18 @@ r="$(FAKE_TASK_STDERR="$progress" run_gr "a=approve" --gate spec --round 1 --pro
 expect "$r" "verdict=incomplete" "28g: a task that prints progress alone and fails is incomplete"
 reason_is "task exited 3" "28g: progress alone keeps the bare reason"
 
+# The companion prefixes only the first line of a Codex error, so the bare
+# lines after it belong to it, up to the next prefixed line.
+newcase
+r="$(FAKE_TASK_STDERR="$progress"$'[codex] Codex error: Reconnecting... 1/5\n[codex] Codex error: unexpected status 400 Bad Request: {\n  "error": {\n    "message": "effort not supported"\n  }\n}\n[codex] Turn failed.\n' run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "28h: a turn that fails with a multi-line error is incomplete"
+reason_is 'task exited 3: [codex] Codex error: unexpected status 400 Bad Request: { "error": { "message": "effort not supported" } }' "28h: a multi-line Codex error is joined into one line"
+
+newcase
+r="$(FAKE_TASK_STDERR="$progress"$'[codex] Codex error: Reconnecting... 1/5\n[codex] Turn failed.\nboom\n' run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete" "28i: a task that fails with a bare error after a failed turn is incomplete"
+reason_is "task exited 3: boom" "28i: a bare line after a later prefixed line is the error"
+
 newcase
 r="$(FAKE_LAUNCH_ERROR='Unknown model "bad-model"' run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
 expect "$r" "$inc1$g/round-1-verdicts.md" "29: a code lens launch error is incomplete"
@@ -586,11 +598,17 @@ r="$(FAKE_LAUNCH_ERROR="$(payload null)" run_gr "a=approve" --gate task --round 
 expect "$r" "$inc1$g/round-1-verdicts.md" "29d: a launch whose payload has no parse error is incomplete"
 reason_is "$unseen" "29d: a payload without a parse error keeps the bare reason"
 
-# The parse error is the companion's text too: one line, cleaned and cut.
+# The parse error is the companion's text too: joined into one line, cleaned
+# and cut.
 newcase
-r="$(FAKE_LAUNCH_ERROR="$(payload "\"\\n\\u001b$(rep x 50)\\r$(rep y 248)\\nSECOND-LINE\"")" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+r="$(FAKE_LAUNCH_ERROR="$(payload "\"\\n\\u001b$(rep x 50)\\r$(rep y 140)\\nSECOND-LINE\"")" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
 expect "$r" "$inc1$g/round-1-verdicts.md" "29e: a launch with a long parse error is incomplete"
-reason_is "$unseen: $(rep x 50)$(rep y 150)" "29e: a parse error gives its first non-blank line, cleaned and cut"
+reason_is "$unseen: $(rep x 50)$(rep y 140) SECOND-LI" "29e: a parse error is joined, cleaned and cut to 200 characters"
+
+newcase
+r="$(FAKE_LAUNCH_ERROR="$(payload '"{\n\t\"error\": {\n\t\t\"message\": \"effort not supported\"\n\t}\n}\n"')" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "29f: a launch with a multi-line parse error is incomplete"
+reason_is "$unseen: { \"error\": { \"message\": \"effort not supported\" } }" "29f: a multi-line parse error is joined into one line"
 
 # The companion marks a job failed before its launch prints the payload, so the
 # stub's launch prints 1.5 s after the job is terminal: a reason read at once

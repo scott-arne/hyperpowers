@@ -232,9 +232,22 @@ helper() {
       try { text = fs.readFileSync(arg, "utf8"); } catch (e) {}
       let d = null;
       try { d = JSON.parse(text); } catch (e) {}
-      if (d && typeof d === "object" && !Array.isArray(d)) text = typeof d.parseError === "string" ? d.parseError : "";
-      const lines = text.split("\n").map(l => l.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "")).filter(l => /\S/.test(l));
-      const said = lines.find(l => !l.startsWith("[codex] ")) || lines.filter(l => l.startsWith("[codex] Codex error: ")).pop() || "";
+      const clean = s => s.replace(/(?![\n\t])[\p{Cc}\p{Zl}\p{Zp}]/gu, "");
+      const join = s => s.replace(/[\n\t ]+/g, " ").trim();
+      let said = "";
+      if (d && typeof d === "object" && !Array.isArray(d)) {
+        if (typeof d.parseError === "string") said = join(clean(d.parseError));
+      } else {
+        let bare = "", block = "", inBlock = false;
+        for (const line of clean(text).split("\n")) {
+          if (line.startsWith("[codex] ")) {
+            inBlock = line.startsWith("[codex] Codex error: ");
+            if (inBlock) block = line;
+          } else if (inBlock) block += "\n" + line;
+          else if (!bare && /\S/.test(line)) bare = line.replace(/\t/g, "");
+        }
+        said = bare || join(block);
+      }
       process.stdout.write(Array.from(said).slice(0, 200).join(""));
     }
   ' "$@"
@@ -242,16 +255,18 @@ helper() {
 
 # first_line FILE: the companion's error in FILE, the output of a failed call,
 # cut to 200 characters; nothing when it names none or there is no file. The
-# companion prints its own errors bare, so the first non-blank line that does
-# not start with "[codex] " is the error. Lines that do are progress, except
-# "[codex] Codex error: ...": Codex reports each retry that way and then the
-# cause, so with no bare line the last of those is the error. A --json call
-# prints no progress but a payload, with the failure in its parseError: when
-# FILE is one JSON object, that string is the text read, and without one there
-# is nothing. The text is the companion's and goes into the verdicts file, so
-# control characters and the Unicode line separators are removed: none of it
-# can start a line there. node reads it because the shell tools count bytes
-# under a C locale and can fail on invalid UTF-8.
+# companion prints its own errors bare and prefixes Codex's progress with
+# "[codex] ". Codex reports each retry, and then the cause, as "[codex] Codex
+# error: ...", and only the first line of one is prefixed: the bare lines up to
+# the next prefixed line belong to it. So the error is the first non-blank bare
+# line outside those blocks, else the last block. A --json call prints no
+# progress but a payload, with the failure in its parseError: when FILE is one
+# JSON object, that string is the error, and without one there is nothing. A
+# block and a parseError are joined into one line. The text is the companion's
+# and goes into the verdicts file, so control characters and the Unicode line
+# separators are removed: none of it can start a line there. node reads it
+# because the shell tools count bytes under a C locale and can fail on invalid
+# UTF-8.
 first_line() { helper firstline "$1"; }
 
 # alive PID: PID is a running child of this shell. kill -0 cannot tell: once

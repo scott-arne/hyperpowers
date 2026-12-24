@@ -232,6 +232,20 @@ function main() {
       assert.strictEqual(list.length, 1, `fail findings naming #wrap-a and #wrap-b: ${show(list)}`);
     });
 
+    check('alignment: an img and an svg in different wrappers of one flex row are paired', () => {
+      const list = findings(measure('alignment-images.html', 390), 'alignment')
+        .filter(f => names(f, '#logo') && names(f, '#icon'));
+      assert.strictEqual(list.length, 1, `findings naming #logo and #icon: ${show(list)}`);
+      assert.strictEqual(list[0].severity, 'fail');
+      assert.strictEqual(list[0].values.distance, 3);
+    });
+
+    check('alignment: an svg and an img in stacked cards are quiet', () => {
+      const list = findings(measure('alignment-images.html', 390), 'alignment')
+        .filter(f => f.selectors.some(s => s.startsWith('#cards')));
+      assert.strictEqual(list.length, 0, `findings in #cards: ${show(list)}`);
+    });
+
     check('truncation: label cut in a .field whose flex row has room is found', () => {
       const list = findings(measure('truncation-fields.html', 900), 'truncation');
       const hit = list.find(f => f.selectors[0] === '#lab-room');

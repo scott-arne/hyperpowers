@@ -4,6 +4,7 @@ This file records **this fork's own releases**. The fork's version stream is ind
 
 ## Unreleased
 
+- **`ui-measure` compares an `img` with an `svg` across wrappers again.** A logo and an icon under different children of one flex or grid container count as one tag for alignment, as `input`, `select`, `textarea` and `button` do, so a near miss between them is reported. Text still pairs only with text of the same tag.
 - **`ui-measure` counts `open-quote` and `close-quote` as drawn text.** A `::before` or `::after` with either keyword draws a quotation mark, so an inherited `text-shadow` on it now puts the label under review, as quoted text does. `no-open-quote` and `no-close-quote` still draw nothing.
 
 ## 6.30.0 (2026-12-23)

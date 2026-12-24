@@ -454,13 +454,15 @@
    * candidates filed under one container through different children have that
    * container as their nearest common ancestor, so no pair is found under two
    * containers. A pair sharing a parent is left to the parent group. A pair
-   * through a container is kept only when both candidates have the same own
-   * tag, with `input`, `select`, `textarea` and `button` counting as one: form
-   * fields in a wrapped row pair, a button beside inputs pairs, while a
-   * heading in one card and a paragraph in another, which stacked cards put at
-   * unrelated offsets, do not. The wrapper markup above a candidate is
-   * ignored, so differently wrapped fields still pair. Each pair is handed to
-   * `visit` as it is found, in group order, not sorted.
+   * through a container is kept only when both candidates have the same
+   * pairing tag. Controls and images pair by kind: `input`, `select`,
+   * `textarea` and `button` count as one tag, and so do `img` and `svg`. Text
+   * pairs by its own tag. So form fields in a wrapped row pair, a button
+   * beside inputs pairs, a logo beside an icon pairs, while a heading in one
+   * card and a paragraph in another, which stacked cards put at unrelated
+   * offsets, do not. The wrapper markup above a candidate is ignored, so
+   * differently wrapped fields still pair. Each pair is handed to `visit` as
+   * it is found, in group order, not sorted.
    *
    * Pairing stays quadratic in time: in one grid of text items, measured at
    * one width, 6000 items (18 million pairs) add about 2 s and 10000 items
@@ -480,7 +482,7 @@
       byParent.get(el.parentElement).push(i);
       const kind = alignmentKind(el);
       if (!kind) return;
-      const tag = kind === 'control' ? 'control' : el.localName;
+      const tag = kind === 'text' ? el.localName : kind;
       for (let child = el, node = el.parentElement; node; child = node, node = node.parentElement) {
         if (!flexOrGrid(node)) continue;
         if (!byContainer.has(node)) byContainer.set(node, { control: [], image: [], text: [] });

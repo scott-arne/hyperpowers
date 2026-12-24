@@ -405,7 +405,7 @@ Spec Part 2.3.
 
 - [ ] **Step 5: The wording helper.** Add `launchFailureLine` and call it at both sites (`:315-316` and `:353-354`). Offline tests: `launch failure line for SKIP` → `launchFailureLine('x', 'the chrome channel', 'boom', 'SKIP')` deep-equals `{ kind: 'SKIP', line: 'SKIP: x: no browser can start here (boom)' }`; `launch failure line for FAIL` → `launchFailureLine('x', 'the cache browsers', 'boom', 'FAIL')` deep-equals `{ kind: 'FAIL', detail: 'the cache browsers failed while the package browsers start: boom' }`.
 
-- [ ] **Step 6: Run the suite unsandboxed, then once with `PLAYWRIGHT_BROWSERS_PATH=0` in the environment.** Expected: all PASS both times (before Step 4 the second run failed the two stub tests).
+- [ ] **Step 6: Run the suite unsandboxed, then once with `PLAYWRIGHT_BROWSERS_PATH=0` in the environment.** Expected: all PASS both times (before Step 4 the second run failed the two stub tests). Correction (2026-12-24): with `=0`, `launchBrowser uses the cache browsers` prints SKIP, on base too, because `0` names the package's own `.local-browsers`, which `ui-measure-dev` does not have; every other test passes.
 
 - [ ] **Step 7: Show the Step 4 and 5 tests catch a break**: drop the `finally` restore in one stub test → its `restores` check fails; change `failed while` to `fails while` in `launchFailureLine` → the FAIL-line test fails. Restore both.
 

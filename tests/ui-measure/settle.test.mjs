@@ -67,8 +67,8 @@ async function animate(page, fixture, selectors, settle, catchError = false) {
 }
 
 // Chromium's time conversion can drift a seek-and-restore by about 1e-14 ms,
-// so times (index 1 and 3 of an entry) compare within a tolerance while the
-// play state, pending flag, nulls and array lengths stay exact.
+// so numbers compare within a tolerance while strings, booleans, nulls and
+// array lengths stay exact.
 function assertSameState(after, before) {
   assert.strictEqual(after.length, before.length, 'the number of animations changed');
   after.forEach((a, i) => {

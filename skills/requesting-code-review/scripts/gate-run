@@ -21,9 +21,9 @@
 # `result <id> --json` fills each capture. Round 1 normalizes with
 # --require-coverage; a re-review round (2 and later) takes exactly one
 # --prompt and normalizes without it. A lens whose companion call exits
-# non-zero is incomplete, and its reason ends with the companion's error when
-# first_line finds one (in a document lens's stderr, a code lens's launch
-# output).
+# non-zero, or whose job failed, is incomplete, and its reason ends with the
+# companion's error when first_line finds one (in a document lens's stderr, a
+# code lens's launch output).
 #
 # SECONDS bounds the whole round, launches included: an integer from 1 to
 # 1500, default 1200. A job still running at the end is cancelled; the cancel
@@ -233,26 +233,25 @@ helper() {
       let d = null;
       try { d = JSON.parse(text); } catch (e) {}
       if (d && typeof d === "object" && !Array.isArray(d)) text = typeof d.parseError === "string" ? d.parseError : "";
-      for (const line of text.split("\n")) {
-        const clean = line.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "");
-        if (clean.startsWith("[codex] ") && !clean.startsWith("[codex] Codex error: ")) continue;
-        if (/\S/.test(clean)) { process.stdout.write(Array.from(clean).slice(0, 200).join("")); break; }
-      }
+      const lines = text.split("\n").map(l => l.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "")).filter(l => /\S/.test(l));
+      const said = lines.find(l => !l.startsWith("[codex] ")) || lines.filter(l => l.startsWith("[codex] Codex error: ")).pop() || "";
+      process.stdout.write(Array.from(said).slice(0, 200).join(""));
     }
   ' "$@"
 }
 
-# first_line FILE: the companion's error in FILE, the output of a failed call:
-# the first line that holds a non-space character and is not progress, cut to
-# 200 characters; nothing when there is no such line or no file. Progress lines
-# start with "[codex] ", and so does the report of a failed turn, "[codex]
-# Codex error: ...", which is kept. A --json call prints no progress but a
-# payload, with the failure in its parseError: when FILE is one JSON object,
-# that string is the text read, and without one there is nothing. The text is
-# the companion's and goes into the verdicts file, so control characters and the
-# Unicode line separators are removed: none of it can start a line there. node
-# reads it because the shell tools count bytes under a C locale and can fail
-# on invalid UTF-8.
+# first_line FILE: the companion's error in FILE, the output of a failed call,
+# cut to 200 characters; nothing when it names none or there is no file. The
+# companion prints its own errors bare, so the first non-blank line that does
+# not start with "[codex] " is the error. Lines that do are progress, except
+# "[codex] Codex error: ...": Codex reports each retry that way and then the
+# cause, so with no bare line the last of those is the error. A --json call
+# prints no progress but a payload, with the failure in its parseError: when
+# FILE is one JSON object, that string is the text read, and without one there
+# is nothing. The text is the companion's and goes into the verdicts file, so
+# control characters and the Unicode line separators are removed: none of it
+# can start a line there. node reads it because the shell tools count bytes
+# under a C locale and can fail on invalid UTF-8.
 first_line() { helper firstline "$1"; }
 
 # alive PID: PID is a running child of this shell. kill -0 cannot tell: once
@@ -338,6 +337,19 @@ normalize() {
   line="$(printf '%s' "$out" | helper norm)" || { why[i]="verdict-normalize printed no verdict"; return; }
   res[i]="${line%%$'\t'*}"; line="${line#*$'\t'}"
   blk[i]="${line%%$'\t'*}"; why[i]="${line#*$'\t'}"
+}
+
+# explain_failed_job I: add the error in lens I's launch output to the reason of
+# a job that failed. The companion marks the job failed before the launch prints
+# its payload, so the output is read only once the launch has exited. One that
+# outlasts the grace or the round keeps the bare reason, and cleanup stops it.
+explain_failed_job() {
+  local i="$1" pid="${lpid[$1]}" said t=$(( $(date +%s) + EXIT_GRACE ))
+  [ "$t" -le "$deadline" ] || t=$deadline
+  run_until "$pid" "$t" || return 0
+  wait "$pid" 2>/dev/null; forget "$pid"
+  said="$(first_line "$gate_dir/lens-${lens[i]}-launch")"
+  why[i]="${why[i]}${said:+: $said}"
 }
 
 finish() {
@@ -500,5 +512,6 @@ for ((i = 0; i < n; i++)); do
     why[i]="result ${job[i]} unavailable"; continue
   fi
   normalize "$i"
+  [ "${why[i]}" != "job status failed" ] || explain_failed_job "$i"
 done
 finish

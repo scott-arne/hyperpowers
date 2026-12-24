@@ -23,7 +23,9 @@
 # companion's own words, exit 1. FAKE_TASK_STDERR=TEXT makes a task call write
 # TEXT to stderr and exit 3; FAKE_TASK_EXIT=N makes it exit N in silence;
 # FAKE_LAUNCH_ERROR=TEXT makes a launch write TEXT and a newline to stderr and
-# exit 1 before it registers a job.
+# exit 1 before it registers a job. FAKE_JOB_ERROR=TEXT makes a launch's job end
+# failed after it was seen running; FAKE_EXIT_MS later (default 1500) the launch
+# writes TEXT and a newline to stdout and exits 1.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -103,7 +105,8 @@ printf '%s\n' \
   '  for (let t = 0; t < 100 && !fs.existsSync(`${S}/seen-${id}`); t++) sleep(100);' \
   '  sleep(mode === "hang" ? 120000 : Number(process.env.FAKE_REVIEW_MS || "300"));' \
   '  const j = readJob(id);' \
-  '  if (j.status === "running") { j.status = "completed"; j.pid = null; writeJob(j); }' \
+  '  if (j.status === "running") { j.status = process.env.FAKE_JOB_ERROR ? "failed" : "completed"; j.pid = null; writeJob(j); }' \
+  '  if (process.env.FAKE_JOB_ERROR) { sleep(Number(process.env.FAKE_EXIT_MS || "1500")); process.stdout.write(process.env.FAKE_JOB_ERROR + "\n"); process.exit(1); }' \
   '  out({ review: "Adversarial Review", status: j.status });' \
   '} else if (cmd === "status" && args[1] === "--json") {' \
   '  if (process.env.FAKE_STATUS_HANG) { fs.writeFileSync(`${S}/pid-status`, String(process.pid)); sleep(120000); }' \
@@ -542,8 +545,9 @@ r="$(FAKE_TASK_STDERR="$progress"$'boom\n' run_gr "a=approve" --gate spec --roun
 expect "$r" "verdict=incomplete" "28e: a task that fails after progress lines is incomplete"
 reason_is "task exited 3: boom" "28e: progress lines are passed over"
 
+# Codex reports each retry as an error too, so the last one is the cause.
 newcase
-r="$(FAKE_TASK_STDERR="$progress"$'[codex] Codex error: model not supported\n[codex] Turn failed.\n' run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
+r="$(FAKE_TASK_STDERR="$progress"$'[codex] Codex error: Reconnecting... 1/5\n[codex] Codex error: Reconnecting... 2/5\n[codex] Codex error: model not supported\n[codex] Turn failed.\n' run_gr "a=approve" --gate spec --round 1 --prompt a="$s/a.md")"
 expect "$r" "verdict=incomplete" "28f: a failed turn is incomplete"
 reason_is "task exited 3: [codex] Codex error: model not supported" "28f: a failed turn names Codex's error"
 
@@ -581,6 +585,28 @@ newcase
 r="$(FAKE_LAUNCH_ERROR="$(payload "\"\\n\\u001b$(rep x 50)\\r$(rep y 248)\\nSECOND-LINE\"")" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
 expect "$r" "$inc1$g/round-1-verdicts.md" "29e: a launch with a long parse error is incomplete"
 reason_is "$unseen: $(rep x 50)$(rep y 150)" "29e: a parse error gives its first non-blank line, cleaned and cut"
+
+# The companion marks a job failed before its launch prints the payload, so the
+# stub's launch prints 1.5 s after the job is terminal: a reason read at once
+# would miss it.
+newcase
+r="$(FAKE_JOB_ERROR="$(payload '"unexpected status 403 Forbidden"')" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "30: a code lens whose job failed is incomplete"
+expect_rc "$r" 0 "30: a code lens whose job failed exits 0"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "- job: review-1" "30: the failed job was bound"
+reason_is "job status failed: unexpected status 403 Forbidden" "30: a code lens whose job failed names the payload's parse error"
+
+newcase
+r="$(FAKE_JOB_ERROR="$(payload null)" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "30b: a failed job without an error is incomplete"
+reason_is "job status failed" "30b: a failed job without an error keeps the bare reason"
+
+# A launch that does not exit is not waited for past the grace, and is stopped.
+newcase
+r="$(FAKE_EXIT_MS=120000 FAKE_JOB_ERROR="$(payload '"too late"')" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "$inc1$g/round-1-verdicts.md" "30c: a failed job whose launch does not exit is incomplete"
+reason_is "job status failed" "30c: a launch that does not exit keeps the bare reason"
+dead a && pass "30c: the launch that does not exit was stopped" || fail "30c: the launch that does not exit was stopped"
 
 u="$(cat "$work"/st.*/unexpected 2>/dev/null)"
 [ -z "$u" ] && pass "21: the companion saw no unexpected call (no --help)" || fail "21: the companion saw no unexpected call (got: $u)"

@@ -218,14 +218,20 @@ expect_rc "$r" 2 "7: round 2 with two prompts exits 2"
 # A whole-second deadline can leave about one second of a two-second budget.
 # Under load gate-run then either skips the launch, or forks it just before
 # the deadline and stops it before the stub writes its pid file; both failed
-# "the hung task process was stopped".
-newcase
-start=$(date +%s)
-r="$(run_gr "a=hang" --gate spec --round 1 --budget 4 --prompt a="$s/a.md")"
+# "the hung task process was stopped". No single budget is safe (4 s failed the
+# same way under load), so a run whose stub wrote no pid file is repeated with a
+# longer one. The assertions are against the last run, so a task that never
+# starts still fails.
+for budget in 4 12 36; do
+  newcase
+  start=$(date +%s)
+  r="$(run_gr "a=hang" --gate spec --round 1 --budget "$budget" --prompt a="$s/a.md")"
+  [ -s "$s/pid-a" ] && break
+done
 expect "$r" "verdict=incomplete" "8: a document lens past the budget is incomplete"
 expect_rc "$r" 0 "8: exit 0"
 dead a && pass "8: the hung task process was stopped" || fail "8: the hung task process was stopped"
-[ $(( $(date +%s) - start )) -lt 30 ] && pass "8: the budget bounded the round" || fail "8: the budget bounded the round"
+[ $(( $(date +%s) - start )) -lt $(( budget + 26 )) ] && pass "8: the budget bounded the round" || fail "8: the budget bounded the round"
 
 # A TERM to gate-run itself (tracked-job stop, a killed shell) still stops
 # the lens it started.

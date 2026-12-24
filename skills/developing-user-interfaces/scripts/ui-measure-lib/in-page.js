@@ -1106,7 +1106,7 @@
     if (set('left') === set('right') || set('top') === set('bottom')) return null;
     const x = set('left') ? 'left' : 'right';
     const y = set('top') ? 'top' : 'bottom';
-    if (!authoredPx(host, pseudo, ['width', 'height', x, y])) return null;
+    if (!authoredPx(rules, ['width', 'height', x, y])) return null;
     if (!PX.test(cs.width) || !PX.test(cs.height)) return null;
     const n = prop => parseFloat(cs[prop]);
     let width = n('width');
@@ -1141,15 +1141,15 @@
   }
 
   /*
-   * Whether every stylesheet rule that targets `host`'s `pseudo` declares
-   * each of `props` as a pixel length or not at all. Chromium's computed
-   * style resolves a percentage or calc() width to pixels, so only the
-   * authored rules show whether the value is a plain length.
+   * Whether every declaration block in `rules`, the list pseudoRules returned
+   * for one pseudo-element, declares each of `props` as a pixel length or not
+   * at all. Chromium's computed style resolves a percentage or calc() width
+   * to pixels, so only the authored rules show whether the value is a plain
+   * length.
    */
   const PX = /^-?\d+(\.\d+)?px$/;
-  function authoredPx(host, pseudo, props) {
-    const rules = pseudoRules(host, pseudo);
-    return rules !== null && rules.every(style => props.every(prop => {
+  function authoredPx(rules, props) {
+    return rules.every(style => props.every(prop => {
       const value = style.getPropertyValue(prop).trim();
       return value === '' || PX.test(value);
     }));

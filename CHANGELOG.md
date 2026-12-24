@@ -2,6 +2,10 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## Unreleased
+
+- **`gate-run` no longer loses a finished code review.** A code lens's verdict now comes from the output of the review process `gate-run` started, once that process has exited 0, instead of from the Codex companion's job list. The companion rewrites that list without a lock, so a review running beside another could lose its record, and `gate-run` then stopped a working review after 90 seconds or reported a finished one as incomplete. Of the code reviews saved on one machine, 57 were lost that way: 30 stopped, and 27 finished with a full verdict that was not read. The job id is still looked up, for up to 15 seconds before the next lens launches, and is used only to cancel a review at the budget. A review that exits non-zero is incomplete whatever it printed. The reasons in the verdicts file change to match: `review exited N`, `launch output is not a review payload`, and `review still running when the budget ran out`.
+
 ## 6.30.1 (2026-12-24)
 
 - **`ui-measure`'s focus probe reads less of the page when no focus target is inside a shadow root.** It fetches the whole DOM, shadow roots included, only when a target is a shadow path. Findings do not change.

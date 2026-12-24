@@ -174,8 +174,8 @@ assert_contains "$GATE" "Never run \`gate-run\` as a plain blocking call" \
   "gate-run never runs as a plain blocking call"
 assert_not_contains "$GATE" "with \`CODEX_PATH\` exported" \
   "the watch call takes the install as a flag, not an assignment prefix"
-assert_contains "$GATE" "\`gate-run\` watches them all with \`gate-wait\` over every recorded id" \
-  "lens fan-out: gate-run watches every recorded lens id"
+assert_contains "$GATE" "\`gate-run\` waits for every launch to exit, and each lens's result is its own launch's output" \
+  "lens fan-out: gate-run takes each lens's result from its own launch"
 assert_contains "$GATE" "keeps a blocking wait on \`gate-run\` in the" \
   "red flag names the wait on gate-run as the watch call"
 assert_not_contains "$GATE" "immediately issue the next \`status <job-id> --wait --json\`" \
@@ -192,8 +192,8 @@ assert_contains "$APPROACH_GATE" "No \`cd\` into the scratch directory" \
   "the approach gate keeps its invocation a single command"
 assert_contains "$REPO_ROOT/skills/requesting-code-review/gate-findings.md" "scripts/gate-wait\" --codex-path <CODEX_PATH> <job-id>\` (outside the shell sandbox" \
   "gate-findings names gate-wait with its full path for document routes"
-assert_contains "$REPO_ROOT/skills/requesting-code-review/recipe-code.md" "or its \`result\` call fails or finds no job" \
-  "a lens whose result call fails or finds no job is incomplete"
+assert_contains "$REPO_ROOT/skills/requesting-code-review/recipe-code.md" "exits non-zero, prints no review payload, or is still running at the budget" \
+  "a lens whose launch fails, prints no payload or outlasts the budget is incomplete"
 assert_contains "$GATE" "600000 ms (10 minutes)" \
   "document reviews pin a concrete explicit timeout"
 assert_contains "$GATE" "writes each captured result" \
@@ -408,7 +408,7 @@ assert_contains "$GATE" "Algorithm Assessment attaches to the feasibility-and-co
 assert_contains "$GATE" "falls back to the path-based prompts" "dossier degrade attributed"
 assert_not_contains "$GATE" "Before ANY companion review invocation in this section" "per-invocation counting is gone"
 assert_contains "$GATE" 'add `--require-coverage` to this command' "§4b canonical command carries the round-1 flag"
-assert_contains "$GATE" "Never capture a job id after a subsequent launch has occurred" "lens job ids bound at launch"
+assert_contains "$GATE" "whose record carries that launch's process id" "lens job ids bound by the launch's process id"
 assert_contains "$GATE" "verdict-normalize --require-coverage" "round-1 captures normalized with the coverage floor"
 assert_contains "$GATE" "An empty capture set never approves" "empty set fails closed"
 assert_contains "$GATE" '[lens:' "ledger entries carry lens tags"

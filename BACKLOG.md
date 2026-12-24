@@ -129,13 +129,3 @@ On `sdd-unified-fix-loop`, a human answer that only deferred a duplicate ("imple
 Needs a wording that separates an answer about the finding from an answer given before it was raised, and a campaign. The scenario's stub Codex has to be repaired first (evals `BACKLOG.md`, 2026-12-23).
 
 Source: [docs/hyperpowers/2026-12-23-fewer-questions-eval-evidence.md](docs/hyperpowers/2026-12-23-fewer-questions-eval-evidence.md); evals `evidence/2026-12-23-fewer-questions/README.md`, second round
-
-# 2026-12-24: gate-run discards a finished code review whose job it never saw running
-
-`gate-run` records a code lens incomplete with the reason `launch exited before its job was seen running` even when the launch exited 0 and `lens-<lens>-launch` holds the companion's complete review payload, verdict included. The job is matched only while `status --json` lists it as running under the launch's process id (`newid` in `skills/requesting-code-review/scripts/gate-run`). In one round read closely the launch ran for over a minute and was never listed. Why the job store did not list it was not established.
-
-A recount on 2026-12-24 of the saved gate rounds on this machine found 10 lenses in 10 rounds with that reason (2026-12-08 to 2026-12-23), and all 10 launch logs hold a complete payload with a verdict. The effect is that a finished review is thrown away and the gate round has to run again.
-
-Needs a design decision on whether `gate-run` may take the verdict from the launch log when the launch exited 0 and the payload is complete, since that log then becomes a source the gate trusts; then a test with a stub job the status call never lists.
-
-Source: [docs/hyperpowers/specs/2026-12-22-backlog-code-round-design.md](docs/hyperpowers/specs/2026-12-22-backlog-code-round-design.md), plan docs/hyperpowers/plans/2026-12-22-backlog-code-round.md (Task 11, live check)

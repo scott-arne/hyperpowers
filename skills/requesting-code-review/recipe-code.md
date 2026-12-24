@@ -12,12 +12,12 @@ unrecoverable except by a full re-run. Instead:
    shell sandbox, the install passed with `--codex-path` (never a `CODEX_PATH=…` prefix), started as a tracked job and waited on as gate-setup.md says; a re-review round passes its one prompt as `--prompt rereview=<file>`.
    It runs `base-ref-ok` on the base first and launches nothing when that fails; otherwise it launches each lens as its own child process, so no harness
    timeout can reach the companion, reads its job id from `status --json` (the running review job carrying that launch's process id) before launching the next,
-   waits on every id with `gate-wait`, call after call, until all are terminal or `--budget` is spent, cancels a job still running then,
-   reads each `result <job-id> --json` into `GATE_DIR/lens-<name>-capture`, and normalizes it with `verdict-normalize`. A lens fails closed to `incomplete` when its launch
-   never shows a job id, its job ends other than `completed`, or its `result` call fails or finds no job (the job store has lost entries under concurrent sessions).
+   waits until every launch has exited or `--budget` is spent, cancels a review still running then,
+   writes each launch's output to `GATE_DIR/lens-<name>-capture`, and normalizes it with `verdict-normalize`. A lens fails closed to `incomplete` when its launch
+   exits non-zero, prints no review payload, or is still running at the budget. A job id that never appears stops nothing: the job store loses entries when reviews run side by side.
 3. **Watch in the foreground — never idle.** Block on the job's wait call (`tracked-job wait`, or `wait-exit` without an SDD ledger) until `gate-run` has exited:
    each wait call ends at its own bound (600000 ms at most) while the round runs on in its job, so on `running` issue the next wait call at once.
-   Never launch `adversarial-review`, run `gate-wait` or `result`, or call `status <job-id> --wait` yourself for a round: `gate-run` does each, and a launch of yours beside it could be taken for a lens's job.
+   Never launch `adversarial-review`, run `gate-wait` or `result`, or call `status <job-id> --wait` yourself for a round: `gate-run` does the waiting and the collecting, and a launch of yours beside it could be taken for a lens's job.
    `gate-run`'s stderr names what stopped it (a refused base, a missing companion); companion errors collect in `GATE_DIR/round-<R>-companion.stderr`, and each lens's launch output in `GATE_DIR/lens-<name>-launch`.
    A wait call that returns `running` is not a review round: it does not consume the §5 convergence/backstop budget.
    While the review runs, the session must always be inside one of these

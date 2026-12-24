@@ -17,7 +17,7 @@ A Codex result has three outcomes, not two: *approve*, *blocking findings*, and
 approval or as "no findings."
 
 **Mechanical normalization — the only approval authority.** `gate-run` (gate-lenses.md) writes each
-captured result (the foreground `task` stdout, or `result <job-id> --json` output) to `GATE_DIR/lens-<name>-capture` and runs the command that follows on each; you run it only on a capture you re-fetch in recovery. `gate-run` prints one line, `gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>`, whose `verdict=` is the round's merge (the rule in this section) and `blocking=` the blocking findings of the lenses that returned; it exits 0 when the round ran, 1 when nothing launched or the verdicts file could not be written (the line still says `incomplete`, and a file left at that path is not this round's), and 2 on a usage error
+captured result (the foreground `task` stdout, or a code lens's launch output in the shape of `result --json`) to `GATE_DIR/lens-<name>-capture` and runs the command that follows on each; you run it only on a capture you re-fetch in recovery. `gate-run` prints one line, `gate-run: round=<R> lenses=<n> verdict=<approved|blocking|incomplete> blocking=<count> file=<path>`, whose `verdict=` is the round's merge (the rule in this section) and `blocking=` the blocking findings of the lenses that returned; it exits 0 when the round ran, 1 when nothing launched or the verdicts file could not be written (the line still says `incomplete`, and a file left at that path is not this round's), and 2 on a usage error
 to fix before re-running. The command it runs:
 
 ```bash
@@ -65,9 +65,9 @@ hitting it is not a review failure, just the cue to issue the next watch call.
 
 **A review result is incomplete when any hold:**
 
-- the background launch exits non-zero, or its job never appears in
-  `status --json`,
-- `gate-run`'s `--budget` is spent with `.job.status` still `queued`/`running`,
+- the background launch exits non-zero, or its output is not a review
+  payload,
+- `gate-run`'s `--budget` is spent with the launch still running,
 - a document lens's foreground `task` call is stopped by `gate-run`'s `--budget`
   before returning, or exits non-zero,
 - the `--json` payload has no terminal verdict / no structured `result` payload
@@ -80,11 +80,11 @@ hitting it is not a review failure, just the cue to issue the next watch call.
 
 1. Do not interpret an incomplete result as approval, and do not interpret it as findings — `verdict-normalize` returns `incomplete` for exactly this case, and only `approved` exits the gate.
 2. Recover best-effort, bounded. When `gate-run` could not write the verdicts file, the lens captures stay in `GATE_DIR` and `gate-run`'s stderr names the failure: recover from those.
-   - **Code gates:** `gate-run` *is* the recovery path for a slow job — it keeps waiting on every job id
-     across as many `gate-wait` calls as its `--budget` allows, and the verdicts file keeps each lens's job id. A lens whose `result <job-id>
-     --json` call failed (the job store has lost entries) gets one re-fetch of that call into a fresh capture, normalized with this section's command.
-     A job still running when the budget ended was cancelled by `gate-run`, and a lens whose job id never appeared has no job: either way the worker
-     was stalled, dead or never registered, so read that lens's launch output in `GATE_DIR`,
+   - **Code gates:** `gate-run` *is* the recovery path for a slow job — it keeps waiting on every launch
+     until its `--budget` is spent, and the verdicts file keeps each lens's job id when one was read. A lens's result is its launch's own output,
+     so there is nothing to fetch again from the job store, which loses entries when reviews run side by side.
+     A review still running when the budget ended was stopped by `gate-run`, and one that exited non-zero names its error in the verdicts file: either way
+     the review did not finish, so read that lens's launch output in `GATE_DIR`,
      run `status <job-id> --json` one final time when it has an id,
      and stop — relaunch that lens at most once, and only if
      the failure looked transient. If the job id was lost, find it again with
@@ -96,7 +96,7 @@ hitting it is not a review failure, just the cue to issue the next watch call.
      (`result <job-id> --json`); if none, relaunch that lens once through `gate-run`, as the merge rule in this section says,
      waiting on it as gate-setup.md says, if the failure looked
      transient, otherwise surface it.
-   - The authoritative signals everywhere are `.job.status` (`queued`/`running` = not done; `completed`/`failed`/`cancelled` = terminal) for job lifecycle, and the captured result file + `verdict-normalize` for the review outcome. The raw review text for reading findings remains at `.storedJob.result.rawOutput` or `.storedJob.result.codex.stdout`. Do not hand-roll a `sleep`-then-re-query loop; `status <job-id> --wait --json` is the condition-based primitive (2 s interval, 240 s deadline by default) and returns as soon as Codex is done; agents reach it through `gate-run`, which runs `gate-wait` over every job of the round. A wait cycle is not a review round — it does not consume the §5 convergence/backstop budget.
+   - The authoritative signals everywhere are `.job.status` (`queued`/`running` = not done; `completed`/`failed`/`cancelled` = terminal) for job lifecycle, and the captured result file + `verdict-normalize` for the review outcome. The raw review text for reading findings remains at `.storedJob.result.rawOutput` or `.storedJob.result.codex.stdout`. Do not hand-roll a `sleep`-then-re-query loop; `status <job-id> --wait --json` is the condition-based primitive (2 s interval, 240 s deadline by default) and returns as soon as Codex is done; a round never needs it, since `gate-run` waits on its own launches. A wait cycle is not a review round — it does not consume the §5 convergence/backstop budget.
 3. If still incomplete after the bounded recovery, hand back to the user as
    "Codex review did not complete (still running / aborted before verdict)" —
    never silently pass. Like every other gate failure this degrades to "no Codex

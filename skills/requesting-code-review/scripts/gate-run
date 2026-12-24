@@ -11,26 +11,30 @@
 # in turn, in this script's foreground. Code gates (task, final, adhoc) need
 # --base: it must pass base-ref-ok before anything launches. Each lens's
 # `adversarial-review` runs as a child of this script, because the companion
-# has no working detach flag for it. Each lens is bound to the running review
-# job whose record carries its launch's process id (the companion writes its
-# own pid into the job it runs), read from `status --json` before the next lens
-# launches, so another session's review in the same job store is never taken
-# for it. A launch that exits before its job is seen running leaves the lens
-# incomplete: a finished record carries no pid, and its completion output no
-# job id. gate-wait then waits on every bound id, and
-# `result <id> --json` fills each capture. Round 1 normalizes with
-# --require-coverage; a re-review round (2 and later) takes exactly one
-# --prompt and normalizes without it. A lens whose companion call exits
-# non-zero, or whose job failed, is incomplete, and its reason ends with the
-# companion's error when first_line finds one (in a document lens's stderr, a
-# code lens's launch output).
+# has no working detach flag for it, and the lens's result is that child's own
+# output: a launch that exits 0 with a review payload fills the capture, in the
+# shape `result --json` prints. The companion's job list is not read for a
+# result. The companion rewrites that list without a lock, so a review running
+# beside another can lose its record, or keep one that says "running" for ever.
+# The list serves only to cancel: a lens's job is the running review whose
+# record carries its launch's process id (the companion writes its own pid into
+# the job it runs), so another session's review is never taken for it. The next
+# lens launches once that id is read or ID_WAIT is over; a lens without an id
+# runs on like any other.
+#
+# Round 1 normalizes with --require-coverage; a re-review round (2 and later)
+# takes exactly one --prompt and normalizes without it. A lens whose companion
+# call exits non-zero is incomplete, whatever it printed, and its reason ends
+# with the companion's error when first_line finds one (in a document lens's
+# stderr, a code lens's launch output).
 #
 # SECONDS bounds the whole round, launches included: an integer from 1 to
-# 1500, default 1200. A job still running at the end is cancelled; the cancel
-# and the result reads after the wait are bounded on their own (30 s and 60 s
-# a call). No child outlives the script on any path. The install comes from --codex-path, else
-# CODEX_PATH. Like every companion command, run it outside the shell sandbox,
-# from the repository or worktree root.
+# 1500, default 1200. A review still running at the end is cancelled when its
+# job id is known, and its launch stopped; the last look for a missing id and
+# the cancel are bounded on their own (30 s a call). No child outlives the
+# script on any path. The install comes from --codex-path, else CODEX_PATH.
+# Like every companion command, run it outside the shell sandbox, from the
+# repository or worktree root.
 #
 # HYPERPOWERS_CODEX_REVIEW_MODEL and HYPERPOWERS_CODEX_REVIEW_EFFORT, when set
 # and non-empty, choose the review model and reasoning effort: the model goes
@@ -56,9 +60,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 USAGE="usage: gate-run --gate <spec|plan|task|final|adhoc> --gate-dir DIR --round R --prompt LENS=FILE [--prompt LENS=FILE...] [--base SHA] [--codex-path PATH] [--budget SECONDS (1-1500, default 1200)]"
 usage_error() { echo "gate-run: $1" >&2; echo "$USAGE" >&2; exit 2; }
 
-# How long one lens's job may take to appear in `status --json` (measured: up
-# to about a minute), and the grace a finished launch gets to exit by itself.
-ID_WAIT=90
+# How long to wait for one lens's job id before the next lens launches (half
+# register within a second, one in ten took 20 to 30 s), and the grace a
+# finished launch gets to exit by itself.
+ID_WAIT=15
 EXIT_GRACE=10
 
 gate=""; gate_dir=""; round=""; base=""; budget=1200
@@ -155,9 +160,9 @@ deadline=$(( $(date +%s) + budget ))
 if [ "$round" -eq 1 ]; then cov_flag=(--require-coverage); else cov_flag=(); fi
 
 # Per-lens state. A lens starts incomplete and only a normalized result moves it.
-res=(); blk=(); why=(); cap=(); job=(); job_done=(); lpid=()
+res=(); blk=(); why=(); cap=(); job=(); known=(); lpid=()
 for ((i = 0; i < n; i++)); do
-  res[i]="incomplete"; blk[i]=0; why[i]="not run"; cap[i]="$gate_dir/lens-${lens[i]}-capture"; job[i]=""
+  res[i]="incomplete"; blk[i]=0; why[i]="not run"; cap[i]="$gate_dir/lens-${lens[i]}-capture"; job[i]=""; known[i]=""; lpid[i]=""
 done
 launched=0
 children=()
@@ -182,6 +187,9 @@ done
 #   ids              stdin `status --json`: every job id it names
 #   newid SNAPSHOT PID  stdin `status --json`: the running review job whose
 #                    pid is PID and which SNAPSHOT does not list
+#   capture FILE ID  the payload in FILE, a launch's output, as `result --json`
+#                    prints it; fails unless FILE is one JSON object with a
+#                    result or a rawOutput
 #   norm             stdin verdict-normalize JSON: "result<TAB>count<TAB>reason"
 #   findings FILE    the findings section of one capture, as markdown
 #   firstline FILE   the companion's error in FILE, one line; see first_line
@@ -200,6 +208,11 @@ helper() {
       const s = stdin();
       const j = ((s && s.running) || []).find(j => j && j.id && j.jobClass === "review" && j.status === "running" && String(j.pid) === pid && !known.has(j.id));
       if (j) process.stdout.write(j.id);
+    } else if (mode === "capture") {
+      let p = null;
+      try { p = JSON.parse(fs.readFileSync(arg, "utf8")); } catch (e) {}
+      if (!p || typeof p !== "object" || Array.isArray(p) || !("result" in p || "rawOutput" in p)) process.exit(1);
+      fs.writeSync(1, JSON.stringify({ job: { id: pid || null, status: "completed" }, storedJob: { result: p } }, null, 2) + "\n");
     } else if (mode === "norm") {
       const v = stdin();
       if (!v || !/^(approved|blocking|incomplete)$/.test(v.result)) process.exit(1);
@@ -332,8 +345,8 @@ trap cleanup EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
 
-# companion_bounded SECONDS OUT ARGS...: one short companion call (status,
-# result, cancel) to OUT, stopped if it outlives SECONDS or the round.
+# companion_bounded SECONDS OUT ARGS...: one short companion call (status or
+# cancel) to OUT, stopped if it outlives SECONDS or the round.
 companion_bounded() {
   local secs="$1" out="$2" pid t rc; shift 2
   t=$(( $(date +%s) + secs ))
@@ -354,17 +367,30 @@ normalize() {
   blk[i]="${line%%$'\t'*}"; why[i]="${line#*$'\t'}"
 }
 
-# explain_failed_job I: add the error in lens I's launch output to the reason of
-# a job that failed. The companion marks the job failed before the launch prints
-# its payload, so the output is read only once the launch has exited. One that
-# outlasts the grace or the round keeps the bare reason, and cleanup stops it.
-explain_failed_job() {
-  local i="$1" pid="${lpid[$1]}" said t=$(( $(date +%s) + EXIT_GRACE ))
-  [ "$t" -le "$deadline" ] || t=$deadline
-  run_until "$pid" "$t" || return 0
-  wait "$pid" 2>/dev/null; forget "$pid"
-  said="$(first_line "$gate_dir/lens-${lens[i]}-launch")"
-  why[i]="${why[i]}${said:+: $said}"
+# bind I SECONDS: read lens I's job id from the job list, while its launch runs.
+# Without the list from before the launch nothing is bound: a dead review's
+# record can carry the same process id.
+bind() {
+  [ -n "${known[$1]}" ] || return 1
+  companion_bounded "$2" "$st_out" status --json || return 1
+  job[$1]="$(helper newid "${known[$1]}" "${lpid[$1]}" <"$st_out")"
+  [ -n "${job[$1]}" ]
+}
+
+# collect I: lens I's launch has exited; its output becomes the capture, which
+# is normalized. Only an exit of 0 counts: a review that failed part way can
+# have printed an approving message.
+collect() {
+  local i="$1" out="$gate_dir/lens-${lens[$1]}-launch" rc said
+  wait "${lpid[i]}" 2>/dev/null; rc=$?; forget "${lpid[i]}"
+  if [ "$rc" -ne 0 ]; then
+    said="$(first_line "$out")"
+    why[i]="review exited $rc${said:+: $said}"; return
+  fi
+  if ! helper capture "$out" "${job[i]}" >"${cap[i]}"; then
+    rm -f "${cap[i]:?}"; why[i]="launch output is not a review payload"; return
+  fi
+  normalize "$i"
 }
 
 finish() {
@@ -445,88 +471,36 @@ if [ -z "$resolved" ]; then
   all_incomplete "base: base-ref-ok refused $base (${reason:-no answer})"
 fi
 
-snapshot="$gate_dir/round-$round-status-snapshot"
 st_out="$gate_dir/round-$round-status.json"
 for ((i = 0; i < n; i++)); do
-  if [ "$(date +%s)" -ge "$deadline" ]; then why[i]="budget spent before launch"; continue; fi
-  # The jobs the store already knows: a second guard, beside the process id,
+  # The jobs the list already holds: a second guard, beside the process id,
   # against taking a job of another lens or an earlier round for this launch.
-  if ! companion_bounded "$(left 30)" "$st_out" status --json || ! helper ids <"$st_out" >"$snapshot"; then
-    why[i]="status --json unavailable before launch"; continue
+  snapshot="$gate_dir/round-$round-status-snapshot-${lens[i]}"
+  if [ "$(date +%s)" -lt "$deadline" ] && companion_bounded "$(left 30)" "$st_out" status --json \
+    && helper ids <"$st_out" >"$snapshot"; then
+    known[i]="$snapshot"
   fi
+  if [ "$(date +%s)" -ge "$deadline" ]; then why[i]="budget spent before launch"; continue; fi
   node "$companion" adversarial-review --base "$resolved" ${model_flag[@]+"${model_flag[@]}"} --json "$(cat "${pfile[i]}")" \
     >"$gate_dir/lens-${lens[i]}-launch" 2>&1 &
-  pid=$!; children+=("$pid"); lpid[i]=$pid; launched=$((launched + 1))
+  lpid[i]=$!; children+=("${lpid[i]}"); launched=$((launched + 1))
+  [ -n "${known[i]}" ] || continue
   id_deadline=$(( $(date +%s) + ID_WAIT ))
   [ "$id_deadline" -le "$deadline" ] || id_deadline=$deadline
-  id=""
-  while :; do
-    exited=0; alive "$pid" || exited=1
-    if companion_bounded "$(left 30)" "$st_out" status --json; then
-      id="$(helper newid "$snapshot" "$pid" <"$st_out")"
-    fi
-    [ -z "$id" ] || break
-    [ "$exited" -eq 0 ] && [ "$(date +%s)" -lt "$id_deadline" ] || break
+  while alive "${lpid[i]}" && [ "$(date +%s)" -lt "$id_deadline" ]; do
+    bind "$i" "$(left 30)" && break
     sleep 0.5
   done
-  if [ -z "$id" ]; then
-    if [ "$exited" -eq 1 ]; then
-      wait "$pid" 2>/dev/null; rc=$?; forget "$pid"
-      said=""
-      [ "$rc" -eq 0 ] || said="$(first_line "$gate_dir/lens-${lens[i]}-launch")"
-      why[i]="launch exited before its job was seen running${said:+: $said}"
-    else
-      # Stop the launch before the next one: an unbound job would review on
-      # with nothing to read its result or cancel it.
-      stop_child "$pid"
-      why[i]="job id never appeared in status --json"
-    fi
-    continue
-  fi
-  job[i]="$id"
 done
 
-# Wait on every recorded id. gate-wait's own budget tops out at 570 s, so a
-# longer round takes several calls; each consumes budget, so the loop ends.
-pend=()
-for ((i = 0; i < n; i++)); do [ -z "${job[i]}" ] || pend+=("$i"); done
-while [ "${#pend[@]}" -gt 0 ]; do
-  remaining=$(( deadline - $(date +%s) ))
-  [ "$remaining" -gt 0 ] || break
-  [ "$remaining" -le 570 ] || remaining=570
-  ids=(); for i in "${pend[@]}"; do ids+=("${job[i]}"); done
-  out="$(bash "$HERE/gate-wait" --codex-path "$codex_path" --budget "$remaining" "${ids[@]}" 2>>"$gate_dir/round-$round-companion.stderr")"; rc=$?
-  still=()
-  for i in "${pend[@]}"; do
-    st="$(printf '%s\n' "$out" | awk -v id="${job[i]}" '$1 == id { print $2; exit }')"
-    case "$st" in
-      completed|failed|cancelled) job_done[i]=1 ;;
-      unreadable) why[i]="job status unreadable" ;;
-      *) still+=("$i") ;;
-    esac
-  done
-  # A gate-wait that failed without reporting the jobs cannot be retried
-  # into an answer.
-  if [ "$rc" -eq 1 ] && [ "${#still[@]}" -eq "${#pend[@]}" ]; then
-    for i in "${still[@]}"; do why[i]="gate-wait failed"; done
-    still=()
-  fi
-  pend=(${still[@]+"${still[@]}"})
-done
-for i in ${pend[@]+"${pend[@]}"}; do
-  why[i]="job still running when the budget ran out"
-  companion_bounded 30 /dev/null cancel "${job[i]}" --json || true
-  stop_child "${lpid[i]}"
-done
-
+# Every launch runs at once, so waiting for them in turn takes as long as the
+# slowest one.
 for ((i = 0; i < n; i++)); do
-  [ "${job_done[i]:-0}" -eq 1 ] || continue
-  # The job store has lost entries under concurrent sessions: a result call
-  # that fails or finds no job leaves the lens incomplete.
-  if ! companion_bounded 60 "${cap[i]}" result "${job[i]}" --json; then
-    why[i]="result ${job[i]} unavailable"; continue
-  fi
-  normalize "$i"
-  [ "${why[i]}" != "job status failed" ] || explain_failed_job "$i"
+  [ -n "${lpid[i]}" ] || continue
+  if run_until "${lpid[i]}" "$deadline"; then collect "$i"; continue; fi
+  why[i]="review still running when the budget ran out"
+  [ -n "${job[i]}" ] || bind "$i" 30 || true
+  [ -z "${job[i]}" ] || companion_bounded 30 /dev/null cancel "${job[i]}" --json || true
+  stop_child "${lpid[i]}"
 done
 finish

@@ -2,24 +2,29 @@
 # Tests gate-run against a fake codex companion. FAKE_MODES maps a lens to its
 # behaviour ("a=approve b=block"); a prompt file's first word names its lens,
 # and the stub reads it from the --prompt-file (document gates) or the focus
-# argument (code gates). Modes: approve, approve-nocov, block, garbage, hang,
-# lost (result finds no job). The stub records every task call in tasks, every
-# adversarial-review launch in launches, every cancel in cancels, a lens's
-# process id in pid-<lens>, and any other call (--help included) in unexpected.
+# argument (code gates). Modes: approve, approve-nocov, block, garbage, hang.
+# The stub records every task call in tasks, every adversarial-review launch in
+# launches, every cancel in cancels, a lens's process id in pid-<lens>, and any
+# other call (--help, `result` and `status <id>` included) in unexpected.
 # Every call also appends its whole argv, one line, to argv; `--model X` and
 # `--effort X` pairs after the subcommand are dropped before the shapes match.
 # Like the real companion, a review job's record carries the launch's process
-# id while it runs and null once it ends; a launch's job ends only after a
+# id while it runs and null once it ends, and the launch prints the review's
+# payload as JSON and then exits. A launch's job ends only after a
 # `status --json` call has listed it running (or 10 s), since a real review
-# runs for minutes and gate-run binds a job only while it runs.
+# runs for minutes.
 # FAKE_LOCK_DIR=DIR makes a task call leave DIR read-only once it has printed;
 # FAKE_STATUS_HANG=1 makes every `status --json` call hang, its process id in
-# pid-status; FAKE_STATUS_FAIL=1 makes every `status --json` call exit 1, and
-# FAKE_JOB_STATUS_FAIL=1 every `status <id>` call (gate-wait's read).
+# pid-status; FAKE_STATUS_FAIL=1 makes every `status --json` call exit 1.
 # FAKE_FOREIGN=1 makes a launch first register an unrelated running review
 # (another process id, never finishing) before its own; FAKE_UNSEEN=1 makes a
-# launch register its job already finished and exit, so it is never seen
-# running. An --effort outside the companion's list is refused in the
+# launch register its job already finished, print and exit, so it is never seen
+# running. FAKE_RECORD=none makes a launch never register a job, `dropped` makes
+# it delete its record once seen, and `stuck` leaves the record running after
+# the launch exits: the companion rewrites its job list without a lock, so a
+# review running beside another can lose its record in each of these ways.
+# FAKE_REVIEW_EXIT=N makes a launch print its payload and exit N;
+# FAKE_REVIEW_CUT=1 makes it print half of the payload and exit 0. An --effort outside the companion's list is refused in the
 # companion's own words, exit 1. FAKE_TASK_STDERR=TEXT makes a task call write
 # TEXT to stderr and exit 3; FAKE_TASK_EXIT=N makes it exit N in silence;
 # FAKE_LAUNCH_ERROR=TEXT makes a launch write TEXT and a newline to stderr and
@@ -72,6 +77,7 @@ printf '%s\n' \
   '  return `Verdict: ${m === "block" ? "needs-attention" : "approve"}\n\nBlocking Findings:\n${blocking}\n\nNon-blocking Findings:\nNone\n\nCannot verify:\nNone\n\n${coverage}Summary: done.\n`;' \
   '};' \
   'const out = o => process.stdout.write(JSON.stringify(o) + "\n");' \
+  'const review = m => { const r = structured(m), raw = r ? JSON.stringify(r) : "still verifying"; return JSON.stringify({ review: "Adversarial Review", codex: { status: 0, stderr: "", stdout: raw }, result: r, rawOutput: raw, parseError: r ? null : "Unexpected token" }, null, 2) + "\n"; };' \
   'log("argv", process.argv.slice(2).join(" ").replace(/\n/g, "\\n"));' \
   'if (args.includes("--help")) { log("unexpected", args.join(" ")); process.exit(9); }' \
   'const effort = args.includes("--effort") ? args[args.indexOf("--effort") + 1] : null;' \
@@ -100,14 +106,19 @@ printf '%s\n' \
   '  sleep(Number(process.env.FAKE_REGISTER_MS || "150"));' \
   '  const seq = allJobs().length + 1;' \
   '  const id = `review-${seq}`;' \
-  '  if (process.env.FAKE_UNSEEN) { writeJob({ id, seq, jobClass: "review", status: "completed", pid: null, lens, mode }); out({ review: "Adversarial Review", status: "completed" }); process.exit(0); }' \
+  '  if (process.env.FAKE_UNSEEN) { writeJob({ id, seq, jobClass: "review", status: "completed", pid: null, lens, mode }); process.stdout.write(review(mode)); process.exit(0); }' \
+  '  if (process.env.FAKE_RECORD === "none") { sleep(mode === "hang" ? 120000 : Number(process.env.FAKE_REVIEW_MS || "300")); process.stdout.write(review(mode)); process.exit(0); }' \
   '  writeJob({ id, seq, jobClass: "review", status: "running", pid: process.pid, lens, mode });' \
   '  for (let t = 0; t < 100 && !fs.existsSync(`${S}/seen-${id}`); t++) sleep(100);' \
   '  sleep(mode === "hang" ? 120000 : Number(process.env.FAKE_REVIEW_MS || "300"));' \
+  '  if (process.env.FAKE_RECORD === "dropped") { fs.rmSync(`${jobsDir}/${id}.json`); process.stdout.write(review(mode)); process.exit(0); }' \
+  '  if (process.env.FAKE_RECORD === "stuck") { process.stdout.write(review(mode)); process.exit(0); }' \
   '  const j = readJob(id);' \
   '  if (j.status === "running") { j.status = process.env.FAKE_JOB_ERROR ? "failed" : "completed"; j.pid = null; writeJob(j); }' \
   '  if (process.env.FAKE_JOB_ERROR) { sleep(Number(process.env.FAKE_EXIT_MS || "1500")); process.stdout.write(process.env.FAKE_JOB_ERROR + "\n"); process.exit(1); }' \
-  '  out({ review: "Adversarial Review", status: j.status });' \
+  '  const text = review(mode);' \
+  '  process.stdout.write(process.env.FAKE_REVIEW_CUT ? text.slice(0, text.length / 2) : text);' \
+  '  process.exitCode = Number(process.env.FAKE_REVIEW_EXIT || "0");' \
   '} else if (cmd === "status" && args[1] === "--json") {' \
   '  if (process.env.FAKE_STATUS_HANG) { fs.writeFileSync(`${S}/pid-status`, String(process.pid)); sleep(120000); }' \
   '  if (process.env.FAKE_STATUS_FAIL) { process.stderr.write("status failed\n"); process.exit(1); }' \
@@ -115,20 +126,6 @@ printf '%s\n' \
   '  for (const j of jobs) if (j.status === "running") fs.writeFileSync(`${S}/seen-${j.id}`, "");' \
   '  const fin = jobs.filter(j => j.status !== "running" && j.status !== "queued");' \
   '  out({ running: jobs.filter(j => j.status === "running" || j.status === "queued"), latestFinished: fin[0] || null, recent: fin.slice(1) });' \
-  '} else if (cmd === "status") {' \
-  '  const id = args[1];' \
-  '  if (process.env.FAKE_JOB_STATUS_FAIL) { process.stderr.write("status failed\n"); process.exit(1); }' \
-  '  let j = readJob(id);' \
-  '  if (!j) { process.stderr.write(`No job found for ${id}\n`); process.exit(1); }' \
-  '  if (args.includes("--wait")) {' \
-  '    const until = Date.now() + Number(args[args.indexOf("--timeout-ms") + 1]);' \
-  '    while (j.status === "running" && Date.now() < until) { sleep(100); j = readJob(id); }' \
-  '  }' \
-  '  out({ job: { id, status: j.status } });' \
-  '} else if (cmd === "result" && args[2] === "--json") {' \
-  '  const j = readJob(args[1]);' \
-  '  if (!j || j.mode === "lost") { process.stderr.write(`No job found for ${args[1]}\n`); process.exit(1); }' \
-  '  out({ job: { id: j.id, status: j.status }, storedJob: { result: { result: structured(j.mode), rawOutput: j.mode === "garbage" ? "still verifying" : "" } } });' \
   '} else if (cmd === "cancel") {' \
   '  log("cancels", args[1]);' \
   '  const j = readJob(args[1]);' \
@@ -300,16 +297,57 @@ expect "$(lens_section a "$g/round-1-verdicts.md")" "job: review-2" "9b: the len
 grep -q "job: review-1" "$g/round-1-verdicts.md" && fail "9b: the foreign job is bound to no lens" || pass "9b: the foreign job is bound to no lens"
 grep -qx "review-1" "$s/cancels" 2>/dev/null && fail "9b: the foreign job is never cancelled" || pass "9b: the foreign job is never cancelled"
 
-# A launch whose job is never seen running cannot be told from another
-# session's finished review, so the lens stays incomplete rather than take
-# the newest finished job.
+# The companion's job list can lose a review's record at any point, so a lens's
+# verdict comes from its own launch: its output, once it has exited 0. In each
+# case below the list never says that the review completed.
 newcase
 r="$(FAKE_UNSEEN=1 run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
-expect "$r" "gate-run: round=1 lenses=1 verdict=incomplete blocking=0 file=$g/round-1-verdicts.md" "9c: a job never seen running is not bound by recency"
+expect "$r" "gate-run: round=1 lenses=1 verdict=approved blocking=0 file=$g/round-1-verdicts.md" "9c: a review whose job was never seen running gives its verdict"
 expect_rc "$r" 0 "9c: exit 0"
-expect "$(lens_section a "$g/round-1-verdicts.md")" "reason: launch exited before its job was seen running" "9c: the reason names the unseen job"
-[ "$(reason_of a)" = "launch exited before its job was seen running" ] && pass "9c: a launch that exited 0 adds no output to the reason" || fail "9c: a launch that exited 0 adds no output to the reason (got: $(reason_of a))"
-grep -q "job: review-1" "$g/round-1-verdicts.md" && fail "9c: no job is bound" || pass "9c: no job is bound"
+grep -q "^- job:" "$g/round-1-verdicts.md" && fail "9c: no job is bound" || pass "9c: no job is bound"
+[ -s "$g/lens-a-capture" ] && pass "9c: the lens has its capture" || fail "9c: the lens has its capture"
+
+newcase
+r="$(FAKE_UNSEEN=1 run_gr "a=block" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "verdict=blocking blocking=1" "9d: a blocking review whose job was never seen running blocks"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "Broken path" "9d: its finding is in the verdicts file"
+
+newcase
+r="$(FAKE_UNSEEN=1 run_gr "a=approve-nocov" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete blocking=0" "9e: a round-1 approval without Coverage is incomplete whatever the job list says"
+expect "$(reason_of a)" "approve without coverage evidence" "9e: the reason names the missing Coverage"
+
+newcase
+r="$(FAKE_RECORD=dropped run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "verdict=approved blocking=0" "9f: a review whose record was lost after it was bound gives its verdict"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "job: review-1" "9f: the lens was bound first"
+
+newcase
+start=$(date +%s)
+r="$(FAKE_RECORD=stuck run_gr "a=approve" --gate task --round 1 --base "$BASE" --budget 60 --prompt a="$s/a.md")"
+expect "$r" "verdict=approved blocking=0" "9g: a review whose record stays running gives its verdict"
+[ $(( $(date +%s) - start )) -lt 50 ] && pass "9g: the round ends with the launch, not the budget" || fail "9g: the round ends with the launch, not the budget"
+[ ! -e "$s/cancels" ] && pass "9g: nothing is cancelled" || fail "9g: nothing is cancelled (got: $(cat "$s/cancels"))"
+
+# A review that outlasts the wait for its job id (15 s) runs on, and so does
+# the lens after it.
+newcase
+r="$(FAKE_RECORD=none FAKE_REVIEW_MS=17000 run_gr "a=approve b=block" --gate task --round 1 --base "$BASE" --budget 60 --prompt a="$s/a.md" --prompt b="$s/b.md")"
+expect "$r" "verdict=blocking blocking=1" "9h: reviews whose jobs are never listed give their verdicts"
+expect "$(lens_section a "$g/round-1-verdicts.md")" "verdict: approved" "9h: the first lens was not stopped"
+expect "$(lens_section b "$g/round-1-verdicts.md")" "verdict: blocking" "9h: the second lens was not stopped"
+
+# The approval counts only from a launch that exited 0: a review that failed
+# part way can hold an approving message.
+newcase
+r="$(FAKE_REVIEW_EXIT=1 run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete blocking=0" "9i: an approval from a launch that exited 1 is incomplete"
+[ "$(reason_of a)" = "review exited 1" ] && pass "9i: the reason names the exit" || fail "9i: the reason names the exit (got: $(reason_of a))"
+
+newcase
+r="$(FAKE_REVIEW_CUT=1 run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
+expect "$r" "verdict=incomplete blocking=0" "9j: half a payload is incomplete"
+[ "$(reason_of a)" = "launch output is not a review payload" ] && pass "9j: the reason names the output" || fail "9j: the reason names the output (got: $(reason_of a))"
 
 newcase
 r="$(run_gr "a=approve b=block" --gate final --round 1 --base "$BASE" --prompt a="$s/a.md" --prompt b="$s/b.md")"
@@ -336,7 +374,7 @@ expect "$r" "verdict=incomplete" "12: a job that never ends within --budget 2 gi
 # launch forked at the deadline can be stopped before the stub records it.
 reason="$(lens_section a "$g/round-1-verdicts.md" | sed -n 's/^- reason: //p')"
 case "$reason" in
-  "status --json unavailable before launch"|"budget spent before launch")
+  "budget spent before launch")
     expect_rc "$r" 1 "12: nothing launched within the budget, exit 1" ;;
   *) expect_rc "$r" 0 "12: the round ran, exit 0" ;;
 esac
@@ -355,10 +393,18 @@ expect "$(cat "$s/cancels" 2>/dev/null)" "review-1" "12b: the still-running job 
 expect "$(cat "$g/round-1-verdicts.md")" "job: review-1" "12b: the verdicts file keeps the job id for recovery"
 dead a && pass "12b: the launch was stopped" || fail "12b: the launch was stopped"
 
-newcase
-r="$(run_gr "a=lost" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
-expect "$r" "verdict=incomplete" "13: a result the job store lost is incomplete"
-expect_rc "$r" 0 "13: exit 0"
+# A job listed only after the wait for its id is still cancelled at the budget.
+# Under load the stub may not have registered by then, so, as in case 8, the
+# run is repeated with a longer budget until it has.
+for budget in 24 60 120; do
+  newcase
+  r="$(FAKE_REGISTER_MS=17000 run_gr "a=hang" --gate task --round 1 --base "$BASE" --budget "$budget" --prompt a="$s/a.md")"
+  [ -s "$s/jobs/review-1.json" ] && break
+done
+expect "$r" "verdict=incomplete" "12c: a late job still running at the budget is incomplete"
+expect "$(cat "$s/cancels" 2>/dev/null)" "review-1" "12c: the late job was cancelled"
+[ "$(reason_of a)" = "review still running when the budget ran out" ] && pass "12c: the reason names the budget" || fail "12c: the reason names the budget (got: $(reason_of a))"
+dead a && pass "12c: the launch was stopped" || fail "12c: the launch was stopped"
 
 # The code gate's other failure paths each leave the lens incomplete. A round
 # that launched publishes its verdicts and exits 0; one that launched nothing
@@ -376,17 +422,10 @@ expect "$r" "$inc1$g/round-1-verdicts.md" "13e: a round-1 code approval without 
 expect_rc "$r" 0 "13e: the round launched, exit 0"
 
 newcase
-r="$(FAKE_JOB_STATUS_FAIL=1 run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
-expect "$r" "$inc1$g/round-1-verdicts.md" "13f: a job gate-wait reports unreadable is incomplete"
-expect_rc "$r" 0 "13f: the round launched, exit 0"
-expect "$(lens_section a "$g/round-1-verdicts.md")" "reason: job status unreadable" "13f: the reason names the unreadable status"
-
-newcase
 r="$(FAKE_STATUS_FAIL=1 run_gr "a=approve" --gate adhoc --round 1 --base "$BASE" --prompt a="$s/a.md")"
-expect "$r" "$inc1$g/round-1-verdicts.md" "13g: status failing before launch is incomplete"
-expect_rc "$r" 1 "13g: nothing launched, exit 1"
-[ ! -e "$s/launches" ] && pass "13g: the stub records no launch" || fail "13g: the stub records no launch (got: $(cat "$s/launches"))"
-expect "$(lens_section a "$g/round-1-verdicts.md")" "reason: status --json unavailable before launch" "13g: the reason names the failed status read"
+expect "$r" "verdict=approved blocking=0" "13f: a status call that fails does not stop the review"
+expect_rc "$r" 0 "13f: exit 0"
+grep -q "^- job:" "$g/round-1-verdicts.md" && fail "13f: no job is bound" || pass "13f: no job is bound"
 
 # A launch that exits by itself is reaped by bash, and its PID can then be
 # handed to an unrelated process. The kill shim plays that process: once the
@@ -414,7 +453,7 @@ expect "$(cat "$s/r13b")" "verdict=approved" "13b: the round with a self-exiting
 newcase
 (cd "$repo" && FAKE_STATE="$s" FAKE_MODES="a=approve" FAKE_STATUS_HANG=1 exec bash "$GR" --gate task --base "$BASE" --gate-dir "$g" --round 1 --budget 60 --codex-path "$CP" --prompt a="$s/a.md" >/dev/null 2>&1) &
 grpid=$!
-for _ in $(seq 1 100); do [ -s "$s/pid-status" ] && break; sleep 0.1; done
+for _ in $(seq 1 600); do [ -s "$s/pid-status" ] && break; sleep 0.1; done
 kill -TERM "$grpid" 2>/dev/null
 wait "$grpid" 2>/dev/null
 if dead status; then
@@ -578,16 +617,16 @@ newcase
 r="$(FAKE_LAUNCH_ERROR='Unknown model "bad-model"' run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
 expect "$r" "$inc1$g/round-1-verdicts.md" "29: a code lens launch error is incomplete"
 expect_rc "$r" 0 "29: a code lens launch error exits 0"
-expect "$(lens_section a "$g/round-1-verdicts.md")" '- reason: launch exited before its job was seen running: Unknown model "bad-model"' "29: a code lens launch error names itself"
+expect "$(lens_section a "$g/round-1-verdicts.md")" '- reason: review exited 1: Unknown model "bad-model"' "29: a code lens launch error names itself"
 
 newcase
 r="$(FAKE_LAUNCH_ERROR=' ' run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
-[ "$(reason_of a)" = "launch exited before its job was seen running" ] && pass "29b: a launch failure with blank output keeps the bare reason" || fail "29b: a launch failure with blank output keeps the bare reason (got: $(reason_of a))"
+[ "$(reason_of a)" = "review exited 1" ] && pass "29b: a launch failure with blank output keeps the bare reason" || fail "29b: a launch failure with blank output keeps the bare reason (got: $(reason_of a))"
 
 # payload PARSE_ERROR: the companion's --json payload for a failed review, as
 # it prints it, with PARSE_ERROR (a JSON value) as its parseError.
 payload() { printf '{\n  "review": "Adversarial Review",\n  "result": null,\n  "parseError": %s\n}' "$1"; }
-unseen="launch exited before its job was seen running"
+unseen="review exited 1"
 newcase
 r="$(FAKE_LAUNCH_ERROR="$(payload '"usage limit reached"')" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
 expect "$r" "$inc1$g/round-1-verdicts.md" "29c: a launch that ends with a JSON payload is incomplete"
@@ -611,29 +650,33 @@ expect "$r" "$inc1$g/round-1-verdicts.md" "29f: a launch with a multi-line parse
 reason_is "$unseen: { \"error\": { \"message\": \"effort not supported\" } }" "29f: a multi-line parse error is joined into one line"
 
 # The companion marks a job failed before its launch prints the payload, so the
-# stub's launch prints 1.5 s after the job is terminal: a reason read at once
-# would miss it.
+# stub's launch prints 1.5 s after the job is terminal: output read at the job's
+# end instead of the launch's would miss it.
 newcase
 r="$(FAKE_JOB_ERROR="$(payload '"unexpected status 403 Forbidden"')" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
 expect "$r" "$inc1$g/round-1-verdicts.md" "30: a code lens whose job failed is incomplete"
 expect_rc "$r" 0 "30: a code lens whose job failed exits 0"
 expect "$(lens_section a "$g/round-1-verdicts.md")" "- job: review-1" "30: the failed job was bound"
-reason_is "job status failed: unexpected status 403 Forbidden" "30: a code lens whose job failed names the payload's parse error"
+reason_is "review exited 1: unexpected status 403 Forbidden" "30: a code lens whose job failed names the payload's parse error"
 
 newcase
 r="$(FAKE_JOB_ERROR="$(payload null)" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
 expect "$r" "$inc1$g/round-1-verdicts.md" "30b: a failed job without an error is incomplete"
-reason_is "job status failed" "30b: a failed job without an error keeps the bare reason"
+reason_is "review exited 1" "30b: a failed job without an error keeps the bare reason"
 
-# A launch that does not exit is not waited for past the grace, and is stopped.
-newcase
-r="$(FAKE_EXIT_MS=120000 FAKE_JOB_ERROR="$(payload '"too late"')" run_gr "a=approve" --gate task --round 1 --base "$BASE" --prompt a="$s/a.md")"
-expect "$r" "$inc1$g/round-1-verdicts.md" "30c: a failed job whose launch does not exit is incomplete"
-reason_is "job status failed" "30c: a launch that does not exit keeps the bare reason"
+# A launch that does not exit is stopped at the budget, whatever its job says.
+# Repeated with a longer budget, as in case 8, until the stub has started.
+for budget in 8 24 72; do
+  newcase
+  r="$(FAKE_EXIT_MS=120000 FAKE_JOB_ERROR="$(payload '"too late"')" run_gr "a=approve" --gate task --round 1 --base "$BASE" --budget "$budget" --prompt a="$s/a.md")"
+  [ -s "$s/pid-a" ] && break
+done
+expect "$r" "$inc1$g/round-1-verdicts.md" "30c: a launch that does not exit is incomplete"
+reason_is "review still running when the budget ran out" "30c: the reason names the budget"
 dead a && pass "30c: the launch that does not exit was stopped" || fail "30c: the launch that does not exit was stopped"
 
 u="$(cat "$work"/st.*/unexpected 2>/dev/null)"
-[ -z "$u" ] && pass "21: the companion saw no unexpected call (no --help)" || fail "21: the companion saw no unexpected call (got: $u)"
+[ -z "$u" ] && pass "21: the companion saw no unexpected call (no --help, no job read by id)" || fail "21: the companion saw no unexpected call (got: $u)"
 
 echo
 [ "$FAILURES" -eq 0 ] && { echo "ALL PASS"; exit 0; } || { echo "$FAILURES FAILURES"; exit 1; }

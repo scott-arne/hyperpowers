@@ -9,6 +9,7 @@ import { tmpdir, homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const lib = join(here, '..', '..', 'skills', 'developing-user-interfaces', 'scripts', 'ui-measure-lib');
@@ -219,41 +220,57 @@ exports.chromium = { launch: async (o) => {
 }
 
 {
-  const proj = tmp();
-  mkdirSync(join(proj, '.git'));
-  stubPackage(proj, 'project');
-  const cache = tmp();
-  stubPackage(cache, 'cache');
-  const log = join(tmp(), 'log');
-  process.env.STUB_LOG = log;
-  const env = { UI_MEASURE_CACHE: cache };
-  const r = await resolvePlaywright({ cwd: proj, env });
-  let msg = '';
-  try { await launchBrowser(r, env); } catch (e) { msg = e.message; }
-  const seq = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
-  const want = ['project:default:', `cache:default:${join(cache, 'browsers')}`, 'project:chrome:'];
-  report('project hit loads the cache playwright-core for cached browsers',
-    r.source === 'project' && JSON.stringify(seq) === JSON.stringify(want), JSON.stringify(seq));
-  const a = msg.indexOf("the package's own browsers");
-  const b = msg.indexOf(`browsers in ${join(cache, 'browsers')}`);
-  const c = msg.indexOf('channel chrome');
-  report('project hit failure names all three attempts', a >= 0 && b > a && c > b, msg);
+  const saved = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
+  try {
+    const proj = tmp();
+    mkdirSync(join(proj, '.git'));
+    stubPackage(proj, 'project');
+    const cache = tmp();
+    stubPackage(cache, 'cache');
+    const log = join(tmp(), 'log');
+    process.env.STUB_LOG = log;
+    const env = { UI_MEASURE_CACHE: cache };
+    const r = await resolvePlaywright({ cwd: proj, env });
+    let msg = '';
+    try { await launchBrowser(r, env); } catch (e) { msg = e.message; }
+    const seq = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
+    const want = ['project:default:0', `cache:default:${join(cache, 'browsers')}`, 'project:chrome:0'];
+    report('project hit loads the cache playwright-core for cached browsers',
+      r.source === 'project' && JSON.stringify(seq) === JSON.stringify(want), JSON.stringify(seq));
+    const a = msg.indexOf("the package's own browsers");
+    const b = msg.indexOf(`browsers in ${join(cache, 'browsers')}`);
+    const c = msg.indexOf('channel chrome');
+    report('project hit failure names all three attempts', a >= 0 && b > a && c > b, msg);
+  } finally {
+    if (saved === undefined) delete process.env.PLAYWRIGHT_BROWSERS_PATH;
+    else process.env.PLAYWRIGHT_BROWSERS_PATH = saved;
+  }
+  report('project hit loads the cache playwright-core for cached browsers restores PLAYWRIGHT_BROWSERS_PATH', process.env.PLAYWRIGHT_BROWSERS_PATH === saved);
 }
 
 {
-  const proj = tmp();
-  mkdirSync(join(proj, '.git'));
-  stubPackage(proj, 'project');
-  const cache = tmp();
-  const log = join(tmp(), 'log');
-  process.env.STUB_LOG = log;
-  const env = { UI_MEASURE_CACHE: cache };
-  const r = await resolvePlaywright({ cwd: proj, env });
-  let msg = '';
-  try { await launchBrowser(r, env); } catch (e) { msg = e.message; }
-  const seq = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
-  report('cache without playwright-core says so and goes on to chrome',
-    msg.includes('the cache has no loadable playwright-core') && JSON.stringify(seq) === JSON.stringify(['project:default:', 'project:chrome:']), JSON.stringify({ msg, seq }));
+  const saved = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
+  try {
+    const proj = tmp();
+    mkdirSync(join(proj, '.git'));
+    stubPackage(proj, 'project');
+    const cache = tmp();
+    const log = join(tmp(), 'log');
+    process.env.STUB_LOG = log;
+    const env = { UI_MEASURE_CACHE: cache };
+    const r = await resolvePlaywright({ cwd: proj, env });
+    let msg = '';
+    try { await launchBrowser(r, env); } catch (e) { msg = e.message; }
+    const seq = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
+    report('cache without playwright-core says so and goes on to chrome',
+      msg.includes('the cache has no loadable playwright-core') && JSON.stringify(seq) === JSON.stringify(['project:default:0', 'project:chrome:0']), JSON.stringify({ msg, seq }));
+  } finally {
+    if (saved === undefined) delete process.env.PLAYWRIGHT_BROWSERS_PATH;
+    else process.env.PLAYWRIGHT_BROWSERS_PATH = saved;
+  }
+  report('cache without playwright-core says so and goes on to chrome restores PLAYWRIGHT_BROWSERS_PATH', process.env.PLAYWRIGHT_BROWSERS_PATH === saved);
 }
 
 {
@@ -295,6 +312,14 @@ async function controlLaunch(env) {
   } catch (e) { return String(e.message).split('\n')[0]; }
 }
 
+// Headless launches use the headless shell, a sibling build of the same
+// revision that executablePath() does not name.
+function headlessShellFor(exe) {
+  const sibling = exe.replace(/chromium-(\d+)(?=[\\/])/, 'chromium_headless_shell-$1').replace(/(chromium_headless_shell-\d+)[\\/].*$/, '$1');
+  // Playwright writes this file when an install finishes.
+  return existsSync(join(sibling, 'INSTALLATION_COMPLETE')) ? sibling : null;
+}
+
 // The Chromium build Playwright reports for a browsers path (`0` is the
 // package's own `.local-browsers`), or null when no such build exists. The
 // package reads the variable once at load, so a child process asks it.
@@ -303,11 +328,7 @@ function chromiumUnder(browsersPath) {
     const exe = execFileSync(process.execPath, ['-e', 'console.log(require(process.argv[1]).chromium.executablePath())', DEV_PKG], {
       env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsersPath }, encoding: 'utf8',
     }).trim();
-    if (existsSync(exe)) return exe;
-    // Headless launches use the headless shell, a sibling build of the same
-    // revision that executablePath() does not name.
-    const sibling = exe.replace(/chromium-(\d+)(?=[\\/])/, 'chromium_headless_shell-$1').replace(/(chromium_headless_shell-\d+)[\\/].*$/, '$1');
-    return existsSync(sibling) ? sibling : null;
+    return existsSync(exe) ? exe : headlessShellFor(exe);
   } catch { return null; }
 }
 
@@ -317,6 +338,12 @@ function chromiumUnder(browsersPath) {
 async function classifyLaunchFailure(control, env) {
   const result = await control(env);
   return result === true ? 'FAIL' : 'SKIP';
+}
+
+// What a live launch test says about a failed target launch.
+function launchFailureLine(name, failed, message, classification) {
+  if (classification === 'SKIP') return { kind: 'SKIP', line: `SKIP: ${name}: no browser can start here (${message})` };
+  return { kind: 'FAIL', detail: `${failed} failed while the package browsers start: ${message}` };
 }
 
 // `PLAYWRIGHT_BROWSERS_PATH=0` means the package's own `.local-browsers`, not
@@ -329,6 +356,19 @@ report('target failed, control launches: FAIL', await classifyLaunchFailure(asyn
 report('target failed, control fails too: SKIP', await classifyLaunchFailure(async () => 'closed', {}) === 'SKIP');
 report('browsers path 0 names the package .local-browsers', browsersDirectory('0', '/p/playwright-core') === join('/p/playwright-core', '.local-browsers'));
 report('browsers path other than 0 is kept', browsersDirectory('/x/browsers', '/p') === '/x/browsers');
+report('launch failure line for SKIP', isDeepStrictEqual(launchFailureLine('x', 'the chrome channel', 'boom', 'SKIP'),
+  { kind: 'SKIP', line: 'SKIP: x: no browser can start here (boom)' }));
+report('launch failure line for FAIL', isDeepStrictEqual(launchFailureLine('x', 'the cache browsers', 'boom', 'FAIL'),
+  { kind: 'FAIL', detail: 'the cache browsers failed while the package browsers start: boom' }));
+{
+  const root = tmp();
+  const exe = join(root, 'chromium-1259', 'chrome-mac', 'Chromium');
+  const shell = join(root, 'chromium_headless_shell-1259');
+  mkdirSync(shell);
+  report('headless shell without INSTALLATION_COMPLETE is not used', headlessShellFor(exe) === null, String(headlessShellFor(exe)));
+  writeFileSync(join(shell, 'INSTALLATION_COMPLETE'), '');
+  report('headless shell with INSTALLATION_COMPLETE is used', headlessShellFor(exe) === shell, String(headlessShellFor(exe)));
+}
 {
   // launchBrowser reports no attempt label on success, so a stub chromium that
   // only starts for the chrome channel shows the channel attempt was the one used.
@@ -355,8 +395,9 @@ await withPackage('launchBrowser falls back to the chrome channel', async (name)
     browser = await launchBrowser(r, env);
   } catch (e) {
     const message = String(e.message).split('\n')[0];
-    if (await classifyLaunchFailure(controlLaunch, env) === 'SKIP') console.log(`SKIP: ${name}: no browser can start here (${message})`);
-    else report(name, false, `the chrome channel failed while the package browsers start: ${message}`);
+    const outcome = launchFailureLine(name, 'the chrome channel', message, await classifyLaunchFailure(controlLaunch, env));
+    if (outcome.kind === 'SKIP') console.log(outcome.line);
+    else report(name, false, outcome.detail);
     return;
   }
   let ok = false; let detail = '';
@@ -393,8 +434,10 @@ await withPackage('launchBrowser uses the cache browsers', async (name) => {
       browser = await launchBrowser({ chromium: reject, source, browsersPath: join(cache, 'browsers'), dir, name: 'playwright-core' }, env);
     } catch (e) {
       const message = String(e.message).split('\n')[0];
-      if (await classifyLaunchFailure(controlLaunch, { UI_MEASURE_RESOLVE_ROOT: DEV }) === 'SKIP') console.log(`SKIP: ${name} (${label}): no browser can start here (${message})`);
-      else report(`${name} (${label})`, false, `the cache browsers failed while the package browsers start: ${message}`);
+      const outcome = launchFailureLine(`${name} (${label})`, 'the cache browsers', message,
+        await classifyLaunchFailure(controlLaunch, { UI_MEASURE_RESOLVE_ROOT: DEV }));
+      if (outcome.kind === 'SKIP') console.log(outcome.line);
+      else report(`${name} (${label})`, false, outcome.detail);
       continue;
     }
     let ok = false; let detail = '';

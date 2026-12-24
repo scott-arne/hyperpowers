@@ -6,7 +6,7 @@
 
 **Goal:** Close the four 2026-12-22 `BACKLOG.md` entries (spec Part 2: ui-measure test gaps and behaviour follow-ups, resolve-install launch tests, gate-run test and reasons) and leave `BACKLOG.md` holding only open work.
 
-**Architecture:** Stage 1 adds the ui-measure tests that pin working paths (Tasks 1 to 3), then makes the five ui-measure behaviour fixes one per task (Tasks 4 to 8, with the `pseudoRules` measurement and its conditional cache in Task 6), then the resolve-install test fixes (Task 9). Stage 2 changes `gate-run`'s lens reasons and steadies its case 8 test. Stage 3 trims `BACKLOG.md`, re-reads the site pages and runs every check. The 6.29.1 release follows Finish (Global Constraints).
+**Architecture:** Stage 1 adds the ui-measure tests that pin working paths (Tasks 1 to 3), then makes the five ui-measure behaviour fixes one per task (Tasks 4 to 8, with the `pseudoRules` measurement and its conditional cache in Task 6), then the resolve-install test fixes (Task 9). Stage 2 changes `gate-run`'s lens reasons and steadies its case 8 test. Stage 3 trims `BACKLOG.md`, re-reads the site pages and runs every check. The 6.30.1 release follows Finish (Global Constraints).
 
 **Tech Stack:** Plain JavaScript run in Chromium (in-page), Node ESM/CJS test scripts, Playwright via `UI_MEASURE_TEST_ROOT`; bash.
 
@@ -19,10 +19,10 @@
 - Git writes inside the worktree (commit, rm) run with the sandbox off.
 - No skill text changes: `skills/*/SKILL.md` and the skills' other `.md` files stay untouched; scripts under `skills/*/scripts/` change.
 - Testing rule (spec Testing): a behaviour fix starts with a test that fails on base. Test-only items pass on base by design: Tasks 1, 2 and 3, Task 9 items 2 and 3, and the case 8 budget in Task 11. Each Task 1 to 3 assertion is shown to fail against a temporary, uncommitted break of the code it guards; the task report names each break and the FAIL line it produced, and `git diff --stat` is empty for the shipped file before the commit.
-- Tasks 4 to 8 and Task 11, which change shipped scripts, each add one bullet under a `## Unreleased` heading at the top of `CHANGELOG.md` (the first of them creates the heading above `## 6.29.0 (2026-12-22)`), in the existing `- **Bold lead sentence.** detail` form. Test-only, documentation and verification tasks add none.
+- Tasks 4 to 8 and Task 11, which change shipped scripts, each add one bullet under a `## Unreleased` heading at the top of `CHANGELOG.md` (the first of them creates the heading above `## 6.30.0 (2026-12-23)`), in the existing `- **Bold lead sentence.** detail` form. Test-only, documentation and verification tasks add none.
 - Before every commit: `git diff --cached | python3 ~/.claude/scripts/realval-scan.py` → `hits: 0`; no dollar figures; no `Co-Authored-By` line or AI attribution.
 - Nothing is pushed.
-- Release (after Finish merges into main, run by the controller, not a task): `/Users/johnss51/Applications/micromamba/envs/main/bin/vrzn bump patch -y` (6.29.1), turn `## Unreleased` into `## 6.29.1 (<date>)`, `bash tests/docs/docs-check.sh --refresh`, then `bash tests/docs/docs-check.sh --release` must pass, commit `chore: release 6.29.1`, `git tag v6.29.1 <sha>` (lightweight), then `git -C .worktrees/plugin-install checkout v6.29.1` (sandbox off).
+- Release (after Finish merges into main, run by the controller, not a task): `/Users/johnss51/Applications/micromamba/envs/main/bin/vrzn bump patch -y` (6.30.1), turn `## Unreleased` into `## 6.30.1 (<date>)`, `bash tests/docs/docs-check.sh --refresh`, then `bash tests/docs/docs-check.sh --release` must pass, commit `chore: release 6.30.1`, `git tag v6.30.1 <sha>` (lightweight), then `git -C .worktrees/plugin-install checkout v6.30.1` (sandbox off).
 - **Merge-expected files:** `CHANGELOG.md`, `BACKLOG.md`
 
 ## Review Focus
@@ -495,7 +495,7 @@ git commit -m "fix(gate-run): name the companion's error in a failed lens's reas
 
 Spec "Closing stages" and the Inventory's `BACKLOG.md` table.
 
-- [ ] **Step 1: Remove the four entries** by their exact headings: `# 2026-12-22: ui-measure test gaps from the backlog sweep`, `# 2026-12-22: ui-measure behaviour follow-ups from the backlog sweep`, `# 2026-12-22: resolve-install launch test follow-ups`, `# 2026-12-22: gate-run test and message follow-ups`. The 15 other entries stay exactly as written.
+- [ ] **Step 1: Remove the four entries** by their exact headings: `# 2026-12-22: ui-measure test gaps from the backlog sweep`, `# 2026-12-22: ui-measure behaviour follow-ups from the backlog sweep`, `# 2026-12-22: resolve-install launch test follow-ups`, `# 2026-12-22: gate-run test and message follow-ups`. The 16 other entries stay exactly as written.
 
 - [ ] **Step 2: Re-read the three site pages** against this branch's changes (img and svg pairing, the resolve error tail, the pierced DOM, lens reasons) and fix any sentence the changes made false. Leave every `source-digest:` line alone.
 
@@ -523,7 +523,7 @@ Expected: no FAIL, no SKIP.
 - [ ] **Step 3: Docs and changelog checks**
 
 Run: `bash tests/docs/docs-check.sh && bash tests/docs/test-changelog-version.sh`
-Expected: exit 0 (stale digests warn only; `## Unreleased` above `## 6.29.0` is allowed).
+Expected: exit 0 (stale digests warn only; `## Unreleased` above `## 6.30.0` is allowed).
 
 - [ ] **Step 4: Scans**
 

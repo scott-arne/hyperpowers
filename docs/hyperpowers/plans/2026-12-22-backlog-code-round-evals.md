@@ -448,6 +448,10 @@ Correction (2026-12-23), decision 5 (**SIGINT teardown removes the Codex login o
 - `alive` in the result lists the surviving groups.
 - Accepted limit, stated in the docstring: a process that has left both the pane's process tree and its tty before the snapshot (a daemon), or that starts between the snapshot and `kill-server` in a group of its own, is not seen.
 
+Correction (2026-12-23, second), decision 5 (**SIGINT teardown removes the Codex login only after the agent is confirmed stopped**): Codex 0.180.0 runs its turns in a daemon (`daemon_auto_start`, stable and on by default) that has no tty, a group of its own and, after `/quit`, parent pid 1, so no walk from the pane finds it. Measured with real Codex: `stopped: true` while the daemon went on starting commands, and `found: false` with the daemon alive after its tmux server was gone. Two changes close it:
+- Every Codex config an eval run is provisioned with turns the daemon off: `daemon_auto_start = false` under `[features]` (`writePluginHooksConfig` in `src/agents/codex.ts`, and `src/setup-helpers/worktree.ts` where it writes that table). This adds `src/agents/codex.ts`, `src/setup-helpers/worktree.ts` and their tests to this task's files. With it off, the same measurements found nothing alive outside the snapshot.
+- When something is still alive after the first wait, a second snapshot is taken just before the SIGKILL. The groups of the processes from the first snapshot that are still there (same pid and group), of their descendants and of the pane ttys are added to the set that is signalled and waited on. If that snapshot fails, the known groups are still signalled and waited on, and the answer is `found: 'unknown'`, or `stopped: false` when one survives.
+
 **Interfaces:**
 - Produces, in `src/agents/agy-teardown.ts`:
   - `export type SocketListing = { ok: true; names: string[] } | { ok: false; reason: string }`

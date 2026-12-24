@@ -1257,7 +1257,8 @@
    * Whether a computed `content` value can draw glyphs: a quoted string of at
    * least one character, a counter() / counters() / attr() item, or an
    * open-quote or close-quote keyword, before any top-level `/`
-   * (no-open-quote and no-close-quote draw nothing). What follows the slash is alternative text for
+   * (no-open-quote and no-close-quote draw nothing).
+   * What follows the slash is alternative text for
    * assistive technology and is never painted. Chromium reports `"" ""` as
    * `""` but keeps `"" / "alt"` whole, so the slash has to be found outside
    * the quotes and parentheses.

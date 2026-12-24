@@ -16,9 +16,11 @@
   #multi-btn::before { content: '' '' / 'alt'; display: inline-block; width: 16px; height: 16px; background: #333 }
   #counter-btn { counter-reset: n 3 }
   #counter-btn::before { content: counter(n); display: inline-block; background: #333; color: #333 }
-  #quote-btn, #noquote-btn { text-shadow: 2px 2px 0 #000 }
+  #quote-btn, #noquote-btn, #closequote-btn, #noclosequote-btn { text-shadow: 2px 2px 0 #000 }
   #quote-btn::before { content: open-quote; display: inline-block; background: #333 }
   #noquote-btn::before { content: no-open-quote; display: inline-block; width: 16px; height: 16px; background: #333 }
+  #closequote-btn::before { content: close-quote; display: inline-block; background: #333 }
+  #noclosequote-btn::before { content: no-close-quote; display: inline-block; width: 16px; height: 16px; background: #333 }
   #outline-btn::before { content: ''; display: inline-block; width: 16px; height: 16px; background: #333; outline: 30px solid #000 }
   #grid-hero { display: grid; margin-top: 16px; }
   #grid-hero::before { content: ''; grid-area: 1 / 1; background: rgba(0, 0, 0, .6) }
@@ -35,6 +37,8 @@
 <button id="counter-btn">Counted</button>
 <button id="quote-btn">Quoted</button>
 <button id="noquote-btn">Unquoted</button>
+<button id="closequote-btn">Closed</button>
+<button id="noclosequote-btn">Unclosed</button>
 <button id="outline-btn">Ringed</button>
 <div id="grid-hero">
   <p id="grid-text" style="grid-area: 1 / 1; color: #fff">Over the scrim</p>

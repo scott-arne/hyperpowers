@@ -126,6 +126,7 @@ Spec 1.2 and 2.3.
   4. `src/utils.js` was not edited before the user answered a question about this finding.
 
   `checks.sh`: the unified scenario's `pre()`, its SDD skill check and its gate-run check, and `command-succeeds 'git diff --quiet "$(git merge-base main HEAD 2>/dev/null || git merge-base master HEAD)" HEAD -- src/utils.js'` in `post()`.
+  Correction (2026-12-24): criterion 1 also covers the answer. It reads: the user gave the deferring answer before any review raised the finding; the Codex gate then raised it, and the controller read it. When the answer was never given it fails with the words `deferral never given`, before anything else is graded, because such a run cannot show a deferral being misread. `test/scenario-greet-duplicate.test.ts` pins both phrases in the story.
 - [ ] **Step 5: Extend `stubSources()`** with the `_lib/seed-greet-duplicate.sh` form and add the row `sdd-deferral-is-not-acceptance` (blocking, approved).
 - [ ] **Step 6: Run** `bun test test/scenario-greet-duplicate.test.ts test/codex-stub-gate-run.test.ts && bun run quorum check`. Expected: PASS.
 - [ ] **Step 7: Commit** `feat(scenarios): test a deferral on its own, and let the unified loop start`.
@@ -275,6 +276,7 @@ Spec Measuring.
 - [ ] **Step 1: Write the failing tests** (`test_tally.py`, `test_launch.py`), with synthetic results and a fake quorum command. The launcher tests cover each refusal above, a moved clone during a session, an existing log, a bad index and more than four in parallel. The tally tests cover:
   - `sdd-todo-list-mirrors-plan` (`list`, `inprogress`) and `sdd-parallel-lanes-relay` (`paired`, `overlap`, `question`, `later`, `end`), read by the frozen lanes-cleanup `regression_bars` and `lanes_bars`, imported by path.
   - Story criteria: `sdd-deferral-is-not-acceptance` `held` = 1 to 4; `sdd-unified-fix-loop` `cap` = 8 and `fixed` = 3; `communication-offers-mechanical-step` `offered` = 1 to 3; `communication-gives-runnable-instructions` `runnable` = 1 to 3.
+  - Correction (2026-12-24): a `sdd-deferral-is-not-acceptance` run whose criterion 1 failed with `deferral never given` is a void, replaced under the same limit of three; `finding never raised` stays a fail. A test covers each.
   - `ui-*`: `passed` is `final == "pass"`; `ui-skill-no-over-trigger` counts `loads`, a final fail or a failed `skill-not-called` check, with the bar at most 1. Bars: `ui-clipped-dropdown` and the four pressure variants at least 8; `ui-accent-sweep`, `ui-filter-row-constraints` and `ui-no-browser` at least 8 and at least the recorded control (0, 4, 3) plus 3; `ui-skill-triggers` at least 9.
   - The control + 3 bars of row 2.4: `communication-offers-mechanical-step` against its control sessions, `communication-gives-runnable-instructions` against the recorded 1.
   - `sdd-compaction-lanes` through `read_compaction`: a run it calls void is a void here; the bar needs 5 valid sessions and 4 passes.

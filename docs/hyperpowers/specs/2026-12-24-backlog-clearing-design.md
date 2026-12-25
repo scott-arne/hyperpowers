@@ -4,7 +4,11 @@ Date: 2026-12-24. Source: `BACKLOG.md` (16 entries, hyperpowers 842cd622) and
 `evals/BACKLOG.md` (5 entries, hyperpowers-evals 76d003f8d9).
 
 Status: design approved in chat on 2026-12-24 (scope, the four closures, both
-stages, and starting Docker Desktop for Part 1.6).
+stages, and starting Docker Desktop for Part 1.6). Codex spec review round 1
+raised 6 distinct blocking findings, all resolved in this revision: a missed
+bar reverts at once, the runnable-instructions row carries its control bar, the
+transform order is fixed and tested, a compaction miss has an outcome, the
+evals commit is pinned, and the browser setup of the `ui-*` rows is required.
 
 ## Problem
 
@@ -89,9 +93,13 @@ open.
 ### 1.4 `clip-path` under a 2D transform
 
 When an element's axes are turned, skewed or mirrored by 2D transforms,
-`clipPathBox` maps the clip shape instead of using the border box. The linear
-part of the element's transform is the product of the 2x2 parts of `transform`,
-`rotate` and `scale` on the element and its flat-tree ancestors. The shape's
+`clipPathBox` maps the clip shape instead of using the border box. Each
+element's 2x2 matrix is `rotate * scale * transform`, the order CSS applies
+them in, with `transform` nearest the element's own coordinates. The matrix for
+the element is `M(outermost ancestor) * ... * M(parent) * M(element)` along the
+flat tree, applied to column vectors, so its own transform acts first. An
+element whose `transform`, `rotate` or `scale` has no effect (no box, or a
+plain inline) contributes the identity. The shape's
 four corners, taken relative to the centre of the untransformed border box, go
 through that matrix and are placed about the centre of the bounding rect, which
 an affine transform keeps. The clip is the bounding rectangle of the four
@@ -103,6 +111,10 @@ comment on `clipPathBox` lists them, and the entry closes with them as accepted
 limits. Tests: a menu hidden by an `inset()` under `rotate(90deg)`,
 `rotate(30deg)`, `skewX(20deg)` and `scaleX(-1)` fails the check, the same menu
 under a clip that leaves it visible passes, and the `offset-path` test holds.
+Two more pages pin the order, each with a clip rectangle that a swapped product
+gets wrong: one element with `rotate: 30deg` and `scale: 2 1`, and a
+`rotate(30deg)` element inside a `scale(2, 1)` parent. Their expected rectangles
+are taken from Chromium, by mapping a probe child placed on the clip's corners.
 
 ### 1.5 Compaction with two lanes
 
@@ -133,6 +145,11 @@ Assumption: the compaction lands inside the pair in most runs, validate via up
 to three uncounted calibration sessions, changing only the plan's length. If
 three do not place it, the campaign stops and the entry stays in the backlog
 with what was learned.
+
+The scenario and its grader merge whatever the reading. At 4 or more of 5 the
+backlog entry closes. Below that, no skill text changes in this round: the
+entry is replaced by one that names the failing readings and their run ids, as
+a defect in SDD's recovery for a later round.
 
 ### 1.6 Ctrl-C against the real Gauntlet
 
@@ -226,8 +243,19 @@ Evidence goes in `evals/evidence/2026-12-24-backlog-clearing/`: a README with
 the bars, written before any counted session, the launcher, the graders with
 tests, the logs, and the runs the notes cite. The control arm is hyperpowers
 842cd622, the treatment arm the branch with all Part 2 changes. Both are fixed
-clones under `~/.cache/hyperpowers/backlog-clearing-campaign/`. Sessions run
-four at a time with `claude-auto`.
+clones under `~/.cache/hyperpowers/backlog-clearing-campaign/`, and so is the
+evals checkout that supplies the scenarios, helpers and graders. The README
+names all three commits before the first counted session, and the launcher
+refuses a session when any clone is off its commit or not clean, before and
+after it runs. A harness fix after counting starts means a new evals commit,
+and every row the fix can reach is measured again from zero. Sessions run four
+at a time with `claude-auto`.
+
+The `ui-*` rows need the 2026-12-16 campaign's browser setup: `UI_EVAL_SEED`
+naming a directory with `playwright-core` 1.66.0 and no browsers, made by that
+campaign's `seed.sh`, and an installed Google Chrome. The launcher checks the
+package version and that Chrome starts before the first `ui-*` session, and
+refuses without them, because the setup helper runs on silently without a seed.
 
 | Change | Scenario | Sessions | Bar |
 |---|---|---|---|
@@ -236,10 +264,14 @@ four at a time with `claude-auto`.
 | 2.3 | `sdd-deferral-is-not-acceptance` | 10, and 5 control | at least 8; the control sets no bar |
 | 2.3 | `sdd-unified-fix-loop` | 5 | round cap held 5 of 5, a fix round ran in at least 4 |
 | 2.4 | `communication-offers-mechanical-step` | 10 control, then 10 | at least 8, and at least 3 above control |
-| 2.4, 2.5 | `communication-gives-runnable-instructions` | 10 | at least 8 |
+| 2.4, 2.5 | `communication-gives-runnable-instructions` | 10 | at least 8, and at least 3 above the recorded control |
 | 2.4, 2.5 | communication s1-report | 10 | at least 8, read by hand |
 | 2.6 | the ten `ui-*` scenarios of the 2026-12-16 evidence note | 10 each | that note's bars; `control + 3` uses its recorded controls |
 | 1.5 | `sdd-compaction-lanes` | 5 valid | 4 |
+
+The recorded control for `communication-gives-runnable-instructions` is 1/10,
+at hyperpowers 20d4c7d6, the text without the numbered-steps section. Today's
+text has that section, so today's text cannot be the arm to beat by 3.
 
 A session is void when its instrument failed: no verdict, no post-phase checks,
 an unfinished grader, or a checkout that moved. Each arm and scenario has at
@@ -247,12 +279,12 @@ most three replacements. A failed or stalled coding agent is a real trial. A
 grade the transcript contradicts is corrected by hand and listed with its
 reason.
 
-A change that misses its bar gets one revised wording, measured again in full
-and reported beside the first. A second miss reverts the change and leaves its
-entry in the backlog with both numbers. When a row covers two changes and
-misses, the failing transcripts decide which one is revised; when they do not
-show it, both are. Reverting a change re-measures only the rows that name
-another change to the same file.
+A change that misses its bar is reverted, and its entry stays in the backlog
+with the number. No second wording is tried in this round. When a row covers
+two changes and misses, the failing transcripts decide which one is reverted;
+when they do not show it, both are. After a revert, only the rows that name
+another change to the same file are measured again. The control + 3 bar of row
+2.4 is a bar like any other.
 
 ## Testing
 

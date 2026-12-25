@@ -9,6 +9,9 @@ raised 6 distinct blocking findings, all resolved in this revision: a missed
 bar reverts at once, the runnable-instructions row carries its control bar, the
 transform order is fixed and tested, a compaction miss has an outcome, the
 evals commit is pinned, and the browser setup of the `ui-*` rows is required.
+Round 2 (the gate's last) confirmed those and raised 1 new blocking finding,
+fixed after it without a Codex re-review: the treatment commit is named after
+the control sessions that decide change 2.4 (Measuring).
 
 ## Problem
 
@@ -242,11 +245,15 @@ bullet opens "a usage, navigation, step, scope or measuring error (such as
 Evidence goes in `evals/evidence/2026-12-24-backlog-clearing/`: a README with
 the bars, written before any counted session, the launcher, the graders with
 tests, the logs, and the runs the notes cite. The control arm is hyperpowers
-842cd622, the treatment arm the branch with all Part 2 changes. Both are fixed
+842cd622, the treatment arm the branch with the Part 2 changes. Both are fixed
 clones under `~/.cache/hyperpowers/backlog-clearing-campaign/`, and so is the
-evals checkout that supplies the scenarios, helpers and graders. The README
-names all three commits before the first counted session, and the launcher
-refuses a session when any clone is off its commit or not clean, before and
+evals checkout that supplies the scenarios, helpers and graders. The commits are
+fixed in two steps. The README names the control and evals commits and every bar
+before the first counted session, which is a control session of row 2.4. Once
+those ten are graded, the README records whether change 2.4 is made, and then
+names the treatment commit before the first treatment session. A commit that
+reverts a missed change is named the same way before any row is measured again.
+The launcher refuses a session when any clone is off its commit or not clean, before and
 after it runs. A harness fix after counting starts means a new evals commit,
 and every row the fix can reach is measured again from zero. Sessions run four
 at a time with `claude-auto`.

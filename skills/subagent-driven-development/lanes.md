@@ -41,8 +41,9 @@ still runs as a lane, in its own worktree. Then, on each pass:
    lanes' rounds may start together: the Codex companion keeps a separate
    job store for each worktree.
 3. Send one message holding every Agent dispatch the lanes need, each in
-   the foreground, and the selection widget for any question or ruling
-   (Questions and rulings, below).
+   the foreground, then the selection widget for any question or ruling
+   (Questions and rulings, below). The widget is always the last call of
+   the message.
 4. When the message returns, write each lane's ledger lines and handle each
    report as its step file says, running the controller's checks in that
    lane's worktree. Run `tracked-job wait` on a Codex job only when no lane
@@ -217,10 +218,12 @@ each member with the shared range.
 Answer what you can from the plan, the spec and the code, as task-loop.md
 says. For a question only your human partner can answer, append
 `Task <N>: question report=<report file> <one line>`, and put the selection
-widget for it, composed from the report file, in your next message, listed
-before the other lane's next dispatch. Claude Code runs the two side by
-side and returns both results when your human partner answers, so the other
-lane finishes the step it was on and then waits. The widget keeps your turn
+widget for it, composed from the report file, last in your next message,
+after the other lane's next dispatch. Claude Code skips a call listed after
+the widget, and runs a dispatch listed before it while the question is on
+screen. Both results return once your human partner has answered and the
+dispatch is done, so the other lane finishes the step it was on and then
+waits. The widget keeps your turn
 open: it needs no `handback` line. Both lanes' questions share one widget,
 one question per task, each naming its task. When the other lane is waiting
 on a Codex job, the widget goes alone and the job runs on.
@@ -235,7 +238,7 @@ after a compaction, recomposed from the report file it names.
 A ruling is not an answer. A task BLOCKED at the spent cap (the breaker
 writes `Task <N>: BLOCKED at cap — ...`), or by a blocker only your human
 partner can decide (a plan that is wrong, a task to split, a merge refusal
-above, a lost worktree), is asked the same way, beside the other lane's
+above, a lost worktree), is asked the same way, after the other lane's
 dispatch, and keeps its lane until they rule; write the second kind as
 `Task <N>: BLOCKED <one line>`. Append the ruling as
 `Task <N>: ruling <one line>`, and carry it out as the breaker in

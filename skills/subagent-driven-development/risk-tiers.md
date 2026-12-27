@@ -53,8 +53,10 @@ behind schedule") skips nothing, and you never propose a skip yourself.
    and the other runs. Its line says which:
    `Task <N>: skip task reviewer, ` or `Task <N>: skip codex gate, `, with
    the rest as above. A request only to treat the task as low skips its
-   Codex gate. A batch has one review: skip it only when the request covers
-   every task in the batch.
+   Codex gate. A task the request covers joins no batch with tasks it does
+   not cover. When such a batch is already dispatched, its review runs for
+   the others: hand the reviewer and the gate the other tasks' briefs only,
+   and tell them that the covered task's changes are out of scope.
 4. **Keep the rest.** The implementer's tests, your rerun of the covering
    command, the final whole-branch review and the final Codex gate still run.
    A review that is already running finishes, and what it finds counts as

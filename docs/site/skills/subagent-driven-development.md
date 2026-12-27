@@ -79,7 +79,7 @@ Controllers that lost their place after a compaction have re-dispatched whole co
 
 ## Skipping or overriding
 
-If you want one agent to do the work in your session, say "execute inline" and the agent will use {doc}`executing-plans`. If a task is a small same-shape edit repeated across files, the skill batches those into one dispatch on its own. The skill does not let you skip the task review: it says never to skip it, and an implementer's self-review does not replace it.
+If you want one agent to do the work in your session, say "execute inline" and the agent will use {doc}`executing-plans`. If a task is a small same-shape edit repeated across files, the skill batches those into one dispatch on its own. To skip a task's review, say so and name the task ("skip Task 2's review"), or name one of its two reviews (the task reviewer or the Codex review). The agent says once what is lost, records your words, and skips it. A remark such as "keep the reviews light" skips nothing, and the final review of the whole branch always runs.
 
 ## Works with
 

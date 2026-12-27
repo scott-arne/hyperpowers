@@ -57,7 +57,7 @@ Rounds after the first use a single reviewer and no lenses. Before each one the 
 
 Each blocking finding is treated as a claim to check before fixing. The agent lands it in one of three states:
 
-- Confirmed: fixed, or accepted as a risk only by you, recorded in your words.
+- Confirmed: fixed, or accepted as a risk only by you, recorded in your words. Your acceptance has to answer the finding after it was raised. An earlier instruction that put something off ("leave X alone for now") does not count, and when the fix would go against it, the agent asks you.
 - Declined: allowed only as refuted (the cited code does not do what the finding says) or corrected (the defect exists but not at blocking severity or not in this change's scope), with evidence in the ledger.
 - Unsettled: stays blocking.
 

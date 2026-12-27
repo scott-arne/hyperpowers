@@ -5,11 +5,8 @@ This file records **this fork's own releases**. The fork's version stream is ind
 ## Unreleased
 
 - **`sdd-state` says when to mark the todo.** `start` and `done` add a second line after their status, `todo: mark Task <N> in progress now, if you keep todos` or `todo: mark Task <N> complete now, if you keep todos`, also on a resumed start, a repeated `done` and `start`'s `status=already-done`. The first line and the exit statuses are unchanged.
-
 - **An earlier "leave it for now" accepts no review finding.** In the Codex gate fix loop, your acceptance of a risk answers the finding after it was raised. When a fix would go against an earlier instruction that put something off, the controller asks.
-
 - **The communication skill's list rule allows ordered steps.** Rule 6 now reads "a list only for parallel items or ordered steps", which matches the skill's own rule to number the steps your human partner carries out.
-
 - **The UI skill names measuring errors.** The `ui-measure` Exit 2 bullet now includes them (such as `focus probe failed`), and the red flag about an earlier fix no longer cites a project count.
 
 ## 6.30.2 (2026-12-24)

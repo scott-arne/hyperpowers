@@ -94,7 +94,7 @@ removal after `done`.
 Before every dispatch of a lane's writer (the implementer, each fix round,
 an integration round, a fresh implementer after an answer), append
 `Task <N>: dispatch <implementer|fix|integration> report=<report file>`.
-Each dispatch of a batch appends that line once for each batched task, so every
+A batch's dispatch appends that line once for each batched task, so every
 member routes as a lane.
 A newest `dispatch` line (`newest=dispatch`) is a dispatch in flight, and no
 second writer goes into the lane while it is newest. After a compaction or

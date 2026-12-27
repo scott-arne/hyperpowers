@@ -984,7 +984,7 @@ assert_contains "$SDD_REVIEW" '(`lanes=2`, or a task with a `dispatch` line afte
 # words after it; otherwise either site could revert alone and still pass.
 assert_contains "$SDD_FIX_LOOP" '(`lanes=2`, or a task with a `dispatch` line after its newest `start` or `restart` line), this paragraph does not cover' "a lane's fix round also covers a lane an earlier session started"
 assert_contains "$SDD_FIX_LOOP" '(`lanes=2`, or a task with a `dispatch` line after its newest `start` or `restart` line), a de-minimis or rule-4 fix' "a lane's de-minimis fix also covers a lane an earlier session started"
-assert_contains "$SDD_LANES" "Each dispatch of a batch appends that line once for each batched task" "a lane batch writes a dispatch line for each member"
+assert_contains "$SDD_LANES" "A batch's dispatch appends that line once for each batched task" "a lane batch writes a dispatch line for each member"
 assert_not_contains "$SDD_TASK_LOOP" "Write the implementer, dispatch," "a serial batch writes no dispatch lines"
 assert_contains "$SDD" '| its newest line is a `merged` line (`newest=merged`) | [review-and-complete.md](review-and-complete.md) |' "the step table sends newest=merged to review-and-complete.md"
 assert_contains "$SDD" '| its newest line is a `merge conflict` line (`newest=conflict`) or a `ruling` line | [fix-loop.md](fix-loop.md) |' "the step table sends a merge conflict or ruling line to fix-loop.md"

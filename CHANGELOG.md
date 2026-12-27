@@ -6,8 +6,6 @@ This file records **this fork's own releases**. The fork's version stream is ind
 
 - **`sdd-state` says when to mark the todo.** `start` and `done` add a second line after their status, `todo: mark Task <N> in progress now, if you keep todos` or `todo: mark Task <N> complete now, if you keep todos`, also on a resumed start, a repeated `done` and `start`'s `status=already-done`. The first line and the exit statuses are unchanged.
 
-- **A batch writes its `dispatch` lines on every dispatch.** A lane batch appends the line for each batched task at each dispatch, including fix and integration rounds, not only at the first one.
-
 - **An earlier "leave it for now" accepts no review finding.** In the Codex gate fix loop, your acceptance of a risk answers the finding after it was raised. When a fix would go against an earlier instruction that put something off, the controller asks.
 
 - **The communication skill's list rule allows ordered steps.** Rule 6 now reads "a list only for parallel items or ordered steps", which matches the skill's own rule to number the steps your human partner carries out.

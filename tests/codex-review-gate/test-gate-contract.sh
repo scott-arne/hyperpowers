@@ -572,6 +572,10 @@ assert_contains "$GATE" "recorded in the ledger with their words" \
   "an accepted risk is recorded in the human partner's words"
 assert_contains "$GATE" "the controller does not accept risk on its own" \
   "the controller cannot accept risk unilaterally"
+assert_contains "$GATE" "Acceptance answers this finding, after it was raised." \
+  "acceptance comes after the finding it answers"
+assert_contains "$GATE" "accepts nothing: when the fix would go against it, ask." \
+  "an earlier deferral accepts no finding"
 assert_contains "$GATE" "**Declined** — reserved for two cases, each with file:line evidence in the ledger" \
   "the Declined state is reserved for two evidenced cases"
 assert_contains "$GATE" "*refuted*, the cited code does not do what the finding says" \

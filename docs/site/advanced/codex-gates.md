@@ -81,7 +81,7 @@ The hand-back for any gate lists the Codex verdict, the round count and whether 
 
 ## Risk tiers and the per-task gate
 
-Each plan task declares a tier of low, standard, or high. The tier changes one thing: a task declared low skips the per-task Codex review unless one of the two triggers in {source}`skills/subagent-driven-development/risk-tiers.md` fired during execution. A reviewer finding of Important or higher raises the task to standard, and work that touches a surface on the high list raises it to high. Nothing else raises a tier: a Minor-only fix, a file outside the plan's list and a plan amendment leave it alone, and a low tier holds when the plan gate did not run. A tier is raised and never lowered. The skip is recorded in the ledger of ungated work. The Claude task reviewer and the final gate never tier off.
+Each plan task declares a tier of low, standard, or high. The tier changes one thing: a task declared low skips the per-task Codex review unless one of the two triggers in {source}`skills/subagent-driven-development/risk-tiers.md` fired during execution. A reviewer finding of Important or higher raises the task to standard, and work that touches a surface on the high list raises it to high. Nothing else raises a tier: a Minor-only fix, a file outside the plan's list and a plan amendment leave it alone, and a low tier holds when the plan gate did not run. A tier is raised and never lowered. The skip is recorded in the ledger of ungated work. The Claude task reviewer and the final gate never tier off. Your own request to skip a task's review is separate from its tier: it wins, and {doc}`sdd-internals` says how it is recorded.
 
 ## Without Codex
 

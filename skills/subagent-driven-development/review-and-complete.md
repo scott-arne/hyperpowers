@@ -3,12 +3,14 @@
 Part of [SKILL.md](SKILL.md); the rules there hold in this step.
 
 Per-task reviews are task-scoped gates. The broad review happens once, at the
-final whole-branch review. Never skip the task review, and never accept a
+final whole-branch review. The task review runs for every task without a
+`Task <N>: skip review` line, which only your human partner's direct request
+puts there ([risk-tiers.md](risk-tiers.md)). Never accept a
 report missing either verdict — spec compliance AND task quality are both
 required. Implementer self-review never replaces the task review; both are
 needed. Note the task's effective risk tier as you go (see Risk Tiers
-in [SKILL.md](SKILL.md)) — the Claude task review always runs, but the tier decides whether
-step 5's per-task Codex gate does.
+in [SKILL.md](SKILL.md)) — the tier never decides whether the Claude task review runs, only
+whether step 5's per-task Codex gate does.
 
 - Hand the reviewer its diff as a file: run this skill's
   `scripts/review-package PLAN_FILE BASE HEAD` — it prints
@@ -124,12 +126,13 @@ no-Codex notice once and run both gates as no-ops.
 When the review comes back clean — the task reviewer approved, every
 fix-loop finding is addressed or declined, and the per-task Codex gate
 approved, was skipped by tier, or was left unconfirmed by the breaker's
-first case — in this order:
+first case, a review the task's `skip review` line covers counting as
+clean — in this order:
 
 - Complete the task: run `scripts/sdd-state done PLAN_FILE N
   --commits <base7>..<head7>`, BASE's first seven characters and those of
   the approved head (the head the reviewers saw, or the rule-4 commit made
-  on their approval), and repeat it until it prints `status=done`
+  on their approval; for a skipped review, the head the report names), and repeat it until it prints `status=done`
   (`busy` (exit 3) is retried; `already=1` means the completion line was
   written before, on a resume; `not-started` (exit 4) means the ledger has
   no `start` line for the task, `unknown-task` that the number is not a

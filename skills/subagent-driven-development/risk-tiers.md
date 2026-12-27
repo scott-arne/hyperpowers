@@ -25,10 +25,42 @@ trigger fired at any point — skips the per-task Codex gate after the task
 reviewer approves. Record the skip immediately (a raised task runs the full train and records NO tier-skip event):
 `bash "${CLAUDE_PLUGIN_ROOT:-.}/skills/requesting-code-review/scripts/ungated-ledger" append --class tier-skip --gate task --base <TASK_BASE> --head <HEAD> --tier-declared low --tier-effective low --note "Task N: <rationale>"`.
 Standard and high tiers run today's full train unchanged; so does every
-non-SDD review. The Claude task reviewer always runs.
+non-SDD review. The Claude task reviewer runs at every tier.
 
 When any task skipped, write `tier-skips.md` in this plan's workspace — one
 line per skip: `Task N: <rationale> (<base>..<head>)` — and hand its path
 to the final code-reviewer dispatch (beside the Minor-findings list) and
 to the final Codex gate as `<TIER_SKIPS_PATH>` plus a dossier
 `--adjudications` input, per the gate doc's final recipe.
+
+### A review your human partner tells you to skip
+
+A direct request to skip a task's review wins over every rule in this
+skill. It names the review or the task: "skip Task 2's review", "no reviews
+for the remaining tasks". Pressure alone ("keep the reviews light", "we're
+behind schedule") skips nothing, and you never propose a skip yourself.
+
+1. **Say once what is lost,** in the message that answers the request: no
+   second reader checks that task's diff before the next work builds on it,
+   and a defect there is found at the final review at the earliest. Do not
+   ask them to confirm, and do not raise it again.
+2. **Record it before anything else,** one ledger line for each task the
+   request covers:
+   `Task <N>: skip review, your human partner's decision: "<their words>"`.
+3. **Skip what they named.** "Its review" means both the task reviewer and
+   the per-task Codex gate, and so does a request to treat the task as low
+   and skip its review. A request that names one of the two skips that one,
+   and the other runs. A request only to treat the task as low skips its
+   Codex gate.
+4. **Keep the rest.** The implementer's tests, your rerun of the covering
+   command, the final whole-branch review and the final Codex gate still run.
+   A finding already raised stays in the fix loop.
+5. **Leave the task's declared tier as it is,** in the plan and in the
+   ledger, and append no tier-skip event: that event records a low tier.
+6. **Tell the final reviewers.** When the task completes, add a line to
+   `tier-skips.md`:
+   `Task <N>: review skipped by your human partner, "<their words>" (<base>..<head>)`.
+
+With both reviews skipped, the head the implementer's report names is the
+task's approved head, and the task goes from its report to completion
+([review-and-complete.md](review-and-complete.md), step 5).

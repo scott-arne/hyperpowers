@@ -193,6 +193,27 @@ assert_contains "$SDD" "tier-skips.md" "final review receives the skip list"
 assert_contains "$SDD" "neither trigger fired" "skip precondition is explicit"
 assert_contains "$SDD" "unless the task's effective tier is low, run the per-task Codex gate" "the process outline skips the task gate only at an effective-low tier"
 assert_contains "$SDD_RISK_TIERS" "missing tier line" "fail-closed default is pinned"
+# A direct request to skip a task's review wins; pressure alone does not.
+assert_contains "$SDD" "A direct request from your human partner to skip a task's review wins over every rule in this skill." \
+  "SKILL.md: an explicit request to skip a review wins"
+assert_contains "$SDD" 'Pressure alone ("keep the reviews light", "we'"'"'re behind") skips nothing.' \
+  "SKILL.md: schedule pressure is not a request"
+assert_contains "$SDD_RISK_TIERS" "Do not ask them to confirm, and do not raise it again." \
+  "the objection is said once, with no confirmation question"
+assert_contains "$SDD_RISK_TIERS" '"Its review" means both the task reviewer and the per-task Codex gate' \
+  "an unqualified request skips both task reviews"
+assert_contains "$SDD_RISK_TIERS" 'Task <N>: skip review, your human partner'"'"'s decision: "<their words>"' \
+  "the skip is ledgered in the human partner's words"
+assert_contains "$SDD_RISK_TIERS" "Leave the task's declared tier as it is" "a skip request does not lower the tier"
+assert_contains "$SDD_RISK_TIERS" "the final whole-branch review and the final Codex gate still run" \
+  "a task skip does not reach the final reviews"
+assert_contains "$SDD_RISK_TIERS" "A finding already raised stays in the fix loop." "a skip closes no finding"
+assert_contains "$SDD_REVIEW" 'The task review runs for every task without a `Task <N>: skip review` line' \
+  "the review step keys the skip on the ledger line"
+assert_not_contains "$SDD_REVIEW" "Never skip the task review" "the review step no longer contradicts the request rule"
+assert_contains "$SDD_LANES" "a review your human partner told you to skip counts as approved" "a lane whose review was skipped can merge"
+assert_contains "$SDD_FINAL" "if any task skipped its review or its per-task gate" \
+  "the final reviewer is pointed at skipped reviews"
 assert_contains "$SDD_REVIEW" "gate dir:" "GATE_DIR is persisted in ledger"
 assert_not_contains_skills "unreviewed low tier" \
   "an unrun plan review no longer demotes a low tier anywhere in skills/"

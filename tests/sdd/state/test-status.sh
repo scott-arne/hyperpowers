@@ -16,6 +16,10 @@ if [ "$rc" -eq 0 ] && [ "$out" = "$want" ]; then pass "status lists done, starte
 printf 'Task 2: fix round 1\n' >> "$L"; a=$(run_state "$r" status docs/plan.md 2>/dev/null | sed -n 2p)
 printf 'Task 2: codex gate round 1\n' >> "$L"; b=$(run_state "$r" status docs/plan.md 2>/dev/null | sed -n 2p)
 if [ "${a##* }" = newest=fix-round ] && [ "${b##* }" = newest=codex-gate ]; then pass "a fix round and a codex gate round name their kinds"; else fail "newest kinds ($a | $b)"; fi
+# A skip your human partner asked for is written before its task starts; it moves no step.
+printf 'Task 3: skip review, your human partner'"'"'s decision: "skip it"\n' >> "$L"; a=$(run_state "$r" status docs/plan.md 2>/dev/null)
+printf 'Task 2: skip review, your human partner'"'"'s decision: "skip it"\n' >> "$L"; b=$(run_state "$r" status docs/plan.md 2>/dev/null)
+if [ "$(printf '%s\n' "$a" | sed -n 1p)" = "status=ok done=1 started=2 next=2 final=open" ] && [ "$a" = "$b" ]; then pass "a skip-review line starts no task and leaves newest= alone"; else fail "skip-review line ($a | $b)"; fi
 run_state "$r" "done" docs/plan.md 2 >/dev/null 2>&1; run_state "$r" start docs/plan.md 3 >/dev/null 2>&1; run_state "$r" "done" docs/plan.md 3 >/dev/null 2>&1
 out=$(run_state "$r" status docs/plan.md 2>/dev/null); rc=$?
 if [ "$rc" -eq 0 ] && [ "$out" = "status=ok done=1,2,3 started=none next=none final=ready" ]; then pass "status reads final=ready once every task is done"; else fail "status ready (rc=$rc: $out)"; fi

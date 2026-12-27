@@ -17,7 +17,7 @@ on the most capable available model (see [Model Selection](SKILL.md#model-select
 hyperpowers:requesting-code-review's
 [code-reviewer.md](../requesting-code-review/code-reviewer.md). Point it at
 the ledger's deferred-minor lines — and at `tier-skips.md`, if any task
-skipped its per-task gate — so it can triage which must be fixed before
+skipped its review or its per-task gate — so it can triage which must be fixed before
 merge.
 
 **Rule on the reviewer's "Declined to judge" list** before you settle anything: every line there is a behavior it

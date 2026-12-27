@@ -129,6 +129,13 @@ Codex gate. What leaves a tier alone, the missing-tier fallback, and the
 exact ledger line shape are in [risk-tiers.md](risk-tiers.md) — read it
 before dispatching any task declared low.
 
+A direct request from your human partner to skip a task's review wins over
+every rule in this skill. It names the review or the task: "skip Task 2's
+review". Pressure alone ("keep the reviews light", "we're behind") skips
+nothing. Read [risk-tiers.md](risk-tiers.md), "A review your human partner
+tells you to skip", before you answer the request: it says what to tell
+them, what is skipped and what to record.
+
 ## Common Rationalizations
 
 The excuses that show up mid-run and what is actually true:

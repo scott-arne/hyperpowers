@@ -2,7 +2,7 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
-## Unreleased
+## 6.31.0 (2026-12-27)
 
 - **`sdd-state` says when to mark the todo.** `start` and `done` add a second line after their status, `todo: mark Task <N> in progress now, if you keep todos` or `todo: mark Task <N> complete now, if you keep todos`, also on a resumed start, a repeated `done` and `start`'s `status=already-done`. The first line and the exit statuses are unchanged.
 - **An earlier "leave it for now" accepts no review finding.** In the Codex gate fix loop, your acceptance of a risk answers the finding after it was raised. When a fix would go against an earlier instruction that put something off, the controller asks.

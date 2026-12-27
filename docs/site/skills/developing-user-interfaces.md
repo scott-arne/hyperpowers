@@ -1,6 +1,6 @@
 ---
 sources: skills/developing-user-interfaces skills/communication/SKILL.md skills/systematic-debugging/SKILL.md
-source-digest: ab6c4139a31f
+source-digest: dea201c539b2
 ---
 # developing-user-interfaces
 

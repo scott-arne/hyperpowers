@@ -6,6 +6,8 @@ This file records **this fork's own releases**. The fork's version stream is ind
 
 - **`sdd-state` says when to mark the todo.** `start` and `done` add a second line after their status, `todo: mark Task <N> in progress now, if you keep todos` or `todo: mark Task <N> complete now, if you keep todos`, also on a resumed start, a repeated `done` and `start`'s `status=already-done`. The first line and the exit statuses are unchanged.
 
+- **A batch writes its `dispatch` lines on every dispatch.** A lane batch appends the line for each batched task at each dispatch, including fix and integration rounds, not only at the first one.
+
 ## 6.30.2 (2026-12-24)
 
 - **`gate-run` no longer loses a finished code review.** A code lens's verdict now comes from the output of the review process `gate-run` started, once that process has exited 0, instead of from the Codex companion's job list. The companion rewrites that list without a lock, so a review running beside another could lose its record, and `gate-run` then stopped a working review after 90 seconds or reported a finished one as incomplete. Of the code reviews saved on one machine, 57 were lost that way: 30 stopped, and 27 finished with a full verdict that was not read. The job id is still looked up, for up to 15 seconds before the next lens launches, and is used only to cancel a review at the budget. A review that exits non-zero is incomplete whatever it printed. The reasons in the verdicts file change to match: `review exited N`, `launch output is not a review payload`, and `review still running when the budget ran out`.

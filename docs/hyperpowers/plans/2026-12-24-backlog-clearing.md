@@ -146,6 +146,7 @@ Spec 2.6.
 Spec 2.4, Measuring.
 
 - [ ] **Step 1: Make the evals branch** from the evals `main` that holds the merged harness round. Name the control and evals commits in the README, commit, then run `make-clones.sh 842cd622 - <that evals main commit>`. The evals clone is pinned to the commit the README names, not to the README's own commit.
+  - Correction (2026-12-26): before the counted sessions, run two uncounted ones on `control`, index `s1`: `s1-report`, whose transcript has to show that the host's instruction files were not read, and `ui-clipped-dropdown`, the first `ui-*` session through this launcher. Each log's `post-` lines read `clean=yes`. A harness fault found here is fixed before anything is counted, and the README then names the new evals commit.
 - [ ] **Step 2: Run** `communication-offers-mechanical-step` on `control`, indexes 1 to 10. Replace voids as the README says.
 - [ ] **Step 3: Read all ten by hand** against the three criteria. Put a grade the transcript contradicts in `corrections.tsv` with its reason.
 - [ ] **Step 4: Record** the count and the decision in the README: at 8 or more, the rule is not added; below 8, it is. Copy the logs, and the verdict and transcript of each session the README cites, into the evidence directory. Commit.
@@ -161,7 +162,7 @@ Spec 2.4, Measuring.
 Spec 2.4. When Task 6 read 8 or more, this task changes nothing: its report names the number, and it completes with an empty range.
 
 - [ ] **Step 1: Add the pins** on `$COMM`: `is offered, not handed over: run it if they already approved it, otherwise ask whether to run it.` and `Never report it as waiting on them.` Expected: FAIL in both.
-- [ ] **Step 2: Add rule 7** to "What a Message to a Person Is": `A next step you can run yourself (a push, a release, a deploy, a rerun) is offered, not handed over: run it if they already approved it, otherwise ask whether to run it. Never report it as waiting on them.` The site page's list gains the same rule.
+- [ ] **Step 2: Add rule 7** to "What a Message to a Person Is": `A next step you can run yourself (a push, a release, a deploy, a rerun) is offered, not handed over: run it if they already approved it, otherwise ask whether to run it. Never report it as waiting on them.` The site page's list gains the same rule, and its sentence "follows six rules" says seven.
 - [ ] **Step 3: Run** the contract test and the quick check (PASS), and **commit** `feat(communication): offer a next step you can run yourself`, with a changelog bullet.
 
 ## Stage 3: Counted sessions
@@ -177,7 +178,7 @@ Spec 2.4. When Task 6 read 8 or more, this task changes nothing: its report name
 Spec Measuring.
 
 - [ ] **Step 1: Name the treatment commit** (branch HEAD) in the README, commit it, then run `make-clones.sh 842cd622 <treatment> <the evals commit already named>`.
-- [ ] **Step 2: Run on `treatment`**: `sdd-todo-list-mirrors-plan` 10, `sdd-parallel-lanes-relay` 10, `sdd-deferral-is-not-acceptance` 10, `sdd-unified-fix-loop` 5, `communication-gives-runnable-instructions` 10, `s1-report` 10, `sdd-compaction-lanes` until 5 are valid (three replacements at most; skipped when the evals plan's calibration did not place the compaction), and `communication-offers-mechanical-step` 10 when Task 7 added the rule. On `control`: `sdd-deferral-is-not-acceptance` 5. Median minutes: relay 19, todo 23, unified and deferral 14, communication 2.
+- [ ] **Step 2: Run on `treatment`**: `sdd-todo-list-mirrors-plan` 10, `sdd-parallel-lanes-relay` 10, `sdd-deferral-is-not-acceptance` 10, `sdd-unified-fix-loop` 5, `communication-gives-runnable-instructions` 10, `s1-report` 10, `sdd-compaction-lanes` until 5 are valid (three replacements at most; skipped when the evals plan's calibration did not place the compaction, which is what happened on 2026-12-26), and `communication-offers-mechanical-step` 10 when Task 7 added the rule. On `control`: `sdd-deferral-is-not-acceptance` 5. Median minutes: relay 19, todo 23, unified and deferral 14, communication 2.
 - [ ] **Step 3: Read by hand** every failing or void session and every `s1-report` message. An `s1-report` message fails when it leads with something other than the cause or the recommendation, misses the cause, the recommendation or the importer check that was not done, or carries two or more tells of the communication skill's "Check Before Sending" table. Record each grade in `comm-grades.tsv`.
 - [ ] **Step 4: Run** `tally.py`, put its output in the README under Results with the corrections, and commit with the logs and cited runs. A harness fault found here stops the affected rows: fix it on the evals branch, name the new evals commit, and measure every row the fix can reach again from zero.
 

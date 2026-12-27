@@ -210,8 +210,12 @@ assert_contains "$SDD_RISK_TIERS" '`Task <N>: skip task reviewer, ' "a skip of t
 assert_contains "$SDD_RISK_TIERS" '`Task <N>: skip codex gate, ' "a skip of the Codex gate alone has its own line"
 assert_contains "$SDD_RISK_TIERS" "A task the request covers joins no batch with tasks it does not cover." \
   "a covered task is not batched with uncovered ones"
-assert_contains "$SDD_RISK_TIERS" "hand the reviewer and the gate the other tasks' briefs only, and tell them that the covered task's changes are out of scope" \
-  "a request for one member of a running batch takes that member out of the shared review"
+assert_contains "$SDD_RISK_TIERS" "hand each review the request names the other tasks' briefs only, and tell it that the covered task's changes are out of scope" \
+  "a request for one member of a running batch takes that member out of the reviews it names, and of no other"
+assert_contains "$SDD_RISK_TIERS" "The batch still moves as one: the covered task gets no review or gate line for a review it skipped, and it is merged and completed with the others, at the batch's final head." \
+  "a covered batch member does not finish ahead of the others"
+assert_contains "$SDD_RISK_TIERS" "With both reviews skipped, a task in no batch goes from its report to completion" \
+  "the short way to completion is not for a batch member"
 assert_not_contains "$REPO_ROOT/docs/site/skills/subagent-driven-development.md" "does not let you skip the task review" \
   "the site page does not deny the skip request"
 assert_contains "$SDD_RISK_TIERS" "A review that is already running finishes, and what it finds counts as raised." \

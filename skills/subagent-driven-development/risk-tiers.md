@@ -54,9 +54,12 @@ behind schedule") skips nothing, and you never propose a skip yourself.
    `Task <N>: skip task reviewer, ` or `Task <N>: skip codex gate, `, with
    the rest as above. A request only to treat the task as low skips its
    Codex gate. A task the request covers joins no batch with tasks it does
-   not cover. When such a batch is already dispatched, its review runs for
-   the others: hand the reviewer and the gate the other tasks' briefs only,
-   and tell them that the covered task's changes are out of scope.
+   not cover. When such a batch is already dispatched, its reviews run for
+   the others: hand each review the request names the other tasks' briefs
+   only, and tell it that the covered task's changes are out of scope. The
+   batch still moves as one: the covered task gets no review or gate line
+   for a review it skipped, and it is merged and completed with the others,
+   at the batch's final head.
 4. **Keep the rest.** The implementer's tests, your rerun of the covering
    command, the final whole-branch review and the final Codex gate still run.
    A review that is already running finishes, and what it finds counts as
@@ -69,8 +72,8 @@ behind schedule") skips nothing, and you never propose a skip yourself.
    line to `tier-skips.md`:
    `Task <N>: review skipped by your human partner, "<their words>" (<base>..<head>)`.
 
-With both reviews skipped, the task goes from its report to completion
-([review-and-complete.md](review-and-complete.md), step 5), after its review
-package was written, which checks the commit range. Its approved head is the
-newest head the ledger or the report names: the report's, or that of the
-last fix round.
+With both reviews skipped, a task in no batch goes from its report to
+completion ([review-and-complete.md](review-and-complete.md), step 5), after
+its review package was written, which checks the commit range. Its approved
+head is the newest head the ledger or the report names: the report's, or that
+of the last fix round.

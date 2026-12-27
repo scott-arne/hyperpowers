@@ -89,6 +89,8 @@ assert_contains "$SKILL" "\"This change can't affect that other fix.\"" "red fla
 assert_contains "$SKILL" "\"There's no browser here, so I'll skip looking.\"" "red flag: no browser"
 assert_contains "$SKILL" "\"The server restarted, so it's current.\"" "red flag: server restarted"
 assert_contains "$SKILL" '"One more tweak will do it."' "red flag: one more tweak"
+assert_contains "$SKILL" 'Re-check the contract. A fix that breaks an earlier fix is common.' "the earlier-fix red flag carries no count"
+assert_contains "$SKILL" 'a usage, navigation, step, scope or measuring error (such as `focus probe failed`), or an output file that already exists' "exit 2 names a measuring error"
 assert_contains "$SKILL" '](checklist.md)' "links checklist.md"
 assert_contains "$SKILL" '](capture.md)' "links capture.md"
 assert_contains "$SKILL" '`references/<platform>.md` exists for the platform at hand' "a platform reference file is read when one exists"

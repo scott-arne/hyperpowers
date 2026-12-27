@@ -10,6 +10,8 @@ This file records **this fork's own releases**. The fork's version stream is ind
 
 - **An earlier "leave it for now" accepts no review finding.** In the Codex gate fix loop, your acceptance of a risk answers the finding after it was raised. When a fix would go against an earlier instruction that put something off, the controller asks.
 
+- **The communication skill's list rule allows ordered steps.** Rule 6 now reads "a list only for parallel items or ordered steps", which matches the skill's own rule to number the steps your human partner carries out.
+
 ## 6.30.2 (2026-12-24)
 
 - **`gate-run` no longer loses a finished code review.** A code lens's verdict now comes from the output of the review process `gate-run` started, once that process has exited 0, instead of from the Codex companion's job list. The companion rewrites that list without a lock, so a review running beside another could lose its record, and `gate-run` then stopped a working review after 90 seconds or reported a finished one as incomplete. Of the code reviews saved on one machine, 57 were lost that way: 30 stopped, and 27 finished with a full verdict that was not read. The job id is still looked up, for up to 15 seconds before the next lens launches, and is used only to cancel a review at the budget. A review that exits non-zero is incomplete whatever it printed. The reasons in the verdicts file change to match: `review exited N`, `launch output is not a review payload`, and `review still running when the budget ran out`.

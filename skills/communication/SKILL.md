@@ -31,7 +31,7 @@ Not for code, data, commit trailers, or quoted text. Instructions your human par
 3. It names the specific thing in plain words: the module, the check, the callers, the number. Metaphors go through the table below.
 4. It states what is true. It does not frame a point as what it is not, announce that the point is coming, or close by saying the point was made.
 5. It ends on the last fact. A question at the end appears only when the reader has a decision to make, and it names the decision.
-6. It is shaped for a terminal: plain paragraphs, a list only for parallel items, headings only in a document, no bold labels.
+6. It is shaped for a terminal: plain paragraphs, a list only for parallel items or ordered steps, headings only in a document, no bold labels.
 
 ## Asking Your Human Partner
 

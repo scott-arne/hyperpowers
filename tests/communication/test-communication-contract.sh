@@ -59,6 +59,7 @@ dt_sha() {
 
 echo "Stage 1: asking"
 assert_contains "$COMM" "Write for one reader: give them the context they lack and nothing they already have." "the core principle gives the reader the context they lack"
+assert_contains "$COMM" "a list only for parallel items or ordered steps" "rule 6: a list may hold ordered steps"
 assert_not_contains "$COMM" "Write for one reader who already has the context" "the old core principle is gone"
 assert_contains "$COMM" "## Asking Your Human Partner" "communication has the asking section"
 assert_contains "$COMM" "Ask it with the harness's selection widget (AskUserQuestion in Claude Code)." "rule 1: the widget"

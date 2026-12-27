@@ -45,22 +45,30 @@ behind schedule") skips nothing, and you never propose a skip yourself.
    and a defect there is found at the final review at the earliest. Do not
    ask them to confirm, and do not raise it again.
 2. **Record it before anything else,** one ledger line for each task the
-   request covers:
+   request covers, also a task that has not started:
    `Task <N>: skip review, your human partner's decision: "<their words>"`.
 3. **Skip what they named.** "Its review" means both the task reviewer and
    the per-task Codex gate, and so does a request to treat the task as low
    and skip its review. A request that names one of the two skips that one,
-   and the other runs. A request only to treat the task as low skips its
-   Codex gate.
+   and the other runs. Its line says which:
+   `Task <N>: skip task reviewer, ` or `Task <N>: skip codex gate, `, with
+   the rest as above. A request only to treat the task as low skips its
+   Codex gate. A batch has one review: skip it only when the request covers
+   every task in the batch.
 4. **Keep the rest.** The implementer's tests, your rerun of the covering
    command, the final whole-branch review and the final Codex gate still run.
-   A finding already raised stays in the fix loop.
+   A review that is already running finishes, and what it finds counts as
+   raised. A finding already raised stays in the fix loop, and each fix
+   round keeps its scoped re-review.
 5. **Leave the task's declared tier as it is,** in the plan and in the
-   ledger, and append no tier-skip event: that event records a low tier.
-6. **Tell the final reviewers.** When the task completes, add a line to
-   `tier-skips.md`:
+   ledger, and append no tier-skip event for the request: that event records
+   a gate skipped by a low tier.
+6. **Tell the final reviewers.** Before you run `done` for the task, add a
+   line to `tier-skips.md`:
    `Task <N>: review skipped by your human partner, "<their words>" (<base>..<head>)`.
 
-With both reviews skipped, the head the implementer's report names is the
-task's approved head, and the task goes from its report to completion
-([review-and-complete.md](review-and-complete.md), step 5).
+With both reviews skipped, the task goes from its report to completion
+([review-and-complete.md](review-and-complete.md), step 5), after its review
+package was written, which checks the commit range. Its approved head is the
+newest head the ledger or the report names: the report's, or that of the
+last fix round.

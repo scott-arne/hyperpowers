@@ -198,7 +198,7 @@ commit in the lane's worktree: the de-minimis round line as the fix round
 line above, and the rule-4 line as
 `Task <N>: trivial fix (rule 4) controller-applied (de minimis): <finding one-liners>; commit <a7> head=<sha>`.
 
-When the re-review leaves no finding open, go to the per-task Codex gate in [review-and-complete.md](review-and-complete.md), or, for an effective-low task, to step 5 there.
+When the re-review leaves no finding open, go to the per-task Codex gate in [review-and-complete.md](review-and-complete.md), or, for an effective-low task or one whose gate your human partner told you to skip, to step 5 there, at the spent cap too.
 
 **An integration fix round (lane mode).** A task whose newest line is a
 `merge conflict` line (`newest=conflict`) gets an integration fix round:
@@ -242,7 +242,7 @@ task. The first case that matches decides what does:
    A task gets one extra round, ever: a `fix round 6/5` line means it is
    spent. When its re-review leaves nothing open, start again at case 1.
 3. **Anything else**, including a `gate-round` call that failed before the
-   cap was spent, and a task Codex never reviewed although it is available.
+   cap was spent, and a task Codex never reviewed although it is available and nothing skips its gate.
    The task does not silently continue and nothing is
    parked on your own authority: surface the open findings to your human
    partner as BLOCKED, each with the rounds already spent, what was tried,

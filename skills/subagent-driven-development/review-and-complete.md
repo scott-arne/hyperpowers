@@ -4,8 +4,10 @@ Part of [SKILL.md](SKILL.md); the rules there hold in this step.
 
 Per-task reviews are task-scoped gates. The broad review happens once, at the
 final whole-branch review. The task review runs for every task without a
-`Task <N>: skip review` line, which only your human partner's direct request
-puts there ([risk-tiers.md](risk-tiers.md)). Never accept a
+`Task <N>: skip review` or `Task <N>: skip task reviewer` line, which only
+your human partner's direct request puts there ([risk-tiers.md](risk-tiers.md)).
+Look for one before you dispatch:
+`grep '^Task <N>: skip ' <workspace>/progress.md`. Never accept a
 report missing either verdict — spec compliance AND task quality are both
 required. Implementer self-review never replaces the task review; both are
 needed. Note the task's effective risk tier as you go (see Risk Tiers
@@ -68,10 +70,10 @@ Probe once per skill run and reuse the result; if Codex is absent, emit the
 no-Codex notice once and run both gates as no-ops.
 
 - **Per task:** after the task reviewer approves (spec ✅ and quality approved) and
-  before marking the task complete, run the gate (standard/high effective tiers; an effective-low task skips it per Risk Tiers in [SKILL.md](SKILL.md), recording the tier-skip event instead) using the per-task code recipe
+  before marking the task complete, run the gate (standard/high effective tiers; an effective-low task skips it per Risk Tiers in [SKILL.md](SKILL.md), recording the tier-skip event instead; a task with a `skip review` or `skip codex gate` line skips it too) using the per-task code recipe
   with `--base <the task BASE you recorded before dispatching the implementer>`.
   Provide the task brief path, implementer report path, review-package path, and
-  the global-constraints file you wrote in step 3. The gate's dossier `--adjudications` inputs carry the plan's `**Spec:**` file path beside any spec-gate ledger, so the reviewer is handed the binding authority instead of inferring it.
+  the global-constraints file you wrote in step 3. With a `skip task reviewer` line there is no approval to wait for: write that file and run the gate once you have the package. The gate's dossier `--adjudications` inputs carry the plan's `**Spec:**` file path beside any spec-gate ledger, so the reviewer is handed the binding authority instead of inferring it.
 - **Rounds are shared, not stacked.** Blocking findings from this gate enter
   the five-round loop in [fix-loop.md](fix-loop.md), at the next round number — the gate has no
   separate Codex ceiling of its own. The task's fix-round budget is five,
@@ -126,13 +128,15 @@ no-Codex notice once and run both gates as no-ops.
 When the review comes back clean — the task reviewer approved, every
 fix-loop finding is addressed or declined, and the per-task Codex gate
 approved, was skipped by tier, or was left unconfirmed by the breaker's
-first case, a review the task's `skip review` line covers counting as
+first case, a review the task's `skip` line covers counting as
 clean — in this order:
 
+- Add the task's line to `tier-skips.md` first, when your human partner told
+  you to skip one of its reviews ([risk-tiers.md](risk-tiers.md)).
 - Complete the task: run `scripts/sdd-state done PLAN_FILE N
   --commits <base7>..<head7>`, BASE's first seven characters and those of
   the approved head (the head the reviewers saw, or the rule-4 commit made
-  on their approval; for a skipped review, the head the report names), and repeat it until it prints `status=done`
+  on their approval; for a skipped review, the newest head, as [risk-tiers.md](risk-tiers.md) says), and repeat it until it prints `status=done`
   (`busy` (exit 3) is retried; `already=1` means the completion line was
   written before, on a resume; `not-started` (exit 4) means the ledger has
   no `start` line for the task, `unknown-task` that the number is not a

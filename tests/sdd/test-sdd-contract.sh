@@ -191,7 +191,6 @@ assert_contains "$SDD_RISK_TIERS" "tier declared" "escalation record line format
 assert_contains "$SDD_RISK_TIERS" "--class tier-skip" "skip appends the durable record"
 assert_contains "$SDD" "tier-skips.md" "final review receives the skip list"
 assert_contains "$SDD" "neither trigger fired" "skip precondition is explicit"
-assert_contains "$SDD" "unless the task's effective tier is low, run the per-task Codex gate" "the process outline skips the task gate only at an effective-low tier"
 assert_contains "$SDD_RISK_TIERS" "missing tier line" "fail-closed default is pinned"
 # A direct request to skip a task's review wins; pressure alone does not.
 assert_contains "$SDD" "A direct request from your human partner to skip a task's review wins over every rule in this skill." \
@@ -207,9 +206,29 @@ assert_contains "$SDD_RISK_TIERS" 'Task <N>: skip review, your human partner'"'"
 assert_contains "$SDD_RISK_TIERS" "Leave the task's declared tier as it is" "a skip request does not lower the tier"
 assert_contains "$SDD_RISK_TIERS" "the final whole-branch review and the final Codex gate still run" \
   "a task skip does not reach the final reviews"
-assert_contains "$SDD_RISK_TIERS" "A finding already raised stays in the fix loop." "a skip closes no finding"
-assert_contains "$SDD_REVIEW" 'The task review runs for every task without a `Task <N>: skip review` line' \
+assert_contains "$SDD_RISK_TIERS" '`Task <N>: skip task reviewer, ' "a skip of the Claude review alone has its own line"
+assert_contains "$SDD_RISK_TIERS" '`Task <N>: skip codex gate, ' "a skip of the Codex gate alone has its own line"
+assert_contains "$SDD_RISK_TIERS" "A batch has one review: skip it only when the request covers every task in the batch." \
+  "a request for one member does not skip a batch's review"
+assert_contains "$SDD_RISK_TIERS" "A review that is already running finishes, and what it finds counts as raised." \
+  "a request does not stop a running review"
+assert_contains "$SDD_RISK_TIERS" "A finding already raised stays in the fix loop, and each fix round keeps its scoped re-review." \
+  "a skip closes no finding and no re-review"
+assert_contains "$SDD_RISK_TIERS" "the newest head the ledger or the report names" "a skip after a fix round takes the fixed head"
+assert_contains "$SDD_REVIEW" 'The task review runs for every task without a `Task <N>: skip review` or `Task <N>: skip task reviewer` line' \
   "the review step keys the skip on the ledger line"
+assert_contains "$SDD_REVIEW" 'a task with a `skip review` or `skip codex gate` line skips it too' "the gate step honours a skipped gate"
+assert_contains "$SDD_REVIEW" 'With a `skip task reviewer` line there is no approval to wait for' "a skipped task reviewer leaves the gate running"
+assert_contains "$SDD_REVIEW" 'Add the task'"'"'s line to `tier-skips.md` first' "the final reviewers' note is written before done"
+assert_contains "$SDD" "unless the task's effective tier is low or your human partner told you to skip it, run the per-task Codex gate" \
+  "SKILL.md: the gate step names both exceptions"
+assert_contains "$SDD_REVIEW" "Look for one before you dispatch: \`grep '^Task <N>: skip ' <workspace>/progress.md\`" "a skip recorded before the task started is found at its review"
+assert_contains "$SDD_FIX_LOOP" "or one whose gate your human partner told you to skip, to step 5 there, at the spent cap too" \
+  "the fix loop does not send a skipped gate to the breaker"
+assert_contains "$SDD_FIX_LOOP" "although it is available and nothing skips its gate" "the breaker leaves a skipped gate alone"
+assert_contains "$SDD_FINAL" "a \`skip\` line in the ledger with no line there gets one now" "Final Review adds a skip the note missed"
+assert_contains "$REPO_ROOT/skills/requesting-code-review/recipe-code.md" "or one whose gate your human partner told you to skip" \
+  "the gate recipe names the request beside the tier"
 assert_not_contains "$SDD_REVIEW" "Never skip the task review" "the review step no longer contradicts the request rule"
 assert_contains "$SDD_LANES" "a review your human partner told you to skip counts as approved" "a lane whose review was skipped can merge"
 assert_contains "$SDD_FINAL" "if any task skipped its review or its per-task gate" \

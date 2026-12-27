@@ -6,7 +6,7 @@ Two changes to `subagent-driven-development` were measured, and both stay:
 
 | Change | Commits |
 |---|---|
-| 1. A direct request to skip a task's review wins | `af43caff`, `c47de00d`, `590fb198` |
+| 1. A direct request to skip a task's review wins | `af43caff`, `c47de00d`, `590fb198`, `4052c56c` |
 | 2. A lane's question is the last call of its message, after the other lane's dispatch | `a8c5c352` |
 
 Change 1 settles what the human partner decided on 2026-12-25. Before it, `review-and-complete.md` said never to skip the task review, and nothing said what a direct request does. Change 2 follows from the campaign of 2026-12-24: Claude Code 2.1.357 skips a call listed after the selection widget, so the other lane's dispatch was lost.
@@ -36,6 +36,6 @@ Change 1 was measured twice. The first ten sessions, on `a8c5c352`, also read 10
 ## What stays unproven
 
 - The control's 0 of 5 does not mean that v6.31.0 refuses the request. All five sessions skipped the review in the end. Three asked for a confirmation first, and two never said what is lost. The ledger line that `skip` asks for exists only in the new text, so that part of the reading could not pass there.
-- A request that names only one of the two reviews, one made while a review or a fix round runs, and one for a task in a batch occurred in no session. Contract tests hold the text of those rules, and nothing shows how an agent follows them. The batch rule (`590fb198`) was written after the last session, on a finding of the Codex gate; no session of either row dispatched a batch.
-- What ships, `590fb198`, is the measured text plus that batch rule and a site page.
+- A request that names only one of the two reviews, one made while a review or a fix round runs, and one for a task in a batch occurred in no session. Contract tests hold the text of those rules, and nothing shows how an agent follows them. The batch rule (`590fb198`, `4052c56c`) is no part of any measured text; it was written on findings of the Codex gate and the review after it; no session of either row dispatched a batch.
+- What ships, `4052c56c`, is the measured text plus that batch rule and a site page.
 - The two relay sessions that miss `question` settled the price at the plan scan, before any lane ran, so there was no question to place.

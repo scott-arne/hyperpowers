@@ -46,9 +46,9 @@ Source: [docs/hyperpowers/specs/2026-12-24-backlog-clearing-design.md](docs/hype
 
 `skills/subagent-driven-development/lanes.md` "Dispatch lines and descriptions" says "A batch's dispatch appends that line once for each batched task". Read narrowly, "a batch's dispatch" is only the batch's first (implementer) dispatch; a later fix or integration round written for one member alone would leave the other members' newest line at the blocking review, and after a compaction the step table could send them to fix-loop.md. The sentence before it ("Before every dispatch of a lane's writer") makes the per-dispatch reading the natural one. "Each dispatch of a batch appends that line once for each batched task" removes the doubt; the contract pin that quotes the sentence changes with it.
 
-That wording was measured on 2026-12-27 and reverted (`1b725a83`): `sdd-parallel-lanes-relay` read `question` 1 of 10 and needs 7. The number says nothing for or against the sentence, because none of the ten sessions dispatched a batch. The miss comes from the order of question and dispatch (the 2026-12-27 entry on `lanes.md`, below).
+That wording was measured on 2026-12-27 and reverted (`1b725a83`): `sdd-parallel-lanes-relay` read `question` 1 of 10 and needed 7. The number says nothing for or against the sentence, because none of the ten sessions dispatched a batch. The miss came from the order of question and dispatch, which has been corrected since: the relay read `question` 8 of 10 on 2026-12-27 (docs/hyperpowers/2026-12-27-skip-review-question-order-eval-evidence.md).
 
-Needs three things before another measurement: that order corrected, the `later` gap of `check-lane-sequence` fixed (evals `BACKLOG.md`, 2026-12-27), and a scenario that dispatches a batch. Then the relay held at the bars in `evals/evidence/2026-12-24-backlog-clearing/README.md`.
+Needs a scenario that dispatches a batch before another measurement, then the relay held at the bars in `evals/evidence/2026-12-27-skip-review-question-order/README.md`.
 
 Source: [docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md](docs/hyperpowers/specs/2026-12-16-lanes-cleanup-design.md), plan docs/hyperpowers/plans/2026-12-16-lanes-cleanup-core.md (removed at finish; in git history), late-fix review; docs/hyperpowers/2026-12-24-backlog-clearing-eval-evidence.md
 
@@ -59,14 +59,6 @@ The human partner asked to choose the models for Codex and Antigravity (agy) rev
 Needs a design project of its own. The open question is which review steps agy takes, whether it reviews beside Codex or in its place, and how its verdicts go into a round's verdicts file.
 
 Source: [docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md), Decisions
-
-# 2026-12-27: Claude Code skips the dispatch that lanes.md lists after a question
-
-`skills/subagent-driven-development/lanes.md` "Questions and rulings" tells the controller to list the selection widget before the other lane's next dispatch, in one message, and says that Claude Code runs the two side by side. Claude Code 2.1.357 skips a call listed after the widget ("Tool call skipped: the turn paused before this call ran"): 8 of 10 relay sessions lost the other lane's review that way. On 2.1.341 the review ran in 18 of 18 such messages. In the one session that listed the dispatch first, both ran. Each skipped review was sent again after the answer, so the cost is that the free lane waits for the human partner.
-
-Needs the order corrected (one session is all the evidence for dispatch first), and `sdd-parallel-lanes-relay` measured with `question` at least 7 of 10, after the checker's `later` gap is fixed (evals `BACKLOG.md`, 2026-12-27).
-
-Source: docs/hyperpowers/2026-12-24-backlog-clearing-eval-evidence.md; `evals/evidence/2026-12-24-backlog-clearing/README.md`, "Row 2.2"
 
 # 2026-12-27: A deferral is written down as "accepted" at the plan scan
 

@@ -2,6 +2,11 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## Unreleased
+
+- **Your request to skip a task's review wins.** When you tell SDD to skip a named task's review, the agent says once what is lost, asks nothing, and writes your words into the ledger. "Its review" is both the Claude task review and the per-task Codex review; when you name one of the two, the other runs. The task's declared tier stays, findings already raised are still fixed, the final reviewers are told, and the final review always runs. "Keep the reviews light" is no such request and skips nothing.
+- **In two-lane runs a question comes after the other lane's dispatch.** Claude Code skips a call listed after the selection widget, so the other lane's work was lost and sent again. The widget is now the last call of its message, and the dispatch runs while the question is on screen.
+
 ## 6.31.0 (2026-12-27)
 
 - **`sdd-state` says when to mark the todo.** `start` and `done` add a second line after their status, `todo: mark Task <N> in progress now, if you keep todos` or `todo: mark Task <N> complete now, if you keep todos`, also on a resumed start, a repeated `done` and `start`'s `status=already-done`. The first line and the exit statuses are unchanged.

@@ -26,7 +26,8 @@ run_state "$r" start docs/plan.md 1 > "$TEST_ROOT/cc1" 2>/dev/null &
 run_state "$r" start docs/plan.md 1 > "$TEST_ROOT/cc2" 2>/dev/null &
 wait
 got=$(cat "$TEST_ROOT/cc1" "$TEST_ROOT/cc2" | LC_ALL=C sort)
-want=$(printf 'status=started task=1 base=%s\nstatus=started task=1 base=%s resumed=1' "$hc" "$hc")
+todo=$(todo_line 1 'in progress')
+want=$(printf 'status=started task=1 base=%s\nstatus=started task=1 base=%s resumed=1\n%s\n%s' "$hc" "$hc" "$todo" "$todo")
 if [ "$got" = "$want" ] && [ "$(count "$L" '^Task 1: start ')" = 1 ] && [ "$(count "$L" '^plan: ')" = 1 ]; then pass "two concurrent starts record the task once"; else fail "concurrent starts ($got)"; cat "$L"; fi
 
 state_suite_status

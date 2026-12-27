@@ -16,7 +16,7 @@ You: I'm using Subagent-Driven Development to execute this plan.
 Task 1: Hook installation script (declared low)
 
 [scripts/sdd-state next docs/hyperpowers/plans/feature-plan.md → status=next tasks=1,2]
-[scripts/sdd-state start docs/hyperpowers/plans/feature-plan.md 1 → status=started task=1 base=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0 — BASE; the ledger gets the plan: line and Task 1: start]
+[scripts/sdd-state start docs/hyperpowers/plans/feature-plan.md 1 → status=started task=1 base=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0, todo: mark Task 1 in progress now, if you keep todos — BASE; the ledger gets the plan: line and Task 1: start]
 [Run task-brief for Task 1; dispatch implementer with brief + report paths + context]
 [Ledger: Task 1: implementer subagent-01f3 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan) — recorded for fix rounds]
 
@@ -39,12 +39,12 @@ Task reviewer: Spec ✅ - all requirements met, nothing extra.
 [Ledger: Task 1: review approved subagent-5a1e spec and quality approved]
 [Effective tier still low, neither trigger fired: record the tier-skip event, skip the Codex task gate]
 [Write tier-skips.md in this plan's workspace — Task 1's skip, one line]
-[scripts/sdd-state done docs/hyperpowers/plans/feature-plan.md 1 --commits a1b2c3d..d4e5f6a → status=done task=1]
+[scripts/sdd-state done docs/hyperpowers/plans/feature-plan.md 1 --commits a1b2c3d..d4e5f6a → status=done task=1, todo: mark Task 1 complete now, if you keep todos]
 
 Task 2: Recovery modes (declared standard)
 
 [scripts/sdd-state next docs/hyperpowers/plans/feature-plan.md → status=next tasks=2,3]
-[scripts/sdd-state start docs/hyperpowers/plans/feature-plan.md 2 → status=started task=2 base=d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3]
+[scripts/sdd-state start docs/hyperpowers/plans/feature-plan.md 2 → status=started task=2 base=d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3, todo: mark Task 2 in progress now, if you keep todos]
 [Run task-brief for Task 2; dispatch implementer with brief + report paths + context]
 [Ledger: Task 2: implementer subagent-7c42 (model sonnet, session 1f3a9c, worktree /repo/.worktrees/feature-plan, branch feature-plan) — recorded for fix rounds]
 
@@ -77,7 +77,7 @@ Re-reviewer: Missing progress reporting — ADDRESSED (src/recovery.js:41).
 [Ledger: Task 2: review approved subagent-2e6f all findings addressed]
 [Codex per-task gate over d4e5f6a..b7c8d9e — approved; that would have been round 2 of the same five]
 [Ledger: Task 2: codex gate round 1 approved no findings]
-[scripts/sdd-state done docs/hyperpowers/plans/feature-plan.md 2 --commits d4e5f6a..b7c8d9e → status=done task=2]
+[scripts/sdd-state done docs/hyperpowers/plans/feature-plan.md 2 --commits d4e5f6a..b7c8d9e → status=done task=2, todo: mark Task 2 complete now, if you keep todos]
 
 ...
 

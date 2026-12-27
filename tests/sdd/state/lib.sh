@@ -64,6 +64,8 @@ fixture() {
   # shellcheck disable=SC2059
   printf "$2" > "$FX/docs/plan.md"; git -C "$FX" add docs; git -C "$FX" commit -qm plan
 }
+# todo_line <N> <"in progress"|complete>: the line start and done print after their status.
+todo_line() { printf 'todo: mark Task %s %s now, if you keep todos' "$1" "$2"; }
 lines() { wc -l < "$1" | tr -d ' '; }
 count() { grep -c "$2" "$1"; }
 # deps_fixture: the deps suites' repository $dp, whose committed docs/plan.md has

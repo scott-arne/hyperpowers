@@ -21,6 +21,10 @@
 # stdout: one line of space-separated key=value pairs, status= first; status
 # adds one line per started task, and deps and deps --check print their
 # status line and then their lines; prune lists one receipt per line first.
+# start, after status=started (resumed=1 too), and done, after status=done
+# (already=1 too), add "todo: mark Task <N> ... now, if you keep todos": in
+# progress for the former, complete for the latter and for start's
+# status=already-done.
 # exit: 0 ok | 1 conflicts (deps --check), conflict (merge) |
 #       2 usage or internal (error, no-workspace, invalid: a plan graph that
 #       does not parse, or a plan with no task headings, unknown-task;
@@ -407,6 +411,9 @@ registered_worktree() {
   case "$line" in worktree=?*) printf '%s' "${line#worktree=}" ;; esac
 }
 
+# The todo mark the controller owes now, printed after start's and done's status.
+todo_line() { printf 'todo: mark Task %s %s now, if you keep todos\n' "$1" "$2"; } # <N> <in progress|complete>
+
 cmd_start() {
   local plan="" n="" sid="" sid_given=0 code="" out rc deps tier blob recs info p waiting="" base integration plan_ref ledger rel held
   while [ $# -gt 0 ]; do
@@ -431,9 +438,9 @@ cmd_start() {
   out=$(code_repo_arg "$code" "$ledger") || { rc=$?; hp_unlock; [ -z "$out" ] || printf '%s\n' "$out"; return "$rc"; }
   code=$out
   recs=$(hp_ledger_records "$ledger") || { hp_unlock; echo "status=error"; return 2; }
-  if recs_done "$recs" "$n"; then hp_unlock; echo "status=already-done task=$n"; return 0; fi
+  if recs_done "$recs" "$n"; then hp_unlock; echo "status=already-done task=$n"; todo_line "$n" complete; return 0; fi
   info=$(start_info "$recs" "$n")
-  if [ -n "$info" ]; then hp_unlock; echo "status=started task=$n base=$(info_field "$info" 1) resumed=1"; return 0; fi
+  if [ -n "$info" ]; then hp_unlock; echo "status=started task=$n base=$(info_field "$info" 1) resumed=1"; todo_line "$n" "in progress"; return 0; fi
   if [ "$deps" != none ]; then
     for p in ${deps//,/ }; do
       recs_done "$recs" "$p" || waiting="${waiting:+$waiting,}$p"
@@ -463,6 +470,7 @@ cmd_start() {
   hp_ledger_append "$ledger" "Task $n: start base=$base tier=$tier brief=$WSDIR/task-$n-brief.md" || { hp_unlock; echo "status=error"; return 2; }
   hp_unlock
   echo "status=started task=$n base=$base"
+  todo_line "$n" "in progress"
 }
 
 cmd_done() {
@@ -491,7 +499,7 @@ cmd_done() {
     code=$out
   fi
   recs=$(hp_ledger_records "$ledger") || { hp_unlock; echo "status=error"; return 2; }
-  if recs_done "$recs" "$n"; then hp_unlock; echo "status=done task=$n already=1"; return 0; fi
+  if recs_done "$recs" "$n"; then hp_unlock; echo "status=done task=$n already=1"; todo_line "$n" complete; return 0; fi
   info=$(start_info "$recs" "$n")
   if [ -z "$info" ]; then hp_unlock; echo "status=not-started task=$n"; return 4; fi
   if [ -z "$commits" ]; then
@@ -501,6 +509,7 @@ cmd_done() {
   hp_ledger_append "$ledger" "Task $n: complete (commits $commits)" || { hp_unlock; echo "status=error"; return 2; }
   hp_unlock
   echo "status=done task=$n"
+  todo_line "$n" complete
 }
 
 # <code repo> <ledger>: prints the wrong-branch status line and returns 2

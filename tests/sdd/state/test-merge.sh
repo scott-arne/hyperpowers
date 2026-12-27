@@ -89,7 +89,7 @@ merge 4 --head "$h"; o4=$out
 d3=$(run_state "$r" done docs/plan.md 3 --commits "${B:0:7}..${h:0:7}" 2>&1)
 d4=$(run_state "$r" done docs/plan.md 4 --commits "${B:0:7}..${h:0:7}" 2>&1)
 case "$o3" in "status=merged task=3 head="*" mode=ff"|"status=merged task=3 head="*" mode=merge") ok3=1 ;; *) ok3=0 ;; esac
-if [ "$ok3" = 1 ] && [ "$o4" = "status=merged task=4 head=$(main_sha) mode=found" ] && [ "$d3" = "status=done task=3" ] && [ "$d4" = "status=done task=4" ]; then
+if [ "$ok3" = 1 ] && [ "$o4" = "status=merged task=4 head=$(main_sha) mode=found" ] && [ "$d3" = "status=done task=3"$'\n'"$(todo_line 3 complete)" ] && [ "$d4" = "status=done task=4"$'\n'"$(todo_line 4 complete)" ]; then
   pass "a batch merges once, finds the shared head for the next member, and both complete"
 else fail "batch ($o3 | $o4 | $d3 | $d4)"; fi
 

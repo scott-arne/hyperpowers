@@ -33,10 +33,10 @@ else fail "restart (rc=$rc out=$out err=$err)"; fi
 t=$(tline)
 if [ "$t" = "task 1: base=$new tier=none newest=start" ]; then pass "status shows the restart base"; else fail "status ($t)"; fi
 s=$(run_state "$r" start docs/plan.md 1 2>&1)
-if [ "$s" = "status=started task=1 base=$new resumed=1" ]; then pass "a resumed start prints the restart base"; else fail "resumed start ($s)"; fi
+if [ "$s" = "status=started task=1 base=$new resumed=1"$'\n'"$(todo_line 1 'in progress')" ]; then pass "a resumed start prints the restart base"; else fail "resumed start ($s)"; fi
 h=$(commit_file work.txt work)
 d=$(run_state "$r" "done" docs/plan.md 1 2>&1)
-if [ "$d" = "status=done task=1" ] && grep -qxF "Task 1: complete (commits ${new:0:7}..${h:0:7})" "$L"; then
+if [ "$d" = "status=done task=1"$'\n'"$(todo_line 1 complete)" ] && grep -qxF "Task 1: complete (commits ${new:0:7}..${h:0:7})" "$L"; then
   pass "done without --commits ranges from the restart base"
 else fail "done ($d | $(grep '^Task 1: complete' "$L"))"; fi
 
@@ -122,7 +122,7 @@ git -C "$r" checkout -q -b lane2 "$B"; h2=$(commit_file b.txt two)
 git -C "$r" checkout -q main
 m=$(run_state "$r" merge docs/plan.md 1 --head "$h1" 2>&1)
 d=$(run_state "$r" "done" docs/plan.md 2 --commits "${B:0:7}..${h2:0:7}" 2>&1)
-if [ "$m" = "status=merged task=1 head=$h1 mode=ff" ] && [ "$(git -C "$r" rev-parse main)" != "$B" ] && [ "$d" = "status=done task=2" ] \
+if [ "$m" = "status=merged task=1 head=$h1 mode=ff" ] && [ "$(git -C "$r" rev-parse main)" != "$B" ] && [ "$d" = "status=done task=2"$'\n'"$(todo_line 2 complete)" ] \
   && grep -qxF "Task 2: complete (commits ${B:0:7}..${h2:0:7})" "$L"; then
   pass "done records a lane's range after main moved past its base"
 else fail "lane range ($m | $d)"; fi

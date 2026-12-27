@@ -191,7 +191,7 @@ out=$(run_state "$R" start docs/plan.md 3 2>/dev/null); rc=$?
 if [ "$rc" -eq 7 ] && [ "$out" = "status=blocked waiting=2" ]; then pass "the checkpoint waits for its prerequisite"; else fail "checkpoint blocked (rc=$rc: $out)"; fi
 run_state "$R" "done" docs/plan.md 2 --commits 2222222..3333333 >/dev/null 2>&1
 out=$(run_state "$R" start docs/plan.md 3 2>/dev/null)
-if [ "${out%% *}" = "status=started" ]; then pass "the checkpoint starts once its prerequisite is done"; else fail "start checkpoint ($out)"; fi
+if [ "${out%% *}" = "status=started" ] && [ "${out#*$'\n'}" = "todo: mark Task 3 in progress now, if you keep todos" ]; then pass "the checkpoint starts once its prerequisite is done"; else fail "start checkpoint ($out)"; fi
 # The checkpoint's outcome is a committed plan edit that adds the stage's tasks behind it.
 { printf '%s' "$STAGED"; printf '\n### Task 4: C\n\n**Depends on:** Task 3\n\n### Task 5: D\n\n**Depends on:** Task 4\n'; } > "$R/docs/plan.md"
 git -C "$R" commit -qam "plan: checkpoint Task 3 adds Tasks 4-5"
@@ -213,13 +213,13 @@ WSS=$(run_sdd_dir "$SC" "$PF" 2>/dev/null)
 for t in 1 2; do run_state "$SC" start "$PF" "$t" --code-repo "$SC" >/dev/null 2>&1; run_state "$SC" "done" "$PF" "$t" --code-repo "$SC" >/dev/null 2>&1; done
 cbase=$(git -C "$SC" rev-parse HEAD)
 out=$(run_state "$SC" start "$PF" 3 --session s1 --code-repo "$SC" 2>/dev/null)
-if [ "$out" = "status=started task=3 base=$cbase" ] && grep -q "^plan: integration feat code-root $(git -C "$SC" rev-list --max-parents=0 HEAD | cut -c1-7) plan-ref plans " "$WSS/progress.md"; then pass "the checkpoint starts at the code repository's HEAD, under the plan line both repositories name"; else fail "split start ($out)"; fi
+if [ "$out" = "status=started task=3 base=$cbase"$'\n'"todo: mark Task 3 in progress now, if you keep todos" ] && grep -q "^plan: integration feat code-root $(git -C "$SC" rev-list --max-parents=0 HEAD | cut -c1-7) plan-ref plans " "$WSS/progress.md"; then pass "the checkpoint starts at the code repository's HEAD, under the plan line both repositories name"; else fail "split start ($out)"; fi
 printf '# Spec\n\n## Stage 2 design\n' > "$SP/docs/spec.md"
 git -C "$SP" commit -qm "docs: checkpoint Task 3 design for Report" -- docs/spec.md
 { git -C "$SP" show plans:docs/plan.md; printf '\n### Task 4: C\n\n**Depends on:** Task 3\n'; } > "$PF"
 git -C "$SP" commit -qam "plan: checkpoint Task 3 adds Task 4"
 out=$(run_state "$SC" "done" "$PF" 3 --commits "${cbase:0:7}..${cbase:0:7}" --code-repo "$SC" 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "status=done task=3" ] && grep -qxF "Task 3: complete (commits ${cbase:0:7}..${cbase:0:7})" "$WSS/progress.md"; then pass "the checkpoint completes with the range BASE..BASE"; else fail "split done (rc=$rc: $out)"; fi
+if [ "$rc" -eq 0 ] && [ "$out" = "status=done task=3"$'\n'"todo: mark Task 3 complete now, if you keep todos" ] && grep -qxF "Task 3: complete (commits ${cbase:0:7}..${cbase:0:7})" "$WSS/progress.md"; then pass "the checkpoint completes with the range BASE..BASE"; else fail "split done (rc=$rc: $out)"; fi
 out=$(run_state "$SC" next "$PF" --session s1 --code-repo "$SC" 2>/dev/null)
 if [ "$out" = "status=next tasks=4" ]; then pass "the completion releases the stage's task in the split layout"; else fail "split release ($out)"; fi
 

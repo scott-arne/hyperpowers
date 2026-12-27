@@ -12,14 +12,14 @@ T="$TEST_ROOT/spt"; make_repo "$T"; git -C "$T" commit -q --amend --allow-empty 
 ws=$(run_sdd_dir "$C" "$P/docs/plan.md" 2>/dev/null); L="$ws/progress.md"
 hc=$(git -C "$C" rev-parse HEAD); c7=$(git -C "$C" rev-list --max-parents=0 HEAD | cut -c1-7); p7=$(git -C "$P" rev-list --max-parents=0 HEAD | cut -c1-7)
 out=$(run_state "$C" start "$P/docs/plan.md" 1 2>/dev/null); rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "status=started task=1 base=$hc" ] \
+if [ "$rc" -eq 0 ] && [ "$out" = "status=started task=1 base=$hc"$'\n'"$(todo_line 1 'in progress')" ] \
   && grep -qxF "plan: integration main code-root $c7 plan-ref main plan-root $p7 spec docs/spec.md" "$L"; then
   pass "start from the code repository records its root and its HEAD"
 else fail "split start (rc=$rc: $out)"; cat "$L"; fi
 o1=$(run_state "$C" "done" "$P/docs/plan.md" 1 2>/dev/null); r1=$?
 o2=$(run_state "$C" status "$P/docs/plan.md" 2>/dev/null); r2=$?
 o3=$(run_state "$C" next "$P/docs/plan.md" --session s1 2>/dev/null); r3=$?
-if [ "$r1$r2$r3" = 000 ] && [ "$o1" = "status=done task=1" ] && [ "${o2%%$'\n'*}" = "status=ok done=1 started=none next=2,3 final=open" ] && [ "${o3%% *}" = status=next ]; then
+if [ "$r1$r2$r3" = 000 ] && [ "$o1" = "status=done task=1"$'\n'"$(todo_line 1 complete)" ] && [ "${o2%%$'\n'*}" = "status=ok done=1 started=none next=2,3 final=open" ] && [ "${o3%% *}" = status=next ]; then
   pass "done, status and next run from the code repository"
 else fail "split done/status/next ($r1 $o1 | $r2 $o2 | $r3 $o3)"; fi
 cp "$L" "$TEST_ROOT/sp-before"
@@ -83,7 +83,7 @@ sed 's/^\*\*Risk tier:\*\* standard/**Risk tier:** high/' "$r/docs/plan.md" > "$
 hu=$(git -C "$r" rev-parse HEAD)
 out=$(run_state "$r" start docs/plan.md 1 2>/dev/null); rc=$?
 o2=$(run_state "$r" status docs/plan.md 2>/dev/null); r2=$?
-if [ "$rc" -eq 0 ] && [ "$out" = "status=started task=1 base=$hu" ] && grep -qxF "Task 1: start base=$hu tier=standard brief=$ws/task-1-brief.md" "$L" && [ "$r2" -eq 0 ] && [ "${o2%%$'\n'*}" = "status=ok done=none started=1 next=1,3 final=open" ]; then
+if [ "$rc" -eq 0 ] && [ "$out" = "status=started task=1 base=$hu"$'\n'"$(todo_line 1 'in progress')" ] && grep -qxF "Task 1: start base=$hu tier=standard brief=$ws/task-1-brief.md" "$L" && [ "$r2" -eq 0 ] && [ "${o2%%$'\n'*}" = "status=ok done=none started=1 next=1,3 final=open" ]; then
   pass "start reads a committed plan with an uncommitted edit from its branch"
 else fail "uncommitted edit (rc=$rc: $out | $r2 $o2)"; cat "$L"; fi
 

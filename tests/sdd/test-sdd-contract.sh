@@ -202,6 +202,8 @@ assert_contains "$SDD_RISK_TIERS" "Do not ask them to confirm, and do not raise 
 # Text between two tool calls comes out as a dim summary line, so the place is named.
 assert_contains "$SDD_RISK_TIERS" "in the text of the next question you ask your human partner, whatever it is about" \
   "what is lost is said where the human partner reads it: in the next question"
+assert_contains "$SDD_RISK_TIERS" "One sentence there names the task and each review it goes without" \
+  "the statement names the reviews that do not run, which is true after a review or a fix too"
 assert_contains "$SDD_RISK_TIERS" "If your turn ends before you ask anything, the message that ends it says so instead." \
   "with no question to come, the message that ends the turn says what is lost"
 assert_contains "$SDD_RISK_TIERS" '"Its review" means both the task reviewer and the per-task Codex gate' \

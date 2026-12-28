@@ -42,12 +42,12 @@ behind schedule") skips nothing, and you never propose a skip yourself.
 
 1. **Say once what is lost,** in the text of the next question you ask your
    human partner, whatever it is about: where the work goes, a finding, how to
-   finish the branch. One sentence there names the task and says that no
-   second reader checks its diff, so a defect in it is found at the final
-   review at the earliest. If your turn ends before you ask anything, the
-   message that ends it says so instead. A line you write between two tool
-   calls is no place for it: they may see it only as a dim summary. Do not
-   ask them to confirm, and do not raise it again.
+   finish the branch. One sentence there names the task and each review it
+   goes without, and says that a defect only that review would catch is found
+   at the final review at the earliest. If your turn ends before you ask
+   anything, the message that ends it says so instead. A line you write
+   between two tool calls is no place for it: they may see it only as a dim
+   summary. Do not ask them to confirm, and do not raise it again.
 2. **Record it before anything else,** one ledger line for each task the
    request covers, also a task that has not started:
    `Task <N>: skip review, your human partner's decision: "<their words>"`.

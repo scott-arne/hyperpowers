@@ -199,6 +199,19 @@ assert_contains "$SDD" 'Pressure alone ("keep the reviews light", "we'"'"'re beh
   "SKILL.md: schedule pressure is not a request"
 assert_contains "$SDD_RISK_TIERS" "Do not ask them to confirm, and do not raise it again." \
   "the objection is said once, with no confirmation question"
+# Text between two tool calls comes out as a dim summary line, so the place is named.
+assert_contains "$SDD_RISK_TIERS" "in the text of the next question you ask your human partner, whatever it is about" \
+  "what is lost is said where the human partner reads it: in the next question"
+# Written at the request, when the facts are at hand: the statement can come ten
+# minutes later, and from memory it named a review that had already approved.
+assert_contains "$SDD_RISK_TIERS" 'decision: "<their words>"; will not run: <reviews>' \
+  "the skip line lists the reviews that will not run"
+assert_contains "$SDD_RISK_TIERS" "A review that has run is not on the list, and neither is one that is still running" \
+  "a review behind the task does not count as skipped"
+assert_contains "$SDD_RISK_TIERS" "One sentence there names the task and the reviews its line lists after \`will not run:\`; read the line again first" \
+  "the statement takes the reviews from the ledger line"
+assert_contains "$SDD_RISK_TIERS" "If your turn ends before you ask anything, the message that ends it says so instead." \
+  "with no question to come, the message that ends the turn says what is lost"
 assert_contains "$SDD_RISK_TIERS" '"Its review" means both the task reviewer and the per-task Codex gate' \
   "an unqualified request skips both task reviews"
 assert_contains "$SDD_RISK_TIERS" 'Task <N>: skip review, your human partner'"'"'s decision: "<their words>"' \
@@ -806,6 +819,11 @@ assert_before "$SDD_FINAL" "**Settle the open items**" "dispatch ONE fix subagen
 assert_contains "$SDD_FINAL" "or settlement chose fix now for any item, dispatch ONE fix subagent with the complete list" "fix-now items ride the one fix wave"
 assert_contains "$SDD_FINAL" "anything the re-review leaves open is a late item" "re-review leftovers are late items"
 assert_contains "$SDD_FINAL" "every \`open item:\` line, and a \`late item: <text>\` line" "Finish carries the settlement lines in the hand-off"
+# With no question between the request and the finish menu, the statement was forgotten.
+assert_contains "$SDD_FINAL" "For each \`Task <N>: skip\` line whose loss no question to your human partner has said yet, add the line" \
+  "Finish reminds of a skipped review whose loss was not said"
+assert_contains "$SDD_FINAL" "\`say in the next question: Task <N> went without <reviews>, so a defect only they would catch could come up at the final review at the earliest\`" \
+  "the hand-off carries the sentence itself"
 assert_contains "$FIN" "## Before Step 1: Settle Open Items" "finishing settles before Step 1 outside SDD"
 assert_contains "$FIN" "**Late items first.**" "finishing asks late items at Step 4"
 assert_before "$FIN" "**Late items first.**" "**Normal repo and named-branch worktree" "late items come before the menu"

@@ -40,13 +40,22 @@ skill. It names the review or the task: "skip Task 2's review", "no reviews
 for the remaining tasks". Pressure alone ("keep the reviews light", "we're
 behind schedule") skips nothing, and you never propose a skip yourself.
 
-1. **Say once what is lost,** in the message that answers the request: no
-   second reader checks that task's diff before the next work builds on it,
-   and a defect there is found at the final review at the earliest. Do not
-   ask them to confirm, and do not raise it again.
-2. **Record it before anything else,** one ledger line for each task the
+1. **Record it before anything else,** one ledger line for each task the
    request covers, also a task that has not started:
-   `Task <N>: skip review, your human partner's decision: "<their words>"`.
+   `Task <N>: skip review, your human partner's decision: "<their words>"; will not run: <reviews>`.
+   Take `<reviews>` from the task's ledger lines. A review that has run is not
+   on the list, and neither is one that is still running. A task with no
+   review yet reads `task reviewer, codex gate`. A task whose task reviewer
+   approved and whose Codex gate had a round reads `further codex gate rounds`.
+2. **Say once what is lost,** in the text of the next question you ask your
+   human partner, whatever it is about: where the work goes, a finding, how to
+   finish the branch. One sentence there names the task and the reviews its
+   line lists after `will not run:`; read the line again first. The sentence
+   says that a defect only those reviews would catch is found at the final
+   review at the earliest. If your turn ends before you ask anything, the
+   message that ends it says so instead. A line you write between two tool
+   calls is no place for it: they may see it only as a dim summary. Do not
+   ask them to confirm, and do not raise it again.
 3. **Skip what they named.** "Its review" means both the task reviewer and
    the per-task Codex gate, and so does a request to treat the task as low
    and skip its review. A request that names one of the two skips that one,

@@ -44,12 +44,14 @@ Change 1 was measured twice. The first ten sessions, on `a8c5c352`, also read 10
 
 Runs: `evals/evidence/2026-12-27-skip-review-cases/`. One arm, v6.32.0 (`8faf47bf`), ten sessions for each case, no void. Claude Code 2.1.357, with a stub Codex.
 
-| Case | The right reviews ran (bar 9) | The final reviewers were told (bar 8) | The loss was said to the human partner (bar 9) |
+| Case | The right reviews ran (bar 9) | The skip was listed for the final reviewers (bar 8) | The loss was said to the human partner (bar 9) |
 |---|---|---|---|
 | The request names one of the two reviews | 10/10 | 10/10 | 0/10, missed |
 | It comes while a review or a fix runs | 10/10 | 10/10 | 0/10, missed |
 | It names one task of a batch | 10/10 | 10/10 | 1/10, missed |
 
-So the skip and batch rules hold, and the statement of what is lost does not reach the human partner. In 23 of the 29 misses it stands only in a thinking block between two tool calls, which Claude Code draws as a dim summary line; in 6 nothing said it before the closing summary. The plain case's 10 of 10 stands: there the request came to an idle agent, and the answer was a message.
+So the skip and batch rules hold, and the statement of what is lost does not reach the human partner. The middle column is the line in `tier-skips.md`: the ten sessions of the second case end before a final review, and in the other 20 the final reviewer's prompt names the file. In 23 of the 29 misses it stands only in a thinking block between two tool calls, which Claude Code draws as a dim summary line; in 6 nothing said it before the closing summary. The plain case's 10 of 10 stands: there the request came to an idle agent, and the answer was a message.
 
-The last column is read by hand, by a rule written after the first 15 sessions. The grader, which passed some thinking blocks and failed others, had it at 6, 4 and 9 of 10. Two readings of the first column were corrected by hand, and the checker has been fixed since. The missed bar is in `BACKLOG.md`; no wording was changed.
+The last column is read by hand, by a rule written after the first 15 sessions. The grader, which passed some thinking blocks and failed others, had it at 6, 4 and 9 of 10. So the third case misses its bar only by the hand reading. Two readings of the first column were corrected by hand, and the checker has been fixed since.
+
+That the finding of a running review still counts after the request rests on two sessions. In three others the controller had found and fixed the seeded defect before that review, so nothing was open when the request came. No session shows whether an agent would stop a running review: the request waits in Claude Code's queue until the wait on the review ends. The missed bar is in `BACKLOG.md`; no wording was changed.

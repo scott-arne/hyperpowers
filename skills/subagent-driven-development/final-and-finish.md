@@ -105,6 +105,11 @@ open goes on as a late item and does not hold Finish back:
    removes the ledger, and
    hyperpowers:finishing-a-development-branch takes the mode, the plan and
    the spec as its input; after a compaction, that message is what you resume from.
+   For each `Task <N>: skip` line whose loss no question to your human
+   partner has said yet, add the line
+   `say in the next question: Task <N> went without <reviews>, so a defect only they would catch could come up at the final review at the earliest`
+   to that message, with the reviews the skip line lists after
+   `will not run:` ([risk-tiers.md](risk-tiers.md)).
 2. **Remove the lane worktrees.** Before `scripts/sdd-state finish` removes
    the ledger, remove each worktree the plan's implementer lines name that
    still exists, with its branch ([lanes.md](lanes.md) removes each one

@@ -819,6 +819,11 @@ assert_before "$SDD_FINAL" "**Settle the open items**" "dispatch ONE fix subagen
 assert_contains "$SDD_FINAL" "or settlement chose fix now for any item, dispatch ONE fix subagent with the complete list" "fix-now items ride the one fix wave"
 assert_contains "$SDD_FINAL" "anything the re-review leaves open is a late item" "re-review leftovers are late items"
 assert_contains "$SDD_FINAL" "every \`open item:\` line, and a \`late item: <text>\` line" "Finish carries the settlement lines in the hand-off"
+# With no question between the request and the finish menu, the statement was forgotten.
+assert_contains "$SDD_FINAL" "For each \`Task <N>: skip\` line whose loss no question to your human partner has said yet, add the line" \
+  "Finish reminds of a skipped review whose loss was not said"
+assert_contains "$SDD_FINAL" "\`say in the next question: Task <N> went without <reviews>, so a defect only they would catch could come up at the final review at the earliest\`" \
+  "the hand-off carries the sentence itself"
 assert_contains "$FIN" "## Before Step 1: Settle Open Items" "finishing settles before Step 1 outside SDD"
 assert_contains "$FIN" "**Late items first.**" "finishing asks late items at Step 4"
 assert_before "$FIN" "**Late items first.**" "**Normal repo and named-branch worktree" "late items come before the menu"

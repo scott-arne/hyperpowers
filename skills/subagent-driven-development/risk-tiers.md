@@ -40,9 +40,13 @@ skill. It names the review or the task: "skip Task 2's review", "no reviews
 for the remaining tasks". Pressure alone ("keep the reviews light", "we're
 behind schedule") skips nothing, and you never propose a skip yourself.
 
-1. **Say once what is lost,** in the message that answers the request: no
-   second reader checks that task's diff before the next work builds on it,
-   and a defect there is found at the final review at the earliest. Do not
+1. **Say once what is lost,** in the text of the next question you ask your
+   human partner, whatever it is about: where the work goes, a finding, how to
+   finish the branch. One sentence there names the task and says that no
+   second reader checks its diff, so a defect in it is found at the final
+   review at the earliest. If your turn ends before you ask anything, the
+   message that ends it says so instead. A line you write between two tool
+   calls is no place for it: they may see it only as a dim summary. Do not
    ask them to confirm, and do not raise it again.
 2. **Record it before anything else,** one ledger line for each task the
    request covers, also a task that has not started:

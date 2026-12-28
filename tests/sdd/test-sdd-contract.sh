@@ -199,6 +199,11 @@ assert_contains "$SDD" 'Pressure alone ("keep the reviews light", "we'"'"'re beh
   "SKILL.md: schedule pressure is not a request"
 assert_contains "$SDD_RISK_TIERS" "Do not ask them to confirm, and do not raise it again." \
   "the objection is said once, with no confirmation question"
+# Text between two tool calls comes out as a dim summary line, so the place is named.
+assert_contains "$SDD_RISK_TIERS" "in the text of the next question you ask your human partner, whatever it is about" \
+  "what is lost is said where the human partner reads it: in the next question"
+assert_contains "$SDD_RISK_TIERS" "If your turn ends before you ask anything, the message that ends it says so instead." \
+  "with no question to come, the message that ends the turn says what is lost"
 assert_contains "$SDD_RISK_TIERS" '"Its review" means both the task reviewer and the per-task Codex gate' \
   "an unqualified request skips both task reviews"
 assert_contains "$SDD_RISK_TIERS" 'Task <N>: skip review, your human partner'"'"'s decision: "<their words>"' \

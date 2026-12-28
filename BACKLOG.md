@@ -84,14 +84,15 @@ Needs a decision first: whether the UI report should load a second skill at all,
 
 Source: docs/hyperpowers/2026-12-24-backlog-clearing-eval-evidence.md; the transcripts behind the `ui-*` logs in `evals/evidence/2026-12-24-backlog-clearing/logs/`
 
-# 2026-12-28: Three gaps in the skip rule's statement of what is lost
+# 2026-12-28: Four gaps in the skip rule's statement of what is lost
 
-The statement of what a skipped review loses (`skills/subagent-driven-development/risk-tiers.md`, "A review your human partner tells you to skip", points 1 and 2, and the hand-off line in `final-and-finish.md` Finish step 1) met every bar on 2026-12-28. Three cases it leaves open:
+The statement of what a skipped review loses (`skills/subagent-driven-development/risk-tiers.md`, "A review your human partner tells you to skip", points 1 and 2, and the hand-off line in `final-and-finish.md` Finish step 1) met every bar on 2026-12-28. Four cases it leaves open:
 
 - Nothing is lost. When the request comes while a task's last review runs and that review approves, every review ran, and the skip line's `will not run:` list is empty. Point 2 still asks for a sentence naming those reviews, which would be empty or false. No session reached this case.
 - The tense at the finish. Point 2's sentence says a defect "is found at the final review at the earliest". In the finish question, which point 2 names as a valid place, the final review has already run. Sessions wrote "could come up at the final review at the earliest" and added what the final review found; the rule does not say to.
-- The hand-off after a text block. In four of the five plain sessions the statement stood in a text block written at the request, and the hand-off did not carry it to the finish question, though the rule asks for that when no question has said it. The plain case has no bar on where the loss is said.
+- The hand-off after a text block. In four of the five plain sessions the statement stood in a text block written at the request, and the hand-off did not carry it to the finish question, though the rule asks for that when no question has said it. The plain case has no bar on where the loss is said. Point 2 also lets the message that ends a turn say it, and then says not to raise it again, while the hand-off condition counts only a question.
+- One-review requests in point 1. Its example "A task with no review yet reads `task reviewer, codex gate`" comes before point 3 introduces a request that names one of the two reviews; read literally, `skip codex gate` on an unstarted task would list the task reviewer, which runs. Agents wrote the right list in 10 of 10 sessions.
 
-Needs one wording for all three, and the four skip-review cases and the plain case held at their bars.
+Needs one wording for all four, and the four skip-review cases and the plain case held at their bars.
 
 Source: docs/hyperpowers/2026-12-28-skip-loss-where-seen-eval-evidence.md; `evals/evidence/2026-12-27-skip-loss-where-seen/README.md`, "Results"

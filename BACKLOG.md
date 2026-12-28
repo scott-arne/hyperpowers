@@ -83,3 +83,15 @@ Source: docs/hyperpowers/2026-12-24-backlog-clearing-eval-evidence.md; `evals/ev
 Needs a decision first: whether the UI report should load a second skill at all, since the UI skill already gives the report's form. If it should, a check for the load in the `ui-*` scenarios and a wording measured against it; if not, the line comes out, with the `ui-*` rows held at their bars.
 
 Source: docs/hyperpowers/2026-12-24-backlog-clearing-eval-evidence.md; the transcripts behind the `ui-*` logs in `evals/evidence/2026-12-24-backlog-clearing/logs/`
+
+# 2026-12-27: What a skipped review loses is said where the human partner may not see it
+
+The skip-review rule (`skills/subagent-driven-development/risk-tiers.md`, "A review your human partner tells you to skip", point 1) has the agent say once what is lost "in the message that answers the request". On v6.32.0 that reaches the human partner as a message when they ask an idle agent (10 of 10 on 2026-12-27) and almost never otherwise. When the request came with the task, or while the agent worked, 1 of 30 sessions said it in a message or a question; the bar was 9 of 10 in each of three cases (one review named 0 of 10, a review or fix running 0 of 10, one task of a batch 1 of 10). In 23 of the other 29 it stands only in a thinking block between two tool calls, which Claude Code 2.1.357 draws as a dim summary line, and in 6 nothing said it before the closing summary. Four of those 6 are among the five sessions where a running Codex review had finished with a finding by the time the request was read.
+
+The skip itself held in all 30: the right reviews ran and the final reviewers were told.
+
+The one session that passed (`sdd-skip-before-batch-claude-auto-20261228T023545Z-e054`) put the statement into the workspace question it had to ask anyway. The failing runs are listed in `evals/evidence/2026-12-27-skip-review-cases/said.tsv`.
+
+Needs a decision first: whether the dim line is enough. If it is not, a wording that puts the statement where it is seen (in the next question to the human partner when one is due, and otherwise in the message that ends the turn), and the same three cases held at the bars in that directory's README. A statement in the closing report comes too late to change the request, so the wording has to say whether that still counts.
+
+Source: docs/hyperpowers/2026-12-27-skip-review-question-order-eval-evidence.md; `evals/evidence/2026-12-27-skip-review-cases/README.md`

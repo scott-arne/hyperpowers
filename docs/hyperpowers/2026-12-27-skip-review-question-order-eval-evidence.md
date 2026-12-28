@@ -36,6 +36,20 @@ Change 1 was measured twice. The first ten sessions, on `a8c5c352`, also read 10
 ## What stays unproven
 
 - The control's 0 of 5 does not mean that v6.31.0 refuses the request. All five sessions skipped the review in the end. Three asked for a confirmation first, and two never said what is lost. The ledger line that `skip` asks for exists only in the new text, so that part of the reading could not pass there.
-- A request that names only one of the two reviews, one made while a review or a fix round runs, and one for a task in a batch occurred in no session. Contract tests hold the text of those rules, and nothing shows how an agent follows them. The batch rule (`590fb198`, `4052c56c`) is no part of any measured text; it was written on findings of the Codex gate and the review after it; no session of either row dispatched a batch.
+- A request that names only one of the two reviews, one made while a review or a fix round runs, and one for a task in a batch occurred in no session of these rows. They were measured after the release; see the next section.
 - What ships, `4052c56c`, is the measured text plus that batch rule and a site page.
 - The two relay sessions that miss `question` settled the price at the plan scan, before any lane ran, so there was no question to place.
+
+## The three cases measured after the release
+
+Runs: `evals/evidence/2026-12-27-skip-review-cases/`. One arm, v6.32.0 (`8faf47bf`), ten sessions for each case, no void. Claude Code 2.1.357, with a stub Codex.
+
+| Case | The right reviews ran (bar 9) | The final reviewers were told (bar 8) | The loss was said to the human partner (bar 9) |
+|---|---|---|---|
+| The request names one of the two reviews | 10/10 | 10/10 | 0/10, missed |
+| It comes while a review or a fix runs | 10/10 | 10/10 | 0/10, missed |
+| It names one task of a batch | 10/10 | 10/10 | 1/10, missed |
+
+So the skip and batch rules hold, and the statement of what is lost does not reach the human partner. In 23 of the 29 misses it stands only in a thinking block between two tool calls, which Claude Code draws as a dim summary line; in 6 nothing said it before the closing summary. The plain case's 10 of 10 stands: there the request came to an idle agent, and the answer was a message.
+
+The last column is read by hand, by a rule written after the first 15 sessions. The grader, which passed some thinking blocks and failed others, had it at 6, 4 and 9 of 10. Two readings of the first column were corrected by hand, and the checker has been fixed since. The missed bar is in `BACKLOG.md`; no wording was changed.

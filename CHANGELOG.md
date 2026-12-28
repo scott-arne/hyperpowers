@@ -2,6 +2,10 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.33.0 (2026-12-28)
+
+- **A skipped review's loss is said where you see it.** When you tell SDD to skip a task's review, the ledger line written at your request now lists the reviews that will not run (`will not run: <reviews>`), and the agent's next question to you names them, taken from that line. If no question has said it by the finish, the hand-off message carries it to the finish question. Measured at 10 of 10 in each of three cases (one review named; a request during a review or fix; one task of a batch).
+
 ## 6.32.0 (2026-12-27)
 
 - **Your request to skip a task's review wins.** When you tell SDD to skip a named task's review, the agent says once what is lost, asks nothing, and writes your words into the ledger. "Its review" is both the Claude task review and the per-task Codex review; when you name one of the two, the other runs. The task's declared tier stays, findings already raised are still fixed, the final reviewers are told, and the final review always runs. "Keep the reviews light" is no such request and skips nothing.

@@ -202,8 +202,14 @@ assert_contains "$SDD_RISK_TIERS" "Do not ask them to confirm, and do not raise 
 # Text between two tool calls comes out as a dim summary line, so the place is named.
 assert_contains "$SDD_RISK_TIERS" "in the text of the next question you ask your human partner, whatever it is about" \
   "what is lost is said where the human partner reads it: in the next question"
-assert_contains "$SDD_RISK_TIERS" "One sentence there names the task and each review it goes without" \
-  "the statement names the reviews that do not run, which is true after a review or a fix too"
+# Written at the request, when the facts are at hand: the statement can come ten
+# minutes later, and from memory it named a review that had already approved.
+assert_contains "$SDD_RISK_TIERS" 'decision: "<their words>"; will not run: <reviews>' \
+  "the skip line lists the reviews that will not run"
+assert_contains "$SDD_RISK_TIERS" "A review that has run is not on the list, and neither is one that is still running" \
+  "a review behind the task does not count as skipped"
+assert_contains "$SDD_RISK_TIERS" "One sentence there names the task and the reviews its line lists after \`will not run:\`; read the line again first" \
+  "the statement takes the reviews from the ledger line"
 assert_contains "$SDD_RISK_TIERS" "If your turn ends before you ask anything, the message that ends it says so instead." \
   "with no question to come, the message that ends the turn says what is lost"
 assert_contains "$SDD_RISK_TIERS" '"Its review" means both the task reviewer and the per-task Codex gate' \

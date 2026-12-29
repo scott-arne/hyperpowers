@@ -35,7 +35,7 @@ The agent chooses the branch or worktree and does not ask you. It tells you in o
 5. **On the default branch or a detached HEAD, with tracked changes this session did not make:** it creates a worktree from the current commit. Untracked files alone do not count.
 6. **Otherwise:** it creates a branch in place, named for the topic of the spec or plan.
 
-One case comes before these six. When the agent is writing a plan whose spec is committed on another branch, and neither the current branch nor the default branch holds it, it continues on that branch, in its worktree if it has one, unless you named another place.
+One case comes before these six. When the agent is writing a plan whose spec is committed on another branch, and neither the current branch nor the default branch holds it, it continues on that branch, in its worktree if it has one, unless you named another place. It asks you which branch only when several hold the spec and none is named for the topic.
 
 The agent never resets an existing branch, and a worktree that a tool reopened is never reset. No project setup or test run happens here; both wait until the plan is executed.
 

@@ -842,6 +842,16 @@ assert_contains "$BRAIN" "choose the workspace (its first step)" "checklist item
 assert_contains "$WPLANS" "Before you write the plan file, use hyperpowers:using-git-worktrees" "writing-plans chooses the workspace first"
 assert_not_contains "$WPLANS" "it should have been created via" "writing-plans no longer leaves the workspace to execution"
 assert_contains "$WPLANS" "Name the branch that holds the plan" "the handoff names the branch"
+assert_contains "$WT" "One case comes before the lines: you are writing a plan, its spec is committed on another branch, and neither this branch nor the default branch holds it. Continue on that branch, unless your human partner named another place." "a later plan continues on the branch that holds its spec"
+assert_before "$WT" "One case comes before the lines" "1. **You are in a linked worktree.**" "the spec's branch comes before the lines of the rule"
+assert_contains "$WT" "Work in its worktree if it has one. Otherwise run \`git switch <branch>\`, or \`git worktree add <path> <branch>\` when tracked files have changes this session did not make." "the spec's branch is checked out without a reset"
+assert_contains "$WT" "Never reset an existing branch, and reuse none except the one that holds the plan's spec." "only the spec's branch is reused"
+assert_contains "$WPLANS" "unless you already did for this spec in this session" "a second plan in one session chooses again"
+assert_contains "$BRAIN_AFTER" "Spec written and committed to \`<path>\` on the branch \`<branch>\`." "the review message names the spec's branch"
+assert_contains "$BRAIN_AFTER" "Give \`<path>\` in full when the spec is in a worktree your human partner's checkout does not show." "a spec in a worktree is named in full"
+assert_contains "$BRAIN_AFTER" "Write the spec in the checkout it leaves you in" "the spec is written in the chosen checkout"
+assert_contains "$BRAIN_AFTER" "Leave the branch as it is" "a dropped design keeps its branch"
+assert_contains "$WPLANS" "and the checkout's path when it is a worktree" "the handoff gives a worktree's path"
 for f in "$BRAIN" "$WPLANS"; do
   n=$(wc -m < "$f"); n=$((n))
   if [ "$n" -lt 20000 ]; then pass "$f is under 20,000 characters ($n)"; else fail "$f is under 20,000 characters ($n)"; fi

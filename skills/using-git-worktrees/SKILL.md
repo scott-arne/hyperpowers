@@ -19,6 +19,14 @@ Use this section, not the question in Step 0, when you are about to write a spec
 
 Run Step 0's detection commands, submodule guard included. Take the first line that applies. Do not ask your human partner; tell them.
 
+One case comes before the lines: you are writing a plan, its spec is committed on another branch, and neither this branch nor the default branch holds it. Continue on that branch, unless your human partner named another place. This names it:
+
+```bash
+git branch -a --contains "$(git log --branches --remotes -1 --format=%H -- <spec path>)"
+```
+
+Work in its worktree if it has one. Otherwise run `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make.
+
 1. **You are in a linked worktree.** Stay in it. If it has the default branch checked out, run `git switch -c <topic>` there, unless your human partner named the default branch. Leave a detached HEAD as it is.
 2. **Your human partner named a place,** in an instruction file or in this conversation, the default branch included. Use it. If it is a new worktree or a new branch, start it at the tip of the default branch when this branch belongs to other work, and at the current commit otherwise.
 3. **The repository has no commit yet.** Stay on the current branch. A new branch here would leave the repository without its default branch.
@@ -26,7 +34,7 @@ Run Step 0's detection commands, submodule guard included. Take the first line t
 5. **You are on the default branch or a detached HEAD, and tracked files have changes this session did not make.** Create a worktree that starts at the current commit. Untracked files alone do not count.
 6. **Otherwise,** run `git switch -c <topic>`.
 
-`<topic>` is the topic in the spec's or plan's file name, without the date and `-design`. If a branch or a worktree has that name, alone or with a tool's prefix such as `worktree-`, add `-2`, then `-3`, until the name is free. Never reset or reuse an existing branch.
+`<topic>` is the topic in the spec's or plan's file name, without the date and `-design`. If a branch or a worktree has that name, alone or with a tool's prefix such as `worktree-`, add `-2`, then `-3`, until the name is free. Never reset an existing branch, and reuse none except the one that holds the plan's spec.
 
 The default branch is the one `refs/remotes/origin/HEAD` points at, otherwise whichever of `main` and `master` exists. When both exist, it is the one `init.defaultBranch` names. When that names neither, treat both as the default and start a worktree from `main`. When neither exists and nothing in the repository names another, treat the branch you are on as the default.
 

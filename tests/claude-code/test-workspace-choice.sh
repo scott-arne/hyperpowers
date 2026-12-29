@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Behavioural check of the plan check in skills/using-git-worktrees/SKILL.md,
-# and of the two ways the skill starts a worktree at a named commit.
+# of the command there that names the branch holding a spec, and of the two ways
+# the skill starts a worktree at a named commit.
 #
-# The check decides whether execution stays on a branch without asking, so it
-# is extracted from the skill and run in a scratch repository: the test follows
-# whatever the skill says.
+# The check and the command each decide which branch the work continues on
+# without asking, so they are extracted from the skill and run in a scratch
+# repository: the test follows whatever the skill says.
 
 set -euo pipefail
 
@@ -12,6 +13,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SKILL="$REPO_ROOT/skills/using-git-worktrees/SKILL.md"
 PLAN_PATH="docs/hyperpowers/plans/p.md"
+SPEC_PATH="docs/hyperpowers/specs/s-design.md"
 
 failures=0
 TEST_ROOT=$(mktemp -d) || { echo "mktemp failed" >&2; exit 1; }
@@ -24,13 +26,19 @@ trap cleanup EXIT
 pass() { echo "  [PASS] $1"; }
 fail() { echo "  [FAIL] $1"; failures=$((failures + 1)); }
 
-# The block is the one fenced bash block that holds the plan check.
-BLOCK_FILE="$TEST_ROOT/block.sh"
-awk -v marker='git cat-file -e "HEAD:<plan path>"' '
+# Prints the fenced bash block of the skill that holds the marker.
+extract_block() {
+    awk -v marker="$1" '
     inside == 0 && /^[[:space:]]*```bash[[:space:]]*$/ { inside = 1; block = ""; next }
     inside == 1 && /^[[:space:]]*```[[:space:]]*$/ { inside = 0; if (index(block, marker)) printf "%s", block; next }
     inside == 1 { block = block $0 "\n" }
-' "$SKILL" > "$BLOCK_FILE"
+' "$SKILL"
+}
+
+BLOCK_FILE="$TEST_ROOT/block.sh"
+extract_block 'git cat-file -e "HEAD:<plan path>"' > "$BLOCK_FILE"
+SPEC_BLOCK_FILE="$TEST_ROOT/spec-block.sh"
+extract_block 'git branch -a --contains' > "$SPEC_BLOCK_FILE"
 
 echo "=== workspace choice ==="
 
@@ -40,6 +48,14 @@ if [ "$(grep -c 'git cat-file -e "HEAD:<plan path>"' "$BLOCK_FILE")" != "1" ]; t
     exit 1
 fi
 
+if [ "$(grep -c 'git branch -a --contains' "$SPEC_BLOCK_FILE")" != "1" ]; then
+    fail "could not extract the one spec branch block from the skill"
+    echo "STATUS: FAILED ($failures)"
+    exit 1
+fi
+
+sed -e "s|<spec path>|$SPEC_PATH|g" "$SPEC_BLOCK_FILE" > "$TEST_ROOT/spec.sh"
+sed -e "s|<spec path>|docs/hyperpowers/specs/none-design.md|g" "$SPEC_BLOCK_FILE" > "$TEST_ROOT/spec-none.sh"
 sed -e "s|<plan path>|$PLAN_PATH|g" -e "s|<default branch>|main|g" "$BLOCK_FILE" > "$TEST_ROOT/check.sh"
 sed -e "s|<plan path>|$PLAN_PATH|g" -e "s|<default branch>|no-such-branch|g" "$BLOCK_FILE" > "$TEST_ROOT/check-no-ref.sh"
 
@@ -113,7 +129,27 @@ else
     fail "a worktree started elsewhere is set back"
 fi
 
+git switch -qc spec-topic main
+mkdir -p "$(dirname "$SPEC_PATH")"
+echo spec > "$SPEC_PATH"
+git add "$SPEC_PATH"
+git commit -qm spec
+
 git switch -q main
+named=$(bash "$TEST_ROOT/spec.sh" 2>/dev/null | tr -d '*+ ') || true
+if [ "$named" = "spec-topic" ]; then
+    pass "on main the command names the branch that holds the spec"
+else
+    fail "on main the command names the branch that holds the spec"
+fi
+# The command exits non-zero here, so only its standard output is judged.
+named=$(bash "$TEST_ROOT/spec-none.sh" 2>/dev/null) || true
+if [ -z "$named" ]; then
+    pass "for a spec no branch holds the command names nothing"
+else
+    fail "for a spec no branch holds the command names nothing"
+fi
+
 git merge -q --no-ff -m merge topic
 expect_failure topic "once the plan is merged into main the check fails"
 

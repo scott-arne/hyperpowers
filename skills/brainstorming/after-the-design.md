@@ -40,7 +40,9 @@ with blocking findings still open, list those findings when you ask for the user
 **User Review Gate:**
 After the spec review loop passes, ask the user to review the written spec before proceeding:
 
-> "Spec written and committed to `<path>`. Please review it and let me know if you want to make any changes before we start writing out the implementation plan."
+> "Spec written and committed to `<path>` on the branch `<branch>`. Please review it and let me know if you want to make any changes before we start writing out the implementation plan."
+
+Give `<path>` in full when the spec is in a worktree your human partner's checkout does not show.
 
 Wait for the user's response. If they request changes, make them and re-run the spec review loop. Only proceed once the user approves.
 

@@ -15,7 +15,7 @@ Assume they are a skilled developer, but know almost nothing about our toolset o
 
 **REQUIRED SUB-SKILL:** Use hyperpowers:communication for the plan's prose and for the handoff message. Your human partner reads the plan before any implementer does.
 
-**REQUIRED SUB-SKILL:** Before you write the plan file, use hyperpowers:using-git-worktrees, "Choosing the Workspace for a Spec or Plan", unless brainstorming already did in this session.
+**REQUIRED SUB-SKILL:** Before you write the plan file, use hyperpowers:using-git-worktrees, "Choosing the Workspace for a Spec or Plan", unless you already did for this spec in this session.
 
 **Save plans to:** `docs/hyperpowers/plans/YYYY-MM-DD-<feature-name>.md`
 - (User preferences for plan location override this default)

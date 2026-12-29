@@ -157,6 +157,24 @@ report it with mode `new-branch`, and skip to Step 2.
 - [ ] **Step 10: Run** `bash tests/claude-code/test-workspace-choice.sh`, `bash tests/claude-code/test-worktree-path-policy.sh`, `bash tests/sdd/test-sdd-contract.sh`, `bash tests/run-quick/test-quick-map.sh` and `bash tests/run-quick/test-run-quick-list.sh`, side by side, each to its own log. Expected: every one exits 0.
 - [ ] **Step 11: Commit** `feat(worktrees): the agent chooses the workspace before a spec or plan, and execution keeps it`.
 
+Correction (2026-12-28), after the review of `94952a2d`: a native tool can reopen a worktree it made before, under a branch name of its own, and the reset would then take an earlier spec off its branch. The spec rules that out ("An existing branch is never reset or reused", and no name collision "can move or overwrite existing work"), so its text governs over the copy above. The same round closes four smaller gaps in the copy. These texts replace the ones above; everything else stands:
+
+1. Line 2 of the rule ends: "Use it. If it is a new worktree or a new branch, start it at the tip of the default branch when this branch belongs to other work, and at the current commit otherwise."
+2. The `<topic>` paragraph: "`<topic>` is the topic in the spec's or plan's file name, without the date and `-design`. If a branch or a worktree has that name, alone or with a tool's prefix such as `worktree-`, add `-2`, then `-3`, until the name is free. Never reset or reuse an existing branch."
+3. The default-branch paragraph gains, at its end: "When neither exists and nothing in the repository names another, treat the branch you are on as the default."
+4. The native-tool bullet: "A native tool picks its own start and may name the branch itself. If it says that it created the worktree, run `git reset --keep <start>` there. If it reopened a worktree that already existed, change nothing in it: leave it without removing it, and ask the tool for the next free name."
+5. Step 0's check, on three lines, and the sentence after it:
+
+   ```bash
+   git cat-file -e "HEAD:<plan path>" &&
+     git rev-parse -q --verify "refs/heads/<default branch>^{commit}" > /dev/null &&
+     ! git cat-file -e "refs/heads/<default branch>:<plan path>"
+   ```
+
+   "`<plan path>` is relative to the repository root. Use the remote-tracking ref when the default branch has no local one. When `main` and `master` both count as the default, the check must succeed for each."
+6. Quick Reference: `Declared preference in instructions` becomes `Place named in instructions or in this conversation`. The row that says to add the directory to `.gitignore` and commit gains "; before a spec or plan, `info/exclude` and no commit".
+7. Pins for the new texts of 1 to 5, and for four rules that had none: "add it to `info/exclude`", "must print `<start>` before you write anything", "Do not run Steps 2 and 3", and in `skills/executing-plans/SKILL.md` "keeps the branch that was chosen when the plan was written". Fixture test, one more assertion: `without the default branch's ref the check fails`: with `<default branch>` replaced by a name that no branch has, exit non-zero on `topic`.
+
 ### Task 2: Brainstorming and writing-plans call the rule
 
 **Risk tier:** standard — skill text that changes a behaviour rule.

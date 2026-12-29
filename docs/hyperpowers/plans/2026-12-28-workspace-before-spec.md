@@ -251,6 +251,8 @@ Correction (2026-12-29), after Codex's review of `54a6845a`: the command can lis
 4. `skills/writing-plans/SKILL.md`, Execution Handoff: "Name the branch that holds the plan (on a detached HEAD, the commit), and the checkout's path when it is a worktree."
 5. Pins for the new texts of 1 to 4. One more fixture assertion: with a branch `child` cut from `spec-topic` and a remote-tracking ref `refs/remotes/origin/spec-topic` at its tip, `with a child branch and a remote copy the command still lists the spec's branch` (one line of the output, without markers and spaces, is `spec-topic`).
 
+Correction (2026-12-29), after the re-review of `03039a1d`: the short name is needed for a single remote-only branch too, because `git worktree add <path> remotes/origin/<branch>` succeeds on a detached HEAD. The paragraph after the block begins: "Use the branch's short name (`reading-history`, not `remotes/origin/reading-history`). If several are listed, take the one named for the topic; only if none is, ask your human partner which one. Work in its worktree if it has one." The rest of the paragraph stands. The pin on the replaced sentence quotes the new one. One more fixture assertion: in a clone of the fixture repository that has the spec's branch only as a remote-tracking ref, `a worktree on the short name is on the branch` (`git worktree add <tmp>/wt3 spec-topic`, then `git branch --show-current` in it prints `spec-topic`).
+
 ### Task 3: The pages that describe the step
 
 **Risk tier:** low — documentation only.

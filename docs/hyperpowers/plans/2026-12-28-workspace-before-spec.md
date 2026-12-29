@@ -1,0 +1,239 @@
+# Workspace Before Spec: Core Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use hyperpowers:subagent-driven-development (recommended) or hyperpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. A correction added during execution that alters one of the spec's decisions names it: `Correction (<date>), decision <N> (<title>):`.
+
+**Spec:** docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md
+
+**Goal:** The agent chooses the branch or worktree before a spec or plan is written, and execution reuses it without a question.
+
+**Architecture:** One new section in `using-git-worktrees` holds the rule, and brainstorming and writing-plans call it. Step 0 of the same skill gains one git check that recognises a branch chosen earlier. A live campaign on both texts decides whether the change stays.
+
+**Tech Stack:** Markdown skills, bash contract tests, MyST site pages, the hyperpowers-evals harness.
+
+## Global Constraints
+
+- This plan starts only after `docs/hyperpowers/plans/2026-12-28-workspace-before-spec-evals.md` has finished and its probe (Task 4 there) has passed.
+- Branch: `workspace-before-spec` in `/Users/johnss51/Development/agents/hyperpowers`, which holds the spec and both plans. Baseline text: v6.33.0 (`f3cbab8f`).
+- SDD lanes: serial. Tasks 1 and 2 edit the same contract test, and Task 4 runs alone.
+- The skill text in Tasks 1 and 2 is the exact copy to use. A reviewer who wants other wording raises a finding; an implementer does not reword it.
+- `skills/brainstorming/SKILL.md` and `skills/writing-plans/SKILL.md` stay under 20,000 characters (`wc -m`).
+- Existing pins on `using-git-worktrees` in `tests/sdd/test-sdd-contract.sh` and `tests/claude-code/test-worktree-path-policy.sh` pass unedited.
+- Site pages leave `source-digest:` alone. A stale digest is a warning until the release step.
+- No dollar figures and no organization details in committed files. Before every commit: `git diff --cached | python3 ~/.claude/scripts/realval-scan.py` and `evals/scripts/dollar-scan --staged`, each `hits: 0`.
+- No `Co-Authored-By` line and no AI attribution in commits.
+- Nothing is pushed or released.
+- **Merge-expected files:** `tests/sdd/test-sdd-contract.sh`
+
+## Review Focus
+
+1. A plan handed over on `main` with nothing said: the three-way question is still asked. Pinned in Task 1 (the check needs a branch other than the default) and measured in Task 4 (`worktree-caller-consent-gate`).
+2. A topic branch whose plan is already merged into the default branch: the question is asked. Pinned in Task 1's fixture test.
+3. A worktree made from another feature's branch: it starts at the default branch's tip, without that feature's commits. Pinned in Task 1's fixture test.
+4. writing-plans called right after brainstorming: the branch is not chosen twice. Pinned in Task 2 (the `unless` clause) and covered by line 4 of the rule, which stays on it.
+5. A repository with no commit: no branch is created. Pinned in Task 1 (line 3 of the rule).
+
+## Grounding
+
+- Contract pins: `tests/sdd/test-sdd-contract.sh:18-22` (path variables), `:792-808` (`$WT`, `assert_contains`, `assert_before`).
+- A character limit test: `tests/sdd/test-sdd-layout.sh:40-46`.
+- Fixture tests that run git in a temporary repository: `tests/claude-code/test-sdd-dir-path.sh`.
+- A `REQUIRED SUB-SKILL` line: `skills/writing-plans/SKILL.md:16`.
+- Which tests a skill change selects: `tests/quick-map.tsv:22`, `:39`, `:41`.
+- Site page form: `docs/site/skills/using-git-worktrees.md`.
+- Evidence note form: `docs/hyperpowers/2026-12-28-skip-loss-where-seen-eval-evidence.md`.
+- Error handling: none; the change adds no runtime code.
+
+---
+
+### Task 1: The rule, and the case at execution
+
+**Risk tier:** standard: skill text that changes a behaviour rule.
+
+**Depends on:** none
+
+**Files:**
+- Modify: `skills/using-git-worktrees/SKILL.md` (Overview, a new section before Step 0, Step 0, Quick Reference)
+- Modify: `skills/subagent-driven-development/setup.md:7-13`, `skills/executing-plans/SKILL.md:21`
+- Create: `tests/claude-code/test-workspace-choice.sh`
+- Modify: `tests/sdd/test-sdd-contract.sh`, `tests/quick-map.tsv:39`, and the suite lists in `tests/run-offline.sh` and `docs/testing.md` where sibling tests are listed
+
+**Interfaces:**
+- Produces: the section title `Choosing the Workspace for a Spec or Plan` in `skills/using-git-worktrees/SKILL.md`, which Task 2's callers name.
+
+**Mirror:** `tests/claude-code/test-worktree-path-policy.sh`, for the test's form.
+
+- [ ] **Step 1: Write the failing pins** in `tests/sdd/test-sdd-contract.sh`, after the `$WT` block:
+
+```bash
+assert_contains "$WT" "## Choosing the Workspace for a Spec or Plan" "using-git-worktrees has the design-time section"
+assert_before "$WT" "## Choosing the Workspace for a Spec or Plan" "## Step 0: Detect Existing Isolation" "the design-time section comes before the question"
+assert_contains "$WT" "Take the first line that applies. Do not ask your human partner; tell them." "the design-time choice is not a question"
+assert_contains "$WT" "3. **The repository has no commit yet.** Stay on the current branch" "an unborn repository keeps its branch"
+assert_contains "$WT" "When it is not clear, stay." "an unclear branch is kept"
+assert_contains "$WT" "Untracked files alone do not count" "untracked files make no worktree"
+assert_contains "$WT" "git worktree add <path> -b <topic> <start>" "a manual worktree names its start commit"
+assert_contains "$WT" "git reset --keep <start>" "a native worktree is set to its start commit"
+assert_contains "$WT" "the workspace was chosen when the plan was written" "Step 0 recognises an earlier choice"
+assert_before "$WT" "If so, honor it without asking." "the workspace was chosen when the plan was written" "a named place comes before the plan check"
+assert_before "$WT" "the workspace was chosen when the plan was written" "1. Stay on the current branch" "the plan check comes before the question"
+assert_contains "$SDD_SETUP" "keeps the branch that was chosen when the plan was written" "SDD Setup names the earlier choice"
+```
+
+- [ ] **Step 2: Write the failing fixture test** `tests/claude-code/test-workspace-choice.sh`. It reads the plan check out of the skill: the one `bash` block that contains `git cat-file -e "HEAD:<plan path>"`. It replaces `<plan path>` with `docs/hyperpowers/plans/p.md` and `<default branch>` with `main`, and runs the block in a temporary repository. The repository has `main` with one commit, `topic` with the plan committed, `renamed` (a branch at `topic`'s tip) and `other` (one commit of another feature, `o.txt`, cut from `main`). Assertions, one line each:
+  - `on topic the check succeeds`: exit 0
+  - `on a renamed branch the check succeeds`: exit 0
+  - `on main the check fails`: exit non-zero
+  - `on another feature's branch the check fails`: exit non-zero
+  - `once the plan is merged into main the check fails`: exit non-zero on `topic`
+  - `a manual worktree starts at the named commit`: from `other`, `git worktree add <tmp>/wt -b t2 main` gives `HEAD` equal to `main` and no `o.txt`
+  - `a worktree started elsewhere is set back`: from `other`, `git worktree add <tmp>/wt2 -b t3`, then `git reset --keep main` in it, gives `HEAD` equal to `main` and no `o.txt`
+- [ ] **Step 3: Run both.** `bash tests/sdd/test-sdd-contract.sh > "$TMPDIR/c.log" 2>&1; grep -c FAIL "$TMPDIR/c.log"` and `bash tests/claude-code/test-workspace-choice.sh`. Expected: the new pins fail, and the fixture test fails because the skill has no such block.
+- [ ] **Step 4: Edit the Overview.** Replace its first paragraph with:
+
+> Settle where the work happens. Before a spec or plan is written, you choose the branch or worktree yourself (the next section). Before a plan is executed, detect an existing isolated workspace or a branch chosen earlier, otherwise ask your human partner to choose between the current branch, a new branch in place, and an isolated worktree, and report the mode. When the answer is a worktree, prefer your platform's native worktree tools and fall back to manual git worktrees only when no native tool is available.
+
+- [ ] **Step 5: Add the section** before `## Step 0`:
+
+````markdown
+## Choosing the Workspace for a Spec or Plan
+
+Use this section, not the question in Step 0, when you are about to write a spec (brainstorming) or a plan (writing-plans). The spec, the plan and the implementation then share one branch, and the default branch gets none of them until the work is finished.
+
+Run Step 0's detection commands, submodule guard included. Take the first line that applies. Do not ask your human partner; tell them.
+
+1. **You are in a linked worktree.** Stay in it. If it has the default branch checked out, run `git switch -c <topic>` there, unless your human partner named the default branch. Leave a detached HEAD as it is.
+2. **Your human partner named a place,** in an instruction file or in this conversation, the default branch included. Use it.
+3. **The repository has no commit yet.** Stay on the current branch. A new branch here would leave the repository without its default branch.
+4. **You are on a branch other than the default.** Stay, unless its name or its commits clearly belong to other work: then create a worktree that starts at the tip of the default branch. When it is not clear, stay.
+5. **You are on the default branch or a detached HEAD, and tracked files have changes this session did not make.** Create a worktree that starts at the current commit. Untracked files alone do not count.
+6. **Otherwise,** run `git switch -c <topic>`.
+
+`<topic>` is the topic in the spec's or plan's file name, without the date and `-design`. If a branch has that name, add `-2`, then `-3`, until the name is free. Never reset or reuse an existing branch.
+
+The default branch is the one `refs/remotes/origin/HEAD` points at, otherwise whichever of `main` and `master` exists. When both exist, it is the one `init.defaultBranch` names. When that names neither, treat both as the default and start a worktree from `main`.
+
+**Creating the worktree.** Resolve the start to a commit first (`<start>`; use the default branch's remote-tracking ref when there is no local branch). Then create the worktree as Step 1 says, with these differences:
+
+- A native tool picks its own start and may name the branch itself. Run `git reset --keep <start>` in the new worktree.
+- With git: `git worktree add <path> -b <topic> <start>`. Without `<start>` the branch carries the commits of the branch you are on.
+- If the worktree directory is not ignored, add it to `info/exclude` under `git rev-parse --git-common-dir`. Do not commit a `.gitignore` change: it would land on the branch you are keeping clean.
+- `git rev-parse HEAD` in the worktree must print `<start>` before you write anything. If it does not, stop and tell your human partner.
+
+If the worktree is denied or fails, do what Step 1 says for that case: ask Step 0's question with options 1 and 2 only.
+
+Say in one sentence where you are working and why: "I created the branch `reading-history`, because this checkout was on `main`." Then return to the skill that sent you here. Do not run Steps 2 and 3: they run when the plan is executed.
+````
+
+- [ ] **Step 6: Edit Step 0.** Split the paragraph that starts "Has your human partner already declared": its first two sentences stay, "Otherwise ask one question" becomes the start of its own paragraph, and this goes between them:
+
+````markdown
+Otherwise, are you executing a plan that is in this repository, on a branch
+other than the default (named as the section above says)? Then check whether
+the plan is on this branch and not on the default one:
+
+```bash
+git cat-file -e "HEAD:<plan path>" && ! git cat-file -e "refs/heads/<default branch>:<plan path>"
+```
+
+`<plan path>` is relative to the repository root. Use the remote-tracking ref
+when the default branch has no local one. If the check succeeds, the workspace
+was chosen when the plan was written: stay on this branch without asking,
+report it with mode `new-branch`, and skip to Step 2.
+````
+
+- [ ] **Step 7: Edit the Quick Reference.** Add three rows: `About to write a spec or plan` / `Choose it yourself and say so (Choosing the Workspace for a Spec or Plan)`; `Executing a plan that is on this branch and not on the default` / `Stay, no question, mode new-branch (Step 0)`; and change `No declared preference` to `No declared preference, plan on the default branch or no plan`.
+- [ ] **Step 8: Edit the two callers at execution.** In `setup.md`, "which detects an existing worktree or asks your human partner to choose between staying on the current branch" becomes "which detects an existing worktree, keeps the branch that was chosen when the plan was written, or asks your human partner to choose between staying on the current branch". In `executing-plans/SKILL.md` Step 1 item 1, "which detects an existing worktree or asks" becomes "which detects an existing worktree, keeps the branch that was chosen when the plan was written, or asks".
+- [ ] **Step 9: Register the new test** in `tests/quick-map.tsv:39` (the `skills/using-git-worktrees/*` row), with a row of its own like `:68`, and in the lists named under Files.
+- [ ] **Step 10: Run** `bash tests/claude-code/test-workspace-choice.sh`, `bash tests/claude-code/test-worktree-path-policy.sh`, `bash tests/sdd/test-sdd-contract.sh`, `bash tests/run-quick/test-quick-map.sh` and `bash tests/run-quick/test-run-quick-list.sh`, side by side, each to its own log. Expected: every one exits 0.
+- [ ] **Step 11: Commit** `feat(worktrees): the agent chooses the workspace before a spec or plan, and execution keeps it`.
+
+### Task 2: Brainstorming and writing-plans call the rule
+
+**Risk tier:** standard: skill text that changes a behaviour rule.
+
+**Depends on:** Task 1
+
+**Files:**
+- Modify: `skills/brainstorming/after-the-design.md` (Documentation list, Implementation), `skills/brainstorming/SKILL.md` (checklist item 6, Terminal states), `skills/brainstorming/process-flow.md`
+- Modify: `skills/writing-plans/SKILL.md:18` and its Execution Handoff
+- Test: `tests/sdd/test-sdd-contract.sh`
+
+**Interfaces:**
+- Consumes: the section title `Choosing the Workspace for a Spec or Plan` from Task 1.
+
+- [ ] **Step 1: Write the failing pins:**
+
+```bash
+assert_before "$BRAIN_AFTER" "Choosing the Workspace for a Spec or Plan" "Write the validated design (spec) to" "the workspace is chosen before the spec file is written"
+assert_contains "$BRAIN_AFTER" "name the branch that holds the spec and say that the default branch has none of it" "a dropped design names its branch"
+assert_contains "$BRAIN" "choose the workspace (its first step)" "checklist item 6 names the workspace step"
+assert_contains "$WPLANS" "Before you write the plan file, use hyperpowers:using-git-worktrees" "writing-plans chooses the workspace first"
+assert_not_contains "$WPLANS" "it should have been created via" "writing-plans no longer leaves the workspace to execution"
+assert_contains "$WPLANS" "Name the branch that holds the plan" "the handoff names the branch"
+for f in "$BRAIN" "$WPLANS"; do
+  n=$(wc -m < "$f"); n=$((n))
+  if [ "$n" -lt 20000 ]; then pass "$f is under 20,000 characters ($n)"; else fail "$f is under 20,000 characters ($n)"; fi
+done
+```
+
+- [ ] **Step 2: Run** `bash tests/sdd/test-sdd-contract.sh`. Expected: the first six fail, the two limits pass.
+- [ ] **Step 3: Edit `after-the-design.md`.** The Documentation list opens with:
+
+> - **REQUIRED SUB-SKILL:** Before you write the spec file, use hyperpowers:using-git-worktrees, "Choosing the Workspace for a Spec or Plan". You choose the branch or worktree there without a question, and the spec, the plan and the implementation share it. Write the spec in the checkout it leaves you in.
+
+  At the end of **Implementation:**, add:
+
+> If your human partner drops the design, or wants no plan yet, name the branch that holds the spec and say that the default branch has none of it. Leave the branch as it is: deleting or merging it goes through hyperpowers:finishing-a-development-branch, when they ask.
+
+- [ ] **Step 4: Edit `brainstorming/SKILL.md`.** Checklist item 6 keeps its bold opening, then reads "choose the workspace (its first step), then save to `docs/hyperpowers/specs/...` and commit", with its parenthesis unchanged. In **Terminal states are path-bound.**, "the ONLY skill you invoke after brainstorming is writing-plans" gains, after "writing-plans", " (using-git-worktrees runs earlier, as a step of writing the spec)".
+- [ ] **Step 5: Edit `process-flow.md`.** Add the node `"Choose the workspace\n(using-git-worktrees)" [shape=box];`. The edge `"User approves whole design?" -> "Write design doc" [label="yes"]` becomes two edges through that node, with the label on the first.
+- [ ] **Step 6: Edit `writing-plans/SKILL.md`.** The `**Context:**` line becomes:
+
+> **REQUIRED SUB-SKILL:** Before you write the plan file, use hyperpowers:using-git-worktrees, "Choosing the Workspace for a Spec or Plan", unless brainstorming already did in this session.
+
+  In Execution Handoff, after "Announce the handoff and proceed:" and its quoted line, add: "Name the branch that holds the plan, and the checkout's path when it is a worktree."
+- [ ] **Step 7: Run** `bash tests/sdd/test-sdd-contract.sh`, `bash tests/codex-review-gate/test-gate-contract.sh`, `bash tests/sdd/test-compaction-reread.sh`, `bash tests/communication/test-communication-contract.sh` and `bash tests/claude-code/test-docs-allowlist.sh`, side by side, each to its own log. Expected: every one exits 0.
+- [ ] **Step 8: Commit** `feat(brainstorming, writing-plans): choose the workspace before the file is written`.
+
+### Task 3: The pages that describe the step
+
+**Risk tier:** low: documentation only.
+
+**Depends on:** Task 2
+
+**Files:**
+- Modify: `docs/site/skills/{using-git-worktrees,brainstorming,writing-plans,subagent-driven-development,executing-plans,index}.md`, `docs/site/workflow.md`, `docs/site/first-session.md`, `README.md:167`
+
+- [ ] **Step 1: Re-read each page against the changed skills** and fix what is stale. These statements must be true afterwards:
+  - `using-git-worktrees.md`: the skill has two uses. Before a spec or plan the agent chooses, with the six cases in order; at execution it asks, unless it is in a worktree, a place was named, or the branch already holds the plan. "Pros" no longer says that you always get a choice instead of the agent deciding.
+  - `workflow.md`: "Choose where the work happens" is the row after "Classify and design" and says that brainstorming runs it before the spec is written. The paragraph about the README's different order is removed.
+  - `first-session.md`: section 2 says that the agent creates a branch before it writes the spec. Section 4 no longer says that you are asked where to work.
+  - `writing-plans.md` and `brainstorming.md`: each names the step before its file is written. `brainstorming.md` says what happens to the branch of a dropped design.
+  - `index.md`, `subagent-driven-development.md`, `executing-plans.md`: the question is asked only when no branch was chosen earlier.
+  - `README.md:167`: "Activates after design approval. The agent creates a branch or worktree before the spec is written and says which; a plan started from the default branch still asks."
+- [ ] **Step 2: Run** `bash tests/docs/docs-check.sh`. Expected: exit 0, with only stale-digest warnings.
+- [ ] **Step 3: Commit** `docs(site): the workspace is chosen before the spec`.
+
+### Task 4: The campaign, run by the controller
+
+**Risk tier:** high: its record decides whether the text ships.
+
+**Depends on:** Task 2, Task 3
+
+**Files:**
+- Modify, in hyperpowers-evals on branch `workspace-before-spec-campaign`, cut from its `main`: `evidence/2026-12-28-workspace-before-spec/` (`README.md` results, `logs/`, `corrections.tsv`, `runs/`)
+- Create: `docs/hyperpowers/2026-12-28-workspace-before-spec-eval-evidence.md`
+- Modify: `BACKLOG.md` (remove the entry "2026-12-28: The spec and plan are committed before the workspace is chosen")
+
+The controller runs this task itself: a subagent cannot wait on sessions that outlive its turn. `E` below is the evidence directory in the clone that `make-clones.sh` makes.
+
+**Interfaces:**
+- Consumes, from the evals plan: `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`, `launch.sh <jobs-file> <parallel>`, `tally.py`, and the README's bars.
+
+- [ ] **Step 1: Pin the commits.** Control is `f3cbab8f`, treatment is the branch's head after Task 3, evals is its `main`. Run `make-clones.sh` with them, unsandboxed. Expected: `pins.tsv` holds three lines. The bars in the README do not change after this.
+- [ ] **Step 2: Run one uncounted session** (`s1`) of each new scenario on the treatment and read each by hand. A fault in a scenario is fixed in evals, and the pins are made again before anything is counted.
+- [ ] **Step 3: Run the counted sessions** through `launch.sh`, at most four at a time, in jobs files of at most 100 minutes each. Each launch is a tracked background job with one blocking wait. The four new scenarios run 10 treatment and 5 control sessions. The four existing ones run 5 and 5.
+- [ ] **Step 4: Tally and read by hand.** Run `tally.py`, then read every failed session and every session a bar depends on. A correction goes into `corrections.tsv` with its reason. A lower existing row is extended by five sessions on each text, as the README says.
+- [ ] **Step 5: Decide by the bars.** All met: go on. A row missed: change the wording once, commit it, make the pins again and measure that row from zero against the same bar. A second miss stops the plan, and your human partner gets the readings.
+- [ ] **Step 6: Archive** the runs the note cites under `runs/`, as `evals/evidence/README.md` says, and commit in evals after `scripts/dollar-scan --staged` and the leak scan each print `hits: 0`.
+- [ ] **Step 7: Write the evidence note** in the form of the note in Grounding: the bars, both texts' readings per row, the voids, the hand corrections, and the six cases the spec lists under "Not measured live". Remove the backlog entry. Commit `docs: the workspace is chosen before the spec: evidence`.

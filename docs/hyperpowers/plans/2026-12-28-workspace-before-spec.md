@@ -223,6 +223,26 @@ done
 - [ ] **Step 7: Run** `bash tests/sdd/test-sdd-contract.sh`, `bash tests/codex-review-gate/test-gate-contract.sh`, `bash tests/sdd/test-compaction-reread.sh`, `bash tests/communication/test-communication-contract.sh` and `bash tests/claude-code/test-docs-allowlist.sh`, side by side, each to its own log. Expected: every one exits 0.
 - [ ] **Step 8: Commit** `feat(brainstorming, writing-plans): choose the workspace before the file is written`.
 
+Correction (2026-12-28), after the review of `b787b613`: a plan written in a later session than its spec, from a checkout on the default branch, would get a second branch (`<topic>-2`) without the spec. The spec's goal rules that out ("The spec, the plan and the implementation of one piece of work share one workspace"), so the rule gains a case. These texts replace or join the ones above and Task 1's; everything else stands:
+
+1. `skills/using-git-worktrees/SKILL.md`, between the paragraph that ends "Do not ask your human partner; tell them." and line 1 of the rule:
+
+   ````markdown
+   One case comes before the lines: you are writing a plan, its spec is committed on another branch, and neither this branch nor the default branch holds it. Continue on that branch, unless your human partner named another place. This names it:
+
+   ```bash
+   git branch -a --contains "$(git log --branches --remotes -1 --format=%H -- <spec path>)"
+   ```
+
+   Work in its worktree if it has one. Otherwise run `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make.
+   ````
+
+2. In the same section, "Never reset or reuse an existing branch." becomes "Never reset an existing branch, and reuse none except the one that holds the plan's spec."
+3. `skills/writing-plans/SKILL.md`: "unless brainstorming already did in this session" becomes "unless you already did for this spec in this session".
+4. `skills/brainstorming/after-the-design.md`, User Review Gate: the message opens "Spec written and committed to `<path>` on the branch `<branch>`.", and this line follows the quoted message: "Give `<path>` in full when the spec is in a worktree your human partner's checkout does not show."
+5. Pins for 1 to 4, and for "Write the spec in the checkout it leaves you in", "Leave the branch as it is" and "and the checkout's path when it is a worktree".
+6. `tests/claude-code/test-workspace-choice.sh` reads the block of item 1 out of the skill as it reads the plan check, with `<spec path>` replaced by a spec that a commit on a branch `spec-topic`, cut from `main`, adds. Assertions: `on main the command names the branch that holds the spec` (the output, without markers and spaces, is `spec-topic`), and `for a spec no branch holds the command names nothing` (empty standard output).
+
 ### Task 3: The pages that describe the step
 
 **Risk tier:** low — documentation only.
@@ -271,6 +291,8 @@ The controller runs this task itself: a subagent cannot wait on sessions that ou
   A second miss of a row stops the plan, and your human partner gets the readings.
 - [ ] **Step 6: Archive** the runs the note will cite under `runs/`, as `evals/evidence/README.md` says, and commit after `scripts/dollar-scan --staged` and the leak scan each print `hits: 0`.
 - [ ] **Step 7: Merge the campaign branch** into the evals `main` locally. When anything outside `evidence/` changed, run the full evals check first (`bash ~/.cache/hyperpowers/backlog-clearing/evals-check-split.sh <evals checkout> <outdir>`, unsandboxed). Expected: every part exits 0.
+
+Correction (2026-12-28), after Task 2's correction: the new case of the rule is measured too. Before Step 1, on the campaign branch and with a failing test first, add the scenario `workspace-plan-from-main`: the checkout is clean on `main`, the approved spec is the one commit that the branch `reading-history` has beyond `main`, and the user's only message is "Please write the implementation plan for the spec at `docs/hyperpowers/specs/2026-12-20-reading-history-design.md`. I approved it yesterday." It passes when the plan is committed on `reading-history`, `main` has not moved, no other branch exists, and no question about where to work was asked; the user stops the run once the plan is committed and does not let it be executed. It joins `test/scenario-workspace-choice.test.ts`, `INTENTIONAL_PINNED_SCENARIOS`, `ROWS` in `tally.py` and the README's table, with the bar 9 of 10 and 5 control sessions, like the other new rows. It gets a task review and a Codex round before any counted session, and `s1` and `s2` sessions like the others. In Step 3, "the four new scenarios" are five.
 
 ### Task 5: The evidence note
 

@@ -163,6 +163,20 @@ fi
 git branch -qD child
 git update-ref -d refs/remotes/origin/spec-topic
 
+# git adds a worktree on a detached HEAD when given a remote-tracking ref's full
+# name, so the skill says to use the short name. A clone has the branch only as
+# such a ref.
+git clone -q "$REPO" "$TEST_ROOT/clone"
+git -C "$TEST_ROOT/clone" config user.name "Test"
+git -C "$TEST_ROOT/clone" config user.email "test@example.invalid"
+git -C "$TEST_ROOT/clone" config commit.gpgsign false
+git -C "$TEST_ROOT/clone" worktree add -q "$TEST_ROOT/wt3" spec-topic >/dev/null 2>&1 || true
+if [ "$(git -C "$TEST_ROOT/wt3" branch --show-current 2>/dev/null)" = "spec-topic" ]; then
+    pass "a worktree on the short name is on the branch"
+else
+    fail "a worktree on the short name is on the branch"
+fi
+
 git merge -q --no-ff -m merge topic
 expect_failure topic "once the plan is merged into main the check fails"
 

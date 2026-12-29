@@ -25,7 +25,7 @@ One case comes before the lines: you are writing a plan, its spec is committed o
 git branch -a --contains "$(git log --branches --remotes -1 --format=%H -- <spec path>)"
 ```
 
-If it lists several, take the one named for the topic, by its short name (`reading-history`, not `remotes/origin/reading-history`). If none is named for it, ask your human partner which one. Work in its worktree if it has one. Otherwise run `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make.
+Use the branch's short name (`reading-history`, not `remotes/origin/reading-history`). If several are listed, take the one named for the topic; only if none is, ask your human partner which one. Work in its worktree if it has one. Otherwise run `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make.
 
 1. **You are in a linked worktree.** Stay in it. If it has the default branch checked out, run `git switch -c <topic>` there, unless your human partner named the default branch. Leave a detached HEAD as it is.
 2. **Your human partner named a place,** in an instruction file or in this conversation, the default branch included. Use it. If it is a new worktree or a new branch, start it at the tip of the default branch when this branch belongs to other work, and at the current commit otherwise.

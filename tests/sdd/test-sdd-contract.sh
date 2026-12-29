@@ -852,6 +852,12 @@ assert_contains "$BRAIN_AFTER" "Give \`<path>\` in full when the spec is in a wo
 assert_contains "$BRAIN_AFTER" "Write the spec in the checkout it leaves you in" "the spec is written in the chosen checkout"
 assert_contains "$BRAIN_AFTER" "Leave the branch as it is" "a dropped design keeps its branch"
 assert_contains "$WPLANS" "and the checkout's path when it is a worktree" "the handoff gives a worktree's path"
+assert_contains "$WT" "This lists the branches that hold it:" "the command is said to list branches"
+assert_contains "$WT" "If it lists several, take the one named for the topic, by its short name (\`reading-history\`, not \`remotes/origin/reading-history\`). If none is named for it, ask your human partner which one." "one of several listed branches is chosen"
+assert_contains "$BRAIN_AFTER" "On a detached HEAD, name the commit instead of a branch." "the review message fits a detached HEAD"
+assert_contains "$BRAIN_AFTER" "If your human partner drops the design, or wants no plan yet, say where the spec is. When it is on a branch of its own, name the branch that holds the spec" "a dropped design says where the spec is"
+assert_contains "$BRAIN_AFTER" "On a detached HEAD, give the checkout's path and the commit." "a dropped design on a detached HEAD gives the commit"
+assert_contains "$WPLANS" "Name the branch that holds the plan (on a detached HEAD, the commit), and the checkout's path when it is a worktree." "the handoff fits a detached HEAD"
 for f in "$BRAIN" "$WPLANS"; do
   n=$(wc -m < "$f"); n=$((n))
   if [ "$n" -lt 20000 ]; then pass "$f is under 20,000 characters ($n)"; else fail "$f is under 20,000 characters ($n)"; fi

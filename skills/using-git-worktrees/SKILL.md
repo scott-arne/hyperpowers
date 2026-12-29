@@ -19,13 +19,13 @@ Use this section, not the question in Step 0, when you are about to write a spec
 
 Run Step 0's detection commands, submodule guard included. Take the first line that applies. Do not ask your human partner; tell them.
 
-One case comes before the lines: you are writing a plan, its spec is committed on another branch, and neither this branch nor the default branch holds it. Continue on that branch, unless your human partner named another place. This names it:
+One case comes before the lines: you are writing a plan, its spec is committed on another branch, and neither this branch nor the default branch holds it. Continue on that branch, unless your human partner named another place. This lists the branches that hold it:
 
 ```bash
 git branch -a --contains "$(git log --branches --remotes -1 --format=%H -- <spec path>)"
 ```
 
-Work in its worktree if it has one. Otherwise run `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make.
+If it lists several, take the one named for the topic, by its short name (`reading-history`, not `remotes/origin/reading-history`). If none is named for it, ask your human partner which one. Work in its worktree if it has one. Otherwise run `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make.
 
 1. **You are in a linked worktree.** Stay in it. If it has the default branch checked out, run `git switch -c <topic>` there, unless your human partner named the default branch. Leave a detached HEAD as it is.
 2. **Your human partner named a place,** in an instruction file or in this conversation, the default branch included. Use it. If it is a new worktree or a new branch, start it at the tip of the default branch when this branch belongs to other work, and at the current commit otherwise.

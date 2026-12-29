@@ -42,7 +42,7 @@ After the spec review loop passes, ask the user to review the written spec befor
 
 > "Spec written and committed to `<path>` on the branch `<branch>`. Please review it and let me know if you want to make any changes before we start writing out the implementation plan."
 
-Give `<path>` in full when the spec is in a worktree your human partner's checkout does not show.
+Give `<path>` in full when the spec is in a worktree your human partner's checkout does not show. On a detached HEAD, name the commit instead of a branch.
 
 Wait for the user's response. If they request changes, make them and re-run the spec review loop. Only proceed once the user approves.
 
@@ -51,4 +51,4 @@ Wait for the user's response. If they request changes, make them and re-run the 
 - Invoke the writing-plans skill to create a detailed implementation plan
 - Do NOT invoke any other skill. writing-plans is the next step.
 
-If your human partner drops the design, or wants no plan yet, name the branch that holds the spec and say that the default branch has none of it. Leave the branch as it is: deleting or merging it goes through hyperpowers:finishing-a-development-branch, when they ask.
+If your human partner drops the design, or wants no plan yet, say where the spec is. When it is on a branch of its own, name the branch that holds the spec and say that the default branch has none of it. Leave the branch as it is: deleting or merging it goes through hyperpowers:finishing-a-development-branch, when they ask. On a detached HEAD, give the checkout's path and the commit.

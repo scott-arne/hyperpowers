@@ -150,6 +150,19 @@ else
     fail "for a spec no branch holds the command names nothing"
 fi
 
+# The command also lists child branches and remote-tracking copies; the skill
+# tells the agent which to take, so the spec's own branch has to be among them.
+git branch child spec-topic
+git update-ref refs/remotes/origin/spec-topic spec-topic
+bash "$TEST_ROOT/spec.sh" 2>/dev/null | tr -d '*+ ' > "$TEST_ROOT/named.txt" || true
+if grep -qx spec-topic "$TEST_ROOT/named.txt"; then
+    pass "with a child branch and a remote copy the command still lists the spec's branch"
+else
+    fail "with a child branch and a remote copy the command still lists the spec's branch"
+fi
+git branch -qD child
+git update-ref -d refs/remotes/origin/spec-topic
+
 git merge -q --no-ff -m merge topic
 expect_failure topic "once the plan is merged into main the check fails"
 

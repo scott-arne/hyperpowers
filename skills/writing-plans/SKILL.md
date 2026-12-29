@@ -330,7 +330,7 @@ After saving the plan, hand off to execution. Commit the plan before the handoff
 
 **"Plan complete and saved to `docs/hyperpowers/plans/<filename>.md`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)."**
 
-Name the branch that holds the plan, and the checkout's path when it is a worktree.
+Name the branch that holds the plan (on a detached HEAD, the commit), and the checkout's path when it is a worktree.
 
 - **REQUIRED SUB-SKILL:** Use hyperpowers:subagent-driven-development
 - Fresh subagent per task, then one task reviewer returning a spec verdict and a quality verdict

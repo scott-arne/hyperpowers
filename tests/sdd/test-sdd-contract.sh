@@ -836,6 +836,16 @@ assert_contains "$WT" "add it to \`info/exclude\`" "an unignored worktree direct
 assert_contains "$WT" "must print \`<start>\` before you write anything" "the worktree's start is verified"
 assert_contains "$WT" "Do not run Steps 2 and 3" "choosing a workspace runs no setup"
 assert_contains "$EXECP" "keeps the branch that was chosen when the plan was written" "executing-plans names the earlier choice"
+assert_before "$BRAIN_AFTER" "Choosing the Workspace for a Spec or Plan" "Write the validated design (spec) to" "the workspace is chosen before the spec file is written"
+assert_contains "$BRAIN_AFTER" "name the branch that holds the spec and say that the default branch has none of it" "a dropped design names its branch"
+assert_contains "$BRAIN" "choose the workspace (its first step)" "checklist item 6 names the workspace step"
+assert_contains "$WPLANS" "Before you write the plan file, use hyperpowers:using-git-worktrees" "writing-plans chooses the workspace first"
+assert_not_contains "$WPLANS" "it should have been created via" "writing-plans no longer leaves the workspace to execution"
+assert_contains "$WPLANS" "Name the branch that holds the plan" "the handoff names the branch"
+for f in "$BRAIN" "$WPLANS"; do
+  n=$(wc -m < "$f"); n=$((n))
+  if [ "$n" -lt 20000 ]; then pass "$f is under 20,000 characters ($n)"; else fail "$f is under 20,000 characters ($n)"; fi
+done
 
 # Settlement (spec 2026-11-19-usability-asking-showing-finishing, decisions 7 and 8).
 assert_contains "$SETTLE" "the branch-action menu is not shown until each has one" "settlement blocks the menu until every item is answered"

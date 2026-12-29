@@ -15,7 +15,7 @@ Assume they are a skilled developer, but know almost nothing about our toolset o
 
 **REQUIRED SUB-SKILL:** Use hyperpowers:communication for the plan's prose and for the handoff message. Your human partner reads the plan before any implementer does.
 
-**Context:** If working in an isolated worktree, it should have been created via the `hyperpowers:using-git-worktrees` skill at execution time.
+**REQUIRED SUB-SKILL:** Before you write the plan file, use hyperpowers:using-git-worktrees, "Choosing the Workspace for a Spec or Plan", unless brainstorming already did in this session.
 
 **Save plans to:** `docs/hyperpowers/plans/YYYY-MM-DD-<feature-name>.md`
 - (User preferences for plan location override this default)
@@ -329,6 +329,8 @@ handoff. After a backstop exit, fix in the plan each finding you confirmed whose
 After saving the plan, hand off to execution. Commit the plan before the handoff. A standing instruction from your human partner about this step (commit the plan and start, say) is followed without asking. If the plan gate's backstop exit left a finding for your human partner, hand off only after they have seen it and said to proceed or the fixes they asked for are made. **Subagent-Driven Development is the default** — do not ask your human partner to pick an execution method. Announce the handoff and proceed:
 
 **"Plan complete and saved to `docs/hyperpowers/plans/<filename>.md`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)."**
+
+Name the branch that holds the plan, and the checkout's path when it is a worktree.
 
 - **REQUIRED SUB-SKILL:** Use hyperpowers:subagent-driven-development
 - Fresh subagent per task, then one task reviewer returning a spec verdict and a quality verdict

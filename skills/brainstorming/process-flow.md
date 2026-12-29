@@ -18,6 +18,7 @@ digraph brainstorming {
     "Propose 2-3 approaches" [shape=box];
     "Present design sections" [shape=box];
     "User approves whole design?" [shape=diamond];
+    "Choose the workspace\n(using-git-worktrees)" [shape=box];
     "Write design doc" [shape=box];
     "Spec self-review\n(fix inline)" [shape=box];
     "Codex spec gate\n(Claude Code; degrade if absent)" [shape=box];
@@ -45,7 +46,8 @@ digraph brainstorming {
     "Propose 2-3 approaches" -> "Present design sections";
     "Present design sections" -> "User approves whole design?";
     "User approves whole design?" -> "Present design sections" [label="no, revise"];
-    "User approves whole design?" -> "Write design doc" [label="yes"];
+    "User approves whole design?" -> "Choose the workspace\n(using-git-worktrees)" [label="yes"];
+    "Choose the workspace\n(using-git-worktrees)" -> "Write design doc";
     "Write design doc" -> "Spec self-review\n(fix inline)";
     "Spec self-review\n(fix inline)" -> "Codex spec gate\n(Claude Code; degrade if absent)";
     "Codex spec gate\n(Claude Code; degrade if absent)" -> "User reviews spec?";

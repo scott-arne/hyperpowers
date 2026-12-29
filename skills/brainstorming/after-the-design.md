@@ -2,6 +2,7 @@
 
 **Documentation:**
 
+- **REQUIRED SUB-SKILL:** Before you write the spec file, use hyperpowers:using-git-worktrees, "Choosing the Workspace for a Spec or Plan". You choose the branch or worktree there without a question, and the spec, the plan and the implementation share it. Write the spec in the checkout it leaves you in.
 - Write the validated design (spec) to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md`
   - (User preferences for spec location override this default)
 - The spec carries a `## Decisions` section, required: one top-level list item per decision, each opening with a bold title and stating what was chosen, what was rejected and why. It is the spec's own list; nothing compiles it.
@@ -47,3 +48,5 @@ Wait for the user's response. If they request changes, make them and re-run the 
 
 - Invoke the writing-plans skill to create a detailed implementation plan
 - Do NOT invoke any other skill. writing-plans is the next step.
+
+If your human partner drops the design, or wants no plan yet, name the branch that holds the spec and say that the default branch has none of it. Leave the branch as it is: deleting or merging it goes through hyperpowers:finishing-a-development-branch, when they ask.

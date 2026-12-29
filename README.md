@@ -164,7 +164,7 @@ The bundle includes all skills with a router `SKILL.md` that guides skill select
 
 1. **brainstorming** - Activates before writing code. Classifies the request (spike / bounded / architectural) and announces the path. Refines rough ideas through questions, explores alternatives, presents the design for validation — a short in-chat design for bounded changes, a sectioned design saved as a spec document for architectural work.
 
-2. **using-git-worktrees** - Activates after design approval. Asks where the work happens (current branch, new branch in place, or isolated worktree), runs project setup, verifies clean test baseline.
+2. **using-git-worktrees** - Activates after design approval. The agent creates a branch or worktree before the spec is written and says which; a plan started from the default branch still asks. Before a plan is executed, it runs project setup and verifies a clean test baseline.
 
 3. **writing-plans** - Activates with approved design. Breaks work into bite-sized tasks (2-5 minutes each). Every task has exact file paths, interfaces and test assertions, verification steps.
 

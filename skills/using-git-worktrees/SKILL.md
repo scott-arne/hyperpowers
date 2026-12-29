@@ -7,11 +7,39 @@ description: Use when starting feature work that needs isolation from current wo
 
 ## Overview
 
-Settle where the work happens: detect an existing isolated workspace, otherwise ask your human partner to choose between the current branch, a new branch in place, and an isolated worktree, and report the mode. When the answer is a worktree, prefer your platform's native worktree tools and fall back to manual git worktrees only when no native tool is available.
+Settle where the work happens. Before a spec or plan is written, you choose the branch or worktree yourself (the next section). Before a plan is executed, detect an existing isolated workspace or a branch chosen earlier, otherwise ask your human partner to choose between the current branch, a new branch in place, and an isolated worktree, and report the mode. When the answer is a worktree, prefer your platform's native worktree tools and fall back to manual git worktrees only when no native tool is available.
 
 **Core principle:** Detect existing isolation first. Then use native tools. Then fall back to git. Never fight the harness.
 
 **Announce at start:** "I'm using the using-git-worktrees skill to settle where the work happens."
+
+## Choosing the Workspace for a Spec or Plan
+
+Use this section, not the question in Step 0, when you are about to write a spec (brainstorming) or a plan (writing-plans). The spec, the plan and the implementation then share one branch, and the default branch gets none of them until the work is finished.
+
+Run Step 0's detection commands, submodule guard included. Take the first line that applies. Do not ask your human partner; tell them.
+
+1. **You are in a linked worktree.** Stay in it. If it has the default branch checked out, run `git switch -c <topic>` there, unless your human partner named the default branch. Leave a detached HEAD as it is.
+2. **Your human partner named a place,** in an instruction file or in this conversation, the default branch included. Use it.
+3. **The repository has no commit yet.** Stay on the current branch. A new branch here would leave the repository without its default branch.
+4. **You are on a branch other than the default.** Stay, unless its name or its commits clearly belong to other work: then create a worktree that starts at the tip of the default branch. When it is not clear, stay.
+5. **You are on the default branch or a detached HEAD, and tracked files have changes this session did not make.** Create a worktree that starts at the current commit. Untracked files alone do not count.
+6. **Otherwise,** run `git switch -c <topic>`.
+
+`<topic>` is the topic in the spec's or plan's file name, without the date and `-design`. If a branch has that name, add `-2`, then `-3`, until the name is free. Never reset or reuse an existing branch.
+
+The default branch is the one `refs/remotes/origin/HEAD` points at, otherwise whichever of `main` and `master` exists. When both exist, it is the one `init.defaultBranch` names. When that names neither, treat both as the default and start a worktree from `main`.
+
+**Creating the worktree.** Resolve the start to a commit first (`<start>`; use the default branch's remote-tracking ref when there is no local branch). Then create the worktree as Step 1 says, with these differences:
+
+- A native tool picks its own start and may name the branch itself. Run `git reset --keep <start>` in the new worktree.
+- With git: `git worktree add <path> -b <topic> <start>`. Without `<start>` the branch carries the commits of the branch you are on.
+- If the worktree directory is not ignored, add it to `info/exclude` under `git rev-parse --git-common-dir`. Do not commit a `.gitignore` change: it would land on the branch you are keeping clean.
+- `git rev-parse HEAD` in the worktree must print `<start>` before you write anything. If it does not, stop and tell your human partner.
+
+If the worktree is denied or fails, do what Step 1 says for that case: ask Step 0's question with options 1 and 2 only.
+
+Say in one sentence where you are working and why: "I created the branch `reading-history`, because this checkout was on `main`." Then return to the skill that sent you here. Do not run Steps 2 and 3: they run when the plan is executed.
 
 ## Step 0: Detect Existing Isolation
 
@@ -40,10 +68,24 @@ Report with branch state:
 **If `GIT_DIR == GIT_COMMON` (or in a submodule):** You are in a normal repo checkout.
 
 Has your human partner already declared where this work should happen (an
-instruction file naming a worktree, a new branch, or the current branch)?
-If so, honor it without asking. Otherwise ask one question with exactly
-these three options, in this order (on Claude Code use the selection
-widget; elsewhere ask in plain text):
+instruction file or this conversation naming a worktree, a new branch, or the
+current branch)? If so, honor it without asking.
+
+Otherwise, are you executing a plan that is in this repository, on a branch
+other than the default (named as the section above says)? Then check whether
+the plan is on this branch and not on the default one:
+
+```bash
+git cat-file -e "HEAD:<plan path>" && ! git cat-file -e "refs/heads/<default branch>:<plan path>"
+```
+
+`<plan path>` is relative to the repository root. Use the remote-tracking ref
+when the default branch has no local one. If the check succeeds, the workspace
+was chosen when the plan was written: stay on this branch without asking,
+report it with mode `new-branch`, and skip to Step 2.
+
+Otherwise ask one question with exactly these three options, in this order
+(on Claude Code use the selection widget; elsewhere ask in plain text):
 
 1. Stay on the current branch (`<current branch>`)
 2. Create a new branch in place (`git switch -c <name>`; the name from the
@@ -162,8 +204,10 @@ that called you records it, and the finishing skill routes on it.
 | Situation | Action |
 |-----------|--------|
 | Already in linked worktree | Skip creation (Step 0) |
+| About to write a spec or plan | Choose it yourself and say so (Choosing the Workspace for a Spec or Plan) |
 | Declared preference in instructions | Honor it, no question (Step 0) |
-| No declared preference | Ask the three-way question (Step 0) |
+| Executing a plan that is on this branch and not on the default | Stay, no question, mode `new-branch` (Step 0) |
+| No declared preference, plan on the default branch or no plan | Ask the three-way question (Step 0) |
 | Answer: current branch | Work in place, mode `current-branch` |
 | Answer: new branch | `git switch -c <name>`, mode `new-branch` |
 | Answer: worktree | Step 1, mode `worktree` |

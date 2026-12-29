@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Behavioural check of the plan check in skills/using-git-worktrees/SKILL.md,
+# and of the two ways the skill starts a worktree at a named commit.
+#
+# The check decides whether execution stays on a branch without asking, so it
+# is extracted from the skill and run in a scratch repository: the test follows
+# whatever the skill says.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+SKILL="$REPO_ROOT/skills/using-git-worktrees/SKILL.md"
+PLAN_PATH="docs/hyperpowers/plans/p.md"
+
+failures=0
+TEST_ROOT=$(mktemp -d) || { echo "mktemp failed" >&2; exit 1; }
+[ -n "$TEST_ROOT" ] && [ -d "$TEST_ROOT" ] || { echo "no temporary directory" >&2; exit 1; }
+TEST_ROOT=$(cd "$TEST_ROOT" && pwd -P) || exit 1
+case "$TEST_ROOT" in ""|/|"$REPO_ROOT"|"$REPO_ROOT"/*) echo "refusing temporary root $TEST_ROOT" >&2; exit 1 ;; esac
+cleanup() { case "$TEST_ROOT" in ""|/|"$REPO_ROOT"|"$REPO_ROOT"/*) return ;; esac; rm -rf "${TEST_ROOT:?}"; }
+trap cleanup EXIT
+
+pass() { echo "  [PASS] $1"; }
+fail() { echo "  [FAIL] $1"; failures=$((failures + 1)); }
+
+# The block is the one fenced bash block that holds the plan check.
+BLOCK_FILE="$TEST_ROOT/block.sh"
+awk -v marker='git cat-file -e "HEAD:<plan path>"' '
+    inside == 0 && /^[[:space:]]*```bash[[:space:]]*$/ { inside = 1; block = ""; next }
+    inside == 1 && /^[[:space:]]*```[[:space:]]*$/ { inside = 0; if (index(block, marker)) printf "%s", block; next }
+    inside == 1 { block = block $0 "\n" }
+' "$SKILL" > "$BLOCK_FILE"
+
+echo "=== workspace choice ==="
+
+if [ "$(grep -c 'git cat-file -e "HEAD:<plan path>"' "$BLOCK_FILE")" != "1" ]; then
+    fail "could not extract the one plan check block from the skill"
+    echo "STATUS: FAILED ($failures)"
+    exit 1
+fi
+
+sed -e "s|<plan path>|$PLAN_PATH|g" -e "s|<default branch>|main|g" "$BLOCK_FILE" > "$TEST_ROOT/check.sh"
+
+REPO="$TEST_ROOT/repo"
+git init -q -b main "$REPO"
+cd "$REPO"
+git config user.name "Test"
+git config user.email "test@example.invalid"
+git config commit.gpgsign false
+
+echo base > base.txt
+git add base.txt
+git commit -qm base
+
+git switch -qc topic
+mkdir -p "$(dirname "$PLAN_PATH")"
+echo plan > "$PLAN_PATH"
+git add "$PLAN_PATH"
+git commit -qm plan
+git branch renamed
+
+git switch -qc other main
+echo other > o.txt
+git add o.txt
+git commit -qm other
+
+check_on() {
+    git switch -q "$1"
+    bash "$TEST_ROOT/check.sh" >/dev/null 2>&1
+}
+
+expect_success() {
+    if check_on "$1"; then pass "$2"; else fail "$2"; fi
+}
+
+expect_failure() {
+    if check_on "$1"; then fail "$2"; else pass "$2"; fi
+}
+
+starts_at_main() {
+    [ "$(git -C "$1" rev-parse HEAD)" = "$(git rev-parse main)" ] && [ ! -e "$1/o.txt" ]
+}
+
+expect_success topic "on topic the check succeeds"
+expect_success renamed "on a renamed branch the check succeeds"
+expect_failure main "on main the check fails"
+expect_failure other "on another feature's branch the check fails"
+
+git switch -q other
+git worktree add -q "$TEST_ROOT/wt" -b t2 main
+if starts_at_main "$TEST_ROOT/wt"; then
+    pass "a manual worktree starts at the named commit"
+else
+    fail "a manual worktree starts at the named commit"
+fi
+
+git worktree add -q "$TEST_ROOT/wt2" -b t3
+git -C "$TEST_ROOT/wt2" reset -q --keep main
+if starts_at_main "$TEST_ROOT/wt2"; then
+    pass "a worktree started elsewhere is set back"
+else
+    fail "a worktree started elsewhere is set back"
+fi
+
+git switch -q main
+git merge -q --no-ff -m merge topic
+expect_failure topic "once the plan is merged into main the check fails"
+
+echo
+[ "$failures" -eq 0 ] && { echo "STATUS: PASSED"; exit 0; } || { echo "STATUS: FAILED ($failures)"; exit 1; }

@@ -803,6 +803,28 @@ assert_not_contains_sdd "Settle where the work happens first" "Setup no longer s
 assert_before "$SDD_SETUP" "Read before you settle" "Then settle where the work happens" "the read comes before the worktree is settled"
 assert_contains "$SDD" "find the plan's workspace with \`scripts/sdd-dir\`, settle where the work happens" "the process outline finds the workspace before it settles where the work happens"
 assert_not_contains_sdd "Setup: branch question, sync and workspace" "no process-graph label settles the branch before sync"
+assert_contains "$WT" "## Choosing the Workspace for a Spec or Plan" "using-git-worktrees has the design-time section"
+assert_before "$WT" "## Choosing the Workspace for a Spec or Plan" "## Step 0: Detect Existing Isolation" "the design-time section comes before the question"
+assert_contains "$WT" "Take the first line that applies. Do not ask your human partner; tell them." "the design-time choice is not a question"
+cases=("1. **You are in a linked worktree.**" "2. **Your human partner named a place,**" "3. **The repository has no commit yet.**" "4. **You are on a branch other than the default.**" "5. **You are on the default branch or a detached HEAD," "6. **Otherwise,** run")
+for i in 0 1 2 3 4; do
+  assert_before "$WT" "${cases[$i]}" "${cases[$((i + 1))]}" "case $((i + 1)) of the workspace rule comes before case $((i + 2))"
+done
+assert_contains "$WT" "3. **The repository has no commit yet.** Stay on the current branch" "an unborn repository keeps its branch"
+assert_contains "$WT" "If it has the default branch checked out, run \`git switch -c <topic>\` there" "a linked worktree on the default branch gets a branch"
+assert_contains "$WT" "Leave a detached HEAD as it is." "a detached linked worktree stays detached"
+assert_contains "$WT" "treat both as the default and start a worktree from \`main\`" "two candidate default branches need no question"
+assert_contains "$WT" "add \`-2\`, then \`-3\`, until the name is free" "a taken name gets a number"
+assert_contains "$WT" "When it is not clear, stay." "an unclear branch is kept"
+assert_contains "$WT" "Untracked files alone do not count" "untracked files make no worktree"
+assert_contains "$WT" "git worktree add <path> -b <topic> <start>" "a manual worktree names its start commit"
+assert_contains "$WT" "git reset --keep <start>" "a native worktree is set to its start commit"
+assert_contains "$WT" "the workspace was chosen when the plan was written" "Step 0 recognises an earlier choice"
+assert_before "$WT" "If so, honor it without asking." "the workspace was chosen when the plan was written" "a named place comes before the plan check"
+assert_before "$WT" "the workspace was chosen when the plan was written" "1. Stay on the current branch" "the plan check comes before the question"
+assert_contains "$WT" "(an instruction file or this conversation naming a worktree, a new branch, or the current branch)" "a place named in conversation is honored at execution"
+assert_contains "$SDD_SETUP" "keeps the branch that was chosen when the plan was written" "SDD Setup names the earlier choice"
+assert_contains "$SDD_SETUP" "unless your human partner named that branch, in an instruction file or in this conversation, or chose \"stay on the current branch\" in that question; either one is the consent" "a named default branch is consent, and so is the answer"
 
 # Settlement (spec 2026-11-19-usability-asking-showing-finishing, decisions 7 and 8).
 assert_contains "$SETTLE" "the branch-action menu is not shown until each has one" "settlement blocks the menu until every item is answered"

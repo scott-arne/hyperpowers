@@ -47,7 +47,7 @@
 
 ### Task 1: The three design scenarios
 
-**Risk tier:** high: the campaign trusts these checks' verdicts.
+**Risk tier:** high — the campaign trusts these checks' verdicts.
 
 **Depends on:** none
 
@@ -110,7 +110,7 @@
 
 ### Task 2: A plan that is already on its branch
 
-**Risk tier:** high: the campaign trusts this check's verdict.
+**Risk tier:** high — the campaign trusts this check's verdict.
 
 **Depends on:** Task 1
 
@@ -141,7 +141,7 @@
 
 ### Task 3: The campaign's tools and bars
 
-**Risk tier:** high: the tally decides whether the skill text ships.
+**Risk tier:** high — the tally decides whether the skill text ships.
 
 **Depends on:** Task 2
 
@@ -171,7 +171,7 @@
 
 ### Task 4: The probe, run by the controller
 
-**Risk tier:** high: its committed record decides whether the core plan starts.
+**Risk tier:** high — its committed record decides whether the core plan starts.
 
 **Depends on:** Task 3
 

@@ -47,7 +47,7 @@
 
 ### Task 1: The rule, and the case at execution
 
-**Risk tier:** standard: skill text that changes a behaviour rule.
+**Risk tier:** standard — skill text that changes a behaviour rule.
 
 **Depends on:** none
 
@@ -159,7 +159,7 @@ report it with mode `new-branch`, and skip to Step 2.
 
 ### Task 2: Brainstorming and writing-plans call the rule
 
-**Risk tier:** standard: skill text that changes a behaviour rule.
+**Risk tier:** standard — skill text that changes a behaviour rule.
 
 **Depends on:** Task 1
 
@@ -207,7 +207,7 @@ done
 
 ### Task 3: The pages that describe the step
 
-**Risk tier:** low: documentation only.
+**Risk tier:** low — documentation only.
 
 **Depends on:** Task 2
 
@@ -226,7 +226,7 @@ done
 
 ### Task 4: The campaign, run by the controller
 
-**Risk tier:** high: its record decides whether the text ships.
+**Risk tier:** high — its record decides whether the text ships.
 
 **Depends on:** Task 2, Task 3
 
@@ -256,7 +256,7 @@ The controller runs this task itself: a subagent cannot wait on sessions that ou
 
 ### Task 5: The evidence note
 
-**Risk tier:** high: it is the durable record the change is kept or reverted by.
+**Risk tier:** high — it is the durable record the change is kept or reverted by.
 
 **Depends on:** Task 4
 

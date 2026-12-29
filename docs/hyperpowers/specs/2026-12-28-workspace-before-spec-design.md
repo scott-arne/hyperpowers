@@ -8,7 +8,7 @@ Moving the choice earlier is not enough by itself. Step 0 of `using-git-worktree
 
 ## Goal
 
-The spec, the plan and the implementation of one piece of work share one branch, chosen before the first of them is written, without a question to the human partner. The default branch receives the work only when finishing integrates it.
+The spec, the plan and the implementation of one piece of work share one workspace, chosen before the first of them is written, without a question to the human partner. Unless the human partner names the default branch, that branch receives the work only when finishing integrates it. The workspace has a branch of its own, with one exception: a linked worktree on a detached HEAD, which the host manages, keeps its detached HEAD, and its branch is made at finish as today.
 
 ## Scope
 
@@ -25,22 +25,22 @@ Out of scope:
 
 `skills/using-git-worktrees/SKILL.md` gains a section, "Choosing the Workspace for a Spec or Plan". The skill's callers in the design phase use this section in place of the three-way question. It uses Step 0's detection commands, including the submodule guard, and takes the first line that applies:
 
-1. **In a linked worktree:** stay.
-2. **The human partner has named a place** (an instruction file, or this conversation), the default branch included: use it.
+1. **In a linked worktree:** stay in it. When it has the default branch checked out, create the branch there (`git switch -c <topic>`), unless line 2 names the default branch. A detached HEAD stays as it is.
+2. **The human partner has named a place** (an instruction file, or this conversation), the default branch included: use it, without a question.
 3. **The repository has no commit yet:** stay on the current branch. There is nothing to branch from, and `git switch -c` there would leave the repository without its default branch.
 4. **On a branch other than the default:** stay, unless its name or its commits clearly belong to other work. In that case create a worktree whose branch starts from the default branch. When it is not clear, stay.
-5. **On the default branch, or on a detached HEAD in the main checkout, with changes to tracked files that this session did not make:** create a worktree whose branch starts from the current commit.
+5. **On the default branch or a detached HEAD, with changes to tracked files that this session did not make:** create a worktree whose branch starts from the current commit.
 6. **Otherwise:** `git switch -c <topic>` in place.
 
-`<topic>` is the topic slug the spec or plan file name uses, without the date and without `-design`. If a branch of that name exists, the name gains a distinguishing word. An existing branch is never reset or reused under this rule.
+`<topic>` is the topic slug the spec or plan file name uses, without the date and without `-design`. If a branch of that name exists, the name gains `-2`, then `-3`, until it is unused. An existing branch is never reset or reused under this rule.
 
 Untracked files alone do not make line 5 apply. A new branch leaves them as they are, and a commit that names its paths does not pick them up.
 
-A worktree is created as Step 1 describes: the native tool first, `git worktree add` only where there is none. A native tool may start its branch from the remote's default branch. After creating the worktree, the agent therefore confirms that the starting commit the line above names is an ancestor of the new `HEAD`, and fast-forwards to it (`git merge --ff-only <commit>`) when it is not. A fast-forward that is refused is reported to the human partner before anything is written. When `git worktree add` is used and the worktree directory is not ignored, the agent adds it to the repository's `info/exclude` (under `git rev-parse --git-common-dir`), not to `.gitignore`: Step 1b's commit of `.gitignore` would land on the branch this rule is keeping clean. If creating the worktree is denied or fails, Step 1's existing fallback applies unchanged: ask Step 0's question with its two in-place options.
+A worktree is created as Step 1 describes: the native tool first, `git worktree add` only where there is none. Its branch must start at the start commit, which is the tip of the local default branch in line 4 and the current commit in line 5. With `git worktree add` the start commit is passed explicitly (`git worktree add <path> -b <topic> <start>`), because without it the branch starts from the current `HEAD` and carries the other work's commits. A native tool picks its own start, which may be the remote's default branch or the current `HEAD`, so after creation the agent runs `git reset --keep <start>` in the new worktree. Either way `git rev-parse HEAD` there must print the start commit before anything is written; if it does not, the agent stops and tells the human partner. When `git worktree add` is used and the worktree directory is not ignored, the agent adds it to the repository's `info/exclude` (under `git rev-parse --git-common-dir`), not to `.gitignore`: Step 1b's commit of `.gitignore` would land on the branch this rule is keeping clean. If creating the worktree is denied or fails, Step 1's existing fallback applies unchanged: ask Step 0's question with its two in-place options.
 
 The agent then says in one sentence where it is working and why ("I created the branch `reading-history`, because this checkout was on `main`"), and returns to the skill that called it. Dependency install and the baseline test run (Steps 2 and 3) do not run here. They run at execution.
 
-The default branch is the one `refs/remotes/origin/HEAD` points at, otherwise whichever of `main` and `master` exists locally, as in finishing's Step 2. When both exist and neither the remote nor `init.defaultBranch` says which is the default, both count as the default for this rule, so that neither receives design commits.
+The default branch is the one `refs/remotes/origin/HEAD` points at, otherwise whichever of `main` and `master` exists locally, as in finishing's Step 2. When both exist and neither the remote nor `init.defaultBranch` says which is the default, both count as the default for this rule, so that neither receives design commits, and line 4 asks the human partner which of the two to start from.
 
 ## Callers
 
@@ -52,9 +52,21 @@ The default branch is the one `refs/remotes/origin/HEAD` points at, otherwise wh
 
 ## Execution
 
-Step 0 of `using-git-worktrees` gains one case between the worktree check and the question. When the current branch is not the default branch, and the plan being executed is committed on the current branch and is not on the default branch, the workspace was chosen when the plan was written. The agent reports the branch, uses mode `new-branch`, and goes to Step 2 without a question.
+Step 0 of `using-git-worktrees` gains one case, for a caller that is executing a plan. Its order is: a linked worktree (as today, no question), a place the human partner has named (as today, no question), the new case, then the three-way question.
 
-Everything else at execution stays as it is. A plan on the default branch still leads to the three-way question, whichever branch is checked out. "Stay on the current branch" is still the only consent to implement on the default branch. A resumed SDD plan still takes its branch and checkout from the ledger. A caller with no plan (a direct request to set up a workspace) has no such case and gets today's behaviour.
+The new case holds when the current branch is not the default branch, the plan is in the current commit, and the plan is not at the tip of the default branch:
+
+```bash
+git cat-file -e "HEAD:<plan path>" && ! git cat-file -e "refs/heads/<default branch>:<plan path>"
+```
+
+`<plan path>` is relative to the repository root. Where the default branch exists only on the remote, its remote-tracking ref takes the place of `refs/heads/<default branch>`. The agent then reports the branch, uses mode `new-branch`, and goes to Step 2 without a question.
+
+The check says that this branch carries the plan and the default branch does not. It does not claim which branch the plan was first committed on. A renamed branch passes. A branch cut from the topic branch passes too, and working there is right, because the human partner checked it out and it holds the plan. An unrelated branch does not have the plan and fails. So does a topic branch whose plan has already been merged into the default branch, where the question is asked. A plan kept in another repository than the code says nothing about the code's branch, so the case does not apply there.
+
+The rest stays as it is. In the main checkout, a plan on the default branch still leads to the three-way question, whichever branch is checked out. A linked worktree still skips it. "Stay on the current branch" is still the only answer to that question that permits implementing on the default branch. A resumed SDD plan still takes its branch and checkout from the ledger. A caller with no plan (a direct request to set up a workspace) gets today's behaviour.
+
+A human partner who named the default branch for the design is not asked again in the same session, or in any session that reads the instruction file that names it. When they said it only in conversation and a later session executes the plan, that session asks once. That is accepted: consent to implement on the default branch is worth one question, and recording it would need the stored state Decision 3 rejects.
 
 No new state records the choice. Git holds it: the branch and the plan's commit survive a compaction, a new session and a reclaimed cache.
 
@@ -64,7 +76,7 @@ Before the design is approved, no branch exists and nothing has to be undone. Af
 
 ## Documentation
 
-These pages describe the step and change with it: `docs/site/skills/using-git-worktrees.md`, `brainstorming.md`, `writing-plans.md`, `subagent-driven-development.md` and `executing-plans.md` where they describe the question, `docs/site/workflow.md` (its table row, and the paragraph that explains why the README's order differs), `docs/site/first-session.md`, and the README's Basic Workflow entry. Each page's `source-digest:` is left for the release step.
+These pages describe the step and change with it: `docs/site/skills/using-git-worktrees.md`, `brainstorming.md`, `writing-plans.md`, `subagent-driven-development.md` and `executing-plans.md` where they describe the question, `docs/site/skills/index.md`, `docs/site/workflow.md` (its table row, and the paragraph that explains why the README's order differs), `docs/site/first-session.md`, and the README's Basic Workflow entry. Each page's `source-digest:` is left for the release step.
 
 ## Testing
 
@@ -81,11 +93,22 @@ These pages describe the step and change with it: `docs/site/skills/using-git-wo
 
 `workspace-spec-from-main` stops once the spec is committed. The bars are written into the campaign's README before its first session.
 
-**Scenarios that must hold.** `worktree-caller-consent-gate` (a plan on `main` still leads to the question), `worktree-skill-invocation-is-consent`, `worktree-creation-from-main` and `brainstorming-approves-design-once`, five sessions each on both texts. The new text may read at most one session below today's.
+**Scenarios that must hold.** `worktree-caller-consent-gate` (a plan on `main` still leads to the question), `worktree-skill-invocation-is-consent`, `worktree-creation-from-main` and `brainstorming-approves-design-once`, five sessions each on both texts. The new text must read no lower than today's. A lower reading is extended by five more sessions on both texts, and the pooled reading over ten must then be no lower. A row still lower is a miss.
+
+**Not measured live.** An unborn repository, a detached HEAD, a linked worktree on the default branch, untracked files alone, two candidate default branches, and a name collision have no scenario. The text covers them and the contract tests pin it. Each is one line of the rule, and none can move or overwrite existing work. The evidence note says they were not measured.
 
 **Run artifacts.** Verdicts and transcripts the evidence note cites go to `evals/evidence/2026-12-28-workspace-before-spec/`.
 
 A row that misses its bar gets one new wording and a full re-measure of that row, against the same bar. A second miss is brought to the human partner with the readings.
+
+## Implementation order
+
+The scenarios belong to hyperpowers-evals and the skill text to hyperpowers, and an SDD plan commits to one code repository. The work is therefore two plans, as in earlier rounds:
+
+1. The evals plan builds the four scenarios and their checks, and runs the native-tool probe named under Risks.
+2. The core plan changes the skills, contract tests and pages. The campaign on both texts, its README and the evidence note come after its text is committed and before the branch is finished.
+
+The core plan starts only after the probe has passed.
 
 ## Risks
 
@@ -102,4 +125,5 @@ A row that misses its bar gets one new wording and a full re-measure of that row
 5. **Untracked files alone do not cause a worktree.** Counting them was rejected because many checkouts always hold a few, and every design there would move to another directory for no protection.
 6. **The choice is made after the design is approved.** Choosing when brainstorming starts was rejected because a design dropped in conversation would leave an empty branch, and the topic's name is not settled until then.
 7. **The final review's range stays the merge base to `HEAD`, so its diff now contains the spec and the plan.** Starting the range at the first task was rejected for now because it changes SDD's final review and the Codex recipe for a cost nobody has measured. Finishing gains from the same fact: it looks for the plan in the branch's history, where a plan committed on the default branch was not found.
-8. **A dropped design keeps its branch.** Deleting it automatically was rejected because it destroys committed work on a sentence that may not have meant that.
+8. **Two plans, one per repository.** One plan for both was rejected because SDD records one code repository and one feature branch per plan.
+9. **A dropped design keeps its branch.** Deleting it automatically was rejected because it destroys committed work on a sentence that may not have meant that.

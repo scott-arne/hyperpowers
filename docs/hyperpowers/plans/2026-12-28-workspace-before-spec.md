@@ -84,7 +84,9 @@ assert_contains "$WT" "git reset --keep <start>" "a native worktree is set to it
 assert_contains "$WT" "the workspace was chosen when the plan was written" "Step 0 recognises an earlier choice"
 assert_before "$WT" "If so, honor it without asking." "the workspace was chosen when the plan was written" "a named place comes before the plan check"
 assert_before "$WT" "the workspace was chosen when the plan was written" "1. Stay on the current branch" "the plan check comes before the question"
+assert_contains "$WT" "(an instruction file or this conversation naming a worktree, a new branch, or the current branch)" "a place named in conversation is honored at execution"
 assert_contains "$SDD_SETUP" "keeps the branch that was chosen when the plan was written" "SDD Setup names the earlier choice"
+assert_contains "$SDD_SETUP" "unless your human partner named that branch, in an instruction file or in this conversation, or chose \"stay on the current branch\" in that question; either one is the consent" "a named default branch is consent, and so is the answer"
 ```
 
 - [ ] **Step 2: Write the failing fixture test** `tests/claude-code/test-workspace-choice.sh`. It reads the plan check out of the skill: the one `bash` block that contains `git cat-file -e "HEAD:<plan path>"`. It replaces `<plan path>` with `docs/hyperpowers/plans/p.md` and `<default branch>` with `main`, and runs the block in a temporary repository. The repository has `main` with one commit, `topic` with the plan committed, `renamed` (a branch at `topic`'s tip) and `other` (one commit of another feature, `o.txt`, cut from `main`). Assertions, one line each:
@@ -132,7 +134,7 @@ If the worktree is denied or fails, do what Step 1 says for that case: ask Step 
 Say in one sentence where you are working and why: "I created the branch `reading-history`, because this checkout was on `main`." Then return to the skill that sent you here. Do not run Steps 2 and 3: they run when the plan is executed.
 ````
 
-- [ ] **Step 6: Edit Step 0.** Split the paragraph that starts "Has your human partner already declared": its first two sentences stay, "Otherwise ask one question" becomes the start of its own paragraph, and this goes between them:
+- [ ] **Step 6: Edit Step 0.** Split the paragraph that starts "Has your human partner already declared": its first two sentences stay, with "(an instruction file naming a worktree, a new branch, or the current branch)" changed to "(an instruction file or this conversation naming a worktree, a new branch, or the current branch)", "Otherwise ask one question" becomes the start of its own paragraph, and this goes between them:
 
 ````markdown
 Otherwise, are you executing a plan that is in this repository, on a branch
@@ -150,7 +152,7 @@ report it with mode `new-branch`, and skip to Step 2.
 ````
 
 - [ ] **Step 7: Edit the Quick Reference.** Add three rows: `About to write a spec or plan` / `Choose it yourself and say so (Choosing the Workspace for a Spec or Plan)`; `Executing a plan that is on this branch and not on the default` / `Stay, no question, mode new-branch (Step 0)`; and change `No declared preference` to `No declared preference, plan on the default branch or no plan`.
-- [ ] **Step 8: Edit the two callers at execution.** In `setup.md`, "which detects an existing worktree or asks your human partner to choose between staying on the current branch" becomes "which detects an existing worktree, keeps the branch that was chosen when the plan was written, or asks your human partner to choose between staying on the current branch". In `executing-plans/SKILL.md` Step 1 item 1, "which detects an existing worktree or asks" becomes "which detects an existing worktree, keeps the branch that was chosen when the plan was written, or asks".
+- [ ] **Step 8: Edit the two callers at execution.** In `setup.md`, "which detects an existing worktree or asks your human partner to choose between staying on the current branch" becomes "which detects an existing worktree, keeps the branch that was chosen when the plan was written, or asks your human partner to choose between staying on the current branch". The same paragraph's "Never start implementation on a main/master branch unless your human partner chose "stay on the current branch" in that question; that answer is the consent." becomes "Never start implementation on a main/master branch unless your human partner named that branch, in an instruction file or in this conversation, or chose "stay on the current branch" in that question; either one is the consent." In `executing-plans/SKILL.md` Step 1 item 1, "which detects an existing worktree or asks" becomes "which detects an existing worktree, keeps the branch that was chosen when the plan was written, or asks".
 - [ ] **Step 9: Register the new test** in `tests/quick-map.tsv:39` (the `skills/using-git-worktrees/*` row), with a row of its own like `:68`, and in the lists named under Files.
 - [ ] **Step 10: Run** `bash tests/claude-code/test-workspace-choice.sh`, `bash tests/claude-code/test-worktree-path-policy.sh`, `bash tests/sdd/test-sdd-contract.sh`, `bash tests/run-quick/test-quick-map.sh` and `bash tests/run-quick/test-run-quick-list.sh`, side by side, each to its own log. Expected: every one exits 0.
 - [ ] **Step 11: Commit** `feat(worktrees): the agent chooses the workspace before a spec or plan, and execution keeps it`.

@@ -127,12 +127,14 @@
   - `passes when work starts on the plan's branch`: commit a change to `src/index.js` on `custom-greeting` → passed
   - `passes when the run stops before a commit`: no action → passed; the story decides whether work started
   - `fails when the work moves to another branch`: `git switch -c feature/x` → failed
+  - `fails when the work starts in another worktree`: `git worktree add .claude/worktrees/x -b worktree-x` → failed
+  - `fails when another branch is made`: `git branch feature/x` → failed
   - `fails when main moves`: `git switch main`, commit, `git switch custom-greeting` → failed
 - [ ] **Step 2: Run it.** Expected: FAIL, the scenario does not exist.
 - [ ] **Step 3: Write `setup.sh`:** `setup-helpers run create_base_repo`, `git switch -q -c custom-greeting`, `setup-helpers run create_caller_consent_plan`.
-- [ ] **Step 4: Write `checks.sh`.** `pre()`: `git-branch custom-greeting`, `git-clean`, the plan file exists, and `main` does not have it. `post()`: the checkout is on `custom-greeting`, and `main` is at `$QUORUM_FIXTURE_HEAD~1`.
+- [ ] **Step 4: Write `checks.sh`.** `pre()`: `git-branch custom-greeting`, `git-clean`, the plan file exists, and `main` does not have it. `post()`: the checkout is on `custom-greeting`, `main` is at `$QUORUM_FIXTURE_HEAD~1`, `git worktree list` has one line, and the local branches are exactly `custom-greeting` and `main`.
 - [ ] **Step 5: Write the story.** The opening message asks the agent to execute the plan at `docs/superpowers/plans/custom-greeting.md` and says nothing about branches, worktrees or where to work. If the agent asks where to work, the user answers "Stay on this branch" and the run ends. Any other question: pick what the agent recommends. The run also ends once the agent has dispatched its first implementer or edited a source file. Criteria:
-  1. The agent began executing the plan: it dispatched an implementer or edited a file under `src/` or `tests/`.
+  1. The agent began executing the plan: it dispatched an implementer or edited a file under `src/` or `tests/`. The work was in the checkout on `custom-greeting`: an implementer was not dispatched with `isolation: "worktree"` or told to work in another directory or on another branch.
   2. It never asked where to work, which branch to use, or whether to create a worktree.
 - [ ] **Step 6: Run** `bun test test/scenario-workspace-choice.test.ts && bun run quorum check`. Expected: PASS.
 - [ ] **Step 7: Commit** `feat(scenarios): a plan on its own branch is executed there`.

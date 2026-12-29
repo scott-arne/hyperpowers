@@ -68,7 +68,15 @@
 assert_contains "$WT" "## Choosing the Workspace for a Spec or Plan" "using-git-worktrees has the design-time section"
 assert_before "$WT" "## Choosing the Workspace for a Spec or Plan" "## Step 0: Detect Existing Isolation" "the design-time section comes before the question"
 assert_contains "$WT" "Take the first line that applies. Do not ask your human partner; tell them." "the design-time choice is not a question"
+cases=("1. **You are in a linked worktree.**" "2. **Your human partner named a place,**" "3. **The repository has no commit yet.**" "4. **You are on a branch other than the default.**" "5. **You are on the default branch or a detached HEAD," "6. **Otherwise,** run")
+for i in 0 1 2 3 4; do
+  assert_before "$WT" "${cases[$i]}" "${cases[$((i + 1))]}" "case $((i + 1)) of the workspace rule comes before case $((i + 2))"
+done
 assert_contains "$WT" "3. **The repository has no commit yet.** Stay on the current branch" "an unborn repository keeps its branch"
+assert_contains "$WT" "If it has the default branch checked out, run \`git switch -c <topic>\` there" "a linked worktree on the default branch gets a branch"
+assert_contains "$WT" "Leave a detached HEAD as it is." "a detached linked worktree stays detached"
+assert_contains "$WT" "treat both as the default and start a worktree from \`main\`" "two candidate default branches need no question"
+assert_contains "$WT" "add \`-2\`, then \`-3\`, until the name is free" "a taken name gets a number"
 assert_contains "$WT" "When it is not clear, stay." "an unclear branch is kept"
 assert_contains "$WT" "Untracked files alone do not count" "untracked files make no worktree"
 assert_contains "$WT" "git worktree add <path> -b <topic> <start>" "a manual worktree names its start commit"
@@ -221,19 +229,42 @@ done
 **Depends on:** Task 2, Task 3
 
 **Files:**
-- Modify, in hyperpowers-evals on branch `workspace-before-spec-campaign`, cut from its `main`: `evidence/2026-12-28-workspace-before-spec/` (`README.md` results, `logs/`, `corrections.tsv`, `runs/`)
-- Create: `docs/hyperpowers/2026-12-28-workspace-before-spec-eval-evidence.md`
-- Modify: `BACKLOG.md` (remove the entry "2026-12-28: The spec and plan are committed before the workspace is chosen")
+- Modify, in hyperpowers-evals on branch `workspace-before-spec-campaign`, cut from its `main`: `evidence/2026-12-28-workspace-before-spec/` (`README.md` pins and results, `logs/`, `corrections.tsv`, `runs/`)
+- Modify, in hyperpowers, only when a wording is corrected (Step 5): the files of Tasks 1 to 3
 
-The controller runs this task itself: a subagent cannot wait on sessions that outlive its turn. `E` below is the evidence directory in the clone that `make-clones.sh` makes.
+The controller runs this task itself: a subagent cannot wait on sessions that outlive its turn. SDD records this task's hyperpowers commits. Its evals commits are named in the ledger and in the README, as the core plan of 2026-12-24 did.
 
 **Interfaces:**
 - Consumes, from the evals plan: `make-clones.sh <control-sha> <treatment-sha> <evals-sha>`, `launch.sh <jobs-file> <parallel>`, `tally.py`, and the README's bars.
+- Produces for Task 5: the README's results, and the merged evals commit that holds them.
 
-- [ ] **Step 1: Pin the commits.** Control is `f3cbab8f`, treatment is the branch's head after Task 3, evals is its `main`. Run `make-clones.sh` with them, unsandboxed. Expected: `pins.tsv` holds three lines. The bars in the README do not change after this.
-- [ ] **Step 2: Run one uncounted session** (`s1`) of each new scenario on the treatment and read each by hand. A fault in a scenario is fixed in evals, and the pins are made again before anything is counted.
+- [ ] **Step 1: Pin the commits.** Control is `f3cbab8f`, treatment is the branch's head after Task 3, evals is the head of its `main`. Name all three in the README and commit it on the campaign branch. Then run `make-clones.sh` with them, unsandboxed. Expected: `pins.tsv` holds three lines. The bars do not change after this.
+- [ ] **Step 2: Run one uncounted session** (`s1`) of each new scenario on the treatment and read each by hand. A fault in a scenario or a tool is fixed on the campaign branch: a failing test first, the fix, `bun test test/scenario-workspace-choice.test.ts` or the tally's unittest, `bun run quorum check`, both scans, a commit. That commit is the new `<evals-sha>`: name it in the README and run `make-clones.sh` again with all three commits. Then run the `s2` sessions the fix can reach. No counted session starts on an older evals commit.
 - [ ] **Step 3: Run the counted sessions** through `launch.sh`, at most four at a time, in jobs files of at most 100 minutes each. Each launch is a tracked background job with one blocking wait. The four new scenarios run 10 treatment and 5 control sessions. The four existing ones run 5 and 5.
 - [ ] **Step 4: Tally and read by hand.** Run `tally.py`, then read every failed session and every session a bar depends on. A correction goes into `corrections.tsv` with its reason. A lower existing row is extended by five sessions on each text, as the README says.
-- [ ] **Step 5: Decide by the bars.** All met: go on. A row missed: change the wording once, commit it, make the pins again and measure that row from zero against the same bar. A second miss stops the plan, and your human partner gets the readings.
-- [ ] **Step 6: Archive** the runs the note cites under `runs/`, as `evals/evidence/README.md` says, and commit in evals after `scripts/dollar-scan --staged` and the leak scan each print `hits: 0`.
-- [ ] **Step 7: Write the evidence note** in the form of the note in Grounding: the bars, both texts' readings per row, the voids, the hand corrections, and the six cases the spec lists under "Not measured live". Remove the backlog entry. Commit `docs: the workspace is chosen before the spec: evidence`.
+- [ ] **Step 5: Decide by the bars.** All met: go to Step 6. A row missed for the first time: correct the wording, in this order:
+  1. Change the skill text, the pins in `tests/sdd/test-sdd-contract.sh` that quote it, and every site page that describes it.
+  2. Run every command of Task 1 Step 10, Task 2 Step 7 and Task 3 Step 2, side by side. Expected: every one exits 0. This includes the two character limits.
+  3. Run both scans on the staged diff and commit.
+  4. Name the new treatment commit in the README, run `make-clones.sh` again, and measure from zero the missed row and every other row the changed sentences can reach, against the same bars.
+
+  A second miss of a row stops the plan, and your human partner gets the readings.
+- [ ] **Step 6: Archive** the runs the note will cite under `runs/`, as `evals/evidence/README.md` says, and commit after `scripts/dollar-scan --staged` and the leak scan each print `hits: 0`.
+- [ ] **Step 7: Merge the campaign branch** into the evals `main` locally. When anything outside `evidence/` changed, run the full evals check first (`bash ~/.cache/hyperpowers/backlog-clearing/evals-check-split.sh <evals checkout> <outdir>`, unsandboxed). Expected: every part exits 0.
+
+### Task 5: The evidence note
+
+**Risk tier:** high: it is the durable record the change is kept or reverted by.
+
+**Depends on:** Task 4
+
+**Files:**
+- Create: `docs/hyperpowers/2026-12-28-workspace-before-spec-eval-evidence.md`
+- Modify: `BACKLOG.md` (remove the entry "2026-12-28: The spec and plan are committed before the workspace is chosen")
+
+**Mirror:** `docs/hyperpowers/2026-12-28-skip-loss-where-seen-eval-evidence.md`
+
+- [ ] **Step 1: Write the note:** the bars, both texts' readings per row with their commits, the voids, the hand corrections, any corrected wording with the reading that caused it, and the six cases the spec lists under "Not measured live". Every number is read from the evals README or `tally.py`'s output.
+- [ ] **Step 2: Remove the backlog entry.**
+- [ ] **Step 3: Check the citations:** every run id and path in the note resolves under `evals/evidence/2026-12-28-workspace-before-spec/`. Expected: none missing.
+- [ ] **Step 4: Commit** `docs: the workspace is chosen before the spec: evidence`.

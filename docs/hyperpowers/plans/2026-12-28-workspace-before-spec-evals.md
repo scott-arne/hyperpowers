@@ -47,7 +47,7 @@
 
 ### Task 1: The three design scenarios
 
-**Risk tier:** standard: new fixtures and checks whose verdicts the campaign counts.
+**Risk tier:** high: the campaign trusts these checks' verdicts.
 
 **Depends on:** none
 
@@ -110,7 +110,7 @@
 
 ### Task 2: A plan that is already on its branch
 
-**Risk tier:** standard: a new fixture and check whose verdict the campaign counts.
+**Risk tier:** high: the campaign trusts this check's verdict.
 
 **Depends on:** Task 1
 
@@ -153,11 +153,12 @@
 
 - [ ] **Step 1: Copy** `launch.sh` and `make-clones.sh` from the mirror and change only the default campaign directory, the header comments that name the old campaign, and anything that names its scenarios.
 - [ ] **Step 2: Write the failing tests** `test_tally.py` over synthetic logs and `verdict.json` files:
-  - `test_a_row_counts_final_pass`: 9 passes and 1 fail of 10 on `workspace-spec-from-main` prints `9/10 bar=met`; 8 and 2 prints `8/10 bar=missed`
-  - `test_the_worktree_rows_need_eight`: 8 of 10 on `workspace-spec-dirty-main` and on `workspace-spec-other-branch` prints `bar=met`; 7 prints `bar=missed`
+  - `test_every_row_is_registered`: the table's keys equal the eight scenario names, and each has a `scenarios/<name>/story.md`
+  - `test_each_new_row_has_its_bar`, over all four new scenarios with 10 treatment sessions: `workspace-spec-from-main` and `workspace-plan-on-branch` print `bar=met` at 9 and `bar=missed` at 8; `workspace-spec-dirty-main` and `workspace-spec-other-branch` print `bar=met` at 8 and `bar=missed` at 7; each prints `bar=incomplete` at 9 sessions
+  - `test_the_new_control_rows_have_no_bar`, over all four: 5 control sessions print the count and `bar=none`
   - `test_an_indeterminate_session_is_void`: it is in neither count, and the row stays `bar=incomplete` until a replacement `r1` to `r3` fills it
   - `test_a_session_off_its_pins_is_void`: a `post-` commit that is not the `pre-` commit voids it
-  - `test_an_existing_row_is_held_against_the_control`: treatment 5/5 and control 5/5 is met; 4/5 and 5/5 prints `bar=extend`; pooled 9/10 and 9/10 is met; pooled 8/10 and 9/10 is missed
+  - `test_an_existing_row_is_held_against_the_control`, over `worktree-caller-consent-gate`, `worktree-skill-invocation-is-consent`, `worktree-creation-from-main` and `brainstorming-approves-design-once`: treatment 5/5 and control 5/5 is met; 4/5 and 5/5 prints `bar=extend`; pooled 9/10 and 9/10 is met; pooled 8/10 and 9/10 is missed
   - `test_a_correction_needs_a_reason`: a `corrections.tsv` line `<log name><TAB><pass|fail><TAB><reason>` changes the reading; one without a reason exits 1
   - `test_uncounted_sessions_stay_out`: indices `s1` to `s9` are listed and never counted
 - [ ] **Step 3: Run** `python3 -m unittest discover -s evidence/2026-12-28-workspace-before-spec`. Expected: FAIL, `tally.py` does not exist.
@@ -168,7 +169,7 @@
 
 ### Task 4: The probe, run by the controller
 
-**Risk tier:** standard: one uncounted session that decides whether the core plan starts.
+**Risk tier:** high: its committed record decides whether the core plan starts.
 
 **Depends on:** Task 3
 

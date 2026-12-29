@@ -825,6 +825,17 @@ assert_before "$WT" "the workspace was chosen when the plan was written" "1. Sta
 assert_contains "$WT" "(an instruction file or this conversation naming a worktree, a new branch, or the current branch)" "a place named in conversation is honored at execution"
 assert_contains "$SDD_SETUP" "keeps the branch that was chosen when the plan was written" "SDD Setup names the earlier choice"
 assert_contains "$SDD_SETUP" "unless your human partner named that branch, in an instruction file or in this conversation, or chose \"stay on the current branch\" in that question; either one is the consent" "a named default branch is consent, and so is the answer"
+assert_contains "$WT" "Use it. If it is a new worktree or a new branch, start it at the tip of the default branch when this branch belongs to other work, and at the current commit otherwise." "a named place gets a start commit"
+assert_contains "$WT" "If a branch or a worktree has that name, alone or with a tool's prefix such as \`worktree-\`, add \`-2\`" "a worktree's name is taken too"
+assert_contains "$WT" "When neither exists and nothing in the repository names another, treat the branch you are on as the default." "a repository with no named default has one"
+assert_contains "$WT" "If it says that it created the worktree, run \`git reset --keep <start>\` there." "only a worktree the tool created is reset"
+assert_contains "$WT" "If it reopened a worktree that already existed, change nothing in it: leave it without removing it, and ask the tool for the next free name." "a reopened worktree is left as it was"
+assert_contains "$WT" 'git cat-file -e "HEAD:<plan path>" && git rev-parse -q --verify "refs/heads/<default branch>^{commit}" > /dev/null && ! git cat-file -e "refs/heads/<default branch>:<plan path>"' "the plan check needs the default branch's ref"
+assert_contains "$WT" "When \`main\` and \`master\` both count as the default, the check must succeed for each." "both candidate defaults are checked"
+assert_contains "$WT" "add it to \`info/exclude\`" "an unignored worktree directory is excluded without a commit"
+assert_contains "$WT" "must print \`<start>\` before you write anything" "the worktree's start is verified"
+assert_contains "$WT" "Do not run Steps 2 and 3" "choosing a workspace runs no setup"
+assert_contains "$EXECP" "keeps the branch that was chosen when the plan was written" "executing-plans names the earlier choice"
 
 # Settlement (spec 2026-11-19-usability-asking-showing-finishing, decisions 7 and 8).
 assert_contains "$SETTLE" "the branch-action menu is not shown until each has one" "settlement blocks the menu until every item is answered"

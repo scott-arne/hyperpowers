@@ -20,19 +20,19 @@ Use this section, not the question in Step 0, when you are about to write a spec
 Run Step 0's detection commands, submodule guard included. Take the first line that applies. Do not ask your human partner; tell them.
 
 1. **You are in a linked worktree.** Stay in it. If it has the default branch checked out, run `git switch -c <topic>` there, unless your human partner named the default branch. Leave a detached HEAD as it is.
-2. **Your human partner named a place,** in an instruction file or in this conversation, the default branch included. Use it.
+2. **Your human partner named a place,** in an instruction file or in this conversation, the default branch included. Use it. If it is a new worktree or a new branch, start it at the tip of the default branch when this branch belongs to other work, and at the current commit otherwise.
 3. **The repository has no commit yet.** Stay on the current branch. A new branch here would leave the repository without its default branch.
 4. **You are on a branch other than the default.** Stay, unless its name or its commits clearly belong to other work: then create a worktree that starts at the tip of the default branch. When it is not clear, stay.
 5. **You are on the default branch or a detached HEAD, and tracked files have changes this session did not make.** Create a worktree that starts at the current commit. Untracked files alone do not count.
 6. **Otherwise,** run `git switch -c <topic>`.
 
-`<topic>` is the topic in the spec's or plan's file name, without the date and `-design`. If a branch has that name, add `-2`, then `-3`, until the name is free. Never reset or reuse an existing branch.
+`<topic>` is the topic in the spec's or plan's file name, without the date and `-design`. If a branch or a worktree has that name, alone or with a tool's prefix such as `worktree-`, add `-2`, then `-3`, until the name is free. Never reset or reuse an existing branch.
 
-The default branch is the one `refs/remotes/origin/HEAD` points at, otherwise whichever of `main` and `master` exists. When both exist, it is the one `init.defaultBranch` names. When that names neither, treat both as the default and start a worktree from `main`.
+The default branch is the one `refs/remotes/origin/HEAD` points at, otherwise whichever of `main` and `master` exists. When both exist, it is the one `init.defaultBranch` names. When that names neither, treat both as the default and start a worktree from `main`. When neither exists and nothing in the repository names another, treat the branch you are on as the default.
 
 **Creating the worktree.** Resolve the start to a commit first (`<start>`; use the default branch's remote-tracking ref when there is no local branch). Then create the worktree as Step 1 says, with these differences:
 
-- A native tool picks its own start and may name the branch itself. Run `git reset --keep <start>` in the new worktree.
+- A native tool picks its own start and may name the branch itself. If it says that it created the worktree, run `git reset --keep <start>` there. If it reopened a worktree that already existed, change nothing in it: leave it without removing it, and ask the tool for the next free name.
 - With git: `git worktree add <path> -b <topic> <start>`. Without `<start>` the branch carries the commits of the branch you are on.
 - If the worktree directory is not ignored, add it to `info/exclude` under `git rev-parse --git-common-dir`. Do not commit a `.gitignore` change: it would land on the branch you are keeping clean.
 - `git rev-parse HEAD` in the worktree must print `<start>` before you write anything. If it does not, stop and tell your human partner.
@@ -76,13 +76,16 @@ other than the default (named as the section above says)? Then check whether
 the plan is on this branch and not on the default one:
 
 ```bash
-git cat-file -e "HEAD:<plan path>" && ! git cat-file -e "refs/heads/<default branch>:<plan path>"
+git cat-file -e "HEAD:<plan path>" &&
+  git rev-parse -q --verify "refs/heads/<default branch>^{commit}" > /dev/null &&
+  ! git cat-file -e "refs/heads/<default branch>:<plan path>"
 ```
 
 `<plan path>` is relative to the repository root. Use the remote-tracking ref
-when the default branch has no local one. If the check succeeds, the workspace
-was chosen when the plan was written: stay on this branch without asking,
-report it with mode `new-branch`, and skip to Step 2.
+when the default branch has no local one. When `main` and `master` both count
+as the default, the check must succeed for each. If the check succeeds, the
+workspace was chosen when the plan was written: stay on this branch without
+asking, report it with mode `new-branch`, and skip to Step 2.
 
 Otherwise ask one question with exactly these three options, in this order
 (on Claude Code use the selection widget; elsewhere ask in plain text):
@@ -205,7 +208,7 @@ that called you records it, and the finishing skill routes on it.
 |-----------|--------|
 | Already in linked worktree | Skip creation (Step 0) |
 | About to write a spec or plan | Choose it yourself and say so (Choosing the Workspace for a Spec or Plan) |
-| Declared preference in instructions | Honor it, no question (Step 0) |
+| Place named in instructions or in this conversation | Honor it, no question (Step 0) |
 | Executing a plan that is on this branch and not on the default | Stay, no question, mode `new-branch` (Step 0) |
 | No declared preference, plan on the default branch or no plan | Ask the three-way question (Step 0) |
 | Answer: current branch | Work in place, mode `current-branch` |
@@ -219,7 +222,7 @@ that called you records it, and the finishing skill routes on it.
 | `worktrees/` exists | Use it (verify ignored) |
 | Both exist | Use `.worktrees/` |
 | Neither exists | Check instruction file, then default `.worktrees/` |
-| Directory not ignored | Add to .gitignore + commit |
+| Directory not ignored | Add to .gitignore + commit; before a spec or plan, `info/exclude` and no commit |
 | Permission error on create | Re-ask options 1 and 2; their answer is the mode, never `worktree` (Step 1b) |
 | Tests fail during baseline | Report failures + ask |
 | No package.json/Cargo.toml | Skip dependency install |

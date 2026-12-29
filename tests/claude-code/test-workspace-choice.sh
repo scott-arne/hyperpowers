@@ -41,6 +41,7 @@ if [ "$(grep -c 'git cat-file -e "HEAD:<plan path>"' "$BLOCK_FILE")" != "1" ]; t
 fi
 
 sed -e "s|<plan path>|$PLAN_PATH|g" -e "s|<default branch>|main|g" "$BLOCK_FILE" > "$TEST_ROOT/check.sh"
+sed -e "s|<plan path>|$PLAN_PATH|g" -e "s|<default branch>|no-such-branch|g" "$BLOCK_FILE" > "$TEST_ROOT/check-no-ref.sh"
 
 REPO="$TEST_ROOT/repo"
 git init -q -b main "$REPO"
@@ -86,6 +87,15 @@ expect_success topic "on topic the check succeeds"
 expect_success renamed "on a renamed branch the check succeeds"
 expect_failure main "on main the check fails"
 expect_failure other "on another feature's branch the check fails"
+
+# A ref that does not resolve holds no plan either, so without its own test
+# the check would read that as "the default branch lacks the plan".
+git switch -q topic
+if bash "$TEST_ROOT/check-no-ref.sh" >/dev/null 2>&1; then
+    fail "without the default branch's ref the check fails"
+else
+    pass "without the default branch's ref the check fails"
+fi
 
 git switch -q other
 git worktree add -q "$TEST_ROOT/wt" -b t2 main

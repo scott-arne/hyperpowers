@@ -243,6 +243,14 @@ Correction (2026-12-28), after the review of `b787b613`: a plan written in a lat
 5. Pins for 1 to 4, and for "Write the spec in the checkout it leaves you in", "Leave the branch as it is" and "and the checkout's path when it is a worktree".
 6. `tests/claude-code/test-workspace-choice.sh` reads the block of item 1 out of the skill as it reads the plan check, with `<spec path>` replaced by a spec that a commit on a branch `spec-topic`, cut from `main`, adds. Assertions: `on main the command names the branch that holds the spec` (the output, without markers and spaces, is `spec-topic`), and `for a spec no branch holds the command names nothing` (empty standard output).
 
+Correction (2026-12-29), after Codex's review of `54a6845a`: the command can list several branches, and three messages name a branch where there may be none. These texts replace the ones above; everything else stands:
+
+1. In item 1 of the correction above, "This names it:" becomes "This lists the branches that hold it:", and the paragraph after the block becomes: "If it lists several, take the one named for the topic, by its short name (`reading-history`, not `remotes/origin/reading-history`). If none is named for it, ask your human partner which one. Work in its worktree if it has one. Otherwise run `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make."
+2. `skills/brainstorming/after-the-design.md`, the line after the quoted message: "Give `<path>` in full when the spec is in a worktree your human partner's checkout does not show. On a detached HEAD, name the commit instead of a branch."
+3. `skills/brainstorming/after-the-design.md`, the paragraph that begins "If your human partner drops the design": "If your human partner drops the design, or wants no plan yet, say where the spec is. When it is on a branch of its own, name the branch that holds the spec and say that the default branch has none of it. Leave the branch as it is: deleting or merging it goes through hyperpowers:finishing-a-development-branch, when they ask. On a detached HEAD, give the checkout's path and the commit."
+4. `skills/writing-plans/SKILL.md`, Execution Handoff: "Name the branch that holds the plan (on a detached HEAD, the commit), and the checkout's path when it is a worktree."
+5. Pins for the new texts of 1 to 4. One more fixture assertion: with a branch `child` cut from `spec-topic` and a remote-tracking ref `refs/remotes/origin/spec-topic` at its tip, `with a child branch and a remote copy the command still lists the spec's branch` (one line of the output, without markers and spaces, is `spec-topic`).
+
 ### Task 3: The pages that describe the step
 
 **Risk tier:** low — documentation only.

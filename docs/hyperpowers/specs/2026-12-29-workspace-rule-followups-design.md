@@ -59,27 +59,27 @@ Step 1b's own ignore check is unchanged. It runs in the first checkout, before t
 
 ```bash
 git for-each-ref --format='%(refname)' refs/heads refs/remotes |
-  while read -r ref; do git cat-file -e "${ref}:<path>" 2>/dev/null && echo "$ref"; done
+  while read -r ref; do if git cat-file -e "${ref}:<path>" 2>/dev/null; then echo "$ref"; fi; done
 ```
 
-`<path>` is relative to the repository root, and the command works from any directory of the checkout. The agent takes the branch named for the topic, or the only branch listed. A local branch (`refs/heads/<branch>`) comes before a remote copy of the same name, and `refs/remotes/<remote>/HEAD` is not a branch. It asks the human partner when more than one branch is still left: several are listed and none is named for the topic, or no local branch has the name and two remotes do. Branches at the same commit are still different places to work, so it asks then too. The question gives the full names.
+`<path>` is relative to the repository root, and the command works from any directory of the checkout. The agent takes the branch named for the topic, or the only branch listed. A local branch (`refs/heads/<branch>`) comes before a remote copy of the same name, and `refs/remotes/<remote>/HEAD` is not a branch. Both lookups exit 0 when they find nothing, so that an empty answer does not look like a failed command. It asks the human partner when more than one branch is still left: several are listed and none is named for the topic, or no local branch has the name and two remotes do. Branches at the same commit are still different places to work, so it asks then too. The question gives the full names.
 
 When the command lists nothing, a worktree on a detached HEAD may hold the file, because it is on no branch:
 
 ```bash
 git worktree list --porcelain | sed -n 's/^worktree //p' |
-  while IFS= read -r dir; do [ -f "$dir/<path>" ] && echo "$dir"; done
+  while IFS= read -r dir; do if [ -f "$dir/<path>" ]; then echo "$dir"; fi; done
 ```
 
 One worktree listed: work there. Several: ask which. The command reads files rather than running git in another worktree, which Claude Code refuses inside a worktree of its own. When nothing holds the file, the case does not apply, and the agent tells the human partner that it cannot find the file rather than starting without it.
 
-**Going there.** As today: in the branch's worktree if it has one, otherwise `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make. A branch that exists only on a remote gets its local branch explicitly, so that a name on two remotes cannot be ambiguous: `git switch -c <branch> --track <remote>/<branch>`, or `git worktree add --track -b <branch> <path> <remote>/<branch>`.
+**Going there.** As today: in the branch's worktree if it has one, otherwise `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make. A branch that exists only on a remote gets its local branch explicitly, so that a name on two remotes cannot be ambiguous: `git switch -c <branch> --track <remote>/<branch>`, or `git worktree add --track -b <branch> <path> <remote>/<branch>`. When a local branch has the same name and lacks the file, it is behind: the agent goes to it and runs `git merge --ff-only <remote>/<branch>`, and asks when that fails.
 
 **When that worktree is denied or fails.** Step 0's question is asked with option 1 and, in place of a new branch, "Switch this checkout to `<branch>`, which holds the spec" (or the plan). A new branch would start without the file. `git switch` keeps uncommitted changes, or refuses when they conflict.
 
 **Execution.** Step 0 opens with this case for a caller that executes a plan, before the check for a linked worktree, because a linked worktree without the plan is no place to execute it. The mode is `new-branch` after a switch and `worktree` in a worktree. The report names the branch and says that the plan was found there. When the plan file is in the checkout, committed or not, or on the default branch, Step 0 is unchanged. A plan on `main` still leads to the three-way question.
 
-**SDD's setup.** `setup.md` begins with `sdd-dir PLAN_FILE`. It gains one case: when the plan file is not in this checkout, the agent first goes to the checkout that holds it, by the lookup above, and runs `sdd-dir` on the plan's path there. It does this before `using-git-worktrees` runs its project setup and baseline tests (Steps 2 and 3), because the ledger may show a resume, whose unfinished work can fail those tests. The workspace key is the same from every worktree of a clone, so an interrupted run's ledger is found from there. With another session's lines in it the existing resume rules apply, and they skip the workspace question and the baseline as today. Without them, setup goes on with Steps 2 and 3. When only the default branch holds the plan, there is no other checkout to read it from: Step 0's question comes first, the plan is brought to the branch the answer names when that branch lacks it (the same when the human partner chose to stay instead of going to the branch that holds it), and `sdd-dir` runs there, still before Steps 2 and 3. `executing-plans` settles the workspace before it reads the plan and needs no change.
+**SDD's setup.** `setup.md` begins with `sdd-dir PLAN_FILE`. It gains one case: when the plan file is not in this checkout, the agent first goes to the checkout that holds it, by the lookup above, and runs `sdd-dir` on the plan's path there. It does this before `using-git-worktrees` runs its project setup and baseline tests (Steps 2 and 3), because the ledger may show a resume, whose unfinished work can fail those tests. The workspace key is the same from every worktree of a clone, so an interrupted run's ledger is found from there. With another session's lines in it the existing resume rules apply, and they skip the workspace question and the baseline as today. Without them, setup goes on with Steps 2 and 3. When only the default branch holds the plan, there is no other checkout to read it from: Step 0's question comes first, the plan is brought to the branch the answer names, its directory made if it is missing, when that branch lacks it (the same when the human partner chose to stay instead of going to the branch that holds it), and `sdd-dir` runs there, still before Steps 2 and 3. `executing-plans` settles the workspace before it reads the plan and needs no change.
 
 ## Part 4: Small gaps
 

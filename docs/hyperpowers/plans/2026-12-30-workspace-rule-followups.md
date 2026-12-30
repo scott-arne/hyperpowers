@@ -61,6 +61,8 @@
   - "the lookup works from a subdirectory": the same output.
   - "the lookup prints nothing for a file no branch holds": no output, nothing on stderr.
   - "the lookup leaves out a branch that deleted the file".
+  - Correction (2026-12-30): every run of the two lookups also asserts exit status 0, the runs that print nothing included.
+  - "a local branch that is behind gets the remote's commit": the local branch lacks the file, the remote's copy one commit ahead has it; after `git switch <branch>` and the skill's `git merge --ff-only <remote>/<branch>`, both taken from the skill's inline code, the file is in the checkout and `HEAD` is the remote's commit. When the local branch has a commit of its own, the merge exits nonzero and `HEAD` has not moved.
   - "the lookup finds a path that zsh would read as a modifier": with files `specs/x.md` and `tasks/x.md` on the branch, the block run with `zsh -f` prints the branch for each, and nothing on stderr. Correction (2026-12-30): `"$ref:<path>"` without braces lost both in zsh. Without `zsh` on the machine the test says that it was skipped.
   - "the lookup lists a child branch and a remote copy beside the spec's branch".
   - "the lookup keeps two remotes with one branch name apart": `refs/remotes/fork/shared` and `refs/remotes/origin/shared` are both printed, once with both at one commit and once at different commits.
@@ -81,6 +83,8 @@ assert_contains "$WT" "unless it holds this work's spec or plan and is named for
 assert_before "$WT" "6. **Otherwise,** run" "### Work That Already Has a Branch" "the lookup follows the lines"
 assert_before "$WT" "### Work That Already Has a Branch" "## Step 0: Detect Existing Isolation" "the lookup comes before Step 0"
 assert_contains "$WT" "When the default branch does not hold the file either, continue where the file is, without a question, unless your human partner named another place." "work that has a branch continues there"
+assert_contains "$WT" "If only the remote's copy of a branch holds the file and a local branch has the same name, the local one is behind." "a stale local branch is brought up to the remote's"
+assert_contains "$SDD_SETUP" "to that path, making its directory if it is missing, and commit it." "the plan's directory may be missing"
 assert_contains "$WT" "ask which one, by full name, even when they are at the same commit" "two branches left is a question"
 assert_contains "$WT" "If nothing holds the file, tell your human partner that you cannot find it. Do not start without it." "a missing plan stops the work"
 assert_contains "$WT" "2. Switch this checkout to \`<branch>\`, which holds the spec (or the plan)" "the fallback names the branch that has the file"
@@ -135,7 +139,7 @@ assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before
 
   ```bash
   git for-each-ref --format='%(refname)' refs/heads refs/remotes |
-    while read -r ref; do git cat-file -e "${ref}:<path>" 2>/dev/null && echo "$ref"; done
+    while read -r ref; do if git cat-file -e "${ref}:<path>" 2>/dev/null; then echo "$ref"; fi; done
   ```
 
   `<path>` is relative to the repository root. The names are full: `refs/heads/reading-history` is the local branch `reading-history`, and `refs/remotes/origin/reading-history` is a remote's copy of it. Leave out `refs/remotes/<remote>/HEAD`. Take the branch named for the topic, or the only one listed, and a local branch before a remote's copy of it. If more than one is still left, ask which one, by full name, even when they are at the same commit.
@@ -144,7 +148,7 @@ assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before
 
   ```bash
   git worktree list --porcelain | sed -n 's/^worktree //p' |
-    while IFS= read -r dir; do [ -f "$dir/<path>" ] && echo "$dir"; done
+    while IFS= read -r dir; do if [ -f "$dir/<path>" ]; then echo "$dir"; fi; done
   ```
 
   Work in the worktree it prints, and ask which one if it prints several. If nothing holds the file, tell your human partner that you cannot find it. Do not start without it.
@@ -154,6 +158,8 @@ assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before
   - It has a worktree: work there.
   - Only a remote has it: `git switch -c <branch> --track <remote>/<branch>`.
   - Otherwise: `git switch <branch>`.
+
+  If only the remote's copy of a branch holds the file and a local branch has the same name, the local one is behind. Go to it in one of these ways, then run `git merge --ff-only <remote>/<branch>` there. If that fails, the two have diverged: ask your human partner which one to use.
 
   When tracked files here have changes this session did not make, add a worktree instead of switching: `git worktree add <worktree path> <branch>`, or `git worktree add --track -b <branch> <worktree path> <remote>/<branch>`. If that is denied or fails, ask Step 0's question with these two options only:
 
@@ -173,7 +179,7 @@ assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before
 
 - [ ] **Step 7: Change `setup.md`.** A paragraph of its own before the one that begins "Read before you settle", so that it is read before `sdd-dir` runs:
 
-  > When PLAN_FILE is not in this checkout, `sdd-dir` cannot read it, so go to the plan first. When another branch or a worktree on a detached HEAD holds it, go there as hyperpowers:using-git-worktrees says under "Work That Already Has a Branch". When only the default branch holds it, settle where the work happens by that skill's Step 0, and bring the plan along if the branch you end on lacks it: write `git show <default branch>:<plan path>` to that path and commit it. Do the same from the branch that holds it when your human partner chose to stay on the current branch instead of going there. Stop before that skill's Step 2: its setup and baseline tests can fail on a run that is half done, and only the ledger says whether this is one. Then go on below with the plan's path in that checkout; where the work happens is settled, unless the ledger names an earlier session's checkout.
+  > When PLAN_FILE is not in this checkout, `sdd-dir` cannot read it, so go to the plan first. When another branch or a worktree on a detached HEAD holds it, go there as hyperpowers:using-git-worktrees says under "Work That Already Has a Branch". When only the default branch holds it, settle where the work happens by that skill's Step 0, and bring the plan along if the branch you end on lacks it: write `git show <default branch>:<plan path>` to that path, making its directory if it is missing, and commit it. Do the same from the branch that holds it when your human partner chose to stay on the current branch instead of going there. Stop before that skill's Step 2: its setup and baseline tests can fail on a run that is half done, and only the ledger says whether this is one. Then go on below with the plan's path in that checkout; where the work happens is settled, unless the ledger names an earlier session's checkout.
 
 - [ ] **Step 8: Run** `bash tests/claude-code/test-workspace-choice.sh`, `bash tests/sdd/test-sdd-contract.sh`, `bash tests/claude-code/test-worktree-path-policy.sh` and `bash tests/run-quick.sh`, side by side. Expected: all exit 0.
 - [ ] **Step 9: Commit** `feat(using-git-worktrees): find the branch that holds a spec or plan, and exclude without a check`.

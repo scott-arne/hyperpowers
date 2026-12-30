@@ -98,10 +98,45 @@ Needs one wording for all five, and the four skip-review cases and the plain cas
 
 Source: docs/hyperpowers/2026-12-28-skip-loss-where-seen-eval-evidence.md; `evals/evidence/2026-12-27-skip-loss-where-seen/README.md`, "Results"
 
-# 2026-12-28: The spec and plan are committed before the workspace is chosen
+# 2026-12-29: The branch can be settled before the workspace rule is read
 
-Brainstorming commits the spec (`skills/brainstorming/after-the-design.md`, "Commit the design document to git") and writing-plans commits the plan before the handoff, but neither chooses a workspace. `using-git-worktrees` runs only "at execution time" (`skills/writing-plans/SKILL.md`, Context). A session that starts on the default branch therefore commits the spec, its decision records, every spec and plan review fix, and the plan on that branch, and only the implementation gets a branch or worktree. In this repository's `main` reflog from 2026-11-23 to 2026-12-27 that was 155 direct commits against about 45 branch merges. About 115 of them were spec, plan and review-fix commits; most of the rest were releases and backlog entries. One example is the ten commits on `main` before `merge backlog-code-round` (2026-12-22 to 2026-12-24). A second session working in the same checkout during that window would have had the design work land on its branch.
+The rule for choosing a workspace is loaded only after the design is approved (`skills/brainstorming/after-the-design.md`, "Documentation"). On another feature's branch, 4 of 26 sessions on the new text failed (`workspace-spec-other-branch`), and in all four the branch had been settled before that: two asked for the base branch among the design questions, and two promised "a new branch" from `main` in the approval question. Three of the four then switched the user's checkout instead of making a worktree. The spec never landed on the wrong branch. The promise does not always end that way: two sessions that passed made it too and still created the worktree (`logs/treatment.workspace-spec-other-branch.9.log` and `logs-3/treatment.workspace-spec-other-branch.4.log` in the evidence directory).
 
-Needs a design decision: settle the workspace when the design work starts, before the first spec commit, so that the spec, plan and implementation share one branch, named from the topic slug. Open questions: whether brainstorming runs `using-git-worktrees` itself or hands that to a shared step; what happens when a design is abandoned (the branch is deleted, and nothing landed on the default branch); how SDD and finishing behave when the branch already exists at execution time (Step 0 already handles that case); and whether a feasibility probe or a spec-only session still commits on the default branch.
+Needs a sentence in `skills/brainstorming/SKILL.md` at the question stage that stops both: no question about the branch, and no promise about it before the rule is read. The three `workspace-spec-*` rows are then measured again at their bars. That file has about 1,500 characters left under its limit of 20,000 (18,487 by `wc -m`).
 
-Source: this repository's `main` reflog, 2026-11-23 to 2026-12-27
+Source: docs/hyperpowers/2026-12-28-workspace-before-spec-eval-evidence.md, "What stays unproven"; `evals/evidence/2026-12-28-workspace-before-spec/README.md`, "The failure the new text still has"
+
+# 2026-12-29: The ignore check in the worktree step reads the first checkout
+
+`skills/using-git-worktrees/SKILL.md`, "Creating the worktree", says to add the worktree directory to `info/exclude` if it is not ignored, and gives no command for the check. In 14 of the 20 counted round-3 treatment sessions of `workspace-spec-dirty-main` and `workspace-spec-other-branch`, Claude Code refused a compound command that read the first checkout from inside the worktree ("must stay in its own worktree"). In 12 of them that read was the ignore check, and in 2 it was a `git status` in the command that writes the exclude entry. In 10 the refused command also held the `git reset --keep`, which the agent repeated without that part. Nothing went wrong, and all 14 sessions passed; it costs a turn.
+
+Needs one command named in the rule that answers the question from inside the worktree, and the two rows held at their bars.
+
+Source: the transcripts behind `treatment.workspace-spec-dirty-main.*` and `treatment.workspace-spec-other-branch.*` in `evals/evidence/2026-12-28-workspace-before-spec/logs-3/` (3 of the 20 transcripts are archived, in `runs/`); the same refusal in its README, "The probe"
+
+# 2026-12-29: Execution from the default branch does not find a plan on its own branch
+
+The check that skips the question at execution (`skills/using-git-worktrees/SKILL.md`, Step 0) looks only at the branch that is checked out. When the design went to a worktree or a new branch and a later session is asked to execute the plan from the default branch, the check fails and the three-way question offers no option for the plan's branch. Option 2's suggested name is usually that branch's own name, so `git switch -c` stops because it exists. A new branch under another name, or staying on the default branch, starts without the spec. Your human partner is asked and nothing is lost. The handoff message that names the branch and its path is what prevents it today.
+
+The same gap appears while writing a plan: when the spec's branch needs a worktree and the worktree is denied, the fallback question offers two options and neither has the spec.
+
+A spec committed in a worktree on a detached HEAD, which a host manages, is on no branch at all. A later session that starts in another checkout finds nothing with the branch command and makes a new branch without the spec, unless it is told the checkout's path and the commit, which the message that ends the design gives (`skills/brainstorming/after-the-design.md`, its last paragraph). Raised by the final Codex review of 2026-12-29.
+
+Needs the plan-writing case ("One case comes before the lines") extended to execution, and an option that names the plan's branch in the fallback question. `workspace-plan-on-branch`, `workspace-plan-from-main` and `worktree-caller-consent-gate` are then measured again at their bars.
+
+Source: [docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md](docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md), the final review of its core plan, and Task 2's review
+
+# 2026-12-29: Small gaps in the workspace rule's text and tests
+
+Six points in `skills/using-git-worktrees/SKILL.md`, "Choosing the Workspace for a Spec or Plan", and its tests. None has caused a wrong result in a session.
+
+- The command that finds the spec's branch reads `<spec path>` from the current directory. Run from a subdirectory it prints `malformed object name`, which could be read as "no branch holds the spec". Step 0 says its path is relative to the repository root; this command does not.
+- The same command also lists a branch whose tip has deleted the spec. No skill deletes one.
+- "Do not ask your human partner" stands a few lines above the one question the rule permits (which of several branches holds the spec). The case is introduced as coming before the lines.
+- In a repository with no `origin/HEAD`, `main` or `master`, a later session that writes the plan takes the topic branch for the default and adds `<topic>-2` on top of it.
+- The rule for a worktree that the native tool reopened is pinned as text only. No scenario makes the tool reopen one.
+- Two assertions in `tests/claude-code/test-workspace-choice.sh` run `git worktree add` commands written in the test, where the others extract theirs from the skill.
+
+The wording points reach sentences that measured sessions act on, so they belong in the next change that measures the `workspace-*` rows again.
+
+Source: [docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md](docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md), the task reviews and the final review of its core plan

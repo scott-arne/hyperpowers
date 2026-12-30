@@ -4,12 +4,13 @@ Part of [SKILL.md](SKILL.md); the rules there hold in this step.
 
 Read before you settle: run `scripts/sdd-dir PLAN_FILE` and read the ledger it
 opens (reading it changes nothing). Then settle where the work happens: use
-hyperpowers:using-git-worktrees, which detects an existing worktree or asks
-your human partner to choose between staying on the current branch, a new
-branch in place, and a worktree, reports the mode, and verifies a clean
-baseline. Never start implementation on a main/master branch unless your
-human partner chose "stay on the current branch" in that question; that
-answer is the consent.
+hyperpowers:using-git-worktrees, which detects an existing worktree,
+keeps the branch that was chosen when the plan was written, or asks your human
+partner to choose between staying on the current branch, a new branch in
+place, and a worktree, reports the mode, and verifies a clean baseline. Never
+start implementation on a main/master branch unless your human partner named
+that branch, in an instruction file or in this conversation, or chose "stay on
+the current branch" in that question; either one is the consent.
 
 When the ledger already holds another session's lines, an earlier session
 on this host has ended with the plan unfinished (Supported setup, in

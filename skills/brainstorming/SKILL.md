@@ -112,7 +112,7 @@ your path and complete them in order.
 3. **Ask clarifying questions** — one at a time, understand purpose/constraints/success criteria
 4. **Propose 2-3 approaches** — with trade-offs and your recommendation. Before finalizing them, run [codex-approach-gate.md](codex-approach-gate.md) if the approach gate fires (rule below) and fold its approaches into this step with provenance tags.
 5. **Present design** — in sections scaled to their complexity, then one approval for the whole design
-6. **Read [after-the-design.md](after-the-design.md) in full, then write design doc** — save to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md` and commit (the first spec in a repository also gets the planning-directory allowlist; see its Documentation section)
+6. **Read [after-the-design.md](after-the-design.md) in full, then write design doc** — choose the workspace (its first step), then save to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md` and commit (the first spec in a repository also gets the planning-directory allowlist; see its Documentation section)
 7. **Spec self-review** — quick inline check for placeholders, contradictions, ambiguity, scope (see [after-the-design.md](after-the-design.md))
 8. **Codex spec review gate** (Claude Code only) — run the Codex review gate over the spec before involving the user (see [after-the-design.md](after-the-design.md))
 9. **User reviews written spec** — ask user to review the spec file before proceeding
@@ -140,7 +140,8 @@ visual question ever arises, never open it.
 **Process flow:** the graph of all three paths, from classification to each terminal state, is in [process-flow.md](process-flow.md); read it when you need to check which step comes next.
 
 **Terminal states are path-bound.** Architectural: the ONLY skill you
-invoke after brainstorming is writing-plans — never frontend-design,
+invoke after brainstorming is writing-plans (using-git-worktrees runs
+earlier, as a step of writing the spec) — never frontend-design,
 mcp-builder, or any other implementation skill. Bounded: after
 approval, implementation proceeds directly through the normal
 development workflow; no plan document. Spike: the terminal state is a

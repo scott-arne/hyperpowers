@@ -14,7 +14,7 @@ The agent explores the project context, then asks clarifying questions one per m
 
 ## 2. You approve a design
 
-The agent presents the design in sections and asks once for your approval of the whole. It writes the approved design as a spec in `docs/hyperpowers/specs/`, commits it, and checks it for placeholders, contradictions, scope, and ambiguity. On Claude Code it runs the Codex spec review next. Then it asks you to read the spec file. Nothing is implemented before you approve.
+The agent presents the design in sections and asks once for your approval of the whole. This checkout is on the default branch, so before it writes the spec the agent creates a branch through {doc}`skills/using-git-worktrees` and says which, without asking you. (A repository with no commit yet stays on its current branch.) It then writes the approved design as a spec in `docs/hyperpowers/specs/`, commits it, and checks it for placeholders, contradictions, scope, and ambiguity. On Claude Code it runs the Codex spec review next. Then it asks you to read the spec file. Nothing is implemented before you approve.
 
 ## 3. A plan is written
 
@@ -22,7 +22,7 @@ After you approve the spec, the agent invokes {doc}`skills/writing-plans`. The p
 
 ## 4. Subagents run the tasks
 
-{doc}`skills/subagent-driven-development` first settles where the work happens through {doc}`skills/using-git-worktrees`, which asks whether to stay on the current branch, start a new branch, or use a worktree. The controller keeps a ledger file of progress. For each task, or batch of small same-shape tasks, it dispatches a fresh implementer subagent. A task reviewer then returns a spec-compliance verdict and a code-quality verdict, and findings go through a fix loop. The controller does not stop between tasks to check in.
+{doc}`skills/subagent-driven-development` first settles where the work happens through {doc}`skills/using-git-worktrees`, which keeps the branch chosen before the spec was written. It asks whether to stay on the current branch, start a new branch, or use a worktree only when the checkout is not already on a branch chosen earlier. The controller keeps a ledger file of progress. For each task, or batch of small same-shape tasks, it dispatches a fresh implementer subagent. A task reviewer then returns a spec-compliance verdict and a code-quality verdict, and findings go through a fix loop. The controller does not stop between tasks to check in.
 
 When all tasks are done, a whole-branch review runs on the most capable available model, with one fix wave at most.
 

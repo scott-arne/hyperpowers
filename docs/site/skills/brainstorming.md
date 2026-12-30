@@ -41,7 +41,9 @@ Two optional steps can fire on any path:
 - **Visual companion.** When a question would be clearer shown than described (a layout, a diagram, side-by-side options), the agent starts a local server with `--open` and opens a browser tab, telling you in the same message, the way `showing.md` in {doc}`communication` describes under "Starting the Companion". It decides per question: text questions stay in the terminal. The agent warns that the companion is token-intensive and drops it if you ask.
 - **Codex approach consultation.** On Claude Code, when the design space has real architectural, algorithmic, or data-model alternatives, or when you ask for Codex input, the agent gives Codex your idea, your answers, and codebase facts, but not its own candidate approaches. Codex proposes two or three approaches once, and the agent merges them into its own with provenance tags such as `(Codex)` and `(both converged)`. If the Codex plugin is absent, the agent says so once and continues.
 
-On the architectural path the agent then proposes two or three approaches with a recommendation, presents the design in sections, asks once for approval of the whole, and writes a spec to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md`. The spec has a `## Decisions` section with one list item per decision. The agent commits the spec, checks it for placeholders, contradictions, scope, and ambiguity (a large design is split into parts of this spec, one plan stage each, not into separate specs), runs the Codex spec review on Claude Code, and then asks you to review the written spec, listing any blocking findings the review left open after its second round. After you approve, it invokes {doc}`writing-plans`. That is the only skill it invokes next.
+On the architectural path the agent then proposes two or three approaches with a recommendation, presents the design in sections, and asks once for approval of the whole. Before it writes the spec, it chooses a branch or worktree through {doc}`using-git-worktrees` without asking you, and says which. It then writes the spec to `docs/hyperpowers/specs/YYYY-MM-DD-<topic>-design.md`. The spec has a `## Decisions` section with one list item per decision. The agent commits the spec, checks it for placeholders, contradictions, scope, and ambiguity (a large design is split into parts of this spec, one plan stage each, not into separate specs), runs the Codex spec review on Claude Code, and then asks you to review the written spec, naming the branch it is on and listing any blocking findings the review left open after its second round. After you approve, it invokes {doc}`writing-plans`. That is the only skill it invokes next.
+
+If you drop the design, or want no plan yet, the agent says where the spec is. When the spec is on a branch of its own, the agent names that branch and says that the default branch has none of it. It leaves the branch as it is; deleting or merging it goes through {doc}`finishing-a-development-branch`, when you ask. On a detached HEAD it gives the checkout's path and the commit.
 
 The skill's `SKILL.md` is under the 20,000 characters Claude Code re-attaches after a context compaction, so it comes back whole. The spec-writing steps are in `after-the-design.md`, which the agent reads once you approve the design. A compaction drops that read, so the skill tells the agent to read the file again before its next after-design step: writing or revising the spec, its reviews, or the hand-off to writing-plans.
 
@@ -72,6 +74,7 @@ Tell the agent the path you want: "treat this as a spike", "skip the spec, a sho
 ## Works with
 
 - {doc}`using-hyperpowers` loads this skill when your request looks like creative work.
+- {doc}`using-git-worktrees` chooses the branch or worktree before the spec is written.
 - {doc}`writing-plans` is the next step on the architectural path.
 - {doc}`communication` governs everything you read from the agent during brainstorming: the questions, the comparison, the design, and the spec. Its `asking.md` holds Deciding Together, and its `show` script runs this skill's server as a display-only companion under its own project directory.
 - {doc}`requesting-code-review` holds the Codex review gate that checks the spec before you see it.
@@ -79,7 +82,7 @@ Tell the agent the path you want: "treat this as a spike", "skip the spec, a sho
 ## Under the hood
 
 - {source}`skills/brainstorming/SKILL.md` holds the three paths and the checklists.
-- {source}`skills/brainstorming/after-the-design.md` holds the architectural path's steps after you approve the design: the spec and any decision record, the self-review, the Codex spec review, your review of the spec, and the hand-off to writing-plans.
+- {source}`skills/brainstorming/after-the-design.md` holds the architectural path's steps after you approve the design: the choice of workspace, the spec and any decision record, the self-review, the Codex spec review, your review of the spec, and the hand-off to writing-plans.
 - {source}`skills/brainstorming/process-flow.md` draws the three paths as one graph.
 - {source}`skills/brainstorming/codex-approach-gate.md` defines the one-shot Codex consultation: when it fires, the blind handoff, and how approaches are merged.
 - {source}`skills/brainstorming/visual-companion.md` is the guide the agent reads before opening the companion.

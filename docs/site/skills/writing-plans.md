@@ -22,7 +22,7 @@ Example requests:
 
 ## What it does
 
-The agent announces that it is using the skill and saves the plan to `docs/hyperpowers/plans/YYYY-MM-DD-<feature-name>.md`. The first time a plan or spec lands in a repository, it runs `scripts/docs-allowlist`, which writes `docs/hyperpowers/.gitignore` so that only `specs/`, `plans/`, and `decisions/` are ever committed from that directory.
+The agent announces that it is using the skill. Before it writes the plan file, it chooses the branch or worktree through {doc}`using-git-worktrees` without asking you, unless it already did for this spec in this session. It saves the plan to `docs/hyperpowers/plans/YYYY-MM-DD-<feature-name>.md`. The first time a plan or spec lands in a repository, it runs `scripts/docs-allowlist`, which writes `docs/hyperpowers/.gitignore` so that only `specs/`, `plans/`, and `decisions/` are ever committed from that directory.
 
 It writes for an implementer who has not seen your codebase or the spec but writes idiomatic code once they know the exact interface and the exact test. The plan records what that implementer cannot decide alone: files, interfaces, invariants, test names with their assertions, and values from the spec. It carries no code bodies. Before defining tasks it maps which files will be created or modified and what each is responsible for. It also grounds the plan: for each convention the work touches, it finds one real example in the codebase and records its path and line range, or states that no similar code exists. An invented citation counts as a plan failure.
 
@@ -64,7 +64,7 @@ The skill forbids placeholders in everything a plan carries, so a signature, an 
 
 On Claude Code it then runs the Codex plan review before showing you the plan. Codex checks feasibility, task sizing, missing steps, ordering, signature consistency, spec coverage, and each task's declared tier against the rubric. When the plan has material algorithmic or data-structure choices, the first round also assesses them. If Codex is absent or the review is skipped, the plan's low tiers still hold at execution. If the review ends its second round with blocking findings still open, the agent lists them and waits for you to say proceed or fix before it hands off.
 
-The agent commits the plan before the handoff; a standing instruction from you about that step (commit the plan and start, say) is followed without asking. The skill then hands off without asking you to pick an execution method. The default is {doc}`subagent-driven-development`: "Plan complete and saved to `<path>`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)." If you explicitly asked for inline execution, it uses {doc}`executing-plans` instead.
+The agent commits the plan before the handoff; a standing instruction from you about that step (commit the plan and start, say) is followed without asking. The skill then hands off without asking you to pick an execution method. The default is {doc}`subagent-driven-development`: "Plan complete and saved to `<path>`. Executing with Subagent-Driven Development (fresh subagent per task, review between tasks)." The message also names the branch that holds the plan, and the checkout's path when it is a worktree. If you explicitly asked for inline execution, it uses {doc}`executing-plans` instead.
 
 ## Why it exists
 
@@ -96,6 +96,7 @@ Tell the agent where to save the plan if you do not want the default `docs/hyper
 ## Works with
 
 - {doc}`brainstorming` invokes this skill after you approve the spec.
+- {doc}`using-git-worktrees` chooses the branch or worktree before the plan is written.
 - {doc}`subagent-driven-development` is the default handoff.
 - {doc}`executing-plans` is the handoff when you ask for inline execution.
 - {doc}`requesting-code-review` holds the Codex review gate that checks the plan before you see it.

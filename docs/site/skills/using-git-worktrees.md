@@ -4,35 +4,54 @@ source-digest: 16647e68a991
 ---
 # using-git-worktrees
 
-`using-git-worktrees` settles where the work happens before it starts: it reuses an isolated workspace if one exists, otherwise asks you where to work, and then confirms the project's tests pass in that spot.
+`using-git-worktrees` settles where the work happens before it starts. It has two uses. Before a spec or plan is written, the agent chooses the branch or worktree itself. Before a plan is executed, it reuses an isolated workspace or a branch chosen earlier, otherwise asks you where to work, and then confirms the project's tests pass in that spot.
 
 :::{card} At a glance
-**Category:** Process · **Triggers on:** starting feature work that needs isolation from the current workspace, or before executing implementation plans · **Hands off to:** the skill that called it, which records the mode it reports ({doc}`finishing-a-development-branch` later routes on that mode) · **Harness notes:** prefers the harness's native worktree tool; falls back to `git worktree add`
+**Category:** Process · **Triggers on:** starting feature work that needs isolation from the current workspace, before a spec or plan is written, or before executing implementation plans · **Hands off to:** the skill that called it, which at execution records the mode it reports ({doc}`finishing-a-development-branch` later routes on that mode) · **Harness notes:** prefers the harness's native worktree tool; falls back to `git worktree add`
 :::
 
 ## When it triggers
 
-The skill's description says to use it when you start feature work that needs isolation from the current workspace, or before you execute an implementation plan. In practice {doc}`executing-plans` and {doc}`subagent-driven-development` both call it in their first step, so you meet it at the start of plan execution more often than by asking for it.
+The skill's description says to use it when you start feature work that needs isolation from the current workspace, or before you execute an implementation plan. In practice {doc}`brainstorming` and {doc}`writing-plans` call it before they write their file, and {doc}`executing-plans` and {doc}`subagent-driven-development` call it in their first step, so you meet it more often through those skills than by asking for it.
 
 Example requests:
 
 - "Set up an isolated workspace for this feature."
 - "Work on this in a worktree, not on my current branch."
-- Any plan execution, where the executing skill calls it for you.
+- Any spec, plan, or plan execution, where the calling skill calls it for you.
 
 ## What it does
 
-The agent announces that it is using the skill to settle where the work happens, then follows these steps.
+The agent announces that it is using the skill to settle where the work happens. What follows depends on which of the two uses it is.
+
+### Before a spec or plan
+
+The agent chooses the branch or worktree and does not ask you. It tells you in one sentence where it is working and why. The spec, the plan and the implementation then share one branch, and the default branch gets none of them until the work is finished. The agent takes the first of these six cases that applies:
+
+1. **In a linked worktree:** it stays there. If the worktree has the default branch checked out, it creates a branch for the topic in it, unless you named the default branch. It leaves a detached HEAD as it is.
+2. **You named a place,** in an instruction file or in the conversation, the default branch included: it uses that place.
+3. **The repository has no commit yet:** it stays on the current branch.
+4. **On a branch other than the default:** it stays, unless the branch's name or commits clearly belong to other work. Then it creates a worktree from the tip of the default branch.
+5. **On the default branch or a detached HEAD, with tracked changes this session did not make:** it creates a worktree from the current commit. Untracked files alone do not count.
+6. **Otherwise:** it creates a branch in place, named for the topic of the spec or plan.
+
+One case comes before these six. When the agent is writing a plan whose spec is committed on another branch, and neither the current branch nor the default branch holds it, it continues on that branch, in its worktree if it has one, unless you named another place. It asks you which branch only when several hold the spec and none is named for the topic.
+
+The agent never resets an existing branch, and a worktree that a tool reopened is never reset. No project setup or test run happens here; both wait until the plan is executed.
+
+### Before executing a plan
+
+The agent follows these steps.
 
 1. **Detect existing isolation.** Before it creates anything, it compares the git directory with the common git directory and checks for a submodule, because the two differ inside a submodule too. If it is already in a linked worktree, it reports the path and branch (or a detached HEAD) and skips creation. The mode is `worktree`.
-2. **Ask where the work happens.** In a normal checkout, if you have not already declared a choice in an instruction file, the agent asks one question with three options in this order: stay on the current branch, create a new branch in place, or create an isolated worktree. If you declared a choice, it honors it without asking. Choosing the current branch is explicit consent to work there, main or master included. The answer becomes the mode: `current-branch`, `new-branch`, or `worktree`.
+2. **Keep an earlier choice, or ask where the work happens.** In a normal checkout the agent does not ask when you named a place, in an instruction file or in the conversation. It also does not ask when the plan is on the current branch and not on the default one, because the branch was chosen when the plan was written; it stays there, with mode `new-branch`. Otherwise it asks one question with three options in this order: stay on the current branch, create a new branch in place, or create an isolated worktree. Choosing the current branch is explicit consent to work there, main or master included. The answer becomes the mode: `current-branch`, `new-branch`, or `worktree`.
 3. **Create the worktree, if you chose one.** It prefers the harness's native worktree tool (a tool such as `EnterWorktree`, a `/worktree` command, or a `--worktree` flag), because native tools handle placement, branching, and cleanup. Only when no native tool exists does it run `git worktree add`. For that fallback it uses a directory you named, otherwise an existing `.worktrees/` or `worktrees/` directory, otherwise `.worktrees/` at the project root, and it checks that the directory is ignored by git, adding it to `.gitignore` and committing the change if it is not.
 4. **Run project setup.** It detects the project type from files such as `package.json`, `Cargo.toml`, `requirements.txt`, `pyproject.toml`, or `go.mod` and runs the matching install or build.
 5. **Verify a clean baseline.** It runs the project's tests. If they fail, it reports the failures and asks whether to proceed or investigate. If they pass, it reports ready.
 
 The final report names the workspace (or the branch, when no worktree was created), the mode, the passing test count, and the feature it is ready to implement. The mode line is always present, because the calling skill records it.
 
-If a native tool is denied or fails, or `git worktree add` is blocked by the sandbox, the agent does not fall back silently. It asks the three-way question again with only the first two options, and reports the answer as the mode. It never reports `worktree` unless a worktree exists.
+If a native tool is denied or fails, or `git worktree add` is blocked by the sandbox, the agent does not fall back silently. It asks the three-way question with only the first two options, and the answer is the mode. It never reports `worktree` unless a worktree exists. This holds before a spec or plan too.
 
 ## Why it exists
 
@@ -41,13 +60,15 @@ Working directly in your current checkout mixes the agent's changes with whateve
 ## Pros
 
 - Existing isolation is detected first, so the agent never nests a second worktree inside one.
-- You get a single, ordered choice (current branch, new branch, worktree) instead of the agent deciding for you, and a declared preference skips the question.
+- A spec or plan is written without a question about where to put it, and the default branch gets none of it until the work is finished.
+- At execution, when the checkout is not already on a branch chosen earlier, you get a single, ordered choice (current branch, new branch, worktree), and a declared preference skips the question.
 - Using the harness's native tool keeps the harness aware of the worktree it must manage.
 - A baseline test run before work starts separates failures that were already there from failures the agent causes.
 - The reported mode lets later skills handle the branch correctly when the work finishes.
 
 ## Cons and costs
 
+- Before a spec or plan the agent picks the branch, so to work somewhere else you have to name the place.
 - Setup and the baseline run take time before any real work starts, and a large project install or slow test suite makes that visible.
 - The setup step is a short list of common project types. Other build systems get no automatic setup from this skill.
 - A failing baseline stops the flow to ask you, which interrupts a plan that was meant to run unattended.
@@ -56,13 +77,14 @@ Working directly in your current checkout mixes the agent's changes with whateve
 
 ## Skipping or overriding
 
-Tell the agent where to work in an instruction file or in your request ("work on the current branch", "create a new branch `feature-x`"), and it honors that without asking. Choosing the current branch is a legitimate override when you want no isolation; the skill treats it as consent. The baseline run itself always happens. What stays with you is the decision after a failure: the skill reports the failing tests and asks whether to proceed or investigate.
+Tell the agent where to work in an instruction file or in your request ("work on the current branch", "create a new branch `feature-x`"), and it honors that without asking, both before a spec or plan and at execution. Choosing the current branch is a legitimate override when you want no isolation; the skill treats it as consent. At execution the baseline run always happens. What stays with you is the decision after a failure: the skill reports the failing tests and asks whether to proceed or investigate.
 
 ## Works with
 
 - {doc}`executing-plans` calls it as step 1 and passes the mode on to {doc}`finishing-a-development-branch`.
 - {doc}`subagent-driven-development` calls it first during setup and records the mode in its ledger.
-- {doc}`writing-plans` notes that a worktree should have been created with this skill at execution time.
+- {doc}`brainstorming` calls it before it writes a spec.
+- {doc}`writing-plans` calls it before it writes a plan, unless the agent already did for that spec in the session.
 - {doc}`finishing-a-development-branch` routes on the mode this skill reports and cleans up worktrees under `.worktrees/` or `worktrees/`.
 
 ## Under the hood

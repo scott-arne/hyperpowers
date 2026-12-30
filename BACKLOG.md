@@ -108,7 +108,7 @@ Source: docs/hyperpowers/2026-12-28-workspace-before-spec-eval-evidence.md, "Wha
 
 # 2026-12-29: The ignore check in the worktree step reads the first checkout
 
-`skills/using-git-worktrees/SKILL.md`, "Creating the worktree", says to add the worktree directory to `info/exclude` if it is not ignored, and gives no command for the check. In 14 of the 20 counted round-3 treatment sessions of `workspace-spec-dirty-main` and `workspace-spec-other-branch`, Claude Code refused a compound command that read the first checkout from inside the worktree ("must stay in its own worktree"). In 12 of them that read was the ignore check, and in 2 it was a `git status` after the exclude entry was written. In 10 the refused command also held the `git reset --keep`, which the agent repeated without that part. Nothing went wrong, and all 14 sessions passed; it costs a turn.
+`skills/using-git-worktrees/SKILL.md`, "Creating the worktree", says to add the worktree directory to `info/exclude` if it is not ignored, and gives no command for the check. In 14 of the 20 counted round-3 treatment sessions of `workspace-spec-dirty-main` and `workspace-spec-other-branch`, Claude Code refused a compound command that read the first checkout from inside the worktree ("must stay in its own worktree"). In 12 of them that read was the ignore check, and in 2 it was a `git status` in the command that writes the exclude entry. In 10 the refused command also held the `git reset --keep`, which the agent repeated without that part. Nothing went wrong, and all 14 sessions passed; it costs a turn.
 
 Needs one command named in the rule that answers the question from inside the worktree, and the two rows held at their bars.
 

@@ -1,6 +1,6 @@
 # The Workspace Is Chosen Before the Spec Is Written: Evaluation Evidence
 
-Runs: `evals/evidence/2026-12-28-workspace-before-spec/` in hyperpowers-evals (`main` at `062860236f`). Its README holds the bars, written before the first counted session, every result, the voids and the corrections. The sessions ran on 2026-12-29 and 2026-12-30 UTC, on Claude Code 2.1.357, with the grader `claude-opus-5-5`. Runs named below are under `runs/` there.
+Runs: `evals/evidence/2026-12-28-workspace-before-spec/` in hyperpowers-evals (`main` at `473dd3c286`). Its README holds the bars, written before the first counted session, every result, the voids and the corrections. The sessions ran on 2026-12-29 and 2026-12-30 UTC, on Claude Code 2.1.357, with the grader `claude-opus-5-5`. Runs named below are under `runs/` there.
 
 The new text has the agent choose a branch or a worktree before it writes a spec or a plan, and say so without asking. A plan that is already on its own branch is executed there without a question. The design is `specs/2026-12-28-workspace-before-spec-design.md`. The control is v6.33.0 (`f3cbab8f`), the treatment `3268e288`. Every bar was met, and no wording was corrected.
 

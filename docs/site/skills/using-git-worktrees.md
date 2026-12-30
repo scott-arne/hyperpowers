@@ -39,7 +39,7 @@ One case comes before these six. It covers a plan being written whose spec is no
 
 It works in the branch's worktree if there is one, and otherwise switches to the branch. If only the remote's copy holds the file and the local branch of that name is behind, the agent fast-forwards the local branch, and asks you which to use if the two have diverged. When tracked files in this checkout have changes the session did not make, it adds a worktree instead of switching. If that is denied or fails, it asks one question with two options: stay on the current branch, or switch this checkout to the branch that holds the file.
 
-The agent never resets an existing branch, and a worktree that a tool reopened is never reset. No project setup or test run happens here; both wait until the plan is executed.
+The agent never resets an existing branch, and a worktree that a tool reopened is never reset. Before a spec or plan is written, no project setup or test run happens; both wait until the plan is executed.
 
 ### Before executing a plan
 

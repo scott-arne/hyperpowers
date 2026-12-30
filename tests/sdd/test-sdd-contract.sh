@@ -870,6 +870,10 @@ assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before
 assert_contains "$BRAIN_AFTER" "On a detached HEAD, name the commit instead of a branch." "the review message fits a detached HEAD"
 assert_contains "$BRAIN_AFTER" "If your human partner drops the design, or wants no plan yet, say where the spec is. When it is on a branch of its own, name the branch that holds the spec" "a dropped design says where the spec is"
 assert_contains "$BRAIN_AFTER" "On a detached HEAD, give the checkout's path and the commit." "a dropped design on a detached HEAD gives the commit"
+assert_contains "$BRAIN" "ask no question about a branch or a worktree, name none that you will use, and do not say that you will ask" "the branch is not settled before the approval"
+assert_contains "$BRAIN" "leave it out of the conversation, the lines you write between tool calls included:" "narration does not settle the branch either"
+assert_contains "$BRAIN" "If your human partner names a place, note it and use it then." "a place the human partner names is kept"
+assert_contains "$BRAIN" "Say what comes next as \"I write the spec and ask you to read it\"" "the approval question promises no place"
 assert_contains "$WPLANS" "Name the branch that holds the plan (on a detached HEAD, the commit), and the checkout's path when it is a worktree." "the handoff fits a detached HEAD"
 for f in "$BRAIN" "$WPLANS"; do
   n=$(wc -m < "$f"); n=$((n))

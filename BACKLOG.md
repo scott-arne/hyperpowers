@@ -112,4 +112,29 @@ Source: docs/hyperpowers/2026-12-28-workspace-before-spec-eval-evidence.md, "Wha
 
 Needs one command named in the rule that answers the question from inside the worktree, and the two rows held at their bars.
 
-Source: the transcripts behind `treatment.workspace-spec-dirty-main.*` and `treatment.workspace-spec-other-branch.*` in `evals/evidence/2026-12-28-workspace-before-spec/logs-3/`; the same refusal in its README, "The probe"
+Source: the transcripts behind `treatment.workspace-spec-dirty-main.*` and `treatment.workspace-spec-other-branch.*` in `evals/evidence/2026-12-28-workspace-before-spec/logs-3/` (3 of the 20 transcripts are archived, in `runs/`); the same refusal in its README, "The probe"
+
+# 2026-12-29: Execution from the default branch does not find a plan on its own branch
+
+The check that skips the question at execution (`skills/using-git-worktrees/SKILL.md`, Step 0) looks only at the branch that is checked out. When the design went to a worktree or a new branch and a later session is asked to execute the plan from the default branch, the check fails and the three-way question offers no option for the plan's branch. Option 2's suggested name is usually that branch's own name, so `git switch -c` stops because it exists. A new branch under another name, or staying on the default branch, starts without the spec. Your human partner is asked and nothing is lost. The handoff message that names the branch and its path is what prevents it today.
+
+The same gap appears while writing a plan: when the spec's branch needs a worktree and the worktree is denied, the fallback question offers two options and neither has the spec.
+
+Needs the plan-writing case ("One case comes before the lines") extended to execution, and an option that names the plan's branch in the fallback question. `workspace-plan-on-branch`, `workspace-plan-from-main` and `worktree-caller-consent-gate` are then measured again at their bars.
+
+Source: [docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md](docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md), the final review of its core plan, and Task 2's review
+
+# 2026-12-29: Small gaps in the workspace rule's text and tests
+
+Six points in `skills/using-git-worktrees/SKILL.md`, "Choosing the Workspace for a Spec or Plan", and its tests. None has caused a wrong result in a session.
+
+- The command that finds the spec's branch reads `<spec path>` from the current directory. Run from a subdirectory it prints `malformed object name`, which could be read as "no branch holds the spec". Step 0 says its path is relative to the repository root; this command does not.
+- The same command also lists a branch whose tip has deleted the spec. No skill deletes one.
+- "Do not ask your human partner" stands a few lines above the one question the rule permits (which of several branches holds the spec). The case is introduced as coming before the lines.
+- In a repository with no `origin/HEAD`, `main` or `master`, a later session that writes the plan takes the topic branch for the default and adds `<topic>-2` on top of it.
+- The rule for a worktree that the native tool reopened is pinned as text only. No scenario makes the tool reopen one.
+- Two assertions in `tests/claude-code/test-workspace-choice.sh` run `git worktree add` commands written in the test, where the others extract theirs from the skill.
+
+The wording points reach sentences that measured sessions act on, so they belong in the next change that measures the `workspace-*` rows again.
+
+Source: [docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md](docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md), the task reviews and the final review of its core plan

@@ -55,24 +55,31 @@ Step 1b's own ignore check is unchanged. It runs in the first checkout, before t
 
 **The case.** The agent is writing a plan whose spec is not in this checkout, or executing a plan that is not in this checkout, and the default branch does not hold it. It continues on the branch that holds it, without a question, unless the human partner named another place.
 
-**The lookup.** One command lists the branches whose tip has the file:
+**The lookup.** One command lists every ref whose tip has the file, by its full name:
 
 ```bash
-git for-each-ref --format='%(refname:short)' refs/heads refs/remotes |
-  while read -r b; do git cat-file -e "$b:<path>" 2>/dev/null && echo "$b"; done
+git for-each-ref --format='%(refname)' refs/heads refs/remotes |
+  while read -r ref; do git cat-file -e "$ref:<path>" 2>/dev/null && echo "$ref"; done
 ```
 
-`<path>` is relative to the repository root, and the command works from any directory of the checkout. The choice among several stays as it is: the one named for the topic, and a question only when none is. The branch is used by its short name (`reading-history` for `origin/reading-history`).
+`<path>` is relative to the repository root, and the command works from any directory of the checkout. The agent takes the branch named for the topic, or the only branch listed. A local branch (`refs/heads/<branch>`) comes before a remote copy of the same name, and `refs/remotes/<remote>/HEAD` is not a branch. It asks the human partner only when what is left points at more than one commit: no branch is named for the topic, or two remotes carry the same name at different commits. The question gives the full names.
 
-When it lists nothing, the agent looks for the file in the paths `git worktree list` prints, because a worktree on a detached HEAD is on no branch, and works in the one that has it. When nothing holds the file, the case does not apply, and the agent tells the human partner that it cannot find the file rather than starting without it.
+When the command lists nothing, a worktree on a detached HEAD may hold the file, because it is on no branch:
 
-**Going there.** As today: in the branch's worktree if it has one, otherwise `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make.
+```bash
+git worktree list --porcelain | sed -n 's/^worktree //p' |
+  while IFS= read -r dir; do [ -f "$dir/<path>" ] && echo "$dir"; done
+```
+
+One worktree listed: work there. Several: ask which. The command reads files rather than running git in another worktree, which Claude Code refuses inside a worktree of its own. When nothing holds the file, the case does not apply, and the agent tells the human partner that it cannot find the file rather than starting without it.
+
+**Going there.** As today: in the branch's worktree if it has one, otherwise `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make. A branch that exists only on a remote gets its local branch explicitly, so that a name on two remotes cannot be ambiguous: `git switch -c <branch> --track <remote>/<branch>`, or `git worktree add --track -b <branch> <path> <remote>/<branch>`.
 
 **When that worktree is denied or fails.** Step 0's question is asked with option 1 and, in place of a new branch, "Switch this checkout to `<branch>`, which holds the spec" (or the plan). A new branch would start without the file. `git switch` keeps uncommitted changes, or refuses when they conflict.
 
 **Execution.** Step 0 opens with this case for a caller that executes a plan, before the check for a linked worktree, because a linked worktree without the plan is no place to execute it. The mode is `new-branch` after a switch and `worktree` in a worktree. The report names the branch and says that the plan was found there. When the plan file is in the checkout, committed or not, or on the default branch, Step 0 is unchanged. A plan on `main` still leads to the three-way question.
 
-**SDD's setup.** `setup.md` begins with `sdd-dir PLAN_FILE`. It gains one sentence: when the plan file is not in this checkout, settle where the work happens first, then run `sdd-dir` on the plan's path there. The workspace key is the same from every worktree of a clone, so an interrupted run's ledger is found from there and the resume rules apply. `executing-plans` settles the workspace before it reads the plan and needs no change.
+**SDD's setup.** `setup.md` begins with `sdd-dir PLAN_FILE`. It gains one case: when the plan file is not in this checkout, the agent first goes to the checkout that holds it, by the lookup above, and runs `sdd-dir` on the plan's path there. It does this before `using-git-worktrees` runs its project setup and baseline tests (Steps 2 and 3), because the ledger may show a resume, whose unfinished work can fail those tests. The workspace key is the same from every worktree of a clone, so an interrupted run's ledger is found from there. With another session's lines in it the existing resume rules apply, and they skip the workspace question and the baseline as today. Without them, setup goes on with Steps 2 and 3. `executing-plans` settles the workspace before it reads the plan and needs no change.
 
 ## Part 4: Small gaps
 
@@ -89,7 +96,7 @@ When it lists nothing, the agent looks for the file in the paths `git worktree l
 
 ## Testing
 
-**Offline.** `tests/claude-code/test-workspace-choice.sh` runs the new lookup and the exclude command, both extracted from the skill. The lookup runs from the root and from a subdirectory; with a child branch, a remote-tracking copy and a branch that deleted the file; and for a file that no branch holds. The exclude command runs in a linked worktree twice, with a file that lacks a final newline, and with no `info` directory. `tests/sdd/test-sdd-contract.sh` pins the changed sentences and the character limits.
+**Offline.** `tests/claude-code/test-workspace-choice.sh` runs the new lookup and the exclude command, both extracted from the skill. The lookup runs from the root and from a subdirectory; with a child branch, a remote-tracking copy, two remotes that carry the same branch name at different commits, and a branch that deleted the file; and for a file that no branch holds. The commands that make a local branch from a remote one run with both remotes present and must land on the named remote's commit. The worktree lookup runs with no, one and two detached worktrees that hold the file. The exclude command runs in a linked worktree twice, with a file that lacks a final newline, and with no `info` directory. `tests/sdd/test-sdd-contract.sh` pins the changed sentences and the character limits.
 
 **Live campaign.** The control is the text v6.34.0 shipped. The campaign of 2026-12-28 measured that text (`3268e288`; the skill files differ since only in the branding of two companion files), so its treatment readings stand as this campaign's control. That holds while Claude Code is 2.1.357 and the grader is `claude-opus-5-5`. If either has changed, the four rows with a "no lower" bar run five control sessions each. The new scenario runs its own control.
 
@@ -109,13 +116,13 @@ The refused commands of part 2 are counted in the two rows that create a worktre
 
 The bars are written into the campaign's README before its first counted session. A row with a "no lower" bar that reads lower is extended by five sessions on both texts and judged on the pooled ten. A row that misses its bar gets one new wording and a full re-measure of that row and of every row the wording can reach. A second miss is brought to the human partner with the readings.
 
-**Not measured live.** The denied worktree with its reworded question, a plan on a detached HEAD, a linked worktree without the plan, SDD's resume from another checkout, and a repository without a recognisable default branch. The contract tests pin their text, and the evidence note says so.
+**Not measured live.** The denied worktree with its reworded question, a plan on a detached HEAD, a plan on two remotes, a linked worktree without the plan, SDD's resume from another checkout, and a repository without a recognisable default branch. The contract tests pin their text, the commands they use run offline, and the evidence note says so.
 
 **Run artifacts** go to `evals/evidence/2026-12-29-workspace-rule-followups/`.
 
 ## Documentation
 
-`docs/site/skills/using-git-worktrees.md`, `brainstorming.md` and `subagent-driven-development.md` are re-read against the new text, and so are the pages that describe the question at execution (`docs/site/first-session.md`, `docs/site/workflow.md`). Each page's `source-digest:` is left for the release step. The four `BACKLOG.md` entries and the evals entry are removed as their work lands. What is left of them, the reopened worktree, stays as one short entry.
+`docs/site/skills/using-git-worktrees.md`, `brainstorming.md`, `subagent-driven-development.md` and `executing-plans.md` are re-read against the new text, and so are the pages that describe the question at execution (`docs/site/first-session.md`, `docs/site/workflow.md`). Each page's `source-digest:` is left for the release step. The four `BACKLOG.md` entries and the evals entry are removed as their work lands. What is left of them, the reopened worktree, stays as one short entry.
 
 ## Implementation order
 

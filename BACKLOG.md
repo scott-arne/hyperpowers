@@ -120,6 +120,8 @@ The check that skips the question at execution (`skills/using-git-worktrees/SKIL
 
 The same gap appears while writing a plan: when the spec's branch needs a worktree and the worktree is denied, the fallback question offers two options and neither has the spec.
 
+A spec committed in a worktree on a detached HEAD, which a host manages, is on no branch at all. A later session that starts in another checkout finds nothing with the branch command and makes a new branch without the spec, unless it is told the checkout's path and the commit, which the message that ends the design gives (`skills/brainstorming/after-the-design.md`, its last paragraph). Raised by the final Codex review of 2026-12-29.
+
 Needs the plan-writing case ("One case comes before the lines") extended to execution, and an option that names the plan's branch in the fallback question. `workspace-plan-on-branch`, `workspace-plan-from-main` and `worktree-caller-consent-gate` are then measured again at their bars.
 
 Source: [docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md](docs/hyperpowers/specs/2026-12-28-workspace-before-spec-design.md), the final review of its core plan, and Task 2's review

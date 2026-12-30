@@ -61,7 +61,7 @@ Working directly in your current checkout mixes the agent's changes with whateve
 
 - Existing isolation is detected first, so the agent never nests a second worktree inside one.
 - A spec or plan is written without a question about where to put it, and the default branch gets none of it until the work is finished.
-- At execution, when no branch was chosen earlier, you get a single, ordered choice (current branch, new branch, worktree), and a declared preference skips the question.
+- At execution, when the checkout is not already on a branch chosen earlier, you get a single, ordered choice (current branch, new branch, worktree), and a declared preference skips the question.
 - Using the harness's native tool keeps the harness aware of the worktree it must manage.
 - A baseline test run before work starts separates failures that were already there from failures the agent causes.
 - The reported mode lets later skills handle the branch correctly when the work finishes.

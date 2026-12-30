@@ -27,7 +27,7 @@ When the agent is unsure between two paths it takes the heavier one. If hidden c
 | Step | Skill | What it does |
 |---|---|---|
 | Classify and design | {doc}`skills/brainstorming` | Announces the path, asks questions one at a time, gets your approval. On the architectural path it also writes and commits the spec. |
-| Choose where the work happens | {doc}`skills/using-git-worktrees` | Brainstorming runs it before the spec is written: the agent creates or keeps a branch or worktree and says which. At execution it asks whether to stay on the current branch, use a new branch, or use a worktree, only when no branch was chosen earlier. |
+| Choose where the work happens | {doc}`skills/using-git-worktrees` | Brainstorming runs it before the spec is written: the agent creates or keeps a branch or worktree and says which. At execution it asks whether to stay on the current branch, use a new branch, or use a worktree, only when the checkout is not already on a branch chosen earlier. |
 | Plan | {doc}`skills/writing-plans` | Breaks an approved spec into tasks with exact files and steps, then hands off to execution. |
 | Execute | {doc}`skills/subagent-driven-development` | Dispatches a fresh subagent per task (or per batch of small same-shape tasks), reviews each task, and reviews the whole branch at the end. {doc}`skills/executing-plans` is the alternative when you ask for inline execution. |
 | Implement | {doc}`skills/test-driven-development` | Requires a failing test before production code. |

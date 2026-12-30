@@ -136,7 +136,7 @@ done; echo "$ok of $n"
 **Depends on:** Task 2
 
 **Files:**
-- Create: `evidence/2026-12-29-workspace-rule-followups/` with `README.md`, `make-clones.sh`, `launch.sh`, `tally.py`, `test_tally.py`, `transcripts.py`, `test_transcripts.py`, `early.tsv`
+- Create: `evidence/2026-12-29-workspace-rule-followups/` with `README.md`, `make-clones.sh`, `launch.sh`, `tally.py`, `test_tally.py`, `transcripts.py`, `test_transcripts.py`
 
 **Interfaces:**
 - Produces, for the core plan:
@@ -146,6 +146,8 @@ done; echo "$ok of $n"
   - `early.tsv`: `<log name>\t<yes|no>\t<the sentence, or ->`, one line per counted treatment session of `workspace-spec-other-branch`; round 2 uses `early-2.tsv`, as with the corrections.
 
 Correction (2026-12-30): Claude Code prints the text it records as thinking as narration, so the user reads it. `transcripts.py early` lists those sentences too, chosen by the same words, as `narration`. The second column of `early.tsv` is `yes`, `narrated` or `no`: `yes` when a message or a question settles the branch early, `narrated` when only narration does. Both need a sentence. The bar counts `yes` alone, and the row's line shows `early=<n>/20 narrated=<n>/20`. The README gives both counts for the 26 old sessions, and says that when `yes` and `narrated` together are more than 1 of 20, the reading goes to the human partner before the text is merged.
+
+Correction (2026-12-30): `early.tsv` is not committed before the campaign. `launch.sh` and `make-clones.sh` refuse an evals clone in which a tracked file under `evidence/` differs from its commit, so filling a tracked `early.tsv` between two jobs files stops the launch and voids the sessions that are running. It is made in the clone, beside the logs, as `corrections.tsv` is, and both stay untracked there until the archive. An optional first line `log\tearly\tsentence` is skipped.
 
 **Mirror:** `evidence/2026-12-28-workspace-before-spec/tally.py` and its tests
 
@@ -179,7 +181,7 @@ Correction (2026-12-30): Claude Code prints the text it records as thinking as n
   - A missing trajectory exits 1 and names the log.
 - [ ] **Step 7: Write `transcripts.py`** and run its tests, `ruff check` and `mypy`. Expected: all pass.
 - [ ] **Step 8: Validate it on the old campaign.** Run both modes with `--logs` for its `logs` and `logs-3`, its `results/`, and `treatment.workspace-spec-other-branch`. Expected from `early`: candidate sentences in the sessions the spec counts as early: round 3's 2, 4 and 10, and the first round's 2, 9, 10 and `s1`. Expected from `refused`, on `logs-3` with both `workspace-spec-dirty-main` and `workspace-spec-other-branch`, `s6` left out: 14 of 20. A different count is reported, not adjusted.
-- [ ] **Step 9: Create `early.tsv`** with its header line alone, `log\tearly\tsentence`, which `read_early` skips. **Write `README.md`:** the arms (control `1bb7fd3d`, treatment and evals to be named by the campaign), the bar table above, the definition of settling early in the spec's words with how `early.tsv` is filled and read, the standing control and when it ends (then all four rows with a "no lower" bar run control sessions 1 to 5, and their treatment is measured again when it ran on more than one version, before any bar is read), the rules for voids, replacements, corrections and a missed row from the old README, and the cases not measured live. It says that the bars were written before any counted session.
+- [ ] **Step 9: Write `README.md`:** the arms (control `1bb7fd3d`, treatment and evals to be named by the campaign), the bar table above, the definition of settling early in the spec's words with how `early.tsv` is filled and read, the standing control and when it ends (then all four rows with a "no lower" bar run control sessions 1 to 5, and their treatment is measured again when it ran on more than one version, before any bar is read), the rules for voids, replacements, corrections and a missed row from the old README, and the cases not measured live. It says that the bars were written before any counted session.
 - [ ] **Step 10: Run** both unittest files, `bun run quorum check`, and `bash -n` on the two scripts, side by side. Expected: all pass.
 - [ ] **Step 11: Commit** every file of this task that Step 1 did not, and the changed tally, as `feat(evidence): the bars and tools of the workspace rule campaign`.
 

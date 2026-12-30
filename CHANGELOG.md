@@ -2,6 +2,12 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.34.0 (2026-12-29)
+
+- **The branch is chosen before the spec is written.** Once you approve a design, the agent chooses the branch or worktree itself and tells you in one sentence, so the spec, the plan and the implementation share it and the default branch gets none of them until the work is finished. On a clean default branch it creates a branch. When tracked files hold changes the session did not make, or the checkout is on another feature's branch, it creates a worktree. A place you name, the default branch included, is used without a question. A plan written in a later session continues on the branch that holds its spec.
+- **Executing a plan that is already on its own branch asks nothing.** `using-git-worktrees` keeps the branch when it holds the plan and the default branch does not. A plan on the default branch still leads to the question about where to work.
+- **The brainstorming companion's tab says "Hyperpowers Brainstorming".** Its header reads "Vallis Hyperpowers".
+
 ## 6.33.0 (2026-12-28)
 
 - **A skipped review's loss is said where you see it.** When you tell SDD to skip a task's review, the ledger line written at your request now lists the reviews that will not run (`will not run: <reviews>`), and the agent's next question to you names them, taken from that line. If no question has said it by the finish, the hand-off message carries it to the finish question. Measured at 10 of 10 in each of three cases (one review named; a request during a review or fix; one task of a batch).

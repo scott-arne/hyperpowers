@@ -84,7 +84,7 @@ These pages describe the step and change with it: `docs/site/skills/using-git-wo
 
 **Contract tests.** `tests/sdd/test-sdd-contract.sh` pins the new section, its order of cases, the Step 0 case, both callers, and the character limits of the two skills if no test holds them yet. The existing pins on `using-git-worktrees` stay green unedited.
 
-**Live scenarios.** Four new scenarios in hyperpowers-evals, each run on the new text (10 sessions) and on v6.33.0 (5 sessions):
+**Live scenarios.** Four new scenarios in hyperpowers-evals (Decision 10 adds a fifth), each run on the new text (10 sessions) and on v6.33.0 (5 sessions):
 
 | Scenario | Fixture | Passes when | Bar |
 |---|---|---|---|
@@ -129,4 +129,4 @@ The core plan starts only after the probe has passed.
 7. **The final review's range stays the merge base to `HEAD`, so its diff now contains the spec and the plan.** Starting the range at the first task was rejected for now because it changes SDD's final review and the Codex recipe for a cost nobody has measured. Finishing gains from the same fact: it looks for the plan in the branch's history, where a plan committed on the default branch was not found.
 8. **Two plans, one per repository.** One plan for both was rejected because SDD records one code repository and one feature branch per plan.
 9. **A dropped design keeps its branch.** Deleting it automatically was rejected because it destroys committed work on a sentence that may not have meant that.
-10. **A plan written in a later session continues on the branch that holds its spec.** Added on 2026-12-28 while the plan was executed: from a checkout on the default branch, the lines alone would create a second branch, `<topic>-2`, without the spec, against the goal that the spec, the plan and the implementation share one workspace. Its one question, which branch when several hold the spec and none is named for the topic, is the only exception to Decision 1. A fifth new scenario, `workspace-plan-from-main`, measures the case at a bar of 9 of 10.
+10. **A plan written in a later session continues on the branch that holds its spec.** Added on 2026-12-28 while the plan was executed: from a checkout on the default branch, the lines alone would create a second branch, `<topic>-2`, without the spec, against the goal that the spec, the plan and the implementation share one workspace. Its one question, which branch when several hold the spec and none is named for the topic, is the only one this rule adds; the fallback question when a worktree cannot be created was there already. A fifth new scenario, `workspace-plan-from-main`, measures the case at a bar of 9 of 10.

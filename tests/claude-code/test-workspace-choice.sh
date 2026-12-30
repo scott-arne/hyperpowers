@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Behavioural check of the commands in skills/using-git-worktrees/SKILL.md: the
 # plan check, the two lookups that find work which already has a branch, the
-# commands that go to a remote's branch, the exclude entry, and the two ways the
-# skill starts a worktree at a named commit.
+# commands that go to a remote's branch or bring a local one up to it, the
+# exclude entry, and the two ways the skill starts a worktree at a named commit.
 #
 # The agent runs these without asking, so they are extracted from the skill and
 # run in scratch repositories: the test follows whatever the skill says.
@@ -79,6 +79,8 @@ START_WORKTREE_FILE="$TEST_ROOT/start-worktree.sh"
 SET_BACK_FILE="$TEST_ROOT/set-back.sh"
 TRACK_SWITCH_FILE="$TEST_ROOT/track-switch.sh"
 TRACK_WORKTREE_FILE="$TEST_ROOT/track-worktree.sh"
+SWITCH_FILE="$TEST_ROOT/switch.sh"
+FAST_FORWARD_FILE="$TEST_ROOT/fast-forward.sh"
 require_block 'git cat-file -e "HEAD:<plan path>"' "$BLOCK_FILE" "plan check"
 require_block "git for-each-ref --format='%(refname)'" "$LOOKUP_FILE" "branch lookup"
 require_block 'git worktree list --porcelain' "$WORKTREE_LOOKUP_FILE" "worktree lookup"
@@ -87,6 +89,8 @@ require_inline 'git worktree add <path>' "$START_WORKTREE_FILE"
 require_inline 'git reset --keep' "$SET_BACK_FILE"
 require_inline 'git switch -c <branch> --track' "$TRACK_SWITCH_FILE"
 require_inline 'git worktree add --track' "$TRACK_WORKTREE_FILE"
+require_inline 'git switch <branch>' "$SWITCH_FILE"
+require_inline 'git merge --ff-only' "$FAST_FORWARD_FILE"
 if [ "$failures" -ne 0 ]; then
     echo "STATUS: FAILED ($failures)"
     exit 1
@@ -106,20 +110,20 @@ configure() {
 }
 
 # expect_output EXPECTED SCRIPT DESCRIPTION [SHELL...]: the script, run with
-# bash or the shell command given, prints exactly EXPECTED and nothing on
-# stderr. Its exit status is not judged: the lookups end on a test that fails
-# for the last branch or worktree without the file.
+# bash or the shell command given, exits 0 and prints exactly EXPECTED and
+# nothing on stderr. An agent reads a nonzero status as a failed command.
 expect_output() {
-    local expected="$1" script="$2" description="$3" printed
+    local expected="$1" script="$2" description="$3" printed status=0
     shift 3
     [ $# -gt 0 ] || set -- bash
-    printed=$("$@" "$script" 2> "$TEST_ROOT/stderr.txt") || true
-    if [ "$printed" = "$expected" ] && [ ! -s "$TEST_ROOT/stderr.txt" ]; then
+    printed=$("$@" "$script" 2> "$TEST_ROOT/stderr.txt") || status=$?
+    if [ "$status" -eq 0 ] && [ "$printed" = "$expected" ] && [ ! -s "$TEST_ROOT/stderr.txt" ]; then
         pass "$description"
     else
         fail "$description"
         echo "    expected: $expected"
         echo "    printed: $printed"
+        echo "    exit status: $status"
         echo "    stderr: $(cat "$TEST_ROOT/stderr.txt")"
     fi
 }
@@ -302,6 +306,39 @@ git branch -qD shared 2>/dev/null || true
 fill branch shared remote fork "worktree path" "$TEST_ROOT/tracked" < "$TRACK_WORKTREE_FILE" > "$TEST_ROOT/run.sh"
 bash "$TEST_ROOT/run.sh" >/dev/null 2>&1 || true
 expect_on_fork "$TEST_ROOT/tracked" "a worktree added from a named remote has its commit and upstream"
+
+# origin/shared is one commit ahead of main, and that commit adds the spec.
+BEHIND="$TEST_ROOT/behind"
+git clone -q "$ORIGIN" "$BEHIND"
+configure "$BEHIND"
+cd "$BEHIND"
+git branch -q --no-track shared main
+fill branch shared < "$SWITCH_FILE" > "$TEST_ROOT/switch-shared.sh"
+fill branch shared remote origin < "$FAST_FORWARD_FILE" > "$TEST_ROOT/fast-forward-shared.sh"
+expect_output "refs/remotes/origin/shared" "$TEST_ROOT/lookup.sh" "the lookup leaves out a local branch that is behind"
+if bash "$TEST_ROOT/switch-shared.sh" >/dev/null 2>&1 && [ ! -e "$SPEC_PATH" ] &&
+    bash "$TEST_ROOT/fast-forward-shared.sh" >/dev/null 2>&1 &&
+    [ "$(git branch --show-current)" = "shared" ] && [ -f "$SPEC_PATH" ] &&
+    [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/shared)" ]; then
+    pass "a local branch that is behind gets the remote's commit"
+else
+    fail "a local branch that is behind gets the remote's commit"
+fi
+
+git switch -q main
+git branch -qf shared main
+git switch -q shared
+echo local > l.txt
+git add l.txt
+git commit -qm local
+diverged_at=$(git rev-parse HEAD)
+if bash "$TEST_ROOT/fast-forward-shared.sh" >/dev/null 2>&1; then
+    fail "a local branch that has diverged is not moved"
+elif [ "$(git rev-parse HEAD)" = "$diverged_at" ]; then
+    pass "a local branch that has diverged is not moved"
+else
+    fail "a local branch that has diverged is not moved"
+fi
 
 cd "$REPO"
 expect_output "" "$TEST_ROOT/worktree-lookup.sh" "the worktree lookup prints nothing when no worktree holds the file"

@@ -57,7 +57,7 @@ You are writing a plan whose spec is not in this checkout, or executing a plan t
 
 ```bash
 git for-each-ref --format='%(refname)' refs/heads refs/remotes |
-  while read -r ref; do git cat-file -e "${ref}:<path>" 2>/dev/null && echo "$ref"; done
+  while read -r ref; do if git cat-file -e "${ref}:<path>" 2>/dev/null; then echo "$ref"; fi; done
 ```
 
 `<path>` is relative to the repository root. The names are full: `refs/heads/reading-history` is the local branch `reading-history`, and `refs/remotes/origin/reading-history` is a remote's copy of it. Leave out `refs/remotes/<remote>/HEAD`. Take the branch named for the topic, or the only one listed, and a local branch before a remote's copy of it. If more than one is still left, ask which one, by full name, even when they are at the same commit.
@@ -66,7 +66,7 @@ If nothing is listed, a worktree on a detached HEAD may hold the file:
 
 ```bash
 git worktree list --porcelain | sed -n 's/^worktree //p' |
-  while IFS= read -r dir; do [ -f "$dir/<path>" ] && echo "$dir"; done
+  while IFS= read -r dir; do if [ -f "$dir/<path>" ]; then echo "$dir"; fi; done
 ```
 
 Work in the worktree it prints, and ask which one if it prints several. If nothing holds the file, tell your human partner that you cannot find it. Do not start without it.
@@ -76,6 +76,8 @@ Go to the branch in the first of these ways that applies:
 - It has a worktree: work there.
 - Only a remote has it: `git switch -c <branch> --track <remote>/<branch>`.
 - Otherwise: `git switch <branch>`.
+
+If only the remote's copy of a branch holds the file and a local branch has the same name, the local one is behind. Go to it in one of these ways, then run `git merge --ff-only <remote>/<branch>` there. If that fails, the two have diverged: ask your human partner which one to use.
 
 When tracked files here have changes this session did not make, add a worktree instead of switching: `git worktree add <worktree path> <branch>`, or `git worktree add --track -b <branch> <worktree path> <remote>/<branch>`. If that is denied or fails, ask Step 0's question with these two options only:
 

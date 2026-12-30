@@ -190,14 +190,15 @@ assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before
 
 ```bash
 assert_contains "$BRAIN" "ask no question about a branch or a worktree, name none that you will use, and do not say that you will ask" "the branch is not settled before the approval"
+assert_contains "$BRAIN" "leave it out of the conversation, the lines you write between tool calls included:" "narration does not settle the branch either"
 assert_contains "$BRAIN" "If your human partner names a place, note it and use it then." "a place the human partner names is kept"
 assert_contains "$BRAIN" "Say what comes next as \"I write the spec and ask you to read it\"" "the approval question promises no place"
 ```
 
-- [ ] **Step 2: Run** `bash tests/sdd/test-sdd-contract.sh`. Expected: the three fail.
+- [ ] **Step 2: Run** `bash tests/sdd/test-sdd-contract.sh`. Expected: the four fail.
 - [ ] **Step 3: Add the bullet** to "Understanding the idea", after the bullet that begins "Read the decision records":
 
-  > - Where the spec and the work will go is yours to decide, after the approval, in the first step of [after-the-design.md](after-the-design.md). Until then leave it out of the conversation: ask no question about a branch or a worktree, name none that you will use, and do not say that you will ask. If your human partner names a place, note it and use it then.
+  > - Where the spec and the work will go is yours to decide, after the approval, in the first step of [after-the-design.md](after-the-design.md). Until then leave it out of the conversation, the lines you write between tool calls included: ask no question about a branch or a worktree, name none that you will use, and do not say that you will ask. If your human partner names a place, note it and use it then.
 
 - [ ] **Step 4: Extend the approval bullet** in "Presenting the design", after "an answer to a design question is not approval.":
 

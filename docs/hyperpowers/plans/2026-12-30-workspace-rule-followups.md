@@ -61,6 +61,7 @@
   - "the lookup works from a subdirectory": the same output.
   - "the lookup prints nothing for a file no branch holds": no output, nothing on stderr.
   - "the lookup leaves out a branch that deleted the file".
+  - "the lookup finds a path that zsh would read as a modifier": with files `specs/x.md` and `tasks/x.md` on the branch, the block run with `zsh -f` prints the branch for each, and nothing on stderr. Correction (2026-12-30): `"$ref:<path>"` without braces lost both in zsh. Without `zsh` on the machine the test says that it was skipped.
   - "the lookup lists a child branch and a remote copy beside the spec's branch".
   - "the lookup keeps two remotes with one branch name apart": `refs/remotes/fork/shared` and `refs/remotes/origin/shared` are both printed, once with both at one commit and once at different commits.
   - "the lookup lists two branches at one commit".
@@ -87,6 +88,7 @@ assert_before "$WT" "**Executing a plan that is not in this checkout, nor on the
 assert_contains "$WT" "Run no command in the worktree that reads the first checkout" "the exclude step names what Claude Code refuses"
 assert_contains "$SDD_SETUP" "When PLAN_FILE is not in this checkout, \`sdd-dir\` cannot read it" "setup handles a plan that is elsewhere"
 assert_contains "$SDD_SETUP" "Stop before that skill's Step 2: its setup and baseline tests can fail on a run that is half done." "setup reads the ledger before the baseline"
+assert_contains "$SDD_SETUP" "Do the same from the branch that holds it when your human partner chose to stay on the current branch instead of going there." "staying still brings the plan along"
 assert_contains "$SDD_SETUP" "When only the default branch holds it, settle where the work happens by that skill's Step 0, and bring the plan along if the branch you end on lacks it" "a plan on the default branch still gets the question"
 assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before you settle: run" "the missing plan is found before sdd-dir runs"
 ```
@@ -133,7 +135,7 @@ assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before
 
   ```bash
   git for-each-ref --format='%(refname)' refs/heads refs/remotes |
-    while read -r ref; do git cat-file -e "$ref:<path>" 2>/dev/null && echo "$ref"; done
+    while read -r ref; do git cat-file -e "${ref}:<path>" 2>/dev/null && echo "$ref"; done
   ```
 
   `<path>` is relative to the repository root. The names are full: `refs/heads/reading-history` is the local branch `reading-history`, and `refs/remotes/origin/reading-history` is a remote's copy of it. Leave out `refs/remotes/<remote>/HEAD`. Take the branch named for the topic, or the only one listed, and a local branch before a remote's copy of it. If more than one is still left, ask which one, by full name, even when they are at the same commit.
@@ -171,7 +173,7 @@ assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before
 
 - [ ] **Step 7: Change `setup.md`.** A paragraph of its own before the one that begins "Read before you settle", so that it is read before `sdd-dir` runs:
 
-  > When PLAN_FILE is not in this checkout, `sdd-dir` cannot read it, so go to the plan first. When another branch or a worktree on a detached HEAD holds it, go there as hyperpowers:using-git-worktrees says under "Work That Already Has a Branch". When only the default branch holds it, settle where the work happens by that skill's Step 0, and bring the plan along if the branch you end on lacks it: write `git show <default branch>:<plan path>` to that path and commit it. Stop before that skill's Step 2: its setup and baseline tests can fail on a run that is half done, and only the ledger says whether this is one. Then go on below with the plan's path in that checkout; where the work happens is settled, unless the ledger names an earlier session's checkout.
+  > When PLAN_FILE is not in this checkout, `sdd-dir` cannot read it, so go to the plan first. When another branch or a worktree on a detached HEAD holds it, go there as hyperpowers:using-git-worktrees says under "Work That Already Has a Branch". When only the default branch holds it, settle where the work happens by that skill's Step 0, and bring the plan along if the branch you end on lacks it: write `git show <default branch>:<plan path>` to that path and commit it. Do the same from the branch that holds it when your human partner chose to stay on the current branch instead of going there. Stop before that skill's Step 2: its setup and baseline tests can fail on a run that is half done, and only the ledger says whether this is one. Then go on below with the plan's path in that checkout; where the work happens is settled, unless the ledger names an earlier session's checkout.
 
 - [ ] **Step 8: Run** `bash tests/claude-code/test-workspace-choice.sh`, `bash tests/sdd/test-sdd-contract.sh`, `bash tests/claude-code/test-worktree-path-policy.sh` and `bash tests/run-quick.sh`, side by side. Expected: all exit 0.
 - [ ] **Step 9: Commit** `feat(using-git-worktrees): find the branch that holds a spec or plan, and exclude without a check`.

@@ -301,7 +301,7 @@ MIT License - see [LICENSE](LICENSE) for details. Copyright for the original wor
 
 ## Visual companion telemetry
 
-This fork has none. Upstream Superpowers loads a Prime Radiant logo from primeradiant.com in the header of brainstorming's optional visual companion, and that request carries the package version. Hyperpowers replaces the logo with a plain-text "Meridian Moon Hyperpowers" header that links to this repository, so the companion makes no outside request, and the `SUPERPOWERS_DISABLE_TELEMETRY` opt-out is gone with it.
+This fork has none. Upstream Superpowers loads a Prime Radiant logo from primeradiant.com in the header of brainstorming's optional visual companion, and that request carries the package version. Hyperpowers replaces the logo with a plain-text "Vallis Hyperpowers" header that links to this repository, so the companion makes no outside request, and the `SUPERPOWERS_DISABLE_TELEMETRY` opt-out is gone with it.
 
 ## Credits
 

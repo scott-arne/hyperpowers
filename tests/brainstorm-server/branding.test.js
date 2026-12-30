@@ -1,5 +1,5 @@
 /**
- * Tests for the visual companion's Meridian Moon Hyperpowers branding.
+ * Tests for the visual companion's Vallis Hyperpowers branding.
  */
 
 const { spawn } = require('child_process');
@@ -133,14 +133,14 @@ async function test(name, fn) {
   }
 }
 
-const BRAND_TEXT = 'Meridian Moon Hyperpowers';
+const BRAND_TEXT = 'Vallis Hyperpowers';
 const REPO_URL = 'https://github.com/scott-arne/hyperpowers';
 
 function assertBranded(html, version = PACKAGE_VERSION) {
   assert(html.includes(`href="${REPO_URL}"`), 'brand link should point at the hyperpowers repository');
   assert(
     html.includes(`<span class="brand-copy">${BRAND_TEXT} v${version}</span>`),
-    'branding text should name Meridian Moon Hyperpowers with the dynamic package version'
+    'branding text should name Vallis Hyperpowers with the dynamic package version'
   );
   assert(!html.includes('Prime Radiant'), 'branding should not mention Prime Radiant');
   assert(!html.includes('obra/superpowers'), 'brand link should not point at upstream');
@@ -163,6 +163,10 @@ function assertBranded(html, version = PACKAGE_VERSION) {
 function assertFramedScreenUsesBrandHeader(html) {
   const brandCount = (html.match(/class="brand"/g) || []).length;
   assert.strictEqual(brandCount, 1, 'framed screens should render branding only in the header');
+  assert(
+    html.includes('<title>Hyperpowers Brainstorming</title>'),
+    'the browser tab should name Hyperpowers'
+  );
   assert(!html.includes('<div class="indicator-bar">'), 'framed screens should not render footer chrome');
   assert(
     /<div class="header">[\s\S]*<div class="brand">[\s\S]*<div class="status">Connecting…<\/div>/.test(html),
@@ -190,7 +194,7 @@ function assertHeaderAvoidsNarrowOverlap(html) {
 async function main() {
   console.log('\n--- Visual Companion Branding ---');
 
-  await test('framed screens render versioned Meridian Moon Hyperpowers branding', async () => {
+  await test('framed screens render versioned Vallis Hyperpowers branding', async () => {
     const port = 3451;
     const dir = '/tmp/brainstorm-branding-default';
     await withServer({ port, dir }, async () => {
@@ -203,7 +207,7 @@ async function main() {
     });
   });
 
-  await test('waiting screen renders versioned Meridian Moon Hyperpowers branding', async () => {
+  await test('waiting screen renders versioned Vallis Hyperpowers branding', async () => {
     const port = 3452;
     const dir = '/tmp/brainstorm-branding-waiting';
     await withServer({ port, dir }, async () => {

@@ -225,7 +225,7 @@ function escapeHtmlText(value) {
 }
 
 function brandMarkup() {
-  const text = 'Meridian Moon Hyperpowers v' + escapeHtmlText(SUPERPOWERS_VERSION);
+  const text = 'Vallis Hyperpowers v' + escapeHtmlText(SUPERPOWERS_VERSION);
   return '<div class="brand"><a href="https://github.com/scott-arne/hyperpowers"><span class="brand-copy">' + text + '</span></a></div>';
 }
 

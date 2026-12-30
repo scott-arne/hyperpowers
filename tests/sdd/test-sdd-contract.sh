@@ -873,7 +873,8 @@ assert_contains "$BRAIN_AFTER" "On a detached HEAD, give the checkout's path and
 assert_contains "$BRAIN" "ask no question about a branch or a worktree, name none that you will use, and do not say that you will ask" "the branch is not settled before the approval"
 assert_contains "$BRAIN" "leave it out of the conversation, the lines you write between tool calls included:" "narration does not settle the branch either"
 assert_contains "$BRAIN" "If your human partner names a place, note it and use it then." "a place the human partner names is kept"
-assert_contains "$BRAIN" "Say what comes next as \"I write the spec and ask you to read it\"" "the approval question promises no place"
+assert_contains "$BRAIN" "In the question that completes the approval, say what comes next as \"I write the spec and ask you to read it\"; where it goes is no part of the design or the question." "the approval question promises no place"
+assert_contains "$BRAIN" "- On the architectural path, where the spec and the work will go is yours to decide, after the approval" "the branch bullet is for the architectural path"
 assert_contains "$WPLANS" "Name the branch that holds the plan (on a detached HEAD, the commit), and the checkout's path when it is a worktree." "the handoff fits a detached HEAD"
 for f in "$BRAIN" "$WPLANS"; do
   n=$(wc -m < "$f"); n=$((n))

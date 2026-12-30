@@ -98,10 +98,18 @@ Needs one wording for all five, and the four skip-review cases and the plain cas
 
 Source: docs/hyperpowers/2026-12-28-skip-loss-where-seen-eval-evidence.md; `evals/evidence/2026-12-27-skip-loss-where-seen/README.md`, "Results"
 
-# 2026-12-28: The spec and plan are committed before the workspace is chosen
+# 2026-12-29: The branch can be settled before the workspace rule is read
 
-Brainstorming commits the spec (`skills/brainstorming/after-the-design.md`, "Commit the design document to git") and writing-plans commits the plan before the handoff, but neither chooses a workspace. `using-git-worktrees` runs only "at execution time" (`skills/writing-plans/SKILL.md`, Context). A session that starts on the default branch therefore commits the spec, its decision records, every spec and plan review fix, and the plan on that branch, and only the implementation gets a branch or worktree. In this repository's `main` reflog from 2026-11-23 to 2026-12-27 that was 155 direct commits against about 45 branch merges. About 115 of them were spec, plan and review-fix commits; most of the rest were releases and backlog entries. One example is the ten commits on `main` before `merge backlog-code-round` (2026-12-22 to 2026-12-24). A second session working in the same checkout during that window would have had the design work land on its branch.
+The rule for choosing a workspace is loaded only after the design is approved (`skills/brainstorming/after-the-design.md`, "Documentation"). On another feature's branch, 4 of 26 sessions on the new text failed (`workspace-spec-other-branch`), and in all four the branch had been settled before that: two asked for the base branch among the design questions, and two promised "a new branch" from `main` in the approval question. Three of the four then switched the user's checkout instead of making a worktree. The spec never landed on the wrong branch. The promise does not always end that way: two sessions that passed made it too and still created the worktree (`logs/treatment.workspace-spec-other-branch.9.log` and `logs-3/treatment.workspace-spec-other-branch.4.log` in the evidence directory).
 
-Needs a design decision: settle the workspace when the design work starts, before the first spec commit, so that the spec, plan and implementation share one branch, named from the topic slug. Open questions: whether brainstorming runs `using-git-worktrees` itself or hands that to a shared step; what happens when a design is abandoned (the branch is deleted, and nothing landed on the default branch); how SDD and finishing behave when the branch already exists at execution time (Step 0 already handles that case); and whether a feasibility probe or a spec-only session still commits on the default branch.
+Needs a sentence in `skills/brainstorming/SKILL.md` at the question stage that stops both: no question about the branch, and no promise about it before the rule is read. The three `workspace-spec-*` rows are then measured again at their bars. That file has about 1,500 characters left under its limit of 20,000 (18,487 by `wc -m`).
 
-Source: this repository's `main` reflog, 2026-11-23 to 2026-12-27
+Source: docs/hyperpowers/2026-12-28-workspace-before-spec-eval-evidence.md, "What stays unproven"; `evals/evidence/2026-12-28-workspace-before-spec/README.md`, "The failure the new text still has"
+
+# 2026-12-29: The ignore check in the worktree step reads the first checkout
+
+`skills/using-git-worktrees/SKILL.md`, "Creating the worktree", says to add the worktree directory to `info/exclude` if it is not ignored, and gives no command for the check. In 14 of the 20 counted round-3 treatment sessions of `workspace-spec-dirty-main` and `workspace-spec-other-branch`, Claude Code refused a compound command that read the first checkout from inside the worktree ("must stay in its own worktree"). In 12 of them that read was the ignore check, and in 2 it was a `git status` after the exclude entry was written. In 10 the refused command also held the `git reset --keep`, which the agent repeated without that part. Nothing went wrong, and all 14 sessions passed; it costs a turn.
+
+Needs one command named in the rule that answers the question from inside the worktree, and the two rows held at their bars.
+
+Source: the transcripts behind `treatment.workspace-spec-dirty-main.*` and `treatment.workspace-spec-other-branch.*` in `evals/evidence/2026-12-28-workspace-before-spec/logs-3/`; the same refusal in its README, "The probe"

@@ -57,7 +57,7 @@ You are writing a plan whose spec is not in this checkout, or executing a plan t
 
 ```bash
 git for-each-ref --format='%(refname)' refs/heads refs/remotes |
-  while read -r ref; do git cat-file -e "$ref:<path>" 2>/dev/null && echo "$ref"; done
+  while read -r ref; do git cat-file -e "${ref}:<path>" 2>/dev/null && echo "$ref"; done
 ```
 
 `<path>` is relative to the repository root. The names are full: `refs/heads/reading-history` is the local branch `reading-history`, and `refs/remotes/origin/reading-history` is a remote's copy of it. Leave out `refs/remotes/<remote>/HEAD`. Take the branch named for the topic, or the only one listed, and a local branch before a remote's copy of it. If more than one is still left, ask which one, by full name, even when they are at the same commit.

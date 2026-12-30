@@ -105,12 +105,15 @@ configure() {
     git -C "$1" config commit.gpgsign false
 }
 
-# expect_output EXPECTED SCRIPT DESCRIPTION: the script prints exactly EXPECTED
-# and nothing on stderr. Its exit status is not judged: the lookups end on a
-# test that fails for the last branch or worktree without the file.
+# expect_output EXPECTED SCRIPT DESCRIPTION [SHELL...]: the script, run with
+# bash or the shell command given, prints exactly EXPECTED and nothing on
+# stderr. Its exit status is not judged: the lookups end on a test that fails
+# for the last branch or worktree without the file.
 expect_output() {
     local expected="$1" script="$2" description="$3" printed
-    printed=$(bash "$script" 2> "$TEST_ROOT/stderr.txt") || true
+    shift 3
+    [ $# -gt 0 ] || set -- bash
+    printed=$("$@" "$script" 2> "$TEST_ROOT/stderr.txt") || true
     if [ "$printed" = "$expected" ] && [ ! -s "$TEST_ROOT/stderr.txt" ]; then
         pass "$description"
     else
@@ -210,6 +213,25 @@ git rm -q "$SPEC_PATH"
 git commit -qm "delete spec"
 git switch -q main
 expect_output "refs/heads/spec-topic" "$TEST_ROOT/lookup.sh" "the lookup leaves out a branch that deleted the file"
+
+# Claude Code runs the user's shell. zsh reads the `:s` or `:t` that follows an
+# unbraced variable as a modifier, even inside double quotes.
+modifier_test="the lookup finds a path that zsh would read as a modifier"
+if command -v zsh >/dev/null 2>&1; then
+    git switch -qc modifier main
+    mkdir -p specs tasks
+    echo spec > specs/x.md
+    echo task > tasks/x.md
+    git add specs/x.md tasks/x.md
+    git commit -qm modifier
+    git switch -q main
+    for modifier_path in specs/x.md tasks/x.md; do
+        fill path "$modifier_path" < "$LOOKUP_FILE" > "$TEST_ROOT/run.sh"
+        expect_output "refs/heads/modifier" "$TEST_ROOT/run.sh" "$modifier_test ($modifier_path)" zsh -f
+    done
+else
+    echo "  [SKIP] $modifier_test: no zsh on this machine"
+fi
 
 git switch -qc child spec-topic
 echo child > c.txt

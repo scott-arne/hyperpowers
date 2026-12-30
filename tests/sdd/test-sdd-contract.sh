@@ -862,6 +862,7 @@ assert_before "$WT" "### Work That Already Has a Branch" "## Step 0: Detect Exis
 assert_before "$WT" "**Executing a plan that is not in this checkout, nor on the default branch?**" "**If \`GIT_DIR != GIT_COMMON\` (and not a submodule):**" "a missing plan is looked for before a linked worktree is accepted"
 assert_contains "$SDD_SETUP" "When PLAN_FILE is not in this checkout, \`sdd-dir\` cannot read it" "setup handles a plan that is elsewhere"
 assert_contains "$SDD_SETUP" "Stop before that skill's Step 2: its setup and baseline tests can fail on a run that is half done, and only the ledger says whether this is one." "setup reads the ledger before the baseline"
+assert_contains "$SDD_SETUP" "Do the same from the branch that holds it when your human partner chose to stay on the current branch instead of going there." "staying still brings the plan along"
 assert_contains "$SDD_SETUP" "When only the default branch holds it, settle where the work happens by that skill's Step 0, and bring the plan along if the branch you end on lacks it" "a plan on the default branch still gets the question"
 assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before you settle: run" "the missing plan is found before sdd-dir runs"
 assert_contains "$BRAIN_AFTER" "On a detached HEAD, name the commit instead of a branch." "the review message fits a detached HEAD"

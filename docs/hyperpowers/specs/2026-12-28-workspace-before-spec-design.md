@@ -32,7 +32,9 @@ Out of scope:
 5. **On the default branch or a detached HEAD, with changes to tracked files that this session did not make:** create a worktree whose branch starts from the current commit.
 6. **Otherwise:** `git switch -c <topic>` in place.
 
-`<topic>` is the topic slug the spec or plan file name uses, without the date and without `-design`. If a branch of that name exists, the name gains `-2`, then `-3`, until it is unused. An existing branch is never reset or reused under this rule.
+One case comes before these lines: a plan is being written, its spec is committed on another branch, and neither the current branch nor the default branch holds it. The agent then continues on that branch, in its worktree if it has one, unless the human partner named another place. When several branches hold the spec it takes the one named for the topic, and asks which one only if none is. Decision 10 says why.
+
+`<topic>` is the topic slug the spec or plan file name uses, without the date and without `-design`. If a branch of that name exists, the name gains `-2`, then `-3`, until it is unused. No existing branch is reset under this rule, and none is reused except the one that holds the plan's spec.
 
 Untracked files alone do not make line 5 apply. A new branch leaves them as they are, and a commit that names its paths does not pick them up.
 
@@ -127,3 +129,4 @@ The core plan starts only after the probe has passed.
 7. **The final review's range stays the merge base to `HEAD`, so its diff now contains the spec and the plan.** Starting the range at the first task was rejected for now because it changes SDD's final review and the Codex recipe for a cost nobody has measured. Finishing gains from the same fact: it looks for the plan in the branch's history, where a plan committed on the default branch was not found.
 8. **Two plans, one per repository.** One plan for both was rejected because SDD records one code repository and one feature branch per plan.
 9. **A dropped design keeps its branch.** Deleting it automatically was rejected because it destroys committed work on a sentence that may not have meant that.
+10. **A plan written in a later session continues on the branch that holds its spec.** Added on 2026-12-28 while the plan was executed: from a checkout on the default branch, the lines alone would create a second branch, `<topic>-2`, without the spec, against the goal that the spec, the plan and the implementation share one workspace. Its one question, which branch when several hold the spec and none is named for the topic, is the only exception to Decision 1. A fifth new scenario, `workspace-plan-from-main`, measures the case at a bar of 9 of 10.

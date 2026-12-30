@@ -206,7 +206,7 @@ assert_contains "$BRAIN" "Say what comes next as \"I write the spec and ask you 
 - [ ] **Step 2: Run** `bash tests/sdd/test-sdd-contract.sh`. Expected: the four fail.
 - [ ] **Step 3: Add the bullet** to "Understanding the idea", after the bullet that begins "Read the decision records":
 
-  > - Where the spec and the work will go is yours to decide, after the approval, in the first step of [after-the-design.md](after-the-design.md). Until then leave it out of the conversation, the lines you write between tool calls included: ask no question about a branch or a worktree, name none that you will use, and do not say that you will ask. If your human partner names a place, note it and use it then.
+  > - On the architectural path, where the spec and the work will go is yours to decide, after the approval, in the first step of [after-the-design.md](after-the-design.md). Until then leave it out of the conversation, the lines you write between tool calls included: ask no question about a branch or a worktree, name none that you will use, and do not say that you will ask. If your human partner names a place, note it and use it then.
 
 - [ ] **Step 4: Extend the approval bullet** in "Presenting the design", after "an answer to a design question is not approval.":
 

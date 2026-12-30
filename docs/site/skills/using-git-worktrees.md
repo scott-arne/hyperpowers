@@ -29,19 +29,23 @@ The agent announces that it is using the skill to settle where the work happens.
 The agent chooses the branch or worktree and does not ask you. It tells you in one sentence where it is working and why. The spec, the plan and the implementation then share one branch, and the default branch gets none of them until the work is finished. The agent takes the first of these six cases that applies:
 
 1. **In a linked worktree:** it stays there. If the worktree has the default branch checked out, it creates a branch for the topic in it, unless you named the default branch. It leaves a detached HEAD as it is.
-2. **You named a place,** in an instruction file or in the conversation, the default branch included: it uses that place.
+2. **You named a place,** in an instruction file or in the conversation, the default branch included: it uses that place. A place that the agent proposed and you approved (in the design, in its approval, or in answer to a question) is not one you named. The agent goes on to the next cases, and says so when the result differs from what it told you.
 3. **The repository has no commit yet:** it stays on the current branch.
 4. **On a branch other than the default:** it stays, unless the branch's name or commits clearly belong to other work. Then it creates a worktree from the tip of the default branch.
 5. **On the default branch or a detached HEAD, with tracked changes this session did not make:** it creates a worktree from the current commit. Untracked files alone do not count.
 6. **Otherwise:** it creates a branch in place, named for the topic of the spec or plan.
 
-One case comes before these six. When the agent is writing a plan whose spec is committed on another branch, and neither the current branch nor the default branch holds it, it continues on that branch, in its worktree if it has one, unless you named another place. It asks you which branch only when several hold the spec and none is named for the topic.
+One case comes before these six. It covers a plan being written whose spec is not in this checkout, and a plan being executed that is not in this checkout. When the default branch does not hold the file either, the agent continues where the file is, without a question, unless you named another place. It takes the branch named for the topic, or the only one that holds the file, and a local branch before a remote's copy of it. It asks you which one only when more than one is still left. If no branch holds the file, it looks for a worktree that does, such as one on a detached HEAD, and asks which one if several do. When nothing holds the file, the agent says so and does not start.
+
+It works in the branch's worktree if there is one, and otherwise switches to the branch. If only the remote's copy holds the file and the local branch of that name is behind, the agent fast-forwards the local branch, and asks you which to use if the two have diverged. When tracked files in this checkout have changes the session did not make, it adds a worktree instead of switching. If that is denied or fails, it asks one question with two options: stay on the current branch, or switch this checkout to the branch that holds the file.
 
 The agent never resets an existing branch, and a worktree that a tool reopened is never reset. No project setup or test run happens here; both wait until the plan is executed.
 
 ### Before executing a plan
 
-The agent follows these steps.
+A plan that is on neither this branch nor the default branch is executed on its own branch, without a question, as the case above describes. The mode is `worktree` in a worktree and `new-branch` after a switch, or `current-branch` if you chose to stay. The agent then goes straight to project setup.
+
+Otherwise the agent follows these steps.
 
 1. **Detect existing isolation.** Before it creates anything, it compares the git directory with the common git directory and checks for a submodule, because the two differ inside a submodule too. If it is already in a linked worktree, it reports the path and branch (or a detached HEAD) and skips creation. The mode is `worktree`.
 2. **Keep an earlier choice, or ask where the work happens.** In a normal checkout the agent does not ask when you named a place, in an instruction file or in the conversation. It also does not ask when the plan is on the current branch and not on the default one, because the branch was chosen when the plan was written; it stays there, with mode `new-branch`. Otherwise it asks one question with three options in this order: stay on the current branch, create a new branch in place, or create an isolated worktree. Choosing the current branch is explicit consent to work there, main or master included. The answer becomes the mode: `current-branch`, `new-branch`, or `worktree`.
@@ -61,7 +65,7 @@ Working directly in your current checkout mixes the agent's changes with whateve
 
 - Existing isolation is detected first, so the agent never nests a second worktree inside one.
 - A spec or plan is written without a question about where to put it, and the default branch gets none of it until the work is finished.
-- At execution, when the checkout is not already on a branch chosen earlier, you get a single, ordered choice (current branch, new branch, worktree), and a declared preference skips the question.
+- At execution, a plan that has a branch of its own is executed there without a question. When no branch was chosen for the plan earlier, you get a single, ordered choice (current branch, new branch, worktree), and a declared preference skips the question.
 - Using the harness's native tool keeps the harness aware of the worktree it must manage.
 - A baseline test run before work starts separates failures that were already there from failures the agent causes.
 - The reported mode lets later skills handle the branch correctly when the work finishes.

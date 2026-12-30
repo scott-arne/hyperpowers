@@ -145,6 +145,8 @@ done; echo "$ok of $n"
   - `python3 transcripts.py early|refused --results <results/> [--logs <dir>]... [<arm>.<scenario>]...`.
   - `early.tsv`: `<log name>\t<yes|no>\t<the sentence, or ->`, one line per counted treatment session of `workspace-spec-other-branch`; round 2 uses `early-2.tsv`, as with the corrections.
 
+Correction (2026-12-30): Claude Code prints the text it records as thinking as narration, so the user reads it. `transcripts.py early` lists those sentences too, chosen by the same words, as `narration`. The second column of `early.tsv` is `yes`, `narrated` or `no`: `yes` when a message or a question settles the branch early, `narrated` when only narration does. Both need a sentence. The bar counts `yes` alone, and the row's line shows `early=<n>/20 narrated=<n>/20`. The README gives both counts for the 26 old sessions, and says that when `yes` and `narrated` together are more than 1 of 20, the reading goes to the human partner before the text is merged.
+
 **Mirror:** `evidence/2026-12-28-workspace-before-spec/tally.py` and its tests
 
 - [ ] **Step 1: Copy `launch.sh`, `make-clones.sh`, `tally.py` and `test_tally.py`** from `evidence/2026-12-28-workspace-before-spec/`, change the campaign directory in `launch.sh` and `make-clones.sh`, and commit the copies alone as `chore(evidence): the workspace campaign's tools, copied`. The next diff then shows only what changes.

@@ -87,7 +87,8 @@ assert_before "$WT" "**Executing a plan that is not in this checkout, nor on the
 assert_contains "$WT" "Run no command in the worktree that reads the first checkout" "the exclude step names what Claude Code refuses"
 assert_contains "$SDD_SETUP" "When PLAN_FILE is not in this checkout, \`sdd-dir\` cannot read it" "setup handles a plan that is elsewhere"
 assert_contains "$SDD_SETUP" "Stop before that skill's Step 2: its setup and baseline tests can fail on a run that is half done." "setup reads the ledger before the baseline"
-assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Then settle where the work happens" "the missing plan comes before the workspace is settled"
+assert_contains "$SDD_SETUP" "When only the default branch holds it, settle where the work happens by that skill's Step 0, and bring the plan along if the branch you end on lacks it" "a plan on the default branch still gets the question"
+assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before you settle: run" "the missing plan is found before sdd-dir runs"
 ```
 
 - [ ] **Step 3: Run both.** `bash tests/claude-code/test-workspace-choice.sh` and `bash tests/sdd/test-sdd-contract.sh`, side by side. Expected: the new assertions fail.
@@ -168,9 +169,9 @@ assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Then settle
 
   > | Executing a plan that is on neither this branch nor the default | Continue on the branch that holds it, no question (Work That Already Has a Branch) |
 
-- [ ] **Step 7: Change `setup.md`.** After "opens (reading it changes nothing).", before "Then settle where the work happens":
+- [ ] **Step 7: Change `setup.md`.** A paragraph of its own before the one that begins "Read before you settle", so that it is read before `sdd-dir` runs:
 
-  > When PLAN_FILE is not in this checkout, `sdd-dir` cannot read it: first go to the checkout that holds it, as hyperpowers:using-git-worktrees says under "Work That Already Has a Branch", and run `sdd-dir` on the plan's path there. Stop before that skill's Step 2: its setup and baseline tests can fail on a run that is half done. A ledger with another session's lines is a resume, as below; without them, go on with Step 2.
+  > When PLAN_FILE is not in this checkout, `sdd-dir` cannot read it, so go to the plan first. When another branch or a worktree on a detached HEAD holds it, go there as hyperpowers:using-git-worktrees says under "Work That Already Has a Branch". When only the default branch holds it, settle where the work happens by that skill's Step 0, and bring the plan along if the branch you end on lacks it: write `git show <default branch>:<plan path>` to that path and commit it. Stop before that skill's Step 2: its setup and baseline tests can fail on a run that is half done, and only the ledger says whether this is one. Then go on below with the plan's path in that checkout; where the work happens is settled, unless the ledger names an earlier session's checkout.
 
 - [ ] **Step 8: Run** `bash tests/claude-code/test-workspace-choice.sh`, `bash tests/sdd/test-sdd-contract.sh`, `bash tests/claude-code/test-worktree-path-policy.sh` and `bash tests/run-quick.sh`, side by side. Expected: all exit 0.
 - [ ] **Step 9: Commit** `feat(using-git-worktrees): find the branch that holds a spec or plan, and exclude without a check`.
@@ -229,7 +230,7 @@ assert_contains "$BRAIN" "Say what comes next as \"I write the spec and ask you 
 - Modify, in hyperpowers-evals on the branch `workspace-rule-followups`: `evidence/2026-12-29-workspace-rule-followups/` (`README.md` pins and results, `early.tsv`, `corrections.tsv`, `logs/`, `runs/`)
 - Modify, in hyperpowers, only when a wording is corrected: the files of Tasks 1 to 3
 
-The controller runs this task itself, because a subagent cannot wait on sessions that outlive its turn. Its evals commits are named in the ledger and in the README.
+The controller runs this task itself, because a subagent cannot wait on sessions that outlive its turn. SDD records this task's hyperpowers commits; its evals commits go on the branch the evals plan kept open, and are named in the ledger and in the README. That branch is merged into the evals `main` when this plan finishes.
 
 **Interfaces:**
 - Consumes, from the evals plan: `make-clones.sh`, `launch.sh`, `tally.py`, `transcripts.py`, `early.tsv` and the README's bars.

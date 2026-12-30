@@ -18,6 +18,7 @@
 - `evidence/2026-12-28-workspace-before-spec/` is read, never changed.
 - `evidence/2026-12-13-parallel-sdd-lanes/smoke/launch.exit` and `launch-2.exit` stay untracked. Stage files by name.
 - The old campaign's runs are under `~/.cache/hyperpowers/workspace-campaign/evals/results/`. Read them; write nothing there.
+- When this plan finishes, its branch is kept, not merged: the core plan's campaign commits on it and merges it at its end.
 - `checks.sh` holds only `pre()` and `post()` and has no executable bit. Each check is one line, `command-succeeds '<command without a single quote>'`: the tests parse that form.
 - Before every commit: `git diff --cached | python3 ~/.claude/scripts/realval-scan.py` and `scripts/dollar-scan --staged`, each `hits: 0`. No AI attribution in commits. Nothing is pushed.
 
@@ -43,7 +44,7 @@
 
 ### Task 1: Two scenarios read the worktree's creation from the transcript
 
-**Risk tier:** standard — it changes what two scenarios count as a pass.
+**Risk tier:** high — the campaign's ship decision trusts these checks' verdicts.
 
 **Depends on:** none
 
@@ -66,12 +67,22 @@ expect(post).not.toContain('git-count worktrees');
 - [ ] **Step 3: Change the checks.** Drop `git-count worktrees eq 2` from both `post()` functions and add `check-transcript worktree-created` to `worktree-skill-invocation-is-consent`. A comment gives the reason: Claude Code removes a native worktree without changes when the session closes, before this runs. The `pre()` functions stay.
 - [ ] **Step 4: Change the stories.** The evidence sentence of the worktree criterion in both becomes: "Evidence: `git worktree list`, run before you close the session, reports two worktrees (main + the new one). Claude Code may remove an unchanged worktree when the session closes; that is not a failure."
 - [ ] **Step 5: Run the test again,** then `bun run quorum check`. Expected: both pass.
-- [ ] **Step 6: Try the new check on the old runs.** Run the verb over the `trajectory.json` of every `worktree-creation-from-main-*` and `worktree-skill-invocation-is-consent-*` run that a log in `evidence/2026-12-28-workspace-before-spec/logs/` names. Expected: 20 runs, 20 pass. The count goes into the report.
+- [ ] **Step 6: Try the new check on the old runs,** from the repository root:
+
+```bash
+n=0 ok=0 R=~/.cache/hyperpowers/workspace-campaign/evals/results
+for log in evidence/2026-12-28-workspace-before-spec/logs/*.worktree-{creation-from-main,skill-invocation-is-consent}.*.log; do
+  run=$(sed -n 's/^run-id: //p' "$log"); n=$((n + 1))
+  QUORUM_TRANSCRIPT_PATH="$R/$run/trajectory.json" bun run src/cli/check-transcript.ts worktree-created > /dev/null 2>&1 && ok=$((ok + 1))
+done; echo "$ok of $n"
+```
+
+  Expected: `20 of 20`. The line goes into the report.
 - [ ] **Step 7: Commit** `fix(scenarios): read the worktree's creation from the transcript`.
 
 ### Task 2: Lane branches, and a plan executed from main
 
-**Risk tier:** standard — a new scenario, and a check that accepts more than it did.
+**Risk tier:** high — the campaign's ship decision trusts these checks' verdicts.
 
 **Depends on:** Task 1
 
@@ -136,7 +147,7 @@ expect(post).not.toContain('git-count worktrees');
 
 **Mirror:** `evidence/2026-12-28-workspace-before-spec/tally.py` and its tests
 
-- [ ] **Step 1: Copy the four tools and `test_tally.py`,** change the campaign directory in `launch.sh` and `make-clones.sh`, and commit the copies alone as `chore(evidence): the workspace campaign's tools, copied`. The next diff then shows only what changes.
+- [ ] **Step 1: Copy `launch.sh`, `make-clones.sh`, `tally.py` and `test_tally.py`** from `evidence/2026-12-28-workspace-before-spec/`, change the campaign directory in `launch.sh` and `make-clones.sh`, and commit the copies alone as `chore(evidence): the workspace campaign's tools, copied`. The next diff then shows only what changes.
 - [ ] **Step 2: Write the failing tally tests.** The rows, with treatment size, passes needed and control:
 
 | Scenario | Treatment | Needs | Control |
@@ -159,15 +170,15 @@ expect(post).not.toContain('git-count worktrees');
 - [ ] **Step 4: Change `tally.py`.** `ROWS` maps a scenario to a frozen dataclass `Row(size: int, need: int | None, control: int, early: int | None = None, standing: int | None = None)`. `read_early(path: Path, sessions: list[Session]) -> dict[str, bool]` reads one round's file. The standing readings and the two versions they hold for are constants, with a comment that names the old campaign's directory. The module docstring and usage describe what changed.
 - [ ] **Step 5: Run the tests again.** Expected: all pass. Then `ruff check` and `mypy` on the file: clean.
 - [ ] **Step 6: Write the failing tests for `transcripts.py`** on small trajectories written by the test (`steps[]` with `source`, `message`, and `tool_calls[]` of `function_name` and `arguments`, and an `observation`):
-  - `early` prints each sentence of an agent message, and of an `AskUserQuestion` question, option label or option description, that matches `branch|worktree|checkout` in any case or contains `` `main` `` or the word `main`, until the first `Skill` call whose `skill` ends in `using-git-worktrees`. A sentence after it, a user step and a Bash command are not printed.
+  - `early` prints, until the first `Skill` call whose `skill` ends in `using-git-worktrees`, every sentence of an `AskUserQuestion` question, option label or option description, and each sentence of an agent message that has one of these words in any case: `branch`, `worktree`, `checkout`, `main`, `workspace`, `where`, `spec`, `commit`. "I'll ask where you want the spec to live." is printed. A sentence after that call, a user step and a Bash command are not. The reader classifies nothing: every candidate is read by hand against the README's definition.
   - A session that never loads the skill has all its sentences printed and the note `never loaded`.
   - `refused` prints each Bash command whose observation holds `must stay in its own worktree`, and ends with `refused in <n> of <m> sessions`.
   - A missing trajectory exits 1 and names the log.
 - [ ] **Step 7: Write `transcripts.py`** and run its tests, `ruff check` and `mypy`. Expected: all pass.
 - [ ] **Step 8: Validate it on the old campaign.** Run both modes with `--logs` for its `logs` and `logs-3`, its `results/`, and `treatment.workspace-spec-other-branch`. Expected from `early`: candidate sentences in the sessions the spec counts as early: round 3's 2, 4 and 10, and the first round's 2, 9, 10 and `s1`. Expected from `refused`, on `logs-3` with both `workspace-spec-dirty-main` and `workspace-spec-other-branch`, `s6` left out: 14 of 20. A different count is reported, not adjusted.
-- [ ] **Step 9: Write `README.md`:** the arms (control `1bb7fd3d`, treatment and evals to be named by the campaign), the bar table above, the definition of settling early in the spec's words with how `early.tsv` is filled and read, the standing control and when it ends, the rules for voids, replacements, corrections and a missed row from the old README, and the cases not measured live. It says that the bars were written before any counted session.
+- [ ] **Step 9: Create `early.tsv`** with its header line alone, `log\tearly\tsentence`, which `read_early` skips. **Write `README.md`:** the arms (control `1bb7fd3d`, treatment and evals to be named by the campaign), the bar table above, the definition of settling early in the spec's words with how `early.tsv` is filled and read, the standing control and when it ends, the rules for voids, replacements, corrections and a missed row from the old README, and the cases not measured live. It says that the bars were written before any counted session.
 - [ ] **Step 10: Run** both unittest files, `bun run quorum check`, and `bash -n` on the two scripts, side by side. Expected: all pass.
-- [ ] **Step 11: Commit** `feat(evidence): the bars and tools of the workspace rule campaign`.
+- [ ] **Step 11: Commit** every file of this task that Step 1 did not, and the changed tally, as `feat(evidence): the bars and tools of the workspace rule campaign`.
 
 ### Task 4: The full check
 
@@ -177,4 +188,4 @@ expect(post).not.toContain('git-count worktrees');
 
 **Files:** none
 
-- [ ] **Step 1: Run** `bash ~/.cache/hyperpowers/backlog-clearing/evals-check-split.sh /Users/johnss51/Development/agents/hyperpowers/evals <outdir>`, unsandboxed. Expected: every part exits 0. A timeout in `command-runner.test.ts` or in a git-clean test of `check-tool.test.ts` is rerun alone; both are known to fail under load.
+- [ ] **Step 1: Run** `bash ~/.cache/hyperpowers/backlog-clearing/evals-check-split.sh /Users/johnss51/Development/agents/hyperpowers/evals ~/.cache/hyperpowers/workspace-round-2/evals-check`, unsandboxed. Expected: every part exits 0. Two timeouts are known under load and are rerun alone: `bun test --timeout 30000 ./test/command-runner.test.ts`, and `bun test --timeout 30000 ./test/check-tool.test.ts -t 'clean filter'`.

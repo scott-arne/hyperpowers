@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Behavioural check of the plan check in skills/using-git-worktrees/SKILL.md,
-# of the command there that names the branch holding a spec, and of the two ways
-# the skill starts a worktree at a named commit.
+# Behavioural check of the commands in skills/using-git-worktrees/SKILL.md: the
+# plan check, the two lookups that find work which already has a branch, the
+# commands that go to a remote's branch, the exclude entry, and the two ways the
+# skill starts a worktree at a named commit.
 #
-# The check and the command each decide which branch the work continues on
-# without asking, so they are extracted from the skill and run in a scratch
-# repository: the test follows whatever the skill says.
+# The agent runs these without asking, so they are extracted from the skill and
+# run in scratch repositories: the test follows whatever the skill says.
 
 set -euo pipefail
 
@@ -35,36 +35,96 @@ extract_block() {
 ' "$SKILL"
 }
 
-BLOCK_FILE="$TEST_ROOT/block.sh"
-extract_block 'git cat-file -e "HEAD:<plan path>"' > "$BLOCK_FILE"
-SPEC_BLOCK_FILE="$TEST_ROOT/spec-block.sh"
-extract_block 'git branch -a --contains' > "$SPEC_BLOCK_FILE"
+# Prints the inline code of the skill that starts with the prefix, once each.
+extract_inline() {
+    { grep -oE '`[^`]+`' "$SKILL" || true; } | tr -d '`' |
+        awk -v prefix="$1" 'index($0, prefix) == 1 && !seen[$0]++'
+}
+
+# fill NAME VALUE [NAME VALUE]... replaces each <NAME> on standard input.
+fill() {
+    local edits=()
+    while [ $# -gt 0 ]; do
+        edits+=(-e "s|<$1>|$2|g")
+        shift 2
+    done
+    sed "${edits[@]}"
+}
 
 echo "=== workspace choice ==="
 
-if [ "$(grep -c 'git cat-file -e "HEAD:<plan path>"' "$BLOCK_FILE")" != "1" ]; then
-    fail "could not extract the one plan check block from the skill"
+# Every later assertion runs one of these. An empty command prints nothing and
+# would pass some of them, so a missing one ends the test here.
+require_block() {
+    local marker="$1" file="$2" label="$3"
+    extract_block "$marker" > "$file"
+    if [ "$(grep -cF -- "$marker" "$file")" != "1" ]; then
+        fail "could not extract the one $label block from the skill"
+    fi
+}
+
+require_inline() {
+    local prefix="$1" file="$2"
+    extract_inline "$prefix" > "$file"
+    if [ "$(grep -c . "$file")" != "1" ]; then
+        fail "could not extract the one inline command that starts with: $prefix"
+    fi
+}
+
+BLOCK_FILE="$TEST_ROOT/block.sh"
+LOOKUP_FILE="$TEST_ROOT/lookup-block.sh"
+WORKTREE_LOOKUP_FILE="$TEST_ROOT/worktree-lookup-block.sh"
+EXCLUDE_FILE="$TEST_ROOT/exclude-block.sh"
+START_WORKTREE_FILE="$TEST_ROOT/start-worktree.sh"
+SET_BACK_FILE="$TEST_ROOT/set-back.sh"
+TRACK_SWITCH_FILE="$TEST_ROOT/track-switch.sh"
+TRACK_WORKTREE_FILE="$TEST_ROOT/track-worktree.sh"
+require_block 'git cat-file -e "HEAD:<plan path>"' "$BLOCK_FILE" "plan check"
+require_block "git for-each-ref --format='%(refname)'" "$LOOKUP_FILE" "branch lookup"
+require_block 'git worktree list --porcelain' "$WORKTREE_LOOKUP_FILE" "worktree lookup"
+require_block 'info/exclude' "$EXCLUDE_FILE" "exclude"
+require_inline 'git worktree add <path>' "$START_WORKTREE_FILE"
+require_inline 'git reset --keep' "$SET_BACK_FILE"
+require_inline 'git switch -c <branch> --track' "$TRACK_SWITCH_FILE"
+require_inline 'git worktree add --track' "$TRACK_WORKTREE_FILE"
+if [ "$failures" -ne 0 ]; then
     echo "STATUS: FAILED ($failures)"
     exit 1
 fi
 
-if [ "$(grep -c 'git branch -a --contains' "$SPEC_BLOCK_FILE")" != "1" ]; then
-    fail "could not extract the one spec branch block from the skill"
-    echo "STATUS: FAILED ($failures)"
-    exit 1
-fi
+fill path "$SPEC_PATH" < "$LOOKUP_FILE" > "$TEST_ROOT/lookup.sh"
+fill path "docs/hyperpowers/specs/none-design.md" < "$LOOKUP_FILE" > "$TEST_ROOT/lookup-none.sh"
+fill path "$SPEC_PATH" < "$WORKTREE_LOOKUP_FILE" > "$TEST_ROOT/worktree-lookup.sh"
+fill "worktree directory" ".claude/worktrees" < "$EXCLUDE_FILE" > "$TEST_ROOT/exclude.sh"
+fill "plan path" "$PLAN_PATH" "default branch" main < "$BLOCK_FILE" > "$TEST_ROOT/check.sh"
+fill "plan path" "$PLAN_PATH" "default branch" no-such-branch < "$BLOCK_FILE" > "$TEST_ROOT/check-no-ref.sh"
 
-sed -e "s|<spec path>|$SPEC_PATH|g" "$SPEC_BLOCK_FILE" > "$TEST_ROOT/spec.sh"
-sed -e "s|<spec path>|docs/hyperpowers/specs/none-design.md|g" "$SPEC_BLOCK_FILE" > "$TEST_ROOT/spec-none.sh"
-sed -e "s|<plan path>|$PLAN_PATH|g" -e "s|<default branch>|main|g" "$BLOCK_FILE" > "$TEST_ROOT/check.sh"
-sed -e "s|<plan path>|$PLAN_PATH|g" -e "s|<default branch>|no-such-branch|g" "$BLOCK_FILE" > "$TEST_ROOT/check-no-ref.sh"
+configure() {
+    git -C "$1" config user.name "Test"
+    git -C "$1" config user.email "test@example.invalid"
+    git -C "$1" config commit.gpgsign false
+}
+
+# expect_output EXPECTED SCRIPT DESCRIPTION: the script prints exactly EXPECTED
+# and nothing on stderr. Its exit status is not judged: the lookups end on a
+# test that fails for the last branch or worktree without the file.
+expect_output() {
+    local expected="$1" script="$2" description="$3" printed
+    printed=$(bash "$script" 2> "$TEST_ROOT/stderr.txt") || true
+    if [ "$printed" = "$expected" ] && [ ! -s "$TEST_ROOT/stderr.txt" ]; then
+        pass "$description"
+    else
+        fail "$description"
+        echo "    expected: $expected"
+        echo "    printed: $printed"
+        echo "    stderr: $(cat "$TEST_ROOT/stderr.txt")"
+    fi
+}
 
 REPO="$TEST_ROOT/repo"
 git init -q -b main "$REPO"
 cd "$REPO"
-git config user.name "Test"
-git config user.email "test@example.invalid"
-git config commit.gpgsign false
+configure "$REPO"
 
 echo base > base.txt
 git add base.txt
@@ -114,7 +174,8 @@ else
 fi
 
 git switch -q other
-git worktree add -q "$TEST_ROOT/wt" -b t2 main
+fill path "$TEST_ROOT/wt" topic t2 start "$(git rev-parse main)" < "$START_WORKTREE_FILE" > "$TEST_ROOT/run.sh"
+bash "$TEST_ROOT/run.sh" >/dev/null 2>&1 || true
 if starts_at_main "$TEST_ROOT/wt"; then
     pass "a manual worktree starts at the named commit"
 else
@@ -122,7 +183,8 @@ else
 fi
 
 git worktree add -q "$TEST_ROOT/wt2" -b t3
-git -C "$TEST_ROOT/wt2" reset -q --keep main
+fill start "$(git rev-parse main)" < "$SET_BACK_FILE" > "$TEST_ROOT/run.sh"
+(cd "$TEST_ROOT/wt2" && bash "$TEST_ROOT/run.sh") >/dev/null 2>&1 || true
 if starts_at_main "$TEST_ROOT/wt2"; then
     pass "a worktree started elsewhere is set back"
 else
@@ -136,47 +198,129 @@ git add "$SPEC_PATH"
 git commit -qm spec
 
 git switch -q main
-named=$(bash "$TEST_ROOT/spec.sh" 2>/dev/null | tr -d '*+ ') || true
-if [ "$named" = "spec-topic" ]; then
-    pass "on main the command names the branch that holds the spec"
-else
-    fail "on main the command names the branch that holds the spec"
-fi
-# The command exits non-zero here, so only its standard output is judged.
-named=$(bash "$TEST_ROOT/spec-none.sh" 2>/dev/null) || true
-if [ -z "$named" ]; then
-    pass "for a spec no branch holds the command names nothing"
-else
-    fail "for a spec no branch holds the command names nothing"
-fi
+expect_output "refs/heads/spec-topic" "$TEST_ROOT/lookup.sh" "the lookup prints the branch that holds the spec by its full name"
+mkdir -p "$REPO/sub"
+cd "$REPO/sub"
+expect_output "refs/heads/spec-topic" "$TEST_ROOT/lookup.sh" "the lookup works from a subdirectory"
+cd "$REPO"
+expect_output "" "$TEST_ROOT/lookup-none.sh" "the lookup prints nothing for a file no branch holds"
 
-# The command also lists child branches and remote-tracking copies; the skill
-# tells the agent which to take, so the spec's own branch has to be among them.
-git branch child spec-topic
+git switch -qc deleted spec-topic
+git rm -q "$SPEC_PATH"
+git commit -qm "delete spec"
+git switch -q main
+expect_output "refs/heads/spec-topic" "$TEST_ROOT/lookup.sh" "the lookup leaves out a branch that deleted the file"
+
+git switch -qc child spec-topic
+echo child > c.txt
+git add c.txt
+git commit -qm child
+git switch -q main
 git update-ref refs/remotes/origin/spec-topic spec-topic
-bash "$TEST_ROOT/spec.sh" 2>/dev/null | tr -d '*+ ' > "$TEST_ROOT/named.txt" || true
-if grep -qx spec-topic "$TEST_ROOT/named.txt"; then
-    pass "with a child branch and a remote copy the command still lists the spec's branch"
-else
-    fail "with a child branch and a remote copy the command still lists the spec's branch"
-fi
+expect_output "refs/heads/child
+refs/heads/spec-topic
+refs/remotes/origin/spec-topic" "$TEST_ROOT/lookup.sh" "the lookup lists a child branch and a remote copy beside the spec's branch"
 git branch -qD child
 git update-ref -d refs/remotes/origin/spec-topic
 
-# git adds a worktree on a detached HEAD when given a remote-tracking ref's full
-# name, so the skill says to use the short name. A clone has the branch only as
-# such a ref.
-git clone -q "$REPO" "$TEST_ROOT/clone"
-git -C "$TEST_ROOT/clone" config user.name "Test"
-git -C "$TEST_ROOT/clone" config user.email "test@example.invalid"
-git -C "$TEST_ROOT/clone" config commit.gpgsign false
-git -C "$TEST_ROOT/clone" worktree add -q "$TEST_ROOT/wt3" spec-topic >/dev/null 2>&1 || true
-if [ "$(git -C "$TEST_ROOT/wt3" branch --show-current 2>/dev/null)" = "spec-topic" ]; then
-    pass "a worktree on the short name is on the branch"
-else
-    fail "a worktree on the short name is on the branch"
-fi
+git branch same-commit spec-topic
+expect_output "refs/heads/same-commit
+refs/heads/spec-topic" "$TEST_ROOT/lookup.sh" "the lookup lists two branches at one commit"
+git branch -qD same-commit
 
+# Real clones, so that the upstream of a branch made from one resolves.
+ORIGIN="$TEST_ROOT/origin"
+FORK="$TEST_ROOT/fork"
+TWO_REMOTES="$TEST_ROOT/two-remotes"
+git clone -q --single-branch --branch main "$REPO" "$ORIGIN"
+configure "$ORIGIN"
+git -C "$ORIGIN" switch -qc shared
+mkdir -p "$ORIGIN/$(dirname "$SPEC_PATH")"
+echo spec > "$ORIGIN/$SPEC_PATH"
+git -C "$ORIGIN" add "$SPEC_PATH"
+git -C "$ORIGIN" commit -qm spec
+git clone -q "$ORIGIN" "$FORK"
+configure "$FORK"
+git -C "$ORIGIN" switch -q main
+git -C "$FORK" switch -qc main origin/main
+git clone -q "$ORIGIN" "$TWO_REMOTES"
+configure "$TWO_REMOTES"
+cd "$TWO_REMOTES"
+git remote add fork "$FORK"
+git fetch -q fork
+two_copies="refs/remotes/fork/shared
+refs/remotes/origin/shared"
+expect_output "$two_copies" "$TEST_ROOT/lookup.sh" "the lookup keeps two remotes with one branch name apart (one commit)"
+git -C "$FORK" switch -q shared
+echo fork > "$FORK/f.txt"
+git -C "$FORK" add f.txt
+git -C "$FORK" commit -qm fork
+git -C "$FORK" switch -q main
+git fetch -q fork
+expect_output "$two_copies" "$TEST_ROOT/lookup.sh" "the lookup keeps two remotes with one branch name apart (different commits)"
+
+# expect_on_fork DIR DESCRIPTION: DIR is on the local branch, at the fork's
+# commit and not at origin's, with the fork's branch as its upstream.
+expect_on_fork() {
+    if [ "$(git -C "$1" branch --show-current 2>/dev/null)" = "shared" ] &&
+        [ "$(git -C "$1" rev-parse HEAD)" = "$(git -C "$FORK" rev-parse shared)" ] &&
+        [ "$(git -C "$1" rev-parse HEAD)" != "$(git -C "$ORIGIN" rev-parse shared)" ] &&
+        [ "$(git -C "$1" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null)" = "fork/shared" ]; then
+        pass "$2"
+    else
+        fail "$2"
+    fi
+}
+
+fill branch shared remote fork < "$TRACK_SWITCH_FILE" > "$TEST_ROOT/run.sh"
+bash "$TEST_ROOT/run.sh" >/dev/null 2>&1 || true
+expect_on_fork "$TWO_REMOTES" "a branch switched to from a named remote has its commit and upstream"
+git switch -q main
+git branch -qD shared 2>/dev/null || true
+fill branch shared remote fork "worktree path" "$TEST_ROOT/tracked" < "$TRACK_WORKTREE_FILE" > "$TEST_ROOT/run.sh"
+bash "$TEST_ROOT/run.sh" >/dev/null 2>&1 || true
+expect_on_fork "$TEST_ROOT/tracked" "a worktree added from a named remote has its commit and upstream"
+
+cd "$REPO"
+expect_output "" "$TEST_ROOT/worktree-lookup.sh" "the worktree lookup prints nothing when no worktree holds the file"
+git worktree add -q --detach "$TEST_ROOT/detached one" spec-topic
+expect_output "$TEST_ROOT/detached one" "$TEST_ROOT/worktree-lookup.sh" "the worktree lookup prints the detached worktree that holds the file"
+git worktree add -q --detach "$TEST_ROOT/detached-two" spec-topic
+expect_output "$TEST_ROOT/detached one
+$TEST_ROOT/detached-two" "$TEST_ROOT/worktree-lookup.sh" "the worktree lookup prints both detached worktrees that hold the file"
+
+# The host's own ignore file could cover the directory and hide a missing entry.
+EXCLUDING="$TEST_ROOT/excluding"
+INFO="$EXCLUDING/.git/info"
+ENTRY="/.claude/worktrees/"
+git clone -q "$REPO" "$EXCLUDING"
+git -C "$EXCLUDING" config core.excludesFile /dev/null
+git -C "$EXCLUDING" worktree add -q "$EXCLUDING/.claude/worktrees/inside" -b inside
+exclude_in_worktree() { (cd "$EXCLUDING/.claude/worktrees/inside" && bash "$TEST_ROOT/exclude.sh"); }
+
+# expect_excluded DESCRIPTION [LINE]: the entry is in the file once, LINE is
+# still a line of its own, and the first checkout shows nothing untracked.
+expect_excluded() {
+    if [ "$(grep -cxF -- "$ENTRY" "$INFO/exclude" 2>/dev/null)" = "1" ] &&
+        { [ $# -eq 1 ] || grep -qxF -- "$2" "$INFO/exclude"; } &&
+        [ -z "$(git -C "$EXCLUDING" status --porcelain)" ]; then
+        pass "$1"
+    else
+        fail "$1"
+    fi
+}
+
+exclude_in_worktree || true
+exclude_in_worktree || true
+expect_excluded "the exclude entry is written once"
+printf '*.local' > "$INFO/exclude"
+exclude_in_worktree || true
+expect_excluded "the exclude entry gets its own line" '*.local'
+rm -rf "${INFO:?}"
+exclude_in_worktree || true
+expect_excluded "the exclude file is made when its directory is missing"
+
+cd "$REPO"
 git merge -q --no-ff -m merge topic
 expect_failure topic "once the plan is merged into main the check fails"
 

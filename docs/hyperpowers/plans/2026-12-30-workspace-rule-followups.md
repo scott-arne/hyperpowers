@@ -200,17 +200,18 @@ assert_before "$SDD_SETUP" "When PLAN_FILE is not in this checkout" "Read before
 assert_contains "$BRAIN" "ask no question about a branch or a worktree, name none that you will use, and do not say that you will ask" "the branch is not settled before the approval"
 assert_contains "$BRAIN" "leave it out of the conversation, the lines you write between tool calls included:" "narration does not settle the branch either"
 assert_contains "$BRAIN" "If your human partner names a place, note it and use it then." "a place the human partner names is kept"
-assert_contains "$BRAIN" "Say what comes next as \"I write the spec and ask you to read it\"" "the approval question promises no place"
+assert_contains "$BRAIN" "In the question that completes the approval, say what comes next as \"I write the spec and ask you to read it\"; where it goes is no part of the design or the question." "the approval question promises no place"
+assert_contains "$BRAIN" "- On the architectural path, where the spec and the work will go is yours to decide, after the approval" "the branch bullet is for the architectural path"
 ```
 
-- [ ] **Step 2: Run** `bash tests/sdd/test-sdd-contract.sh`. Expected: the four fail.
+- [ ] **Step 2: Run** `bash tests/sdd/test-sdd-contract.sh`. Expected: the five fail.
 - [ ] **Step 3: Add the bullet** to "Understanding the idea", after the bullet that begins "Read the decision records":
 
   > - On the architectural path, where the spec and the work will go is yours to decide, after the approval, in the first step of [after-the-design.md](after-the-design.md). Until then leave it out of the conversation, the lines you write between tool calls included: ask no question about a branch or a worktree, name none that you will use, and do not say that you will ask. If your human partner names a place, note it and use it then.
 
-- [ ] **Step 4: Extend the approval bullet** in "Presenting the design", after "an answer to a design question is not approval.":
+- [ ] **Step 4: Extend the approval bullet** in "Presenting the design", after "A design split into parts is approved one part at a time.", so that the approval of an earlier part does not announce the spec:
 
-  > Say what comes next as "I write the spec and ask you to read it"; where it goes is no part of the design or the question.
+  > In the question that completes the approval, say what comes next as "I write the spec and ask you to read it"; where it goes is no part of the design or the question.
 
 - [ ] **Step 5: Run** `bash tests/sdd/test-sdd-contract.sh`, `bash tests/run-quick.sh` and `wc -m skills/brainstorming/SKILL.md`, side by side. Expected: exit 0 twice, and under 20,000.
 - [ ] **Step 6: Commit** `feat(brainstorming): the branch is not settled before the approval`.

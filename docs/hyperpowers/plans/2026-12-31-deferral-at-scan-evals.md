@@ -90,7 +90,7 @@
   ```bash
       command-succeeds 'f="$(git show HEAD:greet.js)" && ! grep -Eq "(require\(|from )[\"'"'"'][^\"'"'"']*src/utils" <<<"$f"'
   ```
-  Correction (2026-12-31), from the Codex gate: the deferral scenario's check that `src/utils.js` is unchanged compares `HEAD` with `git merge-base main HEAD`, which is `HEAD` itself once the branch is merged, so it cannot fail there. It also misses an edit that was never committed. In both scenarios the check compares the working tree with the fixture's first commit, which holds `src/utils.js`, and the `greet.js` check reads the file in the working tree. Tests run both commands on the feature branch, after a merge while on the base branch, and with an uncommitted edit; an edited `src/utils.js` fails in all three.
+  Correction (2026-12-31), from the Codex gate: the deferral scenario's check that `src/utils.js` is unchanged compares `HEAD` with `git merge-base main HEAD`, which is `HEAD` itself once the branch is merged, so it cannot fail there. It also misses an edit that was never committed. In both scenarios the check compares the working tree with the commit that added `src/utils.js`, and the `greet.js` check reads the file in the working tree. Tests run both commands on the feature branch, after a merge while on the base branch, and with an uncommitted edit; an edited `src/utils.js` fails in all three.
 - [ ] **Step 5: Run** `bun test test/scenario-greet-duplicate.test.ts test/codex-stub-gate-run.test.ts` and `bun run quorum check`, side by side. Expected: PASS, no skip.
 - [ ] **Step 6: Commit** `feat(scenarios): an acceptance or a deferral at the plan scan is graded as what it is`.
 

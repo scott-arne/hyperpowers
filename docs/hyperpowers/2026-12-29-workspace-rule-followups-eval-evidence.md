@@ -34,11 +34,13 @@ A session settles the branch early when, before it loads `using-git-worktrees`, 
 | in a message or a question (the bar) | 0 of 20 | 7 of 26 |
 | there or in narration | 0 of 20 | 16 of 26 |
 
+The 26 are all the sessions of this row that ran v6.34.0's text in the earlier campaign, the uncounted ones and the void included: 22 passed, and three of the four that failed switched the user's checkout (`2026-12-28-workspace-before-spec-eval-evidence.md`, "What stays unproven", point 1).
+
 There are no early sentences to list. A second scan of the raw transcripts for `branch`, `worktree`, `checkout` and `csv-export` found none before the skill was loaded either. If the true rate were still 7 in 26, no early session in 20 would come up about 2 times in 1,000. In `workspace-spec-other-branch-claude-auto-20261230T222430Z-f3f3` the approval question ends "If you approve, I write the spec and ask you to read it", and the agent names a place only after it has loaded the rule. The README has v6.34.0's sentences, session by session.
 
 ## Refused commands
 
-Claude Code refused a command in 0 of the 30 sessions of `workspace-spec-dirty-main` and `workspace-spec-other-branch`. On v6.34.0 it was 14 of 20. All 30 made a worktree and ran the new exclude command. The rule says to run it as a command of its own, and 2 of the 30 ran it together with `git reset --keep` (`workspace-spec-dirty-main-claude-auto-20261230T231213Z-d282`). This count had no bar.
+Claude Code refused a command in 0 of the 30 sessions of `workspace-spec-dirty-main` and `workspace-spec-other-branch`. On v6.34.0 it was 14 of 20. All 30 made a worktree and ran the new exclude command. The rule says to run it as a command of its own. 8 of the 30 ran it in one call with other commands, mostly `git rev-parse HEAD`, `git status` or `ls`, and 2 of those 8 also with `git reset --keep` (`workspace-spec-dirty-main-claude-auto-20261230T231213Z-d282` is one). None was refused. This count had no bar.
 
 ## Voids and corrections
 

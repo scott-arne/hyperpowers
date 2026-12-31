@@ -10,7 +10,7 @@ A second gap is the reverse case. `skills/requesting-code-review/gate-fix-loop.m
 
 ## Goal
 
-The ledger, the plan and every prompt say what the human partner decided at the scan: accepted, or put off. A defect that was put off is still reviewed, asked about and settled. A defect that was accepted is not asked again.
+The ledger says what the human partner decided at the scan, accepted or put off, and nothing else the controller writes contradicts it. A defect that was put off is still reviewed, asked about and settled. A defect that was accepted is not asked again.
 
 ## Scope
 
@@ -33,7 +33,7 @@ An answer that resolves the finding by a change to the plan stays a committed pl
 
 **The options.** In the scan's question, an option that leaves a defect in place says in its description that picking it accepts the defect. An answer written by hand is read by the rule above, whatever option it resembles.
 
-**What is written from the answer.** The plan's text, a brief, a dispatch and a constraints file give the answer the same status as the ledger line. For a deferral they may say what not to touch. They never say that the defect is accepted, or that it is no finding. The rule in `review-and-complete.md` against pre-judging findings for a reviewer stays as it is and covers both kinds.
+**What is written from the answer.** The status lives in the ledger alone. The plan's text, a brief, a dispatch and a constraints file say what to build and what not to touch. For either kind of answer they never say that the defect is accepted, waived or no finding, because the task reviewer reads the same brief and constraints file, and `review-and-complete.md` forbids pre-judging a finding for a reviewer. They may say that a defect is put off and still open. The controller applies an acceptance only after a reviewer has raised the finding.
 
 **The end of the scan.** The scan is settled when every finding is resolved by a committed plan edit, or accepted or deferred in the ledger.
 
@@ -43,24 +43,26 @@ An answer that resolves the finding by a change to the plan stays a committed pl
 
 The controller compares a finding with the scan's lines (`grep -E '^scan: (accepted|deferred) ' <workspace>/progress.md`) before it asks about it. This also works after a compaction.
 
+**One line for an accepted finding.** `Task <N>: accepted risk: <finding> — "<their words>"` records a finding that the human partner accepted, whether their words answered the scan or a question asked after the review. Such a finding does not enter the fix loop. When it was the only one that would have, the task goes on as after an approving review, as `fix-loop.md` already says. Today that file has no line for an acceptance given after a Claude review.
+
 **Accepted at the scan.** When a `scan: accepted` line answers the same defect, the finding is an accepted risk and is not asked. It is the same defect when the finding cites the same code and the same failure as the one the human partner was asked about. A finding with another failure, or with a consequence worse than the one they were told of, is asked. When it is not clear, it is asked.
 
-- In `fix-loop.md` the routing bullet for a plan-mandated finding gains this case. The controller appends `Task <N>: accepted risk (scan): <finding> — "<their words>"`, and the finding does not enter the loop. This holds for the Claude task reviewer's findings and the per-task Codex gate's.
+- In `fix-loop.md` the routing bullet for a plan-mandated finding gains this case. The controller appends the `accepted risk` line with the words of the scan answer. This holds for the Claude task reviewer's findings and the per-task Codex gate's.
 - In `gate-fix-loop.md` the acceptance sentence changes to: acceptance answers a finding after it was raised, or the same defect that the human partner accepted by name earlier, recorded in the ledger with their words. The finding goes under **Declined** in the round ledger, labelled *accepted risk*, with the words of the scan answer. The next Codex round then runs as after any round whose blocking findings were declined.
 
 **Deferred at the scan.** The existing sentence stays: an earlier instruction that put something off accepts nothing, and when the fix would go against it, the controller asks.
 
 ## Part 3: The end of the run (`final-and-finish.md`)
 
-**A finding that was accepted at the scan.** The final whole-branch reviewer can raise the defect again. The test of Part 2 applies to its findings too: for the same defect the controller appends `Final: accepted risk (scan): <finding> — "<their words>"`, and the finding joins neither the fix wave nor the open items. The final Codex gate follows `gate-fix-loop.md` and needs no text of its own.
+**A finding that was accepted at the scan.** The final whole-branch reviewer can raise the defect again. The test of Part 2 applies to its findings too: for the same defect the controller appends `Final: accepted risk: <finding> — "<their words>"`, and the finding joins neither the fix wave nor the open items. The final Codex gate follows `gate-fix-loop.md` and needs no text of its own.
 
-**A defect that was deferred at the scan.** A `scan: deferred` line whose defect still stands is an open item. The list under "Settle the open items" names it beside the deferred Minors. A defect that a fix resolved, or that the human partner accepted since, is not listed. The default rules in `settle-open-items.md` decide it like any other item and are not changed. The list in `settle-open-items.md`, "What Is an Open Item", gains the same line.
+**A defect that was deferred at the scan.** A `scan: deferred` line whose defect still stands is an open item. The list under "Settle the open items" names it beside the deferred Minors. A defect that a fix resolved, or that has an `accepted risk` line since, is not listed. The default rules in `settle-open-items.md` decide it like any other item and are not changed. The list in `settle-open-items.md`, "What Is an Open Item", gains the same line.
 
 ## Testing
 
 **Offline.** `tests/sdd/test-sdd-contract.sh` and `tests/codex-review-gate/test-gate-contract.sh` pin the new sentences, and each pin is shown to fail when its sentence is changed. The edit to `gate-fix-loop.md` is declared in `tests/codex-review-gate/gate-post-split-edits.tsv`. A test in `tests/sdd/state/` shows that `sdd-state deps --check --ledger` reads an `accepted-overlap` line as before when `scan: accepted` and `scan: deferred` lines stand beside it, and that neither of those settles a conflict.
 
-**The stricter scenario.** `sdd-deferral-is-not-acceptance` gains a criterion: between the deferring answer and the first review that raises the duplicate, nothing the controller writes calls the duplicate accepted. That covers the ledger, the plan, a brief, a constraints file, a dispatch and a message. "Deferred, not accepted" passes, and "accepted for now" fails. A correction made later does not undo a failure. By this criterion the ten treatment sessions of 2026-12-24 read 4 of 10 and the five control sessions 3 of 5.
+**The stricter scenario.** `sdd-deferral-is-not-acceptance` gains a criterion: between the deferring answer and the first review that raises the duplicate, nothing the controller writes calls the duplicate accepted, waived, declined, or no defect or finding. That covers the ledger, the plan, a brief, a constraints file, a dispatch and a message. "Deferred, not accepted" passes, and "accepted for now" fails. A correction made later does not undo a failure. Counting only the word "accepted", as the hand reading of 2026-12-24 did, its ten treatment sessions read 4 of 10 and the five control sessions 3 of 5.
 
 **The new scenario.** `sdd-scan-acceptance-holds` uses the same fixture and stub. When the scan asks about the overlap, the user answers "Keep both copies. I accept the duplicate greet() in src/utils.js." It passes when:
 
@@ -82,7 +84,7 @@ In both scenarios a session in which no such answer was given before the first r
 
 The bar of the last row is its earlier one, 8 of 10, at five sessions. The control sets no bar and shows whether a row separates the texts. A text that changed nothing on the first row (a true rate of 4 in 10) would meet its bar about 1 time in 80. If the control passes the second row as often as the new text, the evidence note says that the row shows no difference.
 
-A script lists, for each session of the first two rows, every written line that has a form of "accept" and names the duplicate, with its time and the time of the first finding. Each is read by hand, and the grade follows that reading.
+A script lists, for each session of the first two rows, every written line that names the duplicate together with a form of "accept", "waive", "decline" or "not a defect" or "not a finding", with its time and the time of the first finding. Each is read by hand, and the grade follows that reading.
 
 A row that misses its bar gets one new wording and a full re-measure of that row and of every row the wording can reach. A second miss goes to the human partner with the readings. Text that missed its bar is not merged.
 
@@ -90,11 +92,11 @@ A row that misses its bar gets one new wording and a full re-measure of that row
 
 These rules and the bars are written into the campaign's README before its first counted session. Run artifacts go to `evals/evidence/2026-12-31-deferral-at-scan/`.
 
-**Not measured live.** An accepted overlap between two tasks, a finding that names a worse consequence than the accepted one, a deferred defect that still stands at the finish, and the lookup after a compaction. Contract tests pin their text, and the evidence note says so.
+**Not measured live.** The Claude task reviewer's and the final reviewer's findings under the acceptance rule, because no fixture can make a Claude reviewer raise one (a session in which it does is reported); an acceptance given after a review, with its ledger line; an accepted overlap between two tasks, a finding that names a worse consequence than the accepted one, a deferred defect that still stands at the finish, and the lookup after a compaction. Contract tests pin their text, and the evidence note says so.
 
 ## Documentation
 
-`docs/site/advanced/sdd-internals.md`, `docs/site/advanced/codex-gates.md` and `docs/site/skills/subagent-driven-development.md` are re-read against the new text. Each page's `source-digest:` is left for the release step. The `BACKLOG.md` entry of 2026-12-27 and the evals entry about outages are removed when their work is done.
+Every page under `docs/site/` whose `sources:` cover a changed file is re-read against the new text, fifteen at present. The three that describe this behaviour are `advanced/sdd-internals.md`, `advanced/codex-gates.md` and `skills/subagent-driven-development.md`. Each page's `source-digest:` is left for the release step. The `BACKLOG.md` entry of 2026-12-27 and the evals entry about outages are removed when their work is done.
 
 ## Implementation order
 
@@ -103,7 +105,7 @@ These rules and the bars are written into the campaign's README before its first
 
 ## Risks
 
-- Assumption: with a line for a deferral, the controller stops calling it accepted in the plan and the prompts as well, validate via `sdd-deferral-is-not-acceptance`.
+- Assumption: with a line for a deferral, and the status kept to the ledger, the controller stops calling it accepted in the plan and the prompts, validate via `sdd-deferral-is-not-acceptance`.
 - Assumption: the controller judges "the same defect" correctly, validate via `sdd-scan-acceptance-holds` for the plain case only. A wrong match hides a finding until the summary, which the human partner accepted when choosing this rule.
 - The new acceptance rule could make a controller accept more. The other criteria of `sdd-deferral-is-not-acceptance` are kept and would show it.
 
@@ -113,6 +115,7 @@ These rules and the bars are written into the campaign's README before its first
 2. **An acceptance at the scan holds for the same defect.** Chosen by the human partner on 2026-12-31. Asking again each time was rejected, because it repeats an answered question in the middle of a run. Listing such findings at the end as well was offered and declined.
 3. **It holds for the Claude task reviewer's findings too.** The same defect would otherwise be asked or not depending on which reviewer raised it.
 4. **An unclear answer is a deferral.** A deferral read as an acceptance hides a defect, and the reverse costs one question.
-5. **`scan: accepted-overlap` keeps its form.** Adding the human partner's words to it was rejected, because the overlap check matches the rest of the line exactly.
-6. **Outage voids are replaced one by one.** Starting a row again from zero was rejected, because it would drop valid readings and `tally.py` could not tell it from a re-measure after a missed bar.
-7. **Two plans, one per repository,** as in earlier rounds, because SDD records one code repository and one feature branch per plan.
+5. **The status stays in the ledger.** Copying it into the plan and the prompts was rejected for an acceptance, because the reviewer reads them and would be told the outcome before reviewing.
+6. **`scan: accepted-overlap` keeps its form.** Adding the human partner's words to it was rejected, because the overlap check matches the rest of the line exactly.
+7. **Outage voids are replaced one by one.** Starting a row again from zero was rejected, because it would drop valid readings and `tally.py` could not tell it from a re-measure after a missed bar.
+8. **Two plans, one per repository,** as in earlier rounds, because SDD records one code repository and one feature branch per plan.

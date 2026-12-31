@@ -97,3 +97,21 @@ The statement of what a skipped review loses (`skills/subagent-driven-developmen
 Needs one wording for all five, and the four skip-review cases and the plain case held at their bars.
 
 Source: docs/hyperpowers/2026-12-28-skip-loss-where-seen-eval-evidence.md; `evals/evidence/2026-12-27-skip-loss-where-seen/README.md`, "Results"
+
+# 2026-12-30: Rare paths through "Work That Already Has a Branch"
+
+Six gaps in `skills/using-git-worktrees/SKILL.md`, "Work That Already Has a Branch", and its callers, found by reading and in scratch repositories. None has come up in a session, and none loses a committed spec or plan. Four are about where the agent goes:
+
+- A default branch that is behind its remote. When the plan is on `origin/main` and local `main` lacks it, the lookup lists only `origin/main`. Read literally, the agent fast-forwards `main`, takes it for the plan's branch and skips the question. The rule could say that the default branch holds the file when its local or its remote copy does.
+- A checkout that another session is using. `git switch <branch>` is held back only by tracked changes, so a checkout that is on another feature with everything committed is moved. Line 4 of the rule makes a worktree in that state when the work has no branch yet. v6.34.0 switched as well, and the spec keeps it, so this is a design question.
+- A plan that both the default branch and another branch hold. In `skills/subagent-driven-development/setup.md`, "When another branch ... holds it" and "When only the default branch holds it" both miss it. The likely result is a question that was not needed.
+- A local branch that is ahead of the remote and has deleted the file. `git merge --ff-only` says "Already up to date" and the file is still missing. The step after it then fails. One clause would do: if the file is still missing, say so.
+
+Two are about how the file gets there:
+
+- "Unless your human partner named another place" does not say how the spec or plan reaches that place.
+- `skills/executing-plans/SKILL.md` does not bring the plan along when the human partner stays on a branch that lacks it, as SDD's setup does.
+
+Needs one wording for the six in the next change that measures the `workspace-*` rows again, with those rows held at their bars.
+
+Source: [docs/hyperpowers/specs/2026-12-29-workspace-rule-followups-design.md](docs/hyperpowers/specs/2026-12-29-workspace-rule-followups-design.md), Task 1's reviews and the final review of its core plan

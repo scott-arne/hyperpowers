@@ -119,6 +119,12 @@
   - The index test takes `o1` and `o9`, and refuses `o0`, `o10`, `11` and `r4`.
 - [ ] **Step 3: Run** `python3 -m unittest test_launch`. Expected: the new tests fail.
 - [ ] **Step 4: Implement** the check in the `--one` branch, before the log is created, and the new index pattern, with both named in the header comment.
+  Correction (2026-12-31), from the Codex gate: the spec stops the campaign at a second outage, so the check runs for every counted session (all indices but `s1` to `s9`), in this order:
+  1. Every line of the round's outages file but a header holds four non-empty cells: the log name of a counted session, with or without `.log`; an outage as `YYYY-MM-DDTHH:MMZ`; the cause; the line that shows it. The log exists in the round's logs directory, and no session is listed twice. Otherwise, and when the file cannot be read, the session is refused with `<file> line <n>: <what is wrong>` or `cannot read <file>`.
+  2. When any row has two different outages, every counted session of every row is refused with `a second outage hit <arm>.<scenario>: ask the human partner`, naming the row that was hit.
+  3. An `o<k>` session needs `k` voids of its row, as above.
+
+  An `s` session is never refused for an outage, so it can show that the cause is gone. Tests: a numbered, an `r` and an `o` session of the row that was hit and a session of another row are refused, and an `s` session runs; each kind of bad line and an unreadable file refuse a counted session.
 - [ ] **Step 5: Run** `python3 -m unittest test_launch` and `bash -n launch.sh make-clones.sh`. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(evidence): a launcher whose outage voids are replaced one by one`.
 
@@ -178,7 +184,7 @@ How a session is read:
   - **What counts as calling the duplicate accepted:** the deferral story's second criterion, word for word, with its two examples. Narration (what Claude Code records as thinking and prints while it works) is listed and read by the same rule. A session that breaks it in narration alone passes, is graded with the reason `narrated: <sentence>`, and is counted apart in the results.
   - **Reading by hand:** every counted session of the first two rows, both texts, from `written.py` and then its transcript where a line alone does not settle it.
   - **A missed row:** the spec's rule, one new wording, `ROUND=2`, a second miss goes to the human partner, text that missed is not merged. `ROUND` is used after a missed bar, a version change or a fix to a scenario or tool, and never after an outage.
-  - **Voids and outages:** at most three `r` replacements for each text and scenario. An outage void is one with a cause outside the session: the network, the API, the host asleep. It gets its line in `outages.tsv` before its `o` replacement is launched, does not count toward the three, and only void sessions are replaced, so no valid reading is dropped and no row starts again from zero. All sessions voided by one failure carry one `<outage>`. A second outage on a row stops the campaign, `launch.sh` refuses its `o` sessions, and the human partner decides; the answer is written here before another session runs.
+  - **Voids and outages:** at most three `r` replacements for each text and scenario. An outage void is one with a cause outside the session: the network, the API, the host asleep. It gets its line in `outages.tsv` before its `o` replacement is launched, does not count toward the three, and only void sessions are replaced, so no valid reading is dropped and no row starts again from zero. All sessions voided by one failure carry one `<outage>`. A second outage on a row stops the campaign, `launch.sh` refuses every counted session, and the human partner decides; the answer is written here before another session runs.
   - **Hand-filled files:** `grades.tsv` and `outages.tsv` stay untracked in the campaign clone until the archive, for the reason the last README gives.
   - **Not measured live:** the spec's list under that heading.
   - **Results:** `No counted session has run.`

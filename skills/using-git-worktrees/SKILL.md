@@ -17,18 +17,12 @@ Settle where the work happens. Before a spec or plan is written, you choose the 
 
 Use this section, not the question in Step 0, when you are about to write a spec (brainstorming) or a plan (writing-plans). The spec, the plan and the implementation then share one branch, and the default branch gets none of them until the work is finished.
 
-Run Step 0's detection commands, submodule guard included. Take the first line that applies. Do not ask your human partner; tell them.
+Run Step 0's detection commands, submodule guard included. Take the first line that applies. Do not ask your human partner, except where this section says to; tell them.
 
-One case comes before the lines: you are writing a plan, its spec is committed on another branch, and neither this branch nor the default branch holds it. Continue on that branch, unless your human partner named another place. This lists the branches that hold it:
-
-```bash
-git branch -a --contains "$(git log --branches --remotes -1 --format=%H -- <spec path>)"
-```
-
-Use the branch's short name (`reading-history`, not `remotes/origin/reading-history`). If several are listed, take the one named for the topic; only if none is, ask your human partner which one. Work in its worktree if it has one. Otherwise run `git switch <branch>`, or `git worktree add <path> <branch>` when tracked files have changes this session did not make.
+One case comes before the lines: you are writing a plan and its spec is not in this checkout. Then follow "Work That Already Has a Branch" below.
 
 1. **You are in a linked worktree.** Stay in it. If it has the default branch checked out, run `git switch -c <topic>` there, unless your human partner named the default branch. Leave a detached HEAD as it is.
-2. **Your human partner named a place,** in an instruction file or in this conversation, the default branch included. Use it. If it is a new worktree or a new branch, start it at the tip of the default branch when this branch belongs to other work, and at the current commit otherwise.
+2. **Your human partner named a place,** in an instruction file or in this conversation, the default branch included. Use it. If it is a new worktree or a new branch, start it at the tip of the default branch when this branch belongs to other work, and at the current commit otherwise. A place that you proposed and they accepted, in the design, in its approval or in the answer to a question of yours, is not one they named: go on to the next lines, and say so when the result differs from what you told them.
 3. **The repository has no commit yet.** Stay on the current branch. A new branch here would leave the repository without its default branch.
 4. **You are on a branch other than the default.** Stay, unless its name or its commits clearly belong to other work: then create a worktree that starts at the tip of the default branch. When it is not clear, stay.
 5. **You are on the default branch or a detached HEAD, and tracked files have changes this session did not make.** Create a worktree that starts at the current commit. Untracked files alone do not count.
@@ -36,20 +30,65 @@ Use the branch's short name (`reading-history`, not `remotes/origin/reading-hist
 
 `<topic>` is the topic in the spec's or plan's file name, without the date and `-design`. If a branch or a worktree has that name, alone or with a tool's prefix such as `worktree-`, add `-2`, then `-3`, until the name is free. Never reset an existing branch, and reuse none except the one that holds the plan's spec.
 
-The default branch is the one `refs/remotes/origin/HEAD` points at, otherwise whichever of `main` and `master` exists. When both exist, it is the one `init.defaultBranch` names. When that names neither, treat both as the default and start a worktree from `main`. When neither exists and nothing in the repository names another, treat the branch you are on as the default.
+The default branch is the one `refs/remotes/origin/HEAD` points at, otherwise whichever of `main` and `master` exists. When both exist, it is the one `init.defaultBranch` names. When that names neither, treat both as the default and start a worktree from `main`. When neither exists and nothing in the repository names another, treat the branch you are on as the default, unless it holds this work's spec or plan and is named for the topic: then it is the work's own branch, and you stay on it.
 
 **Creating the worktree.** Resolve the start to a commit first (`<start>`; use the default branch's remote-tracking ref when there is no local branch). Then create the worktree as Step 1 says, with these differences:
 
 - A native tool picks its own start and may name the branch itself. If it says that it created the worktree, run `git reset --keep <start>` there. If it reopened a worktree that already existed, change nothing in it: leave it without removing it, and ask the tool for the next free name.
 - With git: `git worktree add <path> -b <topic> <start>`. Without `<start>` the branch carries the commits of the branch you are on.
-- If the worktree directory is not ignored, add it to `info/exclude` under `git rev-parse --git-common-dir`. Do not commit a `.gitignore` change: it would land on the branch you are keeping clean.
+- If the new worktree is inside the repository's directory, run this in it, as a command of its own. `<worktree directory>` is the directory that holds the worktrees, from the first checkout's root: `.claude/worktrees`, for example.
+
+  ```bash
+  exclude="$(git rev-parse --git-common-dir)/info/exclude"
+  mkdir -p "${exclude%/*}"
+  grep -qxF '/<worktree directory>/' "$exclude" 2>/dev/null || printf '\n%s\n' '/<worktree directory>/' >> "$exclude"
+  ```
+
+  It needs no check first: an entry for a directory that is already ignored does no harm. Do not commit a `.gitignore` change: it would land on the branch you are keeping clean. Run no command in the worktree that reads the first checkout (`cd ../../..`, `git -C`): Claude Code refuses it, and everything else in the same command with it.
 - `git rev-parse HEAD` in the worktree must print `<start>` before you write anything. If it does not, stop and tell your human partner.
 
 If the worktree is denied or fails, do what Step 1 says for that case: ask Step 0's question with options 1 and 2 only.
 
 Say in one sentence where you are working and why: "I created the branch `reading-history`, because this checkout was on `main`." Then return to the skill that sent you here. Do not run Steps 2 and 3: they run when the plan is executed.
 
+### Work That Already Has a Branch
+
+You are writing a plan whose spec is not in this checkout, or executing a plan that is not in this checkout. When the default branch does not hold the file either, continue where the file is, without a question, unless your human partner named another place. This lists the branches that hold it:
+
+```bash
+git for-each-ref --format='%(refname)' refs/heads refs/remotes |
+  while read -r ref; do if git cat-file -e "${ref}:<path>" 2>/dev/null; then echo "$ref"; fi; done
+```
+
+`<path>` is relative to the repository root. The names are full: `refs/heads/reading-history` is the local branch `reading-history`, and `refs/remotes/origin/reading-history` is a remote's copy of it. Leave out `refs/remotes/<remote>/HEAD`. Take the branch named for the topic, or the only one listed, and a local branch before a remote's copy of it. If more than one is still left, ask which one, by full name, even when they are at the same commit.
+
+If nothing is listed, a worktree on a detached HEAD may hold the file:
+
+```bash
+git worktree list --porcelain | sed -n 's/^worktree //p' |
+  while IFS= read -r dir; do if [ -f "$dir/<path>" ]; then echo "$dir"; fi; done
+```
+
+Work in the worktree it prints, and ask which one if it prints several. If nothing holds the file, tell your human partner that you cannot find it. Do not start without it.
+
+Go to the branch in the first of these ways that applies:
+
+- It has a worktree: work there.
+- Only a remote has it: `git switch -c <branch> --track <remote>/<branch>`.
+- Otherwise: `git switch <branch>`.
+
+If only the remote's copy of a branch holds the file and a local branch has the same name, the local one is behind. Go to it in one of these ways, then run `git merge --ff-only <remote>/<branch>` there. If that fails, the two have diverged: ask your human partner which one to use.
+
+When tracked files here have changes this session did not make, add a worktree instead of switching: `git worktree add <worktree path> <branch>`, or `git worktree add --track -b <branch> <worktree path> <remote>/<branch>`. If that is denied or fails, ask Step 0's question with these two options only:
+
+1. Stay on the current branch (`<current branch>`)
+2. Switch this checkout to `<branch>`, which holds the spec (or the plan)
+
+Say which branch you are on, and that the spec or plan was already there.
+
 ## Step 0: Detect Existing Isolation
+
+**Executing a plan that is not in this checkout, nor on the default branch?** Do what "Work That Already Has a Branch" says, then skip to Step 2. The mode is `worktree` in a worktree and `new-branch` after a switch; an answer to its question to stay is `current-branch`.
 
 **Before creating anything, check if you are already in an isolated workspace.**
 
@@ -218,6 +257,7 @@ that called you records it, and the finishing skill routes on it.
 | About to write a spec or plan | Choose it yourself and say so (Choosing the Workspace for a Spec or Plan) |
 | Place named in instructions or in this conversation | Honor it, no question (Step 0) |
 | Executing a plan that is on this branch and not on the default | Stay, no question, mode `new-branch` (Step 0) |
+| Executing a plan that is on neither this branch nor the default | Continue on the branch that holds it, no question (Work That Already Has a Branch) |
 | No declared preference, plan on the default branch or no plan | Ask the three-way question (Step 0) |
 | Answer: current branch | Work in place, mode `current-branch` |
 | Answer: new branch | `git switch -c <name>`, mode `new-branch` |

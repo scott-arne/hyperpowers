@@ -2,6 +2,20 @@
 
 Part of [SKILL.md](SKILL.md); the rules there hold in this step.
 
+When PLAN_FILE is not in this checkout, `sdd-dir` cannot read it, so go to
+the plan first. When another branch or a worktree on a detached HEAD holds
+it, go there as hyperpowers:using-git-worktrees says under "Work That
+Already Has a Branch". When only the default branch holds it, settle where
+the work happens by that skill's Step 0, and bring the plan along if the
+branch you end on lacks it: write `git show <default branch>:<plan path>` to
+that path, making its directory if it is missing, and commit it. Do the same
+from the branch that holds it when your human partner chose to stay on the
+current branch instead of going there. Stop before that skill's Step 2: its
+setup and baseline tests can fail on a run that is half done, and only the
+ledger says whether this is one. Then go on below with the plan's path in
+that checkout; where the work happens is settled, unless the ledger names an
+earlier session's checkout.
+
 Read before you settle: run `scripts/sdd-dir PLAN_FILE` and read the ledger it
 opens (reading it changes nothing). Then settle where the work happens: use
 hyperpowers:using-git-worktrees, which detects an existing worktree,

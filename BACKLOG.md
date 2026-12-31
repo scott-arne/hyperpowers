@@ -104,7 +104,7 @@ Six gaps in `skills/using-git-worktrees/SKILL.md`, "Work That Already Has a Bran
 
 - A default branch that is behind its remote. When the plan is on `origin/main` and local `main` lacks it, the lookup lists only `origin/main`. Read literally, the agent fast-forwards `main`, takes it for the plan's branch and skips the question. The rule could say that the default branch holds the file when its local or its remote copy does.
 - A checkout that another session is using. `git switch <branch>` is held back only by tracked changes, so a checkout that is on another feature with everything committed is moved. Line 4 of the rule makes a worktree in that state when the work has no branch yet. v6.34.0 switched as well, and the spec keeps it, so this is a design question.
-- A plan that both the default branch and another branch hold. In `skills/subagent-driven-development/setup.md`, "When another branch ... holds it" and "When only the default branch holds it" both miss it. The likely result is a question that was not needed.
+- A plan that both the default branch and another branch hold. In `skills/subagent-driven-development/setup.md`, "When another branch ... holds it" applies and sends the agent to this section, whose own condition ("When the default branch does not hold the file either") rules the case out. The likely result is a question that was not needed.
 - A local branch that is ahead of the remote and has deleted the file. `git merge --ff-only` says "Already up to date" and the file is still missing. The step after it then fails. One clause would do: if the file is still missing, say so.
 
 Two are about how the file gets there:

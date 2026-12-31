@@ -2,6 +2,12 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.35.0 (2026-12-30)
+
+- **Nothing is said about the branch until the design is approved.** On the architectural path, brainstorming no longer asks which branch to use or promises one while the design is open. The agent chooses once you have approved it, and tells you. Approving a place the agent proposed no longer counts as you naming it; a place you name is still used. In 20 measured sessions on another feature's branch, none settled the branch early, against 7 of 26 before.
+- **A spec or plan on another branch is found.** When you ask for a plan or its execution and the file is in neither this checkout nor the default branch, `using-git-worktrees` looks through the local and remote branches and the detached worktrees, and continues where the file is without asking. If several branches are left, it asks which one. A checkout with changes the session did not make is left alone, and a worktree is added. Subagent-driven development finds its plan the same way.
+- **One command keeps the worktree directory out of git.** The entry in `info/exclude` is written from inside the new worktree without reading the first checkout. Claude Code refused a command that did so in 14 of 20 measured sessions before, and in none of 30 now.
+
 ## 6.34.0 (2026-12-29)
 
 - **The branch is chosen before the spec is written.** Once you approve a design, the agent chooses the branch or worktree itself and tells you in one sentence, so the spec, the plan and the implementation share it and the default branch gets none of them until the work is finished. On a clean default branch it creates a branch. When tracked files hold changes the session did not make, or the checkout is on another feature's branch, it creates a worktree. A place you name, the default branch included, is used without a question. A plan written in a later session continues on the branch that holds its spec.

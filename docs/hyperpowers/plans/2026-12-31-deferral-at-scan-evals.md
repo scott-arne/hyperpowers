@@ -232,7 +232,7 @@ What it reads and prints:
 
 ### Task 5: Two uncounted sessions and the full checks, run by the controller
 
-**Risk tier:** standard — live runs that can change a scenario before counting starts.
+**Risk tier:** high — it writes durable readings, and a fault it finds can change the launcher or the reader.
 
 **Depends on:** Task 4
 

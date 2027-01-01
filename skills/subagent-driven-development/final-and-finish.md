@@ -108,7 +108,7 @@ open goes on as a late item and does not hold Finish back:
 1. **Read your session line** from the ledger (its `mode`), and copy
    its `Full suite: green at <HEAD sha>` line, every `open item:` line, and a `late item: <text>` line
    for each re-review leftover, each Minor finding of a final-reviewer
-   re-run, and each final Codex gate medium or low note, except one that a
+   re-run, and each final Codex gate medium or low note, leaving out every one that a
    `Final: accepted risk` line answers, into the hand-off
    message you are about to send: step 3
    removes the ledger, and

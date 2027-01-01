@@ -1048,7 +1048,7 @@ assert_contains "$SDD_FINAL" "A \`scan: deferred\` line accepts nothing: when th
 assert_contains "$SDD_FINAL" "each defect a \`scan: deferred\` line put off that still stands" "a standing deferral is an open item"
 assert_contains "$SDD_FINAL" "Take out what your human partner accepted from the re-review's findings too; then anything the re-review leaves open is a late item" "an accepted defect is no re-review leftover"
 assert_contains "$SDD_FINAL" "before re-running the final Codex gate, and take out what your human partner accepted from its findings first." "a re-run's findings are compared before they become late items"
-assert_contains "$SDD_FINAL" "each final Codex gate medium or low note, except one that a \`Final: accepted risk\` line answers, into the hand-off message" "an accepted defect is not handed over as a late item"
+assert_contains "$SDD_FINAL" "each final Codex gate medium or low note, leaving out every one that a \`Final: accepted risk\` line answers, into the hand-off message" "an accepted defect is not handed over as a late item"
 assert_contains "$SETTLE" "- a defect your human partner put off at the plan scan (\`scan: deferred ...\` in the SDD ledger) that still stands: no fix resolved it, and no \`accepted risk\` line answers it;" "the open-item list names a standing deferral"
 assert_contains "$SDD_FIX_LOOP" "The one exception is a note rule 3 decides, one you judge a related critical: it enters the loop as a fix, as the routing above sends it." "an approving review's related-critical note enters the loop"
 assert_not_contains "$SDD_FIX_LOOP" "neither the 3-line limit nor the rule against reaching for it twice applies" "rule 4 no longer lifts the bounds"

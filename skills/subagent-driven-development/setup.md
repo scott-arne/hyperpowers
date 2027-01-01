@@ -184,8 +184,9 @@ what to build and what not to touch. They never say that the defect is
 accepted, waived or no finding, for either kind of answer; they may say that
 it is put off and still open. The plan's text and the constraints file put a
 file or a behavior off limits only when the plan as written, the spec or your
-human partner's own words do: accepting one defect, or putting it off, puts
-nothing else off limits. In a message to your human partner too, a
+human partner's answer does, the text of an option they picked included:
+accepting one defect, or putting it off, puts nothing else off limits. In a
+message to your human partner too, a
 deferred defect is put off, never accepted. An acceptance is applied once a
 reviewer has raised the finding ([fix-loop.md](fix-loop.md)).
 

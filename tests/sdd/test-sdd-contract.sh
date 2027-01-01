@@ -1043,7 +1043,7 @@ assert_contains "$SDD_FIX_LOOP" "at the scan or in answer to a question asked he
 assert_before "$SDD_FIX_LOOP" "- A finding your human partner has already answered" "- A finding labeled plan-mandated" "the earlier answer is looked up first"
 assert_contains "$SDD_FINAL" "\`Final: accepted risk: <finding> — \"<their words>\"\`" "an accepted defect raised at the end has its line"
 assert_contains "$SDD_FINAL" "leave the finding out of the fix wave and the open items" "an accepted defect is neither fixed nor settled again"
-assert_contains "$SDD_FINAL" "Split a finding that names two failures: the line names only the one they were told of, and you ask about the other with the open items." "the second failure of a final-review finding is asked"
+assert_contains "$SDD_FINAL" "Split a finding that names two failures: the line names only the one they were told of, and you ask about the other, whatever rule would decide it: with the open items, or before the finishing menu when it comes up later." "the second failure of a final-review finding is asked"
 assert_before "$SDD_FINAL" "Final: accepted risk: <finding>" "**Settle the open items**" "accepted defects are taken out before settlement"
 assert_contains "$SDD_FINAL" "Compare each of the review's findings, a re-run's included, with their earlier answers" "the final reviewer's re-run is compared too"
 assert_contains "$SDD_FINAL" "A \`scan: deferred\` line accepts nothing: when the fix of a finding or of an open item would go against that answer, ask before you make it." "the end of the run does not fix what was put off without asking"

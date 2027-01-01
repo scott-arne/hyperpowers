@@ -57,9 +57,11 @@ Rounds after the first use a single reviewer and no lenses. Before each one the 
 
 Each blocking finding is treated as a claim to check before fixing. The agent lands it in one of three states:
 
-- Confirmed: fixed, or accepted as a risk only by you, recorded in your words. Your acceptance has to answer the finding after it was raised. An earlier instruction that put something off ("leave X alone for now") does not count, and when the fix would go against it, the agent asks you.
-- Declined: allowed only as refuted (the cited code does not do what the finding says) or corrected (the defect exists but not at blocking severity or not in this change's scope), with evidence in the ledger.
+- Confirmed: fixed, or accepted as a risk only by you, recorded in your words. Your acceptance answers a finding after it was raised, or the same defect that you accepted by name earlier, which is not asked again. It is the same defect only when the code and the failure are the same and the consequence is no worse than you were told; a different failure, a worse consequence or an unclear match is asked. An earlier instruction that put something off ("leave X alone for now") does not count, and when the fix would go against it, the agent asks you.
+- Declined: allowed only as refuted (the cited code does not do what the finding says) or corrected (the defect exists but not at blocking severity or not in this change's scope), each with evidence in the ledger, or as an accepted risk (you accepted the defect, and the ledger has your words).
 - Unsettled: stays blocking.
+
+The agent takes out the findings you already accepted first, at the gate's last round too, and records them as declined. When no blocking finding is left at the last round, the gate ends with nothing unresolved, and the hand-back says that its last round was not an approval.
 
 After any code fix, the Claude reviewer runs again before Codex does.
 

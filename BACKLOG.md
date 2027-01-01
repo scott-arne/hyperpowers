@@ -119,3 +119,15 @@ When the human partner accepts a defect at SDD's plan scan, the agent can close 
 Needs the scan question's wording, a criterion in the scenario for the second defect (the campaign read it by hand, as `split`, with borderline cases), and ten sessions or more. Ten for each text were too few to tell the three texts apart.
 
 Source: docs/hyperpowers/2026-12-31-deferral-at-scan-eval-evidence.md; [docs/hyperpowers/specs/2026-12-31-deferral-at-scan-design.md](docs/hyperpowers/specs/2026-12-31-deferral-at-scan-design.md), decision 9; `evals/evidence/2026-12-31-deferral-at-scan/README.md`, "Rounds 2 and 3"
+
+# 2027-01-01: Three gaps around an answer already given
+
+Found by the final review of the scan-deferral work. In none of them is a defect lost, and none was fixed then, because the texts had been measured as they stand.
+
+- The task gate can end on a blocking Codex round whose only blocker is accepted. `gate-fix-loop.md` says that only an approval ends the gate short of its last round, and `fix-loop.md` says that the task goes on as after an approving review when no finding enters the loop. On `sdd-scan-acceptance-holds` Task 1 was completed after one blocking round in 2 of 10 sessions of the text that shipped and in 2 of 5 of v6.35.0. The text could allow that end on purpose, since no code changed and all three lenses had read it, or say that the next round still runs.
+- A second "later" has no line and no next step. When the human partner puts a defect off at the scan and again when a review raises it, neither `scan: deferred` nor `accepted risk` covers the second answer. The Codex gate and the settlement at the end can each ask once more.
+- An acceptance first given at the final Codex gate may stand only in the gate's round ledger, which the lookup in `fix-loop.md` does not read. If the final reviewer runs again after another fix and raises the same defect, it can be asked about again. One clause would do: append `Final: accepted risk: ...` for it too. An `open item: <n> dismiss` answer is not found either.
+
+Needs one wording for the three, measured together with the entry above. `fix-loop.md` has 17,819 of its 18,000 characters, so an addition there needs a cut first.
+
+Source: [docs/hyperpowers/specs/2026-12-31-deferral-at-scan-design.md](docs/hyperpowers/specs/2026-12-31-deferral-at-scan-design.md), Part 2; final review of its core plan

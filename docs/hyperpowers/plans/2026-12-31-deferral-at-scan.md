@@ -169,6 +169,26 @@ assert_not_contains "$GATE" "Acceptance answers this finding, after it was raise
   Correction (2026-12-31): the new bullets take `fix-loop.md` from 16,888 to 17,811 characters, over the 17,000 that `test-sdd-layout.sh` allows a step file. The limit comes from `docs/hyperpowers/specs/2026-11-11-compaction-reread-notice-design.md`: `SKILL.md` under 19,000 and a step file under 17,000, so that the two together stay under 36,000. `SKILL.md` is at 16,449. Both limits become 18,000, which keeps the 36,000, and a comment in the test says so.
 
   Correction (2026-12-31), after the task review: the lookup also finds the `Final: accepted risk` line that Task 3 adds, the gate's sentence names both ledgers and the round ledger's **Declined** section, and two pins hold their whole sentence. The text above is the corrected one.
+
+  Correction (2026-12-31), after Codex round 1 of this task. Two more changes in `gate-fix-loop.md`, each declared in `gate-post-split-edits.tsv`:
+
+  - Step 2 begins: "Otherwise, first take out each blocking finding that your human partner already accepted (the same defect, as **Confirmed** defines it), at the gate's last round too: it goes in the round ledger's **Declined** section. When none is left at the last round, the gate ends with nothing unresolved, and the hand-back says that its last round was not an approval. Then, if this blocking round was the gate's last", and continues as it stands.
+  - The definition of **Declined** becomes: "**Declined** — reserved for three cases: *refuted*, the cited code does not do what the finding says; *corrected*, the defect exists but not at blocking severity, or not in this change's scope, and the evidence shows why; or *accepted risk*, your human partner accepted the defect, and the ledger has their words. The first two each need file:line evidence in the ledger." The sentences after it stay.
+
+  Their pins in `test-gate-contract.sh`; the pin on "reserved for two cases" goes, and the pin at `:274` starts with "Then, if this blocking round was the gate's last" where it started with "2. Otherwise, if":
+
+```bash
+assert_contains "$GATE" "2. Otherwise, first take out each blocking finding that your human partner already accepted (the same defect, as **Confirmed** defines it), at the gate's last round too" \
+  "the last round looks for an earlier acceptance too"
+assert_contains "$GATE" "When none is left at the last round, the gate ends with nothing unresolved, and the hand-back says that its last round was not an approval. Then, if this blocking round was the gate's last" \
+  "a last round whose findings were all accepted leaves nothing open"
+assert_contains "$GATE" "**Declined** — reserved for three cases:" \
+  "declined has three cases"
+assert_contains "$GATE" "or *accepted risk*, your human partner accepted the defect, and the ledger has their words." \
+  "an accepted risk is one of the declined cases"
+assert_contains "$GATE" "The first two each need file:line evidence in the ledger." \
+  "a refuted or corrected finding needs evidence"
+```
 - [ ] **Step 5: Run** `bash tests/sdd/test-sdd-contract.sh`, `bash tests/codex-review-gate/test-gate-contract.sh`, `bash tests/codex-review-gate/test-gate-split-lossless.sh` and `bash tests/run-quick.sh`, side by side. Expected: all exit 0.
 - [ ] **Step 6: Show that each new pin holds its sentence,** as in Task 1: one changed word per pinned sentence in a scratch copy, and its pin fails. Changing `gate-fix-loop.md` without the table also fails `test-gate-split-lossless.sh`.
 - [ ] **Step 7: Commit** `feat(sdd): a defect accepted at the scan is not asked again`.

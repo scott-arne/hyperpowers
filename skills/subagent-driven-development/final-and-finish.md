@@ -29,7 +29,8 @@ findings at that severity. Nothing on that list is dropped silently.
 **Take out what your human partner accepted.** Compare each of the review's findings, a re-run's included,
 with their earlier answers, by the lookup and the test for the same defect in [fix-loop.md](fix-loop.md).
 For one they accepted, append `Final: accepted risk: <finding> — "<their words>"` and leave the finding out
-of the fix wave and the open items. A `scan: deferred` line accepts nothing: when the fix of a finding or of
+of the fix wave and the open items. Split a finding that names two failures: the line names only the one they
+were told of, and you ask about the other with the open items. A `scan: deferred` line accepts nothing: when the fix of a finding or of
 an open item would go against that answer, ask before you make it.
 
 **Settle the open items** once the final reviewer returns, before its fix

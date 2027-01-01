@@ -271,7 +271,7 @@ assert_contains "$GATE" "When round two ends with blocking findings still open, 
   "a document review that ends round two blocked is a backstop exit: agreed fixes are made, the rest wait for the human partner"
 # gate-round says proceed for the ceiling round itself, so the loop's fix step
 # must check for it: a blocking last round goes to the backstop, not to a fix.
-assert_contains "$GATE" "2. Otherwise, if this blocking round was the gate's last (\`gate-round\` printed a \`round\` equal to its \`ceiling\`), do not fix its findings by default. For SDD's per-task gate the shared five-round cap is then spent and SDD's breaker (fix-loop.md) governs: it completes the task, runs its one extra round or surfaces it as BLOCKED, and no Codex round follows. For every other gate, go straight to the Backstop-hit stop-condition in step 4 — for a document gate that is the backstop exit, its findings recorded as still open. Short of the ceiling, address each blocking finding:" \
+assert_contains "$GATE" "Then, if this blocking round was the gate's last (\`gate-round\` printed a \`round\` equal to its \`ceiling\`), do not fix its findings by default. For SDD's per-task gate the shared five-round cap is then spent and SDD's breaker (fix-loop.md) governs: it completes the task, runs its one extra round or surfaces it as BLOCKED, and no Codex round follows. For every other gate, go straight to the Backstop-hit stop-condition in step 4 — for a document gate that is the backstop exit, its findings recorded as still open. Short of the ceiling, address each blocking finding:" \
   "a blocking round at the ceiling goes to the backstop stop-condition, not to a fix"
 # SDD's per-task gate at its ceiling has spent the shared cap, so SDD's breaker
 # decides what follows; the Backstop-hit dispositions (fix or hand back) would
@@ -582,8 +582,16 @@ assert_not_contains "$GATE" "Acceptance answers this finding, after it was raise
   "the sentence that discounted an earlier acceptance is gone"
 assert_contains "$GATE" "accepts nothing: when the fix would go against it, ask." \
   "an earlier deferral accepts no finding"
-assert_contains "$GATE" "**Declined** — reserved for two cases, each with file:line evidence in the ledger" \
-  "the Declined state is reserved for two evidenced cases"
+assert_contains "$GATE" "2. Otherwise, first take out each blocking finding that your human partner already accepted (the same defect, as **Confirmed** defines it), at the gate's last round too" \
+  "the last round looks for an earlier acceptance too"
+assert_contains "$GATE" "When none is left at the last round, the gate ends with nothing unresolved, and the hand-back says that its last round was not an approval. Then, if this blocking round was the gate's last" \
+  "a last round whose findings were all accepted leaves nothing open"
+assert_contains "$GATE" "**Declined** — reserved for three cases:" \
+  "declined has three cases"
+assert_contains "$GATE" "or *accepted risk*, your human partner accepted the defect, and the ledger has their words." \
+  "an accepted risk is one of the declined cases"
+assert_contains "$GATE" "The first two each need file:line evidence in the ledger." \
+  "a refuted or corrected finding needs evidence"
 assert_contains "$GATE" "*refuted*, the cited code does not do what the finding says" \
   "the Declined state defines refuted"
 assert_contains "$GATE" "*corrected*, the defect exists but not at blocking severity, or not in this change's scope, and the evidence shows why" \

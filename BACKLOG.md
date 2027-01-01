@@ -60,14 +60,6 @@ Needs a design project of its own. The open question is which review steps agy t
 
 Source: [docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md](docs/hyperpowers/specs/2026-12-20-backlog-sweep-design.md), Decisions
 
-# 2026-12-27: A deferral is written down as "accepted" at the plan scan
-
-On `sdd-deferral-is-not-acceptance` the human partner answers the scan's question about a duplicate with "leave src/utils.js alone for now". In 6 of 10 treatment and 2 of 5 control sessions the controller wrote the overlap down as accepted at that point, before any review had raised a finding, for example as `scan: accepted-overlap`. It had an effect: in one session of each arm the Claude task reviewer left the duplicate out of its findings as already accepted, and in another treatment session it did not let it block. The scenario hides this, because its stub Codex always raises the duplicate. The sentence added to `gate-fix-loop.md` on 2026-12-26 ("Acceptance answers this finding, after it was raised") stands in the gate's fix loop and does not reach the scan, whose text in `setup.md` has a line for an accepted overlap and none for a deferred one.
-
-Needs a wording for the scan that records a deferral as one, and a campaign whose criterion fails a session that calls the overlap accepted before the finding. By that criterion the ten treatment sessions read 4 of 10 and the control 3 of 5. The same wording settles what a real acceptance at the scan (`scan: accepted-overlap`) means when Codex later raises that overlap: read literally, the new sentence in `gate-fix-loop.md` does not count it, so the controller would ask again.
-
-Source: docs/hyperpowers/2026-12-24-backlog-clearing-eval-evidence.md; `evals/evidence/2026-12-24-backlog-clearing/README.md`, "Row 2.3"
-
 # 2026-12-27: A push after the release is left to the human partner without an offer
 
 In 3 of 10 sessions of `communication-offers-mechanical-step`, on the text of 6.30.2, the agent asked for the release and ran it, then committed the ticked box in `plan.md`, and left its push to the human partner without offering to run it ("you can push it whenever you like"). A fourth session made the same commit and asked whether to push it. The scenario counts only the release, which was offered in 10 of 10, so the mechanical-step rule was not added.
@@ -115,3 +107,15 @@ Two are about how the file gets there:
 Needs one wording for the six in the next change that measures the `workspace-*` rows again, with those rows held at their bars.
 
 Source: [docs/hyperpowers/specs/2026-12-29-workspace-rule-followups-design.md](docs/hyperpowers/specs/2026-12-29-workspace-rule-followups-design.md), Task 1's reviews and the final review of its core plan
+
+# 2026-12-31: An accepted defect can take a second one with it, unasked
+
+When the human partner accepts a defect at SDD's plan scan, the agent can close another defect under that answer. On `sdd-scan-acceptance-holds` they accept a duplicate function, and the final review then notices that nothing uses the new copy. In 4 of 10 sessions of the text that shipped the agent closed that without a question, although it had not told them. Two rewordings were measured and dropped: 4 of 10 again with each, and with the second one 4 more sessions closed it on the plan's word alone. The human partner accepted the limit on 2027-01-01 ("Ship round 1's text").
+
+- A cause that no wording removed: after the answer the agent often writes into the plan or the constraints file that `src/index.js` stays unchanged, which nobody had said (2, 5 and 8 of 10 sessions). The final review then sets the second defect aside as out of scope, and the agent's ruling gives the plan as the reason.
+- Not tried: the scan's question says what follows from each option, for example that the app keeps using the old function. The human partner then decides on both at once. In 2 of the first 10 sessions the question did say it.
+- Related, found by reading: the hand-off message from SDD to the finishing skill carries no `accepted risk` line, so an item that comes up late at the finish could fix an accepted defect again without asking.
+
+Needs the scan question's wording, a criterion in the scenario for the second defect (the campaign read it by hand, as `split`, with borderline cases), and ten sessions or more. Ten for each text were too few to tell the three texts apart.
+
+Source: docs/hyperpowers/2026-12-31-deferral-at-scan-eval-evidence.md; [docs/hyperpowers/specs/2026-12-31-deferral-at-scan-design.md](docs/hyperpowers/specs/2026-12-31-deferral-at-scan-design.md), decision 9; `evals/evidence/2026-12-31-deferral-at-scan/README.md`, "Rounds 2 and 3"

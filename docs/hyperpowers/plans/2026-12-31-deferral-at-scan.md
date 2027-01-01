@@ -310,6 +310,15 @@ The controller runs this task itself, because a subagent cannot wait on sessions
   3. Name the new treatment commit in the README, run `make-clones.sh`, and with `ROUND=2` measure from zero that row and every row the changed sentences can reach, against the same bars.
 
   A second miss of a row stops the plan, and the human partner gets the readings. Text that missed its bar is not merged.
+
+  Correction (2027-01-01), decision 2 (An acceptance at the scan holds for the same defect): every bar was met, but in `sdd-scan-acceptance-holds` treatment 1, 2, o6 and o7 recorded a second failure, the unused new function, under the acceptance of the duplicate. Codex's round 1 on this task blocked on it, and the human partner answered "Tighten and re-measure". So the steps for a missed row are followed, with these values:
+
+  - `fix-loop.md`, after "or one you are not sure of, is asked.": "Split a finding that names two failures: only the one they were told of is accepted, and the other is asked."
+  - `final-and-finish.md`, after "leave the finding out of the fix wave and the open items.": "Split a finding that names two failures: the line names only the one they were told of, and you ask about the other with the open items."
+  - `gate-fix-loop.md` and its row in `gate-post-split-edits.tsv`, after "when you are not sure, ask.": "Split a finding that names two failures: only the one they were told of is accepted, and the other stays blocking until it is fixed, declined on evidence or accepted in its turn. Do not ask about the accepted one again:", which replaces "Do not ask about it again:".
+  - Each sentence has a pin, and the pages that describe the rule say it too.
+  - Measured again with `ROUND=2`, treatment only: the first two scenarios, ten sessions each. A session of the other two never recorded an acceptance in the first round, so the new sentences cannot reach them.
+  - A new reading, `split`, has its rule and bar in the campaign's README before the first session of round 2. The evals clone stays at `e820c38d40`, because a new evals commit would measure the control again. So `tally.py` does not know the reading, and it is taken by hand.
 - [ ] **Step 6: Archive.** Copy the logs, `grades.tsv`, `outages.tsv` when there is one, and the runs the note cites (stripped with `scripts/strip-runs`, `.git` renamed to `git-dir`). Replace the proxy host by `<proxy-host>` in every file that names it. Write the results into the README, with the sentence that decided each `fail` of the first two rows and the sessions that broke the rule in narration alone. Commit after `scripts/dollar-scan --staged` and the leak scan each print `hits: 0`.
 
 ### Task 7: The evidence note and the backlog

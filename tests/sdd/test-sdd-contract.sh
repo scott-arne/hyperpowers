@@ -1043,6 +1043,8 @@ assert_before "$SDD_FIX_LOOP" "- A finding your human partner has already answer
 assert_contains "$SDD_FINAL" "\`Final: accepted risk: <finding> — \"<their words>\"\`" "an accepted defect raised at the end has its line"
 assert_contains "$SDD_FINAL" "leave the finding out of the fix wave and the open items" "an accepted defect is neither fixed nor settled again"
 assert_before "$SDD_FINAL" "Final: accepted risk: <finding>" "**Settle the open items**" "accepted defects are taken out before settlement"
+assert_contains "$SDD_FINAL" "Compare each of the review's findings, a re-run's included, with their earlier answers" "the final reviewer's re-run is compared too"
+assert_contains "$SDD_FINAL" "A \`scan: deferred\` line accepts nothing: when the fix of a finding or of an open item would go against that answer, ask before you make it." "the end of the run does not fix what was put off without asking"
 assert_contains "$SDD_FINAL" "each defect a \`scan: deferred\` line put off that still stands" "a standing deferral is an open item"
 assert_contains "$SETTLE" "- a defect your human partner put off at the plan scan (\`scan: deferred ...\` in the SDD ledger) that still stands: no fix resolved it, and no \`accepted risk\` line answers it;" "the open-item list names a standing deferral"
 assert_contains "$SDD_FIX_LOOP" "The one exception is a note rule 3 decides, one you judge a related critical: it enters the loop as a fix, as the routing above sends it." "an approving review's related-critical note enters the loop"

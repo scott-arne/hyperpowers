@@ -47,7 +47,7 @@ session's final-review fix wave cost more than all its tasks combined.
 Then run exactly one scoped re-review of the fix wave
 (`scripts/review-package PLAN_FILE FIX_BASE HEAD` over the fix range,
 [re-review-prompt.md](re-review-prompt.md) using its Final-wave usage note).
-There is no second fix wave: anything the re-review leaves open is a late item, which finishing settles at Step 4 by the rules, with one bounded fix (settle-open-items.md, "Late Items"), and any finding that conflicts with the plan's text goes to your human partner with the evidence, as BLOCKED, when finishing-a-development-branch presents the options.
+There is no second fix wave. Take out what your human partner accepted from the re-review's findings too; then anything the re-review leaves open is a late item, which finishing settles at Step 4 by the rules, with one bounded fix (settle-open-items.md, "Late Items"), and any finding that conflicts with the plan's text goes to your human partner with the evidence, as BLOCKED, when finishing-a-development-branch presents the options.
 
 **Codex Review Gate — final whole-branch (Claude Code only).** After the final code-reviewer
 subagent and its fix wave, and before hyperpowers:finishing-a-development-branch,
@@ -58,7 +58,8 @@ present, and the tier-skip summary if any task skipped. The final dossier passes
 findings with one fix subagent carrying the complete list, per this
 section's existing guidance, before finishing. After any Codex-triggered
 final-review fix, re-run the final code-reviewer before re-running the final
-Codex gate. That re-run does not settle again: its Minor findings are late items.
+Codex gate, and take out what your human partner accepted from its findings
+first. That re-run does not settle again: its Minor findings are late items.
 
 Unlike the per-task gate, the final gate keeps a ceiling of its own: the
 gate's convergence stop-rule and per-gate backstop bound this loop (code
@@ -107,7 +108,8 @@ open goes on as a late item and does not hold Finish back:
 1. **Read your session line** from the ledger (its `mode`), and copy
    its `Full suite: green at <HEAD sha>` line, every `open item:` line, and a `late item: <text>` line
    for each re-review leftover, each Minor finding of a final-reviewer
-   re-run, and each final Codex gate medium or low note, into the hand-off
+   re-run, and each final Codex gate medium or low note, except one that a
+   `Final: accepted risk` line answers, into the hand-off
    message you are about to send: step 3
    removes the ledger, and
    hyperpowers:finishing-a-development-branch takes the mode, the plan and

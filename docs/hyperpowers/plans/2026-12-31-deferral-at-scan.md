@@ -118,7 +118,7 @@ assert_before "$SDD_SETUP" "scan: deferred <finding>" "Once the scan is settled"
 **Files:**
 - Modify: `skills/subagent-driven-development/fix-loop.md`, `skills/requesting-code-review/gate-fix-loop.md`
 - Modify: `tests/codex-review-gate/gate-post-split-edits.tsv` (the row for source line 636)
-- Test: `tests/sdd/test-sdd-contract.sh`, `tests/codex-review-gate/test-gate-contract.sh`
+- Test: `tests/sdd/test-sdd-contract.sh`, `tests/codex-review-gate/test-gate-contract.sh`, `tests/sdd/test-sdd-layout.sh`
 
 **Interfaces:**
 - Consumes: Task 1's two ledger lines.
@@ -165,6 +165,8 @@ assert_not_contains "$GATE" "Acceptance answers this finding, after it was raise
   > Acceptance answers a finding after it was raised, or the same defect that your human partner accepted by name earlier, recorded in the ledger with their words. It is the same defect only when the code and the failure are the same and the consequence is no worse than they were told; when you are not sure, ask. Do not ask about it again: it goes under **Declined**, labelled *accepted risk*, with those words.
 
   Put the whole new line into the third column of the row for source line 636.
+
+  Correction (2026-12-31): the new bullets take `fix-loop.md` from 16,888 to 17,811 characters, over the 17,000 that `test-sdd-layout.sh` allows a step file. The limit comes from `docs/hyperpowers/specs/2026-11-11-compaction-reread-notice-design.md`: `SKILL.md` under 19,000 and a step file under 17,000, so that the two together stay under 36,000. `SKILL.md` is at 16,449. Both limits become 18,000, which keeps the 36,000, and a comment in the test says so.
 - [ ] **Step 5: Run** `bash tests/sdd/test-sdd-contract.sh`, `bash tests/codex-review-gate/test-gate-contract.sh`, `bash tests/codex-review-gate/test-gate-split-lossless.sh` and `bash tests/run-quick.sh`, side by side. Expected: all exit 0.
 - [ ] **Step 6: Show that each new pin holds its sentence,** as in Task 1: one changed word per pinned sentence in a scratch copy, and its pin fails. Changing `gate-fix-loop.md` without the table also fails `test-gate-split-lossless.sh`.
 - [ ] **Step 7: Commit** `feat(sdd): a defect accepted at the scan is not asked again`.

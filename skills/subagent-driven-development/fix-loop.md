@@ -19,6 +19,20 @@ finding nobody can settle stays open and counts against the round cap.
 
 Before the loop starts, each finding is routed:
 
+- A finding your human partner has already answered. Before you route any
+  finding, look for their answer:
+  `grep -E '^(scan: (accepted|deferred) |Task [0-9]+: accepted risk: )' <workspace>/progress.md`.
+  When a `scan: accepted` or `accepted risk` line answers the same defect, it
+  is an accepted risk: do not ask about it and do not fix it. A
+  `scan: deferred` line accepts nothing: the finding goes on to the routes
+  after this one, and when its fix would go against that answer, ask.
+  **The same defect:** it cites the same code and the same failure as the one
+  your human partner was asked about. A finding with another failure, with a
+  consequence worse than the one they were told of, or one you are not sure
+  of, is asked.
+- A finding your human partner accepts, at the scan or in answer to a
+  question asked here, does not enter the loop. Append
+  `Task <N>: accepted risk: <finding> — "<their words>"`.
 - A finding labeled plan-mandated — or any finding that conflicts with what
   the plan's text requires — is your human partner's decision: present the
   finding and the plan text beside it and ask which governs. Do not dismiss

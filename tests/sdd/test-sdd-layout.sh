@@ -17,11 +17,13 @@ fail() { echo "  [FAIL] $1"; FAILURES=$((FAILURES + 1)); }
 # 20,000-character re-attach cut.
 chars() { node -e 'console.log([...require("fs").readFileSync(process.argv[1], "utf8")].length)' "$1"; }
 
+# SKILL.md and any one step file are read together after a compaction; the two
+# 18,000 limits keep them under 36,000 characters.
 for f in $STEPS; do
   p="$SDD_DIR/$f"
   if [ ! -f "$p" ]; then fail "$f exists"; continue; fi
   n="$(chars "$p")"
-  if [ "$n" -lt 17000 ]; then pass "$f is under 17,000 characters ($n)"; else fail "$f is under 17,000 characters ($n)"; fi
+  if [ "$n" -lt 18000 ]; then pass "$f is under 18,000 characters ($n)"; else fail "$f is under 18,000 characters ($n)"; fi
   if grep -Fq "]($f)" "$SDD_DIR/SKILL.md"; then pass "SKILL.md links $f"; else fail "SKILL.md links $f"; fi
 done
 
@@ -42,7 +44,7 @@ for f in SKILL.md $STEPS; do
 done
 
 n="$(chars "$SDD_DIR/SKILL.md")"
-if [ "$n" -lt 19000 ]; then pass "SKILL.md is under 19,000 characters ($n)"; else fail "SKILL.md is under 19,000 characters ($n)"; fi
+if [ "$n" -lt 18000 ]; then pass "SKILL.md is under 18,000 characters ($n)"; else fail "SKILL.md is under 18,000 characters ($n)"; fi
 
 # count FILE NEEDLE: occurrences of NEEDLE in FILE, whitespace-normalized.
 count() {

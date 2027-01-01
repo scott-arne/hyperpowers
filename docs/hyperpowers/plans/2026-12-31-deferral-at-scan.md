@@ -226,6 +226,20 @@ assert_contains "$SETTLE" "- a defect your human partner put off at the plan sca
 
   Correction (2026-12-31), after the task review: the paragraph covers the re-run of the final reviewer too, and its last sentence is new. Without it the fix wave could change what the human partner said to leave alone.
 
+  Correction (2026-12-31), after Codex round 1 of this task: findings raised after the first settlement are compared where they arrive. Three more places in `final-and-finish.md`:
+
+  - After the fix wave's re-review, "There is no second fix wave: anything the re-review leaves open is a late item," becomes "There is no second fix wave. Take out what your human partner accepted from the re-review's findings too; then anything the re-review leaves open is a late item,".
+  - In the Codex gate's paragraph, "re-run the final code-reviewer before re-running the final Codex gate." becomes "re-run the final code-reviewer before re-running the final Codex gate, and take out what your human partner accepted from its findings first."
+  - In Finish step 1, after "each final Codex gate medium or low note," the line adds "except one that a `Final: accepted risk` line answers,".
+
+  Their pins:
+
+```bash
+assert_contains "$SDD_FINAL" "Take out what your human partner accepted from the re-review's findings too; then anything the re-review leaves open is a late item" "an accepted defect is no re-review leftover"
+assert_contains "$SDD_FINAL" "before re-running the final Codex gate, and take out what your human partner accepted from its findings first." "a re-run's findings are compared before they become late items"
+assert_contains "$SDD_FINAL" "each final Codex gate medium or low note, except one that a \`Final: accepted risk\` line answers, into the hand-off message" "an accepted defect is not handed over as a late item"
+```
+
   In "Settle the open items" the list becomes:
 
   > Its items are the deferred minors the reviewer did not mark must-fix, its own Minor findings, each defect a `scan: deferred` line put off that still stands, and owed work the plan or spec names;

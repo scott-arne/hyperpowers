@@ -1250,7 +1250,7 @@ assert_contains "$SDD_SETUP" "\`scan: deferred <finding> — \"<their words>\"\`
 assert_contains "$SDD_SETUP" "An answer that could be either is a deferral." "an unclear answer is a deferral"
 assert_contains "$SDD_SETUP" "An answer written by hand is read by these two lines, whatever option it resembles." "a hand-written answer is read by its words"
 assert_contains "$SDD_SETUP" "An option that leaves a defect in place says in its description that picking it accepts the defect." "an option names the acceptance"
-assert_contains "$SDD_SETUP" "They never say that the defect is accepted, waived or no finding, for either kind of answer" "the status stays out of what a reviewer reads"
+assert_contains "$SDD_SETUP" "So the plan's text, a brief, a dispatch and a constraints file say what to build and what not to touch. They never say that the defect is accepted, waived or no finding, for either kind of answer" "the status stays out of what a reviewer reads"
 assert_contains "$SDD_SETUP" "In a message to your human partner too, a deferred defect is put off, never accepted." "a message keeps a deferral a deferral"
 assert_contains "$SDD_SETUP" "with every finding resolved by a committed plan edit, or accepted or deferred in the ledger, build the todo list" "a deferral settles the scan"
 assert_not_contains "$SDD_SETUP" "plan edit or accepted in the ledger, build" "the scan no longer ends with accepted alone"

@@ -23,7 +23,8 @@ merge.
 **Rule on the reviewer's "Declined to judge" list** before you settle anything: every line there is a behavior it
 set aside as outside the plan or spec, and the ruling is yours. Write one ledger line per entry,
 `Final: ruling: <behavior> — stands: <reason>` or `Final: ruling: <behavior> — finding: <severity>`, graded by
-what a reasonable person using the software gets if it ships. A line you rule a finding joins the review's
+what a reasonable person using the software gets if it ships. An earlier acceptance is no reason in a ruling: it
+answers only the defect your human partner was told of. A line you rule a finding joins the review's
 findings at that severity. Nothing on that list is dropped silently.
 
 **Take out what your human partner accepted.** Compare each of the review's findings, a re-run's included,

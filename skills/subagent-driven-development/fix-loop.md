@@ -29,8 +29,7 @@ Before the loop starts, each finding is routed:
   **The same defect:** it cites the same code and the same failure as the one
   your human partner was asked about. A finding with another failure, with a
   consequence worse than the one they were told of, or one you are not sure
-  of, is asked. Split a finding that names two failures: only the one they
-  were told of is accepted, and the other is asked.
+  of, is asked.
 - A finding your human partner accepts, at the scan or in answer to a
   question asked here, does not enter the loop. Append
   `Task <N>: accepted risk: <finding> — "<their words>"`.

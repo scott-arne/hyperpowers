@@ -23,17 +23,13 @@ merge.
 **Rule on the reviewer's "Declined to judge" list** before you settle anything: every line there is a behavior it
 set aside as outside the plan or spec, and the ruling is yours. Write one ledger line per entry,
 `Final: ruling: <behavior> — stands: <reason>` or `Final: ruling: <behavior> — finding: <severity>`, graded by
-what a reasonable person using the software gets if it ships. Your human partner's
-answer about one defect, an acceptance or a choice of option, is no reason in a ruling on another behavior: it
-answers only the defect they were told of. A line you rule a finding joins the review's
+what a reasonable person using the software gets if it ships. A line you rule a finding joins the review's
 findings at that severity. Nothing on that list is dropped silently.
 
 **Take out what your human partner accepted.** Compare each of the review's findings, a re-run's included,
 with their earlier answers, by the lookup and the test for the same defect in [fix-loop.md](fix-loop.md).
 For one they accepted, append `Final: accepted risk: <finding> — "<their words>"` and leave the finding out
-of the fix wave and the open items. Split a finding that names two failures: the line names only the one they
-were told of, and you ask about the other, whatever rule would decide it: with the open items, or before the
-finishing menu when it comes up later. A `scan: deferred` line accepts nothing: when the fix of a finding or of
+of the fix wave and the open items. A `scan: deferred` line accepts nothing: when the fix of a finding or of
 an open item would go against that answer, ask before you make it.
 
 **Settle the open items** once the final reviewer returns, before its fix

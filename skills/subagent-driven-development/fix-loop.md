@@ -21,7 +21,7 @@ Before the loop starts, each finding is routed:
 
 - A finding your human partner has already answered. Before you route any
   finding, look for their answer:
-  `grep -E '^(scan: (accepted|deferred) |Task [0-9]+: accepted risk: )' <workspace>/progress.md`.
+  `grep -E '^(scan: (accepted|deferred) |(Task [0-9]+|Final): accepted risk: )' <workspace>/progress.md`.
   When a `scan: accepted` or `accepted risk` line answers the same defect, it
   is an accepted risk: do not ask about it and do not fix it. A
   `scan: deferred` line accepts nothing: the finding goes on to the routes

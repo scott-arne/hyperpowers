@@ -572,11 +572,11 @@ assert_contains "$GATE" "recorded in the ledger with their words" \
   "an accepted risk is recorded in the human partner's words"
 assert_contains "$GATE" "the controller does not accept risk on its own" \
   "the controller cannot accept risk unilaterally"
-assert_contains "$GATE" "Acceptance answers a finding after it was raised, or the same defect that your human partner accepted by name earlier, recorded in the ledger with their words." \
+assert_contains "$GATE" "Acceptance answers a finding after it was raised, or the same defect that your human partner accepted by name earlier, recorded with their words in the round ledger or the skill's own ledger." \
   "acceptance answers a raised finding, or the same defect accepted by name earlier"
 assert_contains "$GATE" "It is the same defect only when the code and the failure are the same and the consequence is no worse than they were told; when you are not sure, ask." \
   "an unclear match is asked"
-assert_contains "$GATE" "Do not ask about it again: it goes under **Declined**, labelled *accepted risk*, with those words." \
+assert_contains "$GATE" "Do not ask about it again: it goes in the round ledger's **Declined** section, labelled *accepted risk*, with those words." \
   "a defect accepted earlier is declined as an accepted risk"
 assert_not_contains "$GATE" "Acceptance answers this finding, after it was raised." \
   "the sentence that discounted an earlier acceptance is gone"

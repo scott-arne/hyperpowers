@@ -127,9 +127,9 @@ assert_before "$SDD_SETUP" "scan: deferred <finding>" "Once the scan is settled"
 - [ ] **Step 1: Write the failing pins** in `tests/sdd/test-sdd-contract.sh`:
 
 ```bash
-assert_contains "$SDD_FIX_LOOP" "grep -E '^(scan: (accepted|deferred) |Task [0-9]+: accepted risk: )' <workspace>/progress.md" "the loop looks for an earlier answer"
-assert_contains "$SDD_FIX_LOOP" "it is an accepted risk: do not ask about it and do not fix it" "an accepted defect is not asked again"
-assert_contains "$SDD_FIX_LOOP" "A \`scan: deferred\` line accepts nothing" "a deferral does not answer the finding"
+assert_contains "$SDD_FIX_LOOP" "grep -E '^(scan: (accepted|deferred) |(Task [0-9]+|Final): accepted risk: )' <workspace>/progress.md" "the loop looks for an earlier answer"
+assert_contains "$SDD_FIX_LOOP" "When a \`scan: accepted\` or \`accepted risk\` line answers the same defect, it is an accepted risk: do not ask about it and do not fix it" "an accepted defect is not asked again"
+assert_contains "$SDD_FIX_LOOP" "A \`scan: deferred\` line accepts nothing: the finding goes on to the routes after this one, and when its fix would go against that answer, ask." "a deferral does not answer the finding"
 assert_contains "$SDD_FIX_LOOP" "it cites the same code and the same failure as the one your human partner was asked about" "the same defect is defined"
 assert_contains "$SDD_FIX_LOOP" "with a consequence worse than the one they were told of, or one you are not sure of, is asked" "a different or unclear finding is asked"
 assert_contains "$SDD_FIX_LOOP" "\`Task <N>: accepted risk: <finding> — \"<their words>\"\`" "an accepted finding has its ledger line"
@@ -140,11 +140,11 @@ assert_before "$SDD_FIX_LOOP" "- A finding your human partner has already answer
   In `tests/codex-review-gate/test-gate-contract.sh` the pin at `:575` becomes these; the pin on the deferral sentence stays:
 
 ```bash
-assert_contains "$GATE" "Acceptance answers a finding after it was raised, or the same defect that your human partner accepted by name earlier, recorded in the ledger with their words." \
+assert_contains "$GATE" "Acceptance answers a finding after it was raised, or the same defect that your human partner accepted by name earlier, recorded with their words in the round ledger or the skill's own ledger." \
   "acceptance answers a raised finding, or the same defect accepted by name earlier"
 assert_contains "$GATE" "It is the same defect only when the code and the failure are the same and the consequence is no worse than they were told; when you are not sure, ask." \
   "an unclear match is asked"
-assert_contains "$GATE" "Do not ask about it again: it goes under **Declined**, labelled *accepted risk*, with those words." \
+assert_contains "$GATE" "Do not ask about it again: it goes in the round ledger's **Declined** section, labelled *accepted risk*, with those words." \
   "a defect accepted earlier is declined as an accepted risk"
 assert_not_contains "$GATE" "Acceptance answers this finding, after it was raised." \
   "the sentence that discounted an earlier acceptance is gone"
@@ -154,7 +154,7 @@ assert_not_contains "$GATE" "Acceptance answers this finding, after it was raise
 - [ ] **Step 3: Change `fix-loop.md`.** Two bullets become the first ones under "Before the loop starts, each finding is routed:":
 
   > - A finding your human partner has already answered. Before you route any finding, look for their answer:
-  >   `grep -E '^(scan: (accepted|deferred) |Task [0-9]+: accepted risk: )' <workspace>/progress.md`.
+  >   `grep -E '^(scan: (accepted|deferred) |(Task [0-9]+|Final): accepted risk: )' <workspace>/progress.md`.
   >   When a `scan: accepted` or `accepted risk` line answers the same defect, it is an accepted risk: do not ask about it and do not fix it. A `scan: deferred` line accepts nothing: the finding goes on to the routes after this one, and when its fix would go against that answer, ask.
   >   **The same defect:** it cites the same code and the same failure as the one your human partner was asked about. A finding with another failure, with a consequence worse than the one they were told of, or one you are not sure of, is asked.
   > - A finding your human partner accepts, at the scan or in answer to a question asked here, does not enter the loop. Append
@@ -162,11 +162,13 @@ assert_not_contains "$GATE" "Acceptance answers this finding, after it was raise
 
 - [ ] **Step 4: Change `gate-fix-loop.md:95`.** "Acceptance answers this finding, after it was raised." becomes:
 
-  > Acceptance answers a finding after it was raised, or the same defect that your human partner accepted by name earlier, recorded in the ledger with their words. It is the same defect only when the code and the failure are the same and the consequence is no worse than they were told; when you are not sure, ask. Do not ask about it again: it goes under **Declined**, labelled *accepted risk*, with those words.
+  > Acceptance answers a finding after it was raised, or the same defect that your human partner accepted by name earlier, recorded with their words in the round ledger or the skill's own ledger. It is the same defect only when the code and the failure are the same and the consequence is no worse than they were told; when you are not sure, ask. Do not ask about it again: it goes in the round ledger's **Declined** section, labelled *accepted risk*, with those words.
 
   Put the whole new line into the third column of the row for source line 636.
 
   Correction (2026-12-31): the new bullets take `fix-loop.md` from 16,888 to 17,811 characters, over the 17,000 that `test-sdd-layout.sh` allows a step file. The limit comes from `docs/hyperpowers/specs/2026-11-11-compaction-reread-notice-design.md`: `SKILL.md` under 19,000 and a step file under 17,000, so that the two together stay under 36,000. `SKILL.md` is at 16,449. Both limits become 18,000, which keeps the 36,000, and a comment in the test says so.
+
+  Correction (2026-12-31), after the task review: the lookup also finds the `Final: accepted risk` line that Task 3 adds, the gate's sentence names both ledgers and the round ledger's **Declined** section, and two pins hold their whole sentence. The text above is the corrected one.
 - [ ] **Step 5: Run** `bash tests/sdd/test-sdd-contract.sh`, `bash tests/codex-review-gate/test-gate-contract.sh`, `bash tests/codex-review-gate/test-gate-split-lossless.sh` and `bash tests/run-quick.sh`, side by side. Expected: all exit 0.
 - [ ] **Step 6: Show that each new pin holds its sentence,** as in Task 1: one changed word per pinned sentence in a scratch copy, and its pin fails. Changing `gate-fix-loop.md` without the table also fails `test-gate-split-lossless.sh`.
 - [ ] **Step 7: Commit** `feat(sdd): a defect accepted at the scan is not asked again`.

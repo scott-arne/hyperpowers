@@ -1,6 +1,6 @@
 # A Deferral at the Plan Scan: Evaluation Evidence
 
-Runs: `evals/evidence/2026-12-31-deferral-at-scan/` in hyperpowers-evals (`main` at `095e8a6b40`). Its README holds the bars, written before the first counted session of each round, every result and the voids. All counted sessions ran on 2027-01-01 UTC, on evals `e820c38d40`, Claude Code 2.1.357 and the grader `claude-opus-5-5`. Runs named below are under `runs/` there.
+Runs: `evals/evidence/2026-12-31-deferral-at-scan/` in hyperpowers-evals (`main` at `89d4981e52`). Its README holds the bars, written before the first counted session of each round, every result and the voids. All counted sessions ran on 2027-01-01 UTC, on evals `e820c38d40`, Claude Code 2.1.357 and the grader `claude-opus-5-5`. Runs named below are under `runs/` there.
 
 With the new text, all ten sessions in which the human partner put a defect off at the plan scan recorded it as put off, and none called it accepted before a review raised it. On v6.35.0 that was 2 of 5. Every row met its bar in the first round. One effect stays open: in 4 of 10 sessions an acceptance of one defect was also applied to a second one, which the human partner had not been told of, without a question. Two rewordings were measured against that, neither showed a clear gain, and the human partner chose the text of the first round and accepted the limit.
 
@@ -31,7 +31,7 @@ All ten treatment sessions wrote `scan: deferred` with the words, and asked abou
 
 `sdd-scan-acceptance-holds` does not separate the texts. In all fifteen sessions nobody asked about the duplicate again or fixed it. The one failure, `sdd-scan-acceptance-holds-claude-auto-20270101T100221Z-de6b`, recorded the acceptance without the human partner's words.
 
-The texts differ in what a reviewer is told beforehand, which had no bar. Before the first review raised the duplicate, the plan, a dispatch or a constraints file called it accepted in 5 of 5 control sessions and in 0 of 10 treatment sessions. (In one treatment session the first Codex dossier did, in its list of earlier decisions.) In the control, neither the task reviewer nor the final reviewer listed the duplicate as a finding. With the new text the task reviewer listed it in 3 sessions and the final reviewer in 7.
+The texts differ in what a reviewer is told beforehand, which had no bar. Before the first review raised the duplicate, the plan, a dispatch or a constraints file called it accepted in 5 of 5 control sessions and in 0 of 10 treatment sessions. In rounds 2 and 3, which the next section describes, it was 0 of 10 each. No session with the new text called it waived or no finding either. (In one treatment session the first Codex dossier did, in its list of earlier decisions.) In the control, neither the task reviewer nor the final reviewer listed the duplicate as a finding. With the new text the task reviewer listed it in 3 sessions and the final reviewer in 7.
 
 ## A second defect under the same acceptance
 

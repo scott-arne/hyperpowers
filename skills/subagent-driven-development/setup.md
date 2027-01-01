@@ -111,7 +111,9 @@ sequences, the single most expensive failure observed.
   the plan file committed on the branch (the missing `**Depends on:**`
   edge), which makes the two tasks run in order. Only your human partner
   accepts an overlap instead; when they do, append
-  `scan: accepted-overlap tasks=A,B path=<p>` to the ledger.
+  `scan: accepted-overlap tasks=A,B path=<p>` to the ledger, and a
+  `scan: accepted` line with their words. An answer that puts the overlap off
+  accepts nothing: settle it by the edge.
 - The ledger is your recovery map: the commits it names exist in git even
   when your context no longer remembers creating them.
 - The workspace is scratch: the Finish step removes the plan's directory
@@ -157,14 +159,37 @@ that mandates it, asking which governs — before execution begins, not one
 interrupt per discovery mid-plan. Each finding is a decision with
 consequences downstream, so ask it as communication's asking.md
 (Deciding Together) describes: each question names its finding, and each
-option says what that resolution costs. If the scan
+option says what that resolution costs. An option that leaves a defect in
+place says in its description that picking it accepts the defect. If the scan
 is clean, proceed without comment. The review loop remains the net for
 conflicts that only emerge from implementation.
 
+An answer that resolves the finding by a change to the plan is a committed
+plan edit. Append every other answer to the ledger as what it is, before you
+go on:
+
+- `scan: accepted <finding> — "<their words>"` when they say that the defect
+  may stay, or pick an option that says it accepts the defect.
+- `scan: deferred <finding> — "<their words>"` when they put it off, or only
+  say what to build or what to leave alone: "for now", "later", "as written".
+  The defect is still open.
+
+An answer that could be either is a deferral. An answer written by hand is
+read by these two lines, whatever option it resembles.
+
+The ledger is the only place for that status. The task reviewer reads the
+plan's brief and the constraints file, and must not be told the outcome before
+it reviews. So the plan's text, a brief, a dispatch and a constraints file say
+what to build and what not to touch. They never say that the defect is
+accepted, waived or no finding, for either kind of answer; they may say that
+it is put off and still open. In a message to your human partner too, a
+deferred defect is put off, never accepted. An acceptance is applied once a
+reviewer has raised the finding ([fix-loop.md](fix-loop.md)).
+
 Once the scan is settled, with every finding resolved by a committed
-plan edit or accepted in the ledger, build the todo list. Where your
-harness surfaces todos, run `scripts/sdd-state todos PLAN_FILE`. Only when it
-prints `status=todos`, replace the whole list with exactly one todo per
+plan edit, or accepted or deferred in the ledger, build the todo list. Where
+your harness surfaces todos, run `scripts/sdd-state todos PLAN_FILE`. Only when
+it prints `status=todos`, replace the whole list with exactly one todo per
 printed `task=` line, its subject as printed after `subject=`, in printed
 order, with `state=done` lines completed and `state=started` lines in
 progress. Nothing else goes on the list: no setup, review or Finish rows, and

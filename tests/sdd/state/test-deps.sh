@@ -12,6 +12,12 @@ if [ "$rc" -eq 1 ] && [ "$(printf '%s\n' "$out" | sed -n 1p | cut -d' ' -f1,3)" 
 printf 'scan: accepted-overlap tasks=1,3 path=tests/t.sh\nscan: accepted-overlap tasks=1,3 interface=a_fn\n' > "$TEST_ROOT/dp.ledger"
 deps docs/plan.md --check --ledger "$TEST_ROOT/dp.ledger"
 if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=clean" ]; then pass "accepted overlaps from the ledger are suppressed"; else fail "accepted overlaps (rc=$rc: $out)"; fi
+printf 'scan: accepted duplicate greet() — "fine"\nscan: accepted-overlap tasks=1,3 path=tests/t.sh\nscan: accepted-overlap tasks=1,3 interface=a_fn\nscan: deferred slow parser — "later"\n' > "$TEST_ROOT/dp-answers.ledger"
+deps docs/plan.md --check --ledger "$TEST_ROOT/dp-answers.ledger"
+if [ "$rc" -eq 0 ] && [ "${out%% *}" = "status=clean" ]; then pass "accepted overlaps are read beside scan answers"; else fail "overlaps beside scan answers (rc=$rc: $out)"; fi
+printf 'scan: accepted tasks=1,3 path=tests/t.sh — "fine"\nscan: deferred tasks=1,3 interface=a_fn — "later"\n' > "$TEST_ROOT/dp-noverlap.ledger"
+deps docs/plan.md --check --ledger "$TEST_ROOT/dp-noverlap.ledger"
+if [ "$rc" -eq 1 ] && [ "$(printf '%s\n' "$out" | sed -n 1p | cut -d' ' -f1,3)" = "status=conflicts count=2" ]; then pass "a scan answer settles no overlap"; else fail "scan answer settles no overlap (rc=$rc: $(flat "$out"))"; fi
 # A legacy plan, with no Depends on lines at all, is serial.
 sed '/^\*\*Depends on:\*\*/d' "$dp/docs/plan.md" > "$dp/docs/legacy.md"; git -C "$dp" add docs; git -C "$dp" commit -qm legacy
 deps docs/legacy.md

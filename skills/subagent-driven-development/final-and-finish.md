@@ -26,11 +26,17 @@ set aside as outside the plan or spec, and the ruling is yours. Write one ledger
 what a reasonable person using the software gets if it ships. A line you rule a finding joins the review's
 findings at that severity. Nothing on that list is dropped silently.
 
+**Take out what your human partner accepted.** Compare each of the review's findings with their earlier
+answers, by the lookup and the test for the same defect in [fix-loop.md](fix-loop.md). For one they
+accepted, append `Final: accepted risk: <finding> — "<their words>"` and leave the finding out of the fix
+wave and the open items.
+
 **Settle the open items** once the final reviewer returns, before its fix
 wave: follow
 [settle-open-items.md](../finishing-a-development-branch/settle-open-items.md).
 Its items are the deferred minors the reviewer did not mark must-fix, its
-own Minor findings, and owed work the plan or spec names; its default rules decide each item, the Minors are settled together with one question, and only what no rule decides is asked. Each decision and answer is an
+own Minor findings, each defect a `scan: deferred` line put off that still
+stands, and owed work the plan or spec names; its default rules decide each item, the Minors are settled together with one question, and only what no rule decides is asked. Each decision and answer is an
 `open item:` ledger line written as it is made. Fixed Minors ride the fix wave as one commit per subsystem; a rule-4 trivial fix within the de-minimis bounds is the controller's de-minimis fix ([fix-loop.md](fix-loop.md)), committed before the wave and left out of it; one beyond them joins the wave. For a whole-branch item that belongs to no task, its fix report goes in the final-review findings file (the final wave's report file in [fix-subagent-prompt.md](fix-subagent-prompt.md)) and its ledger line is `Final: trivial fix <one line>; commit <a7>`.
 
 If the final whole-branch review returns Critical or Important findings, or settlement chose fix now for any item, dispatch ONE fix subagent with the complete list (the review's Critical and Important findings, which include any deferred minor it marked must-fix, and the items settlement answered fix now; an item answered after, defer or dismiss stays out of it) — not one fixer per finding. A review with only Minor findings, none answered fix now, has no fix wave and no re-review. Compose the

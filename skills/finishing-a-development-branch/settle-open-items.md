@@ -13,6 +13,7 @@ Part of hyperpowers:finishing-a-development-branch. Development is not done whil
 - each deferred minor (`Task <N>: minor (deferred): ...` in the SDD ledger) the final reviewer did not mark must-fix;
 - the final reviewer's own Minor findings;
 - a finding a review left open;
+- a defect your human partner put off at the plan scan (`scan: deferred ...` in the SDD ledger) that still stands: no fix resolved it, and no `accepted risk` line answers it;
 - owed work the plan or spec names: a release, a live check, a follow-up the spec says is owed.
 
 Outside SDD the items are whatever you would otherwise list as still open in your closing message. A BLOCKED task is not an open item: it stops the plan before Final Review under the existing rules. A finding the final reviewer marked must-fix is not asked about: the fix wave takes it.

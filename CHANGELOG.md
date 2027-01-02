@@ -2,6 +2,13 @@
 
 This file records **this fork's own releases**. The fork's version stream is independent of upstream Superpowers and may collide numerically with upstream tags without sharing content; the current upstream base is recorded in [`.upstream-version.json`](.upstream-version.json). Upstream's release history is preserved unchanged in [RELEASE-NOTES.md](RELEASE-NOTES.md).
 
+## 6.36.0 (2027-01-01)
+
+- **Putting a plan defect off is no longer recorded as accepting it.** When subagent-driven development asks about a defect in the plan before the first task, it now writes your answer to the ledger as what it is: `scan: accepted` when you say the defect may stay, `scan: deferred` when you put it off or only say what to build, each with your words. An answer that could be either counts as a deferral. In 10 of 10 measured sessions a deferral was recorded as one and kept open, against 2 of 5 before.
+- **A defect you accepted is not asked about again.** When a task review, the final review or a Codex gate raises a defect that you accepted by name, the agent records it as an accepted risk, and neither asks about it nor fixes it. This covers only the same code and the same failure, with a consequence no worse than you were told. A known limit: in 4 of 10 measured sessions the agent also closed a second defect, named beside the accepted one, without asking.
+- **A defect you put off comes back at the finish.** If it still stands at the end of the run, it is settled with the other open items. A fix that would go against your deferral is asked about first.
+- **Reviewers are not told the outcome beforehand.** The plan, a dispatch and a constraints file say what to build and what not to touch, and never that a defect was accepted.
+
 ## 6.35.0 (2026-12-30)
 
 - **Nothing is said about the branch until the design is approved.** On the architectural path, brainstorming no longer asks which branch to use or promises one while the design is open. The agent chooses once you have approved it, and tells you. Approving a place the agent proposed no longer counts as you naming it; a place you name is still used. In 20 measured sessions on another feature's branch, none settled the branch early, against 7 of 26 before.
